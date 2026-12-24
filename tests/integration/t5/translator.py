@@ -104,12 +104,16 @@ def main():
                     elif len(payload) <= 15: c.counts["refused short"] += 1; continue
                     else: c.counts["> in game"] += 1; c.connection, = struct.unpack_from("<h", payload, 4)
                     c.game.sendto(payload, c.server)
-                elif data[:4] != OOB or word(data) in TO_LISTED: c.counts[f"handshake {data[0]}" if data[:4] != OOB else "query"] += 1; c.listed.sendto(data, listed)
+                elif data[:4] != OOB or word(data) in TO_LISTED:
+                    # A new handshake is someone starting over, often from the same port.
+                    if data[0] == 1 and c.tag: c.tag = c.receiver = c.connection = None; c.sequence = 0; c.server = game; c.key = session_id(sys.argv[4]); c.counts.clear()
+                    c.counts[f"handshake {data[0]}" if data[:4] != OOB else "query"] += 1; c.listed.sendto(data, listed)
             elif (c := owner.get(s)) is None: continue
             elif s is c.listed:
                 if data[:4] != OOB and len(data) >= 4:
-                    if data[0] >= 5 and c.tag: c.counts[f"listed server sent {data[0]}"] += 1; continue
-                    c.receiver, = struct.unpack_from("<H", data, 2); c.counts[f"handshake reply {data[0]}"] += 1
+                    if data[0] in (5, 6) and c.tag: c.counts[f"listed server sent {data[0]}"] += 1; continue
+                    if data[0] in (2, 4): c.receiver, = struct.unpack_from("<H", data, 2)
+                    c.counts[f"handshake reply {data[0]}"] += 1
                 public.sendto(data, c.address)
             elif sender == c.server and c.tag and c.receiver is not None:
                 c.counts["< " + (word(data).decode() if data[:4] == OOB else "in game")] += 1
