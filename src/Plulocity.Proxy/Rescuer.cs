@@ -15,7 +15,7 @@ internal sealed partial class Rescuer(Relay relay, ServerRegistry servers, Switc
     private static readonly TimeSpan CopyInterval = TimeSpan.FromSeconds(3), CheckInterval = TimeSpan.FromMilliseconds(250);
 
     protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
-        Task.WhenAll([RescueAsync(stoppingToken), .. servers.All.Select(s => CopyAsync(s, stoppingToken))]);
+        Task.WhenAll(RescueAsync(stoppingToken), servers.ForEachAsync(CopyAsync, stoppingToken));
 
     private async Task CopyAsync(GameServer server, CancellationToken ct)
     {

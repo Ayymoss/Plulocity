@@ -12,7 +12,7 @@ public abstract record ProxyEvent;
 /// <param name="Address">Where they are connecting from.</param>
 public sealed record ChoosingServer(IPAddress Address) : ProxyEvent
 {
-    /// <summary>Where they will go. Handlers may change it. An offline server is ignored.</summary>
+    /// <summary>Where they will go. Handlers may change it. One that is offline or closed is ignored.</summary>
     public required IGameServer Server { get; set; }
 }
 
@@ -45,8 +45,23 @@ public sealed record PlayerMoving(IPlayer Player, IGameServer From, IGameServer 
 /// <param name="Rescued">True if they were moved because their server went down.</param>
 public sealed record PlayerMoved(IPlayer Player, IGameServer From, IGameServer To, bool Rescued) : ProxyEvent;
 
+/// <summary>
+/// A match finished and the final scoreboard is up. The next map starts some seconds later.
+/// Not raised if nobody is on, or if the map is changed by hand.
+/// </summary>
+public sealed record MatchEnded(IGameServer Server) : ProxyEvent;
+
+/// <summary>A server started a new map, or the same one again. Rounds within a match do not count.</summary>
+public sealed record MatchStarted(IGameServer Server) : ProxyEvent;
+
+/// <summary>A plugin added a server. It may not be up yet.</summary>
+public sealed record ServerAdded(IGameServer Server) : ProxyEvent;
+
+/// <summary>A plugin removed a server. Nobody is on it any more.</summary>
+public sealed record ServerRemoved(IGameServer Server) : ProxyEvent;
+
 /// <summary>A server stopped responding. Its players are about to be rescued.</summary>
 public sealed record ServerDown(IGameServer Server) : ProxyEvent;
 
-/// <summary>A server is responding again.</summary>
+/// <summary>A server is responding again, or for the first time if a plugin added it.</summary>
 public sealed record ServerUp(IGameServer Server) : ProxyEvent;

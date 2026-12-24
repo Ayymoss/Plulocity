@@ -20,17 +20,22 @@ internal sealed partial class Roster(Relay relay, ServerRegistry servers, Switch
     public IReadOnlyCollection<Player> Players => [.. relay.Sessions.Select(s => s.Player).OfType<Player>()];
 
     protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
-        Task.WhenAll([SweepAsync(stoppingToken), .. servers.All.Select(s => PollAsync(s, stoppingToken))]);
+        Task.WhenAll(SweepAsync(stoppingToken), servers.ForEachAsync(PollAsync, stoppingToken));
 
     private async Task PollAsync(GameServer server, CancellationToken ct)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
         do
         {
-            if (server.Health.IsDown || await server.Agent.SendAsync("roster", ct) is not AgentOk roster) continue;
-            // "slots start-stamp map mode"
-            if (roster.Text.Split(' ') is not [var slots, var stamp, var map, var mode]) continue;
-            if (server.Update(int.Parse(slots, CultureInfo.InvariantCulture), stamp, map, mode)) LogStarted(server, map, mode);
+            if (server.Health is { IsDown: true, IsStarting: false } || await server.Agent.SendAsync("roster", ct) is not AgentOk roster) continue;
+            // "slots start-stamp map mode match over", the last two missing from older agents
+            if (roster.Text.Split(' ') is not [var slots, var stamp, var map, var mode, .. var match]) continue;
+            var first = server.StartStamp is null;
+            var (started, ended) = server.Update(int.Parse(slots, CultureInfo.InvariantCulture), stamp, map, mode, match.ElementAtOrDefault(0) ?? "", match.ElementAtOrDefault(1) == "1");
+            if (first || started) LogStarted(server, map, mode);
+            if (ended) LogEnded(server);
+            if (started) await events.PublishAsync(new MatchStarted(server), ct);
+            if (ended) await events.PublishAsync(new MatchEnded(server), ct);
 
             Occupant[] occupants = [.. Encoding.Latin1.GetString(roster.Payload).Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(Parse).OfType<Occupant>()];
             server.Occupants = occupants;
@@ -43,7 +48,7 @@ internal sealed partial class Roster(Relay relay, ServerRegistry servers, Switch
     private static Occupant? Parse(string line) =>
         line.Split(' ', 8) is [var id, var ping, var connection, var emulated, var score, var arriving, var address, var name]
         && short.TryParse(connection, CultureInfo.InvariantCulture, out var qport)
-            ? new Occupant(int.Parse(id, CultureInfo.InvariantCulture), name, qport, int.Parse(ping, CultureInfo.InvariantCulture),
+            ? new Occupant(id, name, qport, int.Parse(ping, CultureInfo.InvariantCulture),
                 int.Parse(score, CultureInfo.InvariantCulture), emulated == "1", arriving == "1", IPEndPoint.TryParse(address, out var real) ? real : null)
             : null;
 
@@ -90,6 +95,8 @@ internal sealed partial class Roster(Relay relay, ServerRegistry servers, Switch
     private partial void LogRestored(Player player, GameServer server);
     [LoggerMessage(LogLevel.Information, "{Player} left")]
     private partial void LogLeft(Player player);
+    [LoggerMessage(LogLevel.Information, "{Server} finished a match")]
+    private partial void LogEnded(GameServer server);
     [LoggerMessage(LogLevel.Information, "{Server} is running {Map} {Mode}")]
     private partial void LogStarted(GameServer server, string map, string mode);
 }

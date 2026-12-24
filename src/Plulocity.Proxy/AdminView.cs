@@ -34,7 +34,7 @@ internal sealed partial class AdminView(
         // The first thing in the log says how big the network is, so give the servers a moment to answer.
         for (var i = 0; Slots == 0 && i < 50; i++) await Task.Delay(100, stoppingToken);
         _log = file;
-        _remembered = StateFile.Load<Dictionary<int, Remembered>>(StatePath) ?? [];
+        _remembered = StateFile.Load<Dictionary<string, Remembered>>(StatePath) ?? [];
         if (_remembered.Count == 0)
             WriteLog($@"InitGame: \g_gametype\{Mode}\gamename\PT4MP\mapname\{Map}\sv_hostname\{view.Name}\sv_maxclients\{Slots}");
 
@@ -43,10 +43,10 @@ internal sealed partial class AdminView(
         using var left = events.Subscribe<PlayerLeft>(nameof(AdminView), (e, _) => { Leave((Player)e.Player); return ValueTask.CompletedTask; });
         foreach (var player in roster.Players) Join(player);
 
-        await Task.WhenAll([ListenAsync(view, password, stoppingToken), ForgetAbsentAsync(stoppingToken), .. servers.All.Select(s => FollowLogAsync(s, stoppingToken))]);
+        await Task.WhenAll(ListenAsync(view, password, stoppingToken), ForgetAbsentAsync(stoppingToken), servers.ForEachAsync(FollowLogAsync, stoppingToken));
     }
 
-    private int Slots => servers.All.Where(s => s.IsOnline).Sum(s => s.Slots);
+    private int Slots => servers.All.Where(s => s.TakesPlayers).Sum(s => s.Slots);
     private string Map => Word(listing.Map ?? config.Listing?.Map ?? "network");
     private string Mode => Word(listing.Mode ?? config.Listing?.Mode ?? "network");
 
@@ -57,7 +57,7 @@ internal sealed partial class AdminView(
 
     /// <summary>Slots from before the proxy restarted, so admin tools do not notice that it did.</summary>
     private sealed record Remembered(int Slot, string Name);
-    private Dictionary<int, Remembered> _remembered = [];
+    private Dictionary<string, Remembered> _remembered = [];
     private string StatePath => Path.Combine(config.Directory, "state", "admin-view.json");
 
     private void Join(Player player)
@@ -87,7 +87,7 @@ internal sealed partial class AdminView(
 
     private void SaveSlots()
     {
-        var all = new Dictionary<int, Remembered>(_remembered);
+        var all = new Dictionary<string, Remembered>(_remembered);
         foreach (var (slot, player) in _bySlot) all[player.Id] = new Remembered(slot, player.Name);
         StateFile.Save(StatePath, all);
     }
@@ -105,7 +105,7 @@ internal sealed partial class AdminView(
         }
     }
 
-    private int? SlotOf(int id) => _bySlot.Where(p => p.Value.Id == id).Select(p => (int?)p.Key).FirstOrDefault();
+    private int? SlotOf(string id) => _bySlot.Where(p => p.Value.Id == id).Select(p => (int?)p.Key).FirstOrDefault();
 
     // ---- game log ----
 
@@ -150,7 +150,7 @@ internal sealed partial class AdminView(
     // "id;slot"
     private bool Renumber(string[] fields, int at)
     {
-        if (!int.TryParse(fields[at], CultureInfo.InvariantCulture, out var id) || SlotOf(id) is not { } slot) return false;
+        if (SlotOf(fields[at]) is not { } slot) return false;
         fields[at + 1] = slot.ToString(CultureInfo.InvariantCulture);
         return true;
     }

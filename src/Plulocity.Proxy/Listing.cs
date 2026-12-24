@@ -27,7 +27,7 @@ internal sealed partial class Listing(ProxyConfig config, ServerRegistry servers
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
         while (await timer.WaitForNextTickAsync(stoppingToken))
         {
-            var slots = Math.Min(servers.All.Where(s => s.IsOnline).Sum(s => s.Slots), listing.SlotLimit);
+            var slots = Math.Min(servers.All.Where(s => s.TakesPlayers).Sum(s => s.Slots), listing.SlotLimit);
             var text = new StringBuilder().Append(Map ?? listing.Map).Append('\n').Append(Mode ?? listing.Mode).Append('\n');
             foreach (var player in roster.Players.Where(p => !p.IsEmulated).DistinctBy(p => p.Id))
                 text.Append(CultureInfo.InvariantCulture, $"{player.Id} {player.Ping} {player.Name}\n");

@@ -28,5 +28,6 @@ public sealed class ServerCommandPlugin : Plugin
 
     private static string Describe(IGameServer server, IGameServer current) =>
         !server.IsOnline ? $"{server.Name} (offline)"
+        : !server.IsOpen ? $"{server.Name} (closed)"
         : $"{server.Name} {server.Players.Count}/{server.Slots}{(server == current ? " (you are here)" : "")}";
 }

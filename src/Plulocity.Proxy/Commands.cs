@@ -23,13 +23,15 @@ internal sealed partial class Commands(Relay relay, ServerRegistry servers, Even
     }
 
     protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
-        Task.WhenAll(servers.All.Select(s => PollAsync(s, stoppingToken)));
+        servers.ForEachAsync(PollAsync, stoppingToken);
 
     private async Task PollAsync(GameServer server, CancellationToken ct)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(200));
         while (await timer.WaitForNextTickAsync(ct))
         {
+            // Announced only once its map and slots are known.
+            if (server.Health.IsStarting && server.StartStamp is null) continue;
             var reply = await server.Agent.SendAsync("events", ct);
             if (server.Health.Update(reply))
             {

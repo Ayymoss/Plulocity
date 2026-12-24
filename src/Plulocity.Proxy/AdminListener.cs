@@ -45,7 +45,7 @@ internal sealed class AdminListener(ProxyConfig config, ServerRegistry servers, 
 
     private static string Resume(GameServer server)
     {
-        server.IsDraining = false;
+        server.IsOpen = true;
         return "ok";
     }
 

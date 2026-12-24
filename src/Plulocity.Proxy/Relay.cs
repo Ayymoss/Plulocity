@@ -54,7 +54,7 @@ internal sealed partial class Relay(
             }
 
             var packet = buffer.AsMemory(0, length);
-            if (IsReturning(session, packet.Span))
+            if (IsReturning(session, packet.Span) || IsStranded(session, packet.Span))
             {
                 await ForgetAsync(session, ct);
                 session = await OpenAsync(from, isNew: true, ct);
@@ -181,7 +181,7 @@ internal sealed partial class Relay(
         from.Buffer.Span[..from.Size].CopyTo(client.Buffer.Span);
         var choice = new ChoosingServer(((IPEndPoint)new IPEndPoint(IPAddress.Any, 0).Create(client)).Address) { Server = servers.Entry };
         if (isNew) await events.PublishAsync(choice, ct);
-        var server = choice.Server is GameServer { IsOnline: true } chosen ? chosen : servers.Entry;
+        var server = choice.Server is GameServer { TakesPlayers: true } chosen ? chosen : servers.Entry;
         var session = new Session(++_nextId, client, CreateSocket(new IPEndPoint(IPAddress.Any, 0)), server);
         _sessions[client] = session;
         _ = PumpAsync(session, ct); // ends when the session is closed
@@ -198,9 +198,16 @@ internal sealed partial class Relay(
         session.IsPlayer && !session.Paused && session.InGameIdle > Quiet
         && Protocol.IsOutOfBand(packet, out var body) && body.StartsWith("getchallenge"u8);
 
+    /// <summary>
+    /// Someone logging in on a session from when they only looked at the server list, whose
+    /// server has gone since.
+    /// </summary>
+    private static bool IsStranded(Session session, ReadOnlySpan<byte> packet) =>
+        session is { IsPlayer: false, Server.TakesPlayers: false } && Protocol.IsOutOfBand(packet, out var body) && body.StartsWith("getchallenge"u8);
+
     private async ValueTask ForgetAsync(Session session, CancellationToken ct)
     {
-        LogReturning(session.Id);
+        if (session.IsPlayer) LogReturning(session.Id);
         Close(session);
         if (session.Player is not { } player) return;
         session.Player = null;

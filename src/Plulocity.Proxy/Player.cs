@@ -6,13 +6,13 @@ using Plulocity.Api;
 namespace Plulocity.Proxy;
 
 /// <summary>A player as plugins see them. Outlives the session if their address changes.</summary>
-internal sealed class Player(int id, string name, Session session, Switcher switcher) : IPlayer
+internal sealed class Player(string id, string name, Session session, Switcher switcher) : IPlayer
 {
     private volatile Session _session = session;
     private volatile bool _connected = true;
 
     public Session Session { get => _session; set => _session = value; }
-    public int Id => id;
+    public string Id => id;
     public string Name => name;
     public IPAddress Address => _session.Client.Address;
     public int Ping { get; set; }

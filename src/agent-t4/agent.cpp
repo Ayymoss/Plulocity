@@ -43,6 +43,8 @@ struct reply { bool ok; std::string text; std::vector<std::uint8_t> payload; };
 reply fail(std::string why) { return {false, std::move(why), {}}; }
 
 std::vector<std::string> events;  // main thread only
+int match_number;                 // likewise
+bool match_over;                  // likewise
 bool synthetic[64];               // likewise, by slot
 std::deque<std::string> commands;  // likewise, those passed to the proxy; a deque so their text stays put
 DWORD started_at;                 // tells the proxy when this is a new process
@@ -258,11 +260,11 @@ reply import_client(const std::vector<std::uint8_t>& payload, const std::string&
     return {true, std::string(t4::map_name()) + " " + t4::gametype(), {}};
 }
 
-// Text: "<slots> <start stamp> <map> <game type>".
+// Text: "<slots> <start stamp> <map> <game type> <match number> <1 if the match is over>".
 // Everyone in the game: one per line:
 // "<id> <ping> <connection id> <1 if emulated> <score> <1 if not here yet> <real address or -> <name>"
 reply roster() {
-    reply r{true, std::to_string(t4::max_clients()) + " " + std::to_string(started_at) + " " + t4::map_name() + " " + t4::gametype(), {}};
+    reply r{true, std::to_string(t4::max_clients()) + " " + std::to_string(started_at) + " " + t4::map_name() + " " + t4::gametype() + " " + std::to_string(match_number) + " " + (match_over ? "1" : "0"), {}};
     for (int i = 0; i < t4::max_clients(); ++i) {
         auto* c = t4::client(i);
         if (t4::field<int>(c, t4::cl::state) < t4::cs_connected || t4::field<int>(c, t4::cl::is_bot)) continue;
@@ -397,7 +399,28 @@ const request* job;
 reply job_reply;
 HANDLE job_done;
 
+// Notices matches starting and ending. The engine counts maps in the top half of its map id;
+// rounds only change the bottom half.
+void watch_match() {
+    static int last_map = -1;
+    if (!t4::running()) return;
+    if (const int map = t4::server_id() >> 4; map != last_map) {
+        last_map = map;
+        ++match_number;
+        match_over = false;
+    }
+    if (match_over) return;
+    int playing = 0, finished = 0;
+    for (int i = 0; i < t4::max_clients(); ++i) {
+        if (t4::field<int>(t4::client(i), t4::cl::state) != t4::cs_active) continue;
+        ++playing;
+        finished += t4::in_intermission(i);
+    }
+    match_over = finished * 2 > playing;
+}
+
 void __cdecl on_frame() {
+    watch_match();
     // A freed slot may next go to someone joining normally.
     for (int i = 0; t4::running() && i < t4::max_clients(); ++i) {
         if (t4::field<int>(t4::client(i), t4::cl::state) < t4::cs_connected) { arrivals[i] = {}; synthetic[i] = false; real_address[i][0] = 0; }

@@ -29,23 +29,23 @@ internal sealed partial class Switcher(Relay relay, EventBus events, ILogger<Swi
         while (Volatile.Read(ref _inProgress) > 0) await Task.Delay(10, ct);
     }
 
-    /// <summary>Moves everyone off a server, and keeps new players away until it is resumed.</summary>
+    /// <summary>Closes a server and moves everyone off it. Returns how many are left.</summary>
     public async Task<int> EmptyAsync(GameServer server, IEnumerable<GameServer> others, CancellationToken ct)
     {
-        server.IsDraining = true;
+        server.IsOpen = false;
         // More than once, for those who were loading or on their way in.
         for (var round = 0; round < 10 && relay.Sessions.Any(IsOn); round++)
         {
             await Task.WhenAll(relay.Sessions.Where(IsOn).Select(async s =>
             {
-                foreach (var target in others.Where(o => o != server && o.IsOnline).OrderByDescending(o => o.Slots - o.Players.Count))
+                foreach (var target in others.Where(o => o != server && o.TakesPlayers).OrderByDescending(o => o.Slots - o.Players.Count))
                     if (await SwitchAsync(s, target, ct) is Switched) return;
             }));
             if (relay.Sessions.Any(IsOn)) await Task.Delay(1000, ct);
         }
         return relay.Sessions.Count(IsOn);
 
-        bool IsOn(Session s) => s.Server == server && s is { Player: not null, Idle.TotalSeconds: < 3 };
+        bool IsOn(Session s) => s.Server == server && s is { Identified: true, Idle.TotalSeconds: < 3 };
     }
 
     /// <summary>
@@ -56,7 +56,7 @@ internal sealed partial class Switcher(Relay relay, EventBus events, ILogger<Swi
     {
         if (session.QPort is not { } id) return new Refused("not in game yet");
         if (target.Health.IsDown) return new Refused($"{target} is offline");
-        if (target.IsDraining) return new Refused($"{target} is being updated");
+        if (!target.TakesPlayers) return new Refused($"{target} is not taking players right now");
 
         var source = session.Server;
         if (source == target) return new Refused($"already on {target}");

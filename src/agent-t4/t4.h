@@ -53,6 +53,8 @@ template <typename T> T& field(std::uint8_t* c, std::uint32_t offset) { return *
 inline netchan& chan(std::uint8_t* c) { return field<netchan>(c, cl::netchan); }
 // What the scoreboard and the status command show.
 inline int score(int n) { return at<std::int32_t>(at<std::uint32_t>(0x21F1178) + n * 0x3C68 + 0x39C0); }
+// As the game scripts set it. 3 is intermission: the final scoreboard.
+inline bool in_intermission(int n) { return at<std::int32_t>(at<std::uint32_t>(0x21F1178) + n * 0x3C68 + 0x39AC) == 3; }
 inline int max_clients() { return at<dvar*>(0x23C3AA8)->current.integer; }
 inline bool running() { return at<dvar*>(0x2269350) && at<dvar*>(0x2269350)->current.enabled; }
 inline std::int32_t& time() { return at<std::int32_t>(0x28C7B04); }

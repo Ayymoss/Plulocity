@@ -1,0 +1,65 @@
+using System.Net;
+using Microsoft.Extensions.Logging;
+using Plulocity.Api;
+
+namespace ApiProbe;
+
+/// <summary>Lets tools/test_api.py use the plugin API from in game, and logs every event. For the test stack only.</summary>
+public sealed partial class ApiProbePlugin : Plugin
+{
+    private ILogger _log = null!;
+    private string? _next;
+
+    public override string Name => "ApiProbe";
+
+    public override ValueTask StartAsync(IPluginContext context, CancellationToken stopping)
+    {
+        _log = context.Logger;
+        var proxy = context.Proxy;
+        proxy.Subscribe<ProxyEvent>(async (e, ct) =>
+        {
+            if (e is ChoosingServer) return;
+            LogEvent(e.GetType().Name, e switch
+            {
+                MatchStarted m => $"{m.Server.Name} over={m.Server.IsMatchOver}",
+                MatchEnded m => $"{m.Server.Name} over={m.Server.IsMatchOver}",
+                ServerAdded s => s.Server.Name,
+                ServerRemoved s => s.Server.Name,
+                ServerUp s => $"{s.Server.Name} slots={s.Server.Slots}",
+                ServerDown s => s.Server.Name,
+                PlayerMoved p => $"{p.Player.Name} {p.From.Name}->{p.To.Name}",
+                _ => "",
+            });
+            // What a balancing plugin would do.
+            if (e is MatchEnded { Server: var from } && _next is { } name && proxy.FindServer(name) is { } to)
+                foreach (var player in from.Players) _ = player.MoveToAsync(to, CancellationToken.None);
+        });
+        proxy.RegisterCommand("probe", "test tool", async (call, ct) =>
+        {
+            string answer;
+            try { answer = await RunAsync(proxy, call.Arguments, ct); }
+            catch (Exception e) when (e is ArgumentException or InvalidOperationException) { answer = $"{e.GetType().Name}: {e.Message}"; }
+            await call.ReplyAsync($"probe {answer}", ct);
+        });
+        return ValueTask.CompletedTask;
+    }
+
+    private async Task<string> RunAsync(IProxy proxy, IReadOnlyList<string> words, CancellationToken ct)
+    {
+        switch (words)
+        {
+            case ["add", var name, var game, var agent]:
+                var added = await proxy.AddServerAsync(name, IPEndPoint.Parse(game), IPEndPoint.Parse(agent), ct);
+                return $"added {added.Name} online={added.IsOnline}";
+            case ["remove", var name]: return $"removed={await proxy.RemoveServerAsync(proxy.FindServer(name)!, ct)}";
+            case ["open", var name]: proxy.FindServer(name)!.IsOpen = true; return "opened";
+            case ["close", var name]: proxy.FindServer(name)!.IsOpen = false; return "closed";
+            case ["next", var name]: _next = name == "none" ? null : name; return "next set";
+            case ["servers"]: return string.Join(' ', proxy.Servers.Select(s => $"{s.Name}:{(s.IsOnline ? "up" : "down")}:{s.Slots}:{s.Players.Count}"));
+            default: return "what?";
+        }
+    }
+
+    [LoggerMessage(LogLevel.Information, "EVENT {Event} {Detail}")]
+    private partial void LogEvent(string @event, string detail);
+}

@@ -42,17 +42,32 @@ Install it as `plugins/Welcome/Welcome.dll` next to the proxy: the folder and th
 | `Proxy.Servers`, `Proxy.Players` | See every server and player |
 | `player.MoveToAsync(server)` | Move someone. If it fails they stay put, and you get the reason |
 | `player.SendMessageAsync(text)`, `player.DisconnectAsync(reason)` | Talk to or remove someone |
+| `Proxy.AddServerAsync(name, game, agent)`, `Proxy.RemoveServerAsync(server)` | Add and remove servers while the proxy runs. Removing moves the players first |
+| `server.IsOpen` | Set to false to stop new players going there, such as before an update |
 | `Proxy.RegisterCommand(name, description, handler)` | Add a console command on every server. `/commands` lists them |
 | `Proxy.Listing.Map`, `.Mode` | Set the text of the server list entry. Counts are always real |
-| `Proxy.Subscribe<T>(handler)` | React to `ChoosingServer`, `PlayerJoined`, `PlayerMoving`, `PlayerMoved`, `PlayerLeft`, `ServerDown`, `ServerUp` |
+| `Proxy.Subscribe<T>(handler)` | React to `ChoosingServer`, `PlayerJoined`, `PlayerMoving`, `PlayerMoved`, `PlayerLeft`, `PlayerRestored`, `MatchEnded`, `MatchStarted`, `ServerAdded`, `ServerRemoved`, `ServerDown`, `ServerUp` |
 
 `ChoosingServer` decides where someone new goes. `PlayerMoving` can refuse a move.
+
+`MatchEnded` comes when the final scoreboard appears, some seconds before the next map. It is the best time to move people, because they are about to see a loading screen anyway:
+
+```csharp
+proxy.Subscribe<MatchEnded>((ended, _) =>
+{
+    foreach (var player in PlayersToMove(ended.Server)) _ = player.MoveToAsync(target);
+    return ValueTask.CompletedTask;
+});
+```
 
 ## Good to know
 
 - The proxy waits for event handlers, up to 5 seconds each. Do not await slow work in them, least of all in `ChoosingServer`, which holds up all traffic.
 - Command arguments are written by players. Do not trust them.
 - `player.Address` is personal data.
+- `player.Id` is text, because games number their players differently. Do not assume it is a number.
+- The proxy remembers servers a plugin added, so players on them stay connected if it restarts. It does not start or stop the servers themselves.
+- Give every T4 server its own `PLULOCITY_SERVER_NUMBER`, 0 to 15. It lets the servers tell whether a player has loaded their map yet.
 - Moving a player does not carry over score, weapons or money yet.
 
 `plugins/ServerCommand` and `plugins/QuickJoin` in this repository are complete examples, built with nothing but this API.

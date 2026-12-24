@@ -1,0 +1,11 @@
+<Project>
+  <Import Project="../Directory.Build.props" />
+  <PropertyGroup>
+    <!-- Copies the plugin's own dependencies next to it. -->
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The proxy provides these; a second copy would not be the same types. -->
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../src/Plulocity.Api/Plulocity.Api.csproj" Private="false" ExcludeAssets="runtime" />
+  </ItemGroup>
+</Project>

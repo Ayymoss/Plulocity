@@ -5,7 +5,7 @@ namespace Plulocity.Api;
 /// <summary>The running proxy. Safe to use from any thread.</summary>
 public interface IProxy
 {
-    /// <summary>Every configured server, whether or not it is up.</summary>
+    /// <summary>Every server, whether or not it is up.</summary>
     IReadOnlyCollection<IGameServer> Servers { get; }
 
     /// <summary>Everyone in the game on any server.</summary>
@@ -22,6 +22,26 @@ public interface IProxy
 
     /// <summary>Finds a server by name, ignoring case.</summary>
     IGameServer? FindServer(string name);
+
+    /// <summary>
+    /// Adds a server while the proxy runs. It may still be starting: it counts as offline until
+    /// it first answers, which raises <see cref="ServerUp"/>. It is remembered if the proxy restarts.
+    /// </summary>
+    /// <param name="name">A new name: letters, digits, dashes and underscores.</param>
+    /// <param name="game">Where the proxy reaches the game.</param>
+    /// <param name="agent">Where the proxy reaches the server's Plulocity agent.</param>
+    /// <param name="cancellationToken">Stops waiting for other plugins to be told. The server is still added.</param>
+    /// <exception cref="ArgumentException">The name is not valid.</exception>
+    /// <exception cref="InvalidOperationException">Another server has the name or an address.</exception>
+    Task<IGameServer> AddServerAsync(string name, IPEndPoint game, IPEndPoint agent, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Closes a server, moves everyone on it elsewhere, and forgets it. Returns false if someone
+    /// could not be moved; the server is then kept, but stays closed. This does not stop the
+    /// server itself. One from the proxy's configuration is back when the proxy restarts.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">It is the default server.</exception>
+    Task<bool> RemoveServerAsync(IGameServer server, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Calls a handler whenever something happens. Handlers run one at a time in the order
@@ -46,11 +66,23 @@ public interface IProxy
 /// <summary>A game server behind the proxy.</summary>
 public interface IGameServer
 {
-    /// <summary>The name from the proxy's configuration.</summary>
+    /// <summary>Its unique name.</summary>
     string Name { get; }
 
     /// <summary>False once the server has stopped responding.</summary>
     bool IsOnline { get; }
+
+    /// <summary>
+    /// Set to false to keep more players from coming, such as before an update. Those already
+    /// there stay. Not remembered if the proxy restarts.
+    /// </summary>
+    bool IsOpen { get; set; }
+
+    /// <summary>
+    /// True from when the final scoreboard appears until the next map starts. A good time to
+    /// move players, who are about to see a loading screen anyway. Never true with nobody on.
+    /// </summary>
+    bool IsMatchOver { get; }
 
     /// <summary>How many players it can hold. 0 until it has first been heard from.</summary>
     int Slots { get; }
@@ -68,8 +100,8 @@ public interface IGameServer
 /// <summary>Someone in the game. The same object stays with them as they move between servers.</summary>
 public interface IPlayer
 {
-    /// <summary>Their Plutonium user id.</summary>
-    int Id { get; }
+    /// <summary>Who they are to the game's own login service, such as their Plutonium user id. Stays the same between visits.</summary>
+    string Id { get; }
 
     /// <summary>Their name.</summary>
     string Name { get; }

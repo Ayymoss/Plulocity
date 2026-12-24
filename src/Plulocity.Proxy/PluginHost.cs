@@ -1,3 +1,4 @@
+using System.Net;
 using System.Reflection;
 using System.Runtime.Loader;
 using System.Text.Json;
@@ -9,7 +10,7 @@ namespace Plulocity.Proxy;
 
 /// <summary>Loads plugins from <c>plugins/Name/Name.dll</c> and starts them before players can join.</summary>
 internal sealed partial class PluginHost(
-    ProxyConfig config, ServerRegistry servers, Roster roster, Listing listing, EventBus events, Commands commands, ILoggerFactory loggers, ILogger<PluginHost> log) : IHostedService, IDisposable
+    ProxyConfig config, ServerRegistry servers, Switcher switcher, Roster roster, Listing listing, EventBus events, Commands commands, ILoggerFactory loggers, ILogger<PluginHost> log) : IHostedService, IDisposable
 {
     private readonly List<Plugin> _plugins = [];
     private readonly CancellationTokenSource _stopping = new();
@@ -89,6 +90,8 @@ internal sealed partial class PluginHost(
         public IReadOnlyCollection<IPlayer> Players => host.Players;
         public IGameServer DefaultServer => host.Default;
         public IListing Listing => host.List;
+        public Task<IGameServer> AddServerAsync(string name, IPEndPoint game, IPEndPoint agent, CancellationToken cancellationToken) => host.AddServerAsync(name, game, agent, cancellationToken);
+        public Task<bool> RemoveServerAsync(IGameServer server, CancellationToken cancellationToken) => host.RemoveServerAsync(server, cancellationToken);
         public IGameServer? FindServer(string name) => host.Find(name);
         public IDisposable Subscribe<TEvent>(Func<TEvent, CancellationToken, ValueTask> handler) where TEvent : ProxyEvent => host.Events.Subscribe(name, handler);
         public IReadOnlyCollection<CommandInfo> Commands => host.Commands.All;
@@ -104,8 +107,33 @@ internal sealed partial class PluginHost(
     private EventBus Events => events;
     private Commands Commands => commands;
     private GameServer? Find(string name) => servers.TryGet(name, out var server) ? server : null;
+
+    private async Task<IGameServer> AddServerAsync(string name, IPEndPoint game, IPEndPoint agent, CancellationToken ct)
+    {
+        var server = servers.Add(name, game, agent);
+        LogAdded(server, game);
+        await events.PublishAsync(new ServerAdded(server), ct);
+        return server;
+    }
+
+    private async Task<bool> RemoveServerAsync(IGameServer target, CancellationToken ct)
+    {
+        if (target is not GameServer server) throw new ArgumentException("not a server of this proxy", nameof(target));
+        if (server == servers.Default) throw new InvalidOperationException("the default server cannot be removed");
+        if (server.Removed.IsCancellationRequested) return true;
+        if (await switcher.EmptyAsync(server, servers.All, ct) > 0) return false;
+        servers.Remove(server);
+        LogRemoved(server);
+        await events.PublishAsync(new ServerRemoved(server), ct);
+        return true;
+    }
+
     private ILogger CreateLogger(string name) => loggers.CreateLogger($"Plugin.{name}");
 
+    [LoggerMessage(LogLevel.Information, "added {Server} at {Address}")]
+    private partial void LogAdded(GameServer server, IPEndPoint address);
+    [LoggerMessage(LogLevel.Information, "removed {Server}")]
+    private partial void LogRemoved(GameServer server);
     [LoggerMessage(LogLevel.Information, "loaded plugin {Plugin}")]
     private partial void LogLoaded(string plugin);
     [LoggerMessage(LogLevel.Warning, "no plugin at {File}")]

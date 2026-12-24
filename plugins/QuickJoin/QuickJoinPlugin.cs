@@ -38,7 +38,7 @@ public sealed class QuickJoinPlugin : Plugin
 
     /// <summary>Null if nobody is playing anywhere there is room.</summary>
     private IGameServer? Busiest(IProxy proxy, IPlayer? except = null) => proxy.Servers
-        .Where(s => s.IsOnline && !_config.Exclude.Contains(s.Name, StringComparer.OrdinalIgnoreCase))
+        .Where(s => s is { IsOnline: true, IsOpen: true } && !_config.Exclude.Contains(s.Name, StringComparer.OrdinalIgnoreCase))
         .Select(s => (Server: s, Others: s.Players.Count(p => p != except)))
         .Where(s => s.Others > 0 && s.Others < s.Server.Slots - _config.KeepFree)
         .OrderByDescending(s => s.Others)
