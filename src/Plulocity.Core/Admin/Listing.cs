@@ -11,7 +11,7 @@ namespace Plulocity.Core.Admin;
 /// players and slots; only the map and mode text can be chosen. If this stops, the beacon
 /// goes back to reporting only itself.
 /// </summary>
-internal sealed partial class Listing(IGame game, ProxyConfig config, ServerRegistry servers, Roster roster, string secret, ILogger<Listing> log) : BackgroundService, IListing
+internal sealed partial class Listing(IGame game, ProxyConfig config, ServerRegistry servers, Roster roster, NetworkStatus status, string secret, ILogger<Listing> log) : BackgroundService, IListing
 {
     private const int MaxText = 64;
     private volatile string? _map, _mode;
@@ -29,7 +29,10 @@ internal sealed partial class Listing(IGame game, ProxyConfig config, ServerRegi
         {
             var slots = Math.Min(servers.All.Where(s => s.TakesPlayers).Sum(s => s.Slots), listing.SlotLimit ?? game.ListedSlots);
             var text = new StringBuilder().Append(Map ?? listing.Map).Append('\n').Append(Mode ?? listing.Mode).Append('\n');
-            foreach (var player in roster.Players.Where(p => !p.IsEmulated).DistinctBy(p => p.Id))
+            // A network can have more players than an entry has slots. Then it shows fewer, never more.
+            Player[] players = [.. roster.Players.Where(p => !p.IsEmulated).DistinctBy(p => p.Id).Take(slots)];
+            status.Listed = new ServerStatus(slots, [.. players.Select(p => p.Name)]);
+            foreach (var player in players)
                 text.Append(CultureInfo.InvariantCulture, $"{player.Id} {player.Ping} {player.Name}\n");
 
             var reply = await beacon.SendAsync("listing", stoppingToken, slots.ToString(CultureInfo.InvariantCulture), Encoding.Latin1.GetBytes(text.ToString()));

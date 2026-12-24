@@ -3,7 +3,7 @@
 # server themselves, so it needs no key and is never listed. Run in the folder of the original.
 set -euo pipefail
 there=../plulocity-t5test; mkdir -p $there/config $there/proxy
-change() { sed 's/plut5-/plut5t-/g; s/plulocity-t5$/plulocity-t5test/; s/172\.16\.245/172.16.248/g; s/\b295\([67]\)/297\1/g; s/10\.10\.1\.22:28955/127.0.0.1:29755/; s/127\.0\.0\.1:28955/127.0.0.1:29756/; s/28957/29757/' "$1"; }
+change() { sed 's/plut5-/plut5t-/g; s/plulocity-t5$/plulocity-t5test/; s/172\.16\.245/172.16.248/g; s/\b295\([67]\)/297\1/g; s/10\.10\.1\.22:28955/127.0.0.1:29755/; s/28955/29756/g; s/28957/29757/' "$1"; }
 change docker-compose.yml > $there/docker-compose.yml
 change proxy.json | sudo tee $there/config/proxy.json > /dev/null
 for name in alpha bravo; do [ -d $there/$name ] || sudo cp -a $name $there/$name; done

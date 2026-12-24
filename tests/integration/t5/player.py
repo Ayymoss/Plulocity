@@ -3,11 +3,11 @@ import re, socket, struct, time
 from fake_player import ask
 ALPHA, BRAVO = (29561, 29571), (29562, 29572); GATEWAY = "172.16.245.1"
 USERINFO, ENTITY, STATS, RESERVED = 0x718, 0x556C, 0x5CE49, 0x7C2E0
-def blob(qport, server_id, name, out=500, inc=900):
+def blob(qport, server_id, name, out=500, inc=900, emulated=True):  # not emulated: counted as a person. Only where nothing can be listed
     connection = bytearray(ENTITY - USERINFO); info = rf"\name\{name}\rate\25000\snaps\20\protocol\1046\qport\{qport}".encode(); connection[:len(info)] = info
     stats = bytearray(RESERVED - STATS); struct.pack_into("<ii", stats, 0x7C278 - STATS, -1, 0xF)
     body = struct.pack("<7i", out, inc, 0, qport, server_id, 10_000_000 + qport, 0) + struct.pack("<4s4sH6x", b"\4\0\0\0", socket.inet_aton(GATEWAY), 9) + bytes(connection) + bytes(stats)
-    body += bytes(-(len(body)) % 4); return struct.pack("<3i24x", 0x31433554, len(body) + 36, 1) + body
+    body += bytes(-(len(body)) % 4); return struct.pack("<3i24s", 0x31433554, len(body) + 36, emulated, b"" if emulated else b"127.0.0.1:1") + body
 class Player:
     def __init__(s, qport, port, server_id, out=500, inc=900):
         s.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.go(port); s.qport, s.server_id, s.sequence, s.ack, s.reliable = qport, server_id, inc + 1, out - 1, 0; s.parts, s.states, s.log, s.packets = {}, 0, [], 0

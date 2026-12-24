@@ -21,7 +21,7 @@ public sealed class T5Multiplayer : IGame
     // With more, creating the session fails and nobody can join.
     public int ListedSlots => 18;
 
-    public IStatusProtocol Status { get; } = new Quake3Status();
+    public IStatusProtocol Status { get; } = new T5Status();
     public IAdminProtocol Admin { get; } = new T4Admin("Plutonium T5 Multiplayer");
 
     public IEnvelope NewEnvelope() => new T5Envelope();

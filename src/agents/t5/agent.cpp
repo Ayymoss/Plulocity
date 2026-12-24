@@ -1,5 +1,6 @@
 // Plulocity agent for Black Ops multiplayer servers.
 #include "console.h"
+#include "listing.h"
 #include "startup.h"
 
 namespace {
@@ -15,6 +16,7 @@ struct agent final : agent_base {
         if (!start(i)) return;
         offer_console();
         requests["session"] = session;
+        if (!env("PLULOCITY_LISTING").empty()) offer_listing();
     }
 } instance;
 

@@ -19,17 +19,21 @@ class Door:
     """Answers greetings and says what its session is, as the listed server and its agent do."""
     def __init__(self):
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); self.sock.bind(DOOR); self.got = []; self.receiver = 0x1000
-        self.agent = socket.create_server(("127.0.0.1", 29773)); self.last = None
+        self.agent = socket.create_server(("127.0.0.1", 29773)); self.last = None; self.listing = None
         for work in (self.greet, self.answer): threading.Thread(target=work, daemon=True).start()
     def greet(self):
         while True:
             data, self.last = self.sock.recvfrom(4096); self.got.append(data)
-            if data[:4] == OOB: self.sock.sendto(OOB + b"infoResponse", self.last); continue
+            if data[:4] == OOB: self.sock.sendto(OOB + b"infoResponse\nhostname\\Test\\mapname\\mp_nuked\\clients\\0\\com_maxclients\\18\\pure\\0", self.last); continue
             if data[0] == 1: self.receiver += 1
             self.sock.sendto(bytes([{1: 2, 3: 4, 13: 12}[data[0]], 2]) + self.receiver.to_bytes(2, "little") + b"hi", self.last)
     def answer(self):
         while True:
-            with self.agent.accept()[0] as s: s.recv(500); s.sendall(b"ok 8 \n" + SESSION)
+            with self.agent.accept()[0] as s:
+                data = s.recv(65536); head, _, body = data.partition(b"\n"); _, command, argument, size = head.decode().split(" ")
+                while len(body) < int(size): body += s.recv(65536)
+                if command == "listing": self.listing = int(argument), body.decode().split("\n")[2:-1]
+                s.sendall(b"ok 8 \n" + SESSION if command == "session" else b"ok 0 \n")
 
 
 class Wrapped:
@@ -66,6 +70,26 @@ def say(p, number, text):
         p.sock.send(struct.pack("<IHBii", p.sequence, p.qport & 0xFFFF, p.server_id & 255, p.ack, p.reliable) + b"\0\x1a" + struct.pack("<i", number) + text.encode() + b"\0"); p.sequence += 1; time.sleep(.02)
 
 
+def listing(door):
+    """More people than an entry has slots. The listed server is the stand-in, so none of this goes anywhere."""
+    crowd = []
+    for i in range(20):
+        c = Wrapped(); c.greet(); q = 31000 + i; ask(ALPHA[1], "import", payload=t.blob(q, 7, f"Person{i}", emulated=False)); p = t.Player(q, ALPHA[0], 7); p.sock.close(); p.sock = c; crowd.append(p)
+        for other in crowd: other.tick(); other.read()
+    def run(seconds):
+        end = time.time() + seconds
+        while time.time() < end:
+            for p in crowd: p.tick(); p.read()
+            time.sleep(.03)
+    def query():
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s: s.settimeout(1); s.sendto(OOB + b"getinfo x", PROXY); return s.recv(900)
+    run(8); slots, lines = door.listing; names = [l.split(" ", 2)[2] for l in lines]
+    check(slots == 18 and len(names) == 18 and len(set(names)) == 18, f"20 people are listed as 18 of 18, never more ({len(names)} of {slots})"); check(b"\\clients\\18\\com_maxclients\\18\\pure\\0" in query(), "a query gets the same numbers")
+    for p in crowd[3:]: ask(ALPHA[1], "release", str(p.qport))
+    del crowd[3:]; run(12); slots, lines = door.listing; check(slots == 18 and sorted(l.split(" ", 2)[2] for l in lines) == ["Person0", "Person1", "Person2"], f"after most leave, only those still on ({len(lines)})"); check(b"\\clients\\3\\" in query(), "and so does a query")
+    for p in crowd: ask(ALPHA[1], "release", str(p.qport))
+
+
 def docker(command, *options): subprocess.run(["docker", command, *options, "plut5t-proxy"], capture_output=True)
 
 
@@ -93,6 +117,7 @@ def main():
     print(ask(ALPHA[1], "import", payload=t.blob(q, 7, "Traveller"))[:2]); p = t.Player(q, ALPHA[0], 7); p.sock.close(); p.sock = s; p.seen = 0
     check(enter(p, ALPHA, q), "in the game on alpha")
     roster = ask(ALPHA[1], "roster")[2]; check(b"democlient" not in roster and b"Traveller" in roster, "the roster has people only")
+    p.run(6); check(door.listing == (18, []), "emulated players are not listed, and 48 slots are listed as 18")
     p.sock.send(struct.pack("<IHBii", p.sequence + 50, q & 0xFFFF, p.server_id, p.ack, p.reliable)); p.run(1); check(t.me(ALPHA, q) is not None, "a packet that would crash the server is refused")
     door.sock.sendto(b"\x05\x02\0\0bye", door.last); n = len(s.replies); p.run(.5); check(len(s.replies) > n, "the listed server giving up on them changes nothing")
 
@@ -118,7 +143,7 @@ def main():
 
     # Straight back in from the same port, as after a crash.
     time.sleep(1.3); s.tag = os.urandom(8); s.n = 0; s.replies.clear(); s.greet(); s.send(OOB + b"moddl_list"); r = s.hears(); check(r and r[4:16] == b"moddl_list_r" and s.replies[-1][2] == s.tag, "coming back from the same port works")
-    ask(ALPHA[1], "release", str(q)); print("PASS" if not failures else f"FAIL {len(failures)}")
+    ask(ALPHA[1], "release", str(q)); listing(door); print("PASS" if not failures else f"FAIL {len(failures)}")
 
 
 main()

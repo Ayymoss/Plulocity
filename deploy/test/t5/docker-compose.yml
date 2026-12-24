@@ -32,7 +32,7 @@ services:
     networks: { default: { ipv4_address: 172.16.245.100 } }
     ports: ["${LAN_ADDRESS:-127.0.0.1}:28955:28955/udp", "127.0.0.1:29573:29573/tcp"]
     volumes: ["/opt/game-files/T5ServerFiles:/home/plutainer/gamefiles:ro", "./online:/home/plutainer/app"]
-    environment: { PLUTAINER_GAME: t5mp, PLUTAINER_CONFIG_FILE: dedicated.cfg, PLUTAINER_PORT: "28955", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: "${PLUTONIUM_T5_MP:-missing}", PLULOCITY_AGENT_PORT: "29573", PLULOCITY_SERVER_NUMBER: "3", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
+    environment: { PLUTAINER_GAME: t5mp, PLUTAINER_CONFIG_FILE: dedicated.cfg, PLUTAINER_PORT: "28955", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: "${PLUTONIUM_T5_MP:-missing}", PLULOCITY_AGENT_PORT: "29573", PLULOCITY_SERVER_NUMBER: "3", PLULOCITY_LISTING: "1", PLULOCITY_LISTING_DEBUG_FILE: "${LISTING_DEBUG_FILE:-}", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
 
   # Give it a build of the proxy in ./proxy.
   proxy:

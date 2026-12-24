@@ -150,7 +150,7 @@ internal sealed partial class Relay(
                 var length = await session.Upstream.ReceiveFromAsync(buffer, SocketFlags.None, from, ct);
                 if (door.IsUsed && from.Equals(door.Address))
                 {
-                    if (session.Envelope?.FromFrontDoor(buffer.AsSpan(0, length)) == true) _listener.SendTo(buffer.AsSpan(0, length), SocketFlags.None, session.ClientAddress);
+                    if (session.Envelope?.FromFrontDoor(buffer.AsSpan(0, length)) == true) _listener.SendTo(status.RewriteForFrontDoor(buffer.AsMemory(0, length)).Span, SocketFlags.None, session.ClientAddress);
                     continue;
                 }
                 // Drop anything not from the current backend: strays from the previous

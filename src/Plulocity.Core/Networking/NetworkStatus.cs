@@ -38,6 +38,12 @@ internal sealed class NetworkStatus(IGame game, ProxyConfig config, ServerRegist
         catch (SocketException) { return null; }
     }
 
+    /// <summary>What the server list entry says, once it says anything.</summary>
+    public ServerStatus? Listed { get; set; }
+
+    /// <summary>Has the front door answer queries with what the server list says. Returns anything else unchanged.</summary>
+    public ReadOnlyMemory<byte> RewriteForFrontDoor(ReadOnlyMemory<byte> packet) => Listed is { } listed ? game.Status.Replace(packet, listed) : packet;
+
     /// <summary>Puts network totals into a server's query reply. Returns anything else unchanged.</summary>
     public ReadOnlyMemory<byte> Rewrite(ReadOnlyMemory<byte> packet) => _total is { } total ? game.Status.Replace(packet, total) : packet;
 }
