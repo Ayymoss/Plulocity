@@ -33,6 +33,9 @@ internal sealed class Player(string id, string name, Session session, Switcher s
     public async Task<bool> SendMessageAsync(string text, CancellationToken cancellationToken = default) =>
         IsConnected && await _session.Server.Agent.SendAsync("tell", cancellationToken, QPort, Encoding.Latin1.GetBytes(text)) is AgentOk;
 
+    public async Task<bool> SendToScriptsAsync(string channel, string text, CancellationToken cancellationToken = default) =>
+        IsConnected && await ScriptChannel.SendAsync(_session.Server.Agent, QPort, channel, text, cancellationToken);
+
     public async Task<bool> DisconnectAsync(string reason, CancellationToken cancellationToken = default) =>
         IsConnected && await _session.Server.Agent.SendAsync("kick", cancellationToken, QPort, Encoding.Latin1.GetBytes(reason)) is AgentOk;
 

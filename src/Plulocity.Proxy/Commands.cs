@@ -28,6 +28,7 @@ internal sealed partial class Commands(Relay relay, ServerRegistry servers, Even
     private async Task PollAsync(GameServer server, CancellationToken ct)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(200));
+        var messages = new Dictionary<string, Task>(); // the last one about each player
         while (await timer.WaitForNextTickAsync(ct))
         {
             // Announced only once its map and slots are known.
@@ -47,8 +48,27 @@ internal sealed partial class Commands(Relay relay, ServerRegistry servers, Even
 
             // Not awaited: one player's slow command must not hold up everyone else's.
             foreach (var line in Encoding.Latin1.GetString(typed).Split('\n', StringSplitOptions.RemoveEmptyEntries))
-                _ = RunAsync(server, line.Split(' ', StringSplitOptions.RemoveEmptyEntries), ct);
+            {
+                // "@ connection-id-or-dash channel text" is from a script
+                if (line.Split(' ', 4) is ["@", var about, var channel, var text])
+                    messages[about] = PublishAsync(messages.GetValueOrDefault(about, Task.CompletedTask), server, about, channel, text, ct);
+                else _ = RunAsync(server, line.Split(' ', StringSplitOptions.RemoveEmptyEntries), ct);
+            }
+            foreach (var (about, last) in messages) if (last.IsCompleted) messages.Remove(about);
         }
+    }
+
+    private async Task PublishAsync(Task previous, GameServer server, string about, string channel, string text, CancellationToken ct)
+    {
+        await previous.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        Player? player = null;
+        if (short.TryParse(about, CultureInfo.InvariantCulture, out var qport))
+        {
+            // A script can greet someone before the proxy has noticed they are in.
+            for (var i = 0; (player = relay.Find(server, qport)?.Player) is null && i < 30; i++) await Task.Delay(100, ct);
+            if (player is null) { LogMessageLost(server, channel); return; }
+        }
+        await events.PublishAsync(new ScriptMessage(server, player, channel, text), ct);
     }
 
     /// <summary>A server forgets the commands when it restarts.</summary>
@@ -82,6 +102,8 @@ internal sealed partial class Commands(Relay relay, ServerRegistry servers, Even
     private partial void LogFailed(Exception exception, string plugin, string command);
     [LoggerMessage(LogLevel.Warning, "/{Command} could not be added on {Server}: {Reason}")]
     private partial void LogNotRegistered(string command, GameServer server, string reason);
+    [LoggerMessage(LogLevel.Warning, "{Server} sent a script message on {Channel} about someone who has gone")]
+    private partial void LogMessageLost(GameServer server, string channel);
     [LoggerMessage(LogLevel.Warning, "{Server} is down")]
     private partial void LogDown(GameServer server);
     [LoggerMessage(LogLevel.Information, "{Server} is back")]

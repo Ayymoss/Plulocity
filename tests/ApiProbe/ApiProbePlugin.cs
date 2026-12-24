@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using Microsoft.Extensions.Logging;
 using Plulocity.Api;
@@ -9,6 +10,18 @@ public sealed partial class ApiProbePlugin : Plugin
 {
     private ILogger _log = null!;
     private string? _next;
+    private bool _carry;
+    private readonly ConcurrentDictionary<(string? Player, string Channel), TaskCompletionSource<string>> _waiting = new();
+    private readonly ConcurrentDictionary<string, string?> _points = new();
+
+    /// <summary>Sends a script something and waits for its answer. Null if none comes in time.</summary>
+    private async Task<string?> AskAsync(IPlayer player, string channel, string text, string answerChannel, CancellationToken ct)
+    {
+        var answer = _waiting[(player.Id, answerChannel)] = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (!await player.SendToScriptsAsync(channel, text, ct)) return null;
+        try { return await answer.Task.WaitAsync(TimeSpan.FromSeconds(2), ct); }
+        catch (TimeoutException) { return null; }
+    }
 
     public override string Name => "ApiProbe";
 
@@ -28,8 +41,16 @@ public sealed partial class ApiProbePlugin : Plugin
                 ServerUp s => $"{s.Server.Name} slots={s.Server.Slots}",
                 ServerDown s => s.Server.Name,
                 PlayerMoved p => $"{p.Player.Name} {p.From.Name}->{p.To.Name}",
+                ScriptMessage m => $"{m.Server.Name} {m.Player?.Name ?? "-"} {m.Channel} {m.Text}",
                 _ => "",
             });
+            if (e is ScriptMessage { Player: var about, Channel: var channel, Text: var said } && _waiting.TryRemove((about?.Id, channel), out var waiting)) waiting.TrySetResult(said);
+
+            // What a plugin that carries points between servers would do.
+            if (_carry && e is PlayerMoving leaving) _points[leaving.Player.Id] = await AskAsync(leaving.Player, "points_get", "1", "points", ct);
+            if (_carry && e is PlayerMoved arrived && _points.TryRemove(arrived.Player.Id, out var points) && points is not null)
+                await arrived.Player.SendToScriptsAsync("points_set", points, ct);
+
             // What a balancing plugin would do.
             if (e is MatchEnded { Server: var from } && _next is { } name && proxy.FindServer(name) is { } to)
                 foreach (var player in from.Players) _ = player.MoveToAsync(to, CancellationToken.None);
@@ -37,14 +58,14 @@ public sealed partial class ApiProbePlugin : Plugin
         proxy.RegisterCommand("probe", "test tool", async (call, ct) =>
         {
             string answer;
-            try { answer = await RunAsync(proxy, call.Arguments, ct); }
+            try { answer = await RunAsync(proxy, call.Arguments, call.Player, ct); }
             catch (Exception e) when (e is ArgumentException or InvalidOperationException) { answer = $"{e.GetType().Name}: {e.Message}"; }
             await call.ReplyAsync($"probe {answer}", ct);
         });
         return ValueTask.CompletedTask;
     }
 
-    private async Task<string> RunAsync(IProxy proxy, IReadOnlyList<string> words, CancellationToken ct)
+    private async Task<string> RunAsync(IProxy proxy, IReadOnlyList<string> words, IPlayer player, CancellationToken ct)
     {
         switch (words)
         {
@@ -55,6 +76,20 @@ public sealed partial class ApiProbePlugin : Plugin
             case ["open", var name]: proxy.FindServer(name)!.IsOpen = true; return "opened";
             case ["close", var name]: proxy.FindServer(name)!.IsOpen = false; return "closed";
             case ["next", var name]: _next = name == "none" ? null : name; return "next set";
+            case ["echo"]:
+                const string odd = "{\"a\": \"b\\c\", \"n\": [1, 2]}  two  spaces ; %s ^1é";
+                return $"same={await AskAsync(player, "probe", odd, "echo", ct) == odd} long={await AskAsync(player, "probe", new string('x', 1000), "echo", ct) == new string('x', 1000)}";
+            case ["burst"]:
+                for (var i = 0; i < 20; i++) await player.SendToScriptsAsync("probe", $"burst{i}", ct);
+                return "sent 20";
+            case ["flood"]:
+                var accepted = 0;
+                while (accepted < 100 && await player.SendToScriptsAsync("nobody_reads_this", "x", ct)) accepted++;
+                return $"accepted={accepted}";
+            case ["server", var name, var channel]: return $"delivered={await proxy.FindServer(name)!.SendToScriptsAsync(channel, "to the server", ct)}";
+            case ["points"]: return $"points={await AskAsync(player, "points_get", "1", "points", ct)}";
+            case ["add"]: return $"delivered={await player.SendToScriptsAsync("points_add", "1", ct)}";
+            case ["carry", var on]: _carry = on == "on"; return $"carry={_carry}";
             case ["servers"]: return string.Join(' ', proxy.Servers.Select(s => $"{s.Name}:{(s.IsOnline ? "up" : "down")}:{s.Slots}:{s.Players.Count}"));
             default: return "what?";
         }

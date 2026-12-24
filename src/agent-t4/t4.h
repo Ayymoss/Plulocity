@@ -110,6 +110,24 @@ inline const char* client_connect(int n, std::int32_t script_id) {
     return reinterpret_cast<const char*(__cdecl*)(int, std::int32_t)>(target)(n, script_id);
 }
 
+// Script function arguments and results. A missing or unsuitable argument ends the calling
+// script with an error, by a long jump: have no C++ objects alive when asking for one.
+inline const char* script_argument(int n) {
+    std::uint32_t eax = 0, ecx = static_cast<std::uint32_t>(n), edx = 0x656350;
+    asm volatile("pushl %%ecx\n\tcall *%%edx\n\taddl $4, %%esp" : "+a"(eax), "+c"(ecx), "+d"(edx) : : "ebx", "esi", "edi", T4_CLOBBERS);
+    return eax ? reinterpret_cast<const char*>(at<std::uint32_t>(0xF66B3B8) + eax * 12 + 4) : "";
+}
+
+inline void script_return(const char* text) {
+    std::uint32_t eax = 0, ecx = reinterpret_cast<std::uint32_t>(text), edx = 0x656BD0;
+    asm volatile("pushl %%ecx\n\tcall *%%edx\n\taddl $4, %%esp" : "+a"(eax), "+c"(ecx), "+d"(edx) : : "ebx", "esi", "edi", T4_CLOBBERS);
+}
+
+inline void script_return(int value) {
+    std::uint32_t eax = 0, ecx = static_cast<std::uint32_t>(value), edx = 0x656A10;
+    asm volatile("pushl %%ecx\n\tcall *%%edx\n\taddl $4, %%esp" : "+a"(eax), "+c"(ecx), "+d"(edx) : : "ebx", "esi", "edi", T4_CLOBBERS);
+}
+
 inline void send_command(std::uint8_t* c, const char* text) {
     std::uint32_t eax = reinterpret_cast<std::uint32_t>(c), ecx = reinterpret_cast<std::uint32_t>(text), edx = 0x57D690;
     static const char format[] = "%s";

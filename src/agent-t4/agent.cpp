@@ -42,11 +42,18 @@ struct reply { bool ok; std::string text; std::vector<std::uint8_t> payload; };
 
 reply fail(std::string why) { return {false, std::move(why), {}}; }
 
+constexpr std::size_t max_events = 1024;
 std::vector<std::string> events;  // main thread only
 int match_number;                 // likewise
 bool match_over;                  // likewise
 bool synthetic[64];               // likewise, by slot
 std::deque<std::string> commands;  // likewise, those passed to the proxy; a deque so their text stays put
+constexpr int whole_server = 64;  // after the player slots
+constexpr std::size_t max_waiting = 1024, max_script_text = 1000;
+constexpr int max_unread = 64;  // per channel
+struct script_message { std::string channel, text; };
+std::deque<script_message> for_scripts[whole_server + 1];  // main thread only
+
 DWORD started_at;                 // tells the proxy when this is a new process
 
 // ---- players still on their previous server's map ----
@@ -205,6 +212,7 @@ reply import_client(const std::vector<std::uint8_t>& payload, const std::string&
     if (slot < 0) return fail("server is full");
 
     arrivals[slot] = {};
+    for_scripts[slot].clear();
     auto* c = t4::client(slot);
     std::memset(c, 0, t4::client_size);
     std::memcpy(c + t4::cl::userinfo, b.connection, sizeof b.connection);
@@ -306,7 +314,7 @@ reply set_listing(const std::string& slots, const std::vector<std::uint8_t>& pay
 }
 
 void __cdecl on_player_command(int client_num) {
-    if (client_num < 0 || client_num >= t4::max_clients() || events.size() >= 256) return;
+    if (client_num < 0 || client_num >= t4::max_clients() || events.size() >= max_events) return;
     std::string text = std::to_string(t4::chan(t4::client(client_num)).qport);
     for (int i = 0; i < t4::argc() && i < 10; ++i) text += std::string(" ") + t4::argv(i);
     for (auto& ch : text) if (static_cast<unsigned char>(ch) < ' ') ch = ' ';
@@ -345,6 +353,65 @@ reply register_command(const std::string& name) {
     return {true, "", {}};
 }
 
+// ---- messages between game scripts and proxy plugins ----
+//
+//   [player] plulocity_send(channel, text)     returns 1, or 0 if it could not be sent
+//   [player] plulocity_receive(channel)        returns the next text, or undefined
+//
+// Messages wait until a script asks for them, so none are missed while someone is loading.
+
+bool valid_channel(const std::string& name) {
+    return !name.empty() && name.size() <= 32 && name.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_") == std::string::npos;
+}
+
+std::string one_line(std::string text) {
+    for (auto& ch : text) if (static_cast<unsigned char>(ch) < ' ') ch = ' ';
+    return text.substr(0, max_script_text);
+}
+
+void script_send(int slot) {
+    const char* channel = t4::script_argument(0);
+    const char* text = t4::script_argument(1);
+    const bool sent = valid_channel(channel) && events.size() < max_events;
+    if (sent) events.push_back("@ " + (slot == whole_server ? "-" : std::to_string(t4::chan(t4::client(slot)).qport)) + " " + channel + " " + one_line(text));
+    t4::script_return(sent ? 1 : 0);
+}
+
+void script_receive(int slot) {
+    const char* channel = t4::script_argument(0);
+    auto& waiting = for_scripts[slot];
+    const auto found = std::find_if(waiting.begin(), waiting.end(), [&](const auto& m) { return m.channel == channel; });
+    if (found == waiting.end()) return;  // no result is undefined
+    t4::script_return(found->text.c_str());
+    waiting.erase(found);
+}
+
+bool is_player(pluto::entref who) { return who.kind == 0 && who.number < t4::max_clients(); }
+void __cdecl script_send_function() { script_send(whole_server); }
+void __cdecl script_receive_function() { script_receive(whole_server); }
+void __cdecl script_send_method(pluto::entref who) { if (is_player(who)) script_send(who.number); }
+void __cdecl script_receive_method(pluto::entref who) { if (is_player(who)) script_receive(who.number); }
+
+// "<connection id, or - for the whole server>,<channel>", with the text as payload.
+reply script_deliver(const std::string& to, const std::vector<std::uint8_t>& payload) {
+    const auto comma = to.find(',');
+    if (comma == std::string::npos || !valid_channel(to.substr(comma + 1))) return fail("bad channel");
+    if (payload.size() > max_script_text) return fail("too long");
+    int slot = whole_server;
+    if (to.substr(0, comma) != "-") {
+        auto* c = find_client(to.substr(0, comma), t4::cs_connected);
+        if (!c) return fail("no such client");
+        slot = slot_of(c);
+    }
+    const auto channel = to.substr(comma + 1);
+    auto& waiting = for_scripts[slot];
+    // Per channel, so that one nobody reads does not hold up the rest.
+    const auto unread = std::count_if(waiting.begin(), waiting.end(), [&](const auto& m) { return m.channel == channel; });
+    if (unread >= max_unread || waiting.size() >= max_waiting) return fail("no script is reading its messages");
+    waiting.push_back({channel, one_line(std::string(payload.begin(), payload.end()))});
+    return {true, "", {}};
+}
+
 reply handle(const request& r) {
     if (!t4::running()) return fail("no map running");
     if (r.command == "status") return status();
@@ -358,6 +425,7 @@ reply handle(const request& r) {
         t4::drop_client(c, "EXE_DISCONNECTED");
         return {true, "", {}};
     }
+    if (r.command == "script") return script_deliver(r.arg, r.payload);
     if (r.command == "log") return read_log(r.arg);
     if (r.command == "register") return register_command(r.arg);
     if (r.command == "kick") {
@@ -423,7 +491,7 @@ void __cdecl on_frame() {
     watch_match();
     // A freed slot may next go to someone joining normally.
     for (int i = 0; t4::running() && i < t4::max_clients(); ++i) {
-        if (t4::field<int>(t4::client(i), t4::cl::state) < t4::cs_connected) { arrivals[i] = {}; synthetic[i] = false; real_address[i][0] = 0; }
+        if (t4::field<int>(t4::client(i), t4::cl::state) < t4::cs_connected) { arrivals[i] = {}; synthetic[i] = false; real_address[i][0] = 0; for_scripts[i].clear(); }
         else if (never_showed_up(i) && t4::time() - arrivals[i].imported_at > arrival_grace_ms) t4::drop_client(t4::client(i), "EXE_DISCONNECTED");
     }
 
@@ -542,6 +610,10 @@ struct agent final : pluto::plugin {
             if (!redirect_call(call, 0x56E5A0, reinterpret_cast<void*>(&status_address))) i->log()->warn("plulocity: status will show the proxy's address");
         job_done = CreateEventA(nullptr, TRUE, FALSE, nullptr);
         started_at = GetTickCount();
+        i->gsc()->add_function("plulocity_send", script_send_function);
+        i->gsc()->add_function("plulocity_receive", script_receive_function);
+        i->gsc()->add_method("plulocity_send", script_send_method);
+        i->gsc()->add_method("plulocity_receive", script_receive_method);
         i->schedule()->on_frame(on_frame, 0);
         CloseHandle(CreateThread(nullptr, 0, listen_thread, reinterpret_cast<void*>(static_cast<std::uintptr_t>(port)), 0, nullptr));
         if (!env("PLULOCITY_LISTING").empty()) {

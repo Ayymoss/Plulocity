@@ -95,6 +95,17 @@ public interface IGameServer
 
     /// <summary>Who is on it.</summary>
     IReadOnlyCollection<IPlayer> Players { get; }
+
+    /// <summary>
+    /// Sends text to the game scripts on this server. A script collects it with
+    /// <c>plulocity_receive(channel)</c>. Returns false if it could not be delivered,
+    /// such as when no script has collected the last 64 messages on the channel.
+    /// </summary>
+    /// <param name="channel">Lower case letters, digits and underscores, so scripts can tell messages apart.</param>
+    /// <param name="text">One line of at most 1000 characters.</param>
+    /// <param name="cancellationToken">Gives up.</param>
+    /// <exception cref="ArgumentException">The channel or text is not valid.</exception>
+    Task<bool> SendToScriptsAsync(string channel, string text, CancellationToken cancellationToken = default);
 }
 
 /// <summary>Someone in the game. The same object stays with them as they move between servers.</summary>
@@ -126,6 +137,17 @@ public interface IPlayer
 
     /// <summary>Shows them a line of text. Returns false if they are not able to see it, such as while loading.</summary>
     Task<bool> SendMessageAsync(string text, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Sends text to the game scripts about this player, on the server they are on. A script collects it with
+    /// <c>player plulocity_receive(channel)</c>; it waits while they load. Returns false if it could not be delivered,
+    /// such as when no script has collected the last 64 messages on the channel.
+    /// </summary>
+    /// <param name="channel">Lower case letters, digits and underscores, so scripts can tell messages apart.</param>
+    /// <param name="text">One line of at most 1000 characters.</param>
+    /// <param name="cancellationToken">Gives up.</param>
+    /// <exception cref="ArgumentException">The channel or text is not valid.</exception>
+    Task<bool> SendToScriptsAsync(string channel, string text, CancellationToken cancellationToken = default);
 
     /// <summary>Removes them from the network with a message.</summary>
     Task<bool> DisconnectAsync(string reason, CancellationToken cancellationToken = default);

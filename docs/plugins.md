@@ -44,9 +44,10 @@ Install it as `plugins/Welcome/Welcome.dll` next to the proxy: the folder and th
 | `player.SendMessageAsync(text)`, `player.DisconnectAsync(reason)` | Talk to or remove someone |
 | `Proxy.AddServerAsync(name, game, agent)`, `Proxy.RemoveServerAsync(server)` | Add and remove servers while the proxy runs. Removing moves the players first |
 | `server.IsOpen` | Set to false to stop new players going there, such as before an update |
+| `player.SendToScriptsAsync(channel, text)`, `server.SendToScriptsAsync(channel, text)` | Talk to game scripts, see below |
 | `Proxy.RegisterCommand(name, description, handler)` | Add a console command on every server. `/commands` lists them |
 | `Proxy.Listing.Map`, `.Mode` | Set the text of the server list entry. Counts are always real |
-| `Proxy.Subscribe<T>(handler)` | React to `ChoosingServer`, `PlayerJoined`, `PlayerMoving`, `PlayerMoved`, `PlayerLeft`, `PlayerRestored`, `MatchEnded`, `MatchStarted`, `ServerAdded`, `ServerRemoved`, `ServerDown`, `ServerUp` |
+| `Proxy.Subscribe<T>(handler)` | React to `ChoosingServer`, `PlayerJoined`, `PlayerMoving`, `PlayerMoved`, `PlayerLeft`, `PlayerRestored`, `MatchEnded`, `MatchStarted`, `ScriptMessage`, `ServerAdded`, `ServerRemoved`, `ServerDown`, `ServerUp` |
 
 `ChoosingServer` decides where someone new goes. `PlayerMoving` can refuse a move.
 
@@ -60,6 +61,44 @@ proxy.Subscribe<MatchEnded>((ended, _) =>
 });
 ```
 
+## Talking to game scripts
+
+The agent adds two script functions. Call them on a player, or on nothing for the whole server:
+
+```c
+[player] plulocity_send(channel, text)      // 1, or 0 if it could not be sent
+[player] plulocity_receive(channel)         // the next text, or undefined
+```
+
+A script on each server, in Plutainer's `scripts` folder:
+
+```c
+run() // threaded on each player
+{
+    self endon("disconnect");
+    for (;;)
+    {
+        if (isDefined(self plulocity_receive("points_get"))) self plulocity_send("points", self.points);
+        text = self plulocity_receive("points_set");
+        if (isDefined(text)) self.points = int(text);
+        wait 0.05;
+    }
+}
+```
+
+The plugin's side:
+
+```csharp
+proxy.Subscribe<ScriptMessage>((message, _) => { /* message.Player, .Channel, .Text */ return ValueTask.CompletedTask; });
+proxy.Subscribe<PlayerMoved>(async (moved, ct) => await moved.Player.SendToScriptsAsync("points_set", "10", ct));
+```
+
+- Messages wait until a script asks, so you can send to a player who is still loading. Up to 64 wait per channel.
+- To carry something between servers, ask for it on `PlayerMoving`, and wait briefly for the answer before returning. Set it on `PlayerMoved`. `tests/ApiProbe` does this.
+- Text is one line of at most 1000 characters. JSON is fine.
+- Only one script should read a channel. Give each plugin its own channel names.
+- A script that uses these functions does not load on a server without the agent.
+
 ## Good to know
 
 - The proxy waits for event handlers, up to 5 seconds each. Do not await slow work in them, least of all in `ChoosingServer`, which holds up all traffic.
@@ -68,6 +107,6 @@ proxy.Subscribe<MatchEnded>((ended, _) =>
 - `player.Id` is text, because games number their players differently. Do not assume it is a number.
 - The proxy remembers servers a plugin added, so players on them stay connected if it restarts. It does not start or stop the servers themselves.
 - Give every T4 server its own `PLULOCITY_SERVER_NUMBER`, 0 to 15. It lets the servers tell whether a player has loaded their map yet.
-- Moving a player does not carry over score, weapons or money yet.
+- Moving a player does not carry over score, weapons or money by itself. A plugin can, with a script on each server.
 
 `plugins/ServerCommand` and `plugins/QuickJoin` in this repository are complete examples, built with nothing but this API.

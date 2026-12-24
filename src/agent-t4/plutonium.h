@@ -23,11 +23,19 @@ struct client_command {
     virtual void add(const char* name, void(__cdecl* callback)(int client_num)) = 0;
 };
 
+// Who a script method was called on.
+struct entref { std::uint16_t number, kind; };
+
+struct gsc {
+    virtual void add_method(const char* name, void(__cdecl* callback)(entref)) = 0;
+    virtual void add_function(const char* name, void(__cdecl* callback)()) = 0;
+};
+
 struct iinterface {
     virtual void destroy(unsigned flags) = 0;
     virtual void* callbacks() = 0;
     virtual client_command* commands() = 0;
-    virtual void* gsc() = 0;
+    virtual pluto::gsc* gsc() = 0;
     virtual logging* log() = 0;
     virtual scheduler* schedule() = 0;
 };

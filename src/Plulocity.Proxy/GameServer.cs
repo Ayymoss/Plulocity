@@ -72,6 +72,9 @@ internal sealed class GameServer(string name, ServerConfig config, string secret
         return (started, ended);
     }
 
+    public Task<bool> SendToScriptsAsync(string channel, string text, CancellationToken cancellationToken = default) =>
+        ScriptChannel.SendAsync(Agent, "-", channel, text, cancellationToken);
+
     public string Name => name;
     public IPEndPoint EndPoint => config.Game;
     public IPEndPoint AgentEndPoint => config.Agent;
