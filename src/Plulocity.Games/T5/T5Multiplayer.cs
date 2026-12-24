@@ -25,6 +25,7 @@ public sealed class T5Multiplayer : IGame
     public IAdminProtocol Admin { get; } = new T4Admin("Plutonium T5 Multiplayer");
 
     public IEnvelope NewEnvelope() => new T5Envelope();
+    public IEnvelope? RestoreEnvelope(ReadOnlySpan<byte> state) => T5Envelope.Restore(state);
 
     public ClientPacket ReadClient(ReadOnlySpan<byte> packet)
     {

@@ -33,6 +33,7 @@ public static class ProxyHost
             .AddSingleton<EventBus>()
             .AddSingleton<Permissions>()
             .AddSingleton(s => ActivatorUtilities.CreateInstance<FrontDoor>(s, secret))
+            .AddSingleton<RememberedEnvelopes>()
             .AddSingleton<Relay>()
             .AddSingleton<Switcher>()
             .AddSingleton<Roster>()

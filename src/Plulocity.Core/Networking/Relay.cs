@@ -14,7 +14,7 @@ namespace Plulocity.Core.Networking;
 /// upstream socket, so a backend tells clients apart by source port.
 /// </summary>
 internal sealed partial class Relay(
-    IGame game, FrontDoor door, ProxyConfig config, ServerRegistry servers, NetworkStatus status, PacketCapture capture, EventBus events, ILogger<Relay> log) : BackgroundService
+    IGame game, FrontDoor door, RememberedEnvelopes remembered, ProxyConfig config, ServerRegistry servers, NetworkStatus status, PacketCapture capture, EventBus events, ILogger<Relay> log) : BackgroundService
 {
     private const int MaxDatagram = 65535, MaxSessions = 2048;
     private static readonly TimeSpan QueryTimeout = TimeSpan.FromSeconds(15), PlayerTimeout = TimeSpan.FromSeconds(90);
@@ -42,7 +42,19 @@ internal sealed partial class Relay(
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         LogListening(config.Listen, servers.Default);
-        await Task.WhenAll(ReceiveAsync(stoppingToken), SweepAsync(stoppingToken));
+        if (door.IsUsed) remembered.Load();
+        await Task.WhenAll(ReceiveAsync(stoppingToken), SweepAsync(stoppingToken), door.IsUsed ? RememberAsync(stoppingToken) : Task.CompletedTask);
+    }
+
+    // Often, because the proxy may not get to say goodbye.
+    private async Task RememberAsync(CancellationToken ct)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(ct)) remembered.Save(_sessions.Values);
+        }
+        finally { remembered.Save(_sessions.Values); }
     }
 
     private async Task ReceiveAsync(CancellationToken ct)
@@ -57,12 +69,13 @@ internal sealed partial class Relay(
 
             var packet = buffer.AsMemory(0, length);
             _sessions.TryGetValue(from, out var session);
+            IEnvelope? envelope = null;
             if (door.IsUsed)
             {
-                var envelope = session?.Envelope ?? game.NewEnvelope()!;
+                envelope = session?.Envelope ?? remembered.Find(from) ?? game.NewEnvelope()!;
                 var opened = envelope.FromClient(packet.Span, door.Sessions);
                 if (opened.Kind is EnvelopeKind.Start or EnvelopeKind.Greeting or EnvelopeKind.UnknownSession) await GreetAsync(from, session, envelope, opened.Kind, packet, ct);
-                if (opened.Kind != EnvelopeKind.Packet || session is null) continue;
+                if (opened.Kind != EnvelopeKind.Packet) continue;
                 packet = packet[opened.Content];
             }
 
@@ -71,7 +84,7 @@ internal sealed partial class Relay(
             if (session is null)
             {
                 if (_sessions.Count >= MaxSessions) continue;
-                session = await OpenAsync(from, isNew: kind != ClientPacketKind.Play, ct);
+                session = await OpenAsync(from, isNew: kind != ClientPacketKind.Play, ct, envelope);
             }
 
             if (kind == ClientPacketKind.LoginStart && (IsReturning(session) || IsStranded(session)))
@@ -103,17 +116,17 @@ internal sealed partial class Relay(
     /// <summary>Passes a client's greeting on to the front door.</summary>
     private async ValueTask GreetAsync(SocketAddress from, Session? session, IEnvelope envelope, EnvelopeKind kind, ReadOnlyMemory<byte> packet, CancellationToken ct)
     {
-        if (kind == EnvelopeKind.Start && session is not null)
+        if (kind == EnvelopeKind.Start)
         {
             // Someone coming back, from the same port. As with logins, anyone could claim that.
-            if (session.IsPlayer && !IsReturning(session)) return;
+            if (session is { IsPlayer: true } && !IsReturning(session)) return;
             envelope = game.NewEnvelope()!;
-            if (session.IsPlayer)
+            if (session is { IsPlayer: true })
             {
                 await ForgetAsync(session, ct);
                 session = null;
             }
-            else session.Envelope = envelope;
+            session?.Envelope = envelope;
         }
         if (session is null)
         {
@@ -253,6 +266,7 @@ internal sealed partial class Relay(
         var server = choice.Server is GameServer { TakesPlayers: true, FreeSlots: > 0 } chosen ? chosen : servers.Entry;
         var session = new Session(++_nextId, client, CreateSocket(new IPEndPoint(IPAddress.Any, 0)), server, game.FollowProgress(), envelope);
         _sessions[client] = session;
+        remembered.Forget(client);
         _ = PumpAsync(session, ct); // ends when the session is closed
         return session;
     }

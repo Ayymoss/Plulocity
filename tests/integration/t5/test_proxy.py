@@ -2,7 +2,7 @@
 
 Run in ~/plulocity-t5test with its .env loaded, and tests/integration/support and this folder on PYTHONPATH.
 """
-import os, random, socket, struct, threading, time
+import os, random, socket, struct, subprocess, threading, time
 from fake_player import ask
 import player as t
 from translator import OOB, unwrap, wrap
@@ -66,6 +66,9 @@ def say(p, number, text):
         p.sock.send(struct.pack("<IHBii", p.sequence, p.qport & 0xFFFF, p.server_id & 255, p.ack, p.reliable) + b"\0\x1a" + struct.pack("<i", number) + text.encode() + b"\0"); p.sequence += 1; time.sleep(.02)
 
 
+def docker(command, *options): subprocess.run(["docker", command, *options, "plut5t-proxy"], capture_output=True)
+
+
 def main():
     door = Door(); time.sleep(2.5); q = random.randrange(1000, 30000)
     raw = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); raw.settimeout(1)
@@ -97,9 +100,25 @@ def main():
     check(enter(p, BRAVO, q), "in the game on bravo"); check(t.me(ALPHA, q) is None, "alpha has let go")
     numbers = [x[1] for x in s.replies]; check(numbers == sorted(set(numbers)), "every packet to the client was numbered in order")
 
+    # The proxy goes away with them in the game: asked to, and not.
+    ahead = lambda a, b: 0 < (b - a) & 0xFFFF < 0x8000
+    for what, commands in ("restarted", [["restart", "-t", "10"]]), ("killed", [["kill"], ["start"]]):
+        s.replies.clear(); p.run(1.5); last = s.replies[-1][1]; s.replies.clear(); before = t.me(BRAVO, q)
+        away = threading.Thread(target=lambda: [docker(*c) for c in commands]); away.start()
+        while away.is_alive(): p.run(.1)
+        s.replies.clear(); p.run(6); after = t.me(BRAVO, q)
+        check(bool(s.replies) and after and int(after["in"]) > int(before["in"]) + 100, f"proxy {what}: still playing on bravo"); check(after and after["slot"] == before["slot"] and after["state"] == "5", f"proxy {what}: same slot, no new login")
+        check(bool(s.replies) and ahead(last, s.replies[0][1]) and all(ahead(a[1], b[1]) for a, b in zip(s.replies, s.replies[1:])), f"proxy {what}: numbering only went forward")
+        check(all(r[0] == s.receiver and r[2] == s.tag for r in s.replies), f"proxy {what}: addressed as before")
+    # Loading a map, so silent, while the proxy restarts twice.
+    s.replies.clear(); docker("restart", "-t", "10"); time.sleep(5); docker("restart", "-t", "10"); time.sleep(1.5); before = t.me(BRAVO, q); p.run(4); after = t.me(BRAVO, q)
+    check(bool(s.replies) and before and after and after["state"] == "5" and int(after["in"]) > int(before["in"]) + 100, "silent through two restarts: still playing")
+    raw2 = Wrapped(b"imposter"); raw2.setblocking(False); raw2.send(OOB + b"moddl_list"); check(raw2.hears(.5) is None, "a stranger gets nothing out of it")
+    p.log.clear(); say(p, 2, "server alpha"); p.run(4, lambda: any(b"loadingnewmap" in x for x in p.log)); check(enter(p, ALPHA, q), "/server works afterwards, back to a server they had left")
+
     # Straight back in from the same port, as after a crash.
     time.sleep(1.3); s.tag = os.urandom(8); s.n = 0; s.replies.clear(); s.greet(); s.send(OOB + b"moddl_list"); r = s.hears(); check(r and r[4:16] == b"moddl_list_r" and s.replies[-1][2] == s.tag, "coming back from the same port works")
-    ask(BRAVO[1], "release", str(q)); print("PASS" if not failures else f"FAIL {len(failures)}")
+    ask(ALPHA[1], "release", str(q)); print("PASS" if not failures else f"FAIL {len(failures)}")
 
 
 main()

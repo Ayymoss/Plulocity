@@ -26,6 +26,32 @@ internal sealed class T5Envelope : IEnvelope
     private volatile int _receiver;
     private int _sequence = -1;
 
+    // Clients refuse numbers from the past, but do not mind missing some. This is far more than
+    // are sent between two saves, and far less than half of what the number can count to.
+    private const int Skipped = 4000, StateSize = 20;
+
+    public byte[]? Save()
+    {
+        if (!_hasTag) return null;
+        var state = new byte[StateSize];
+        BinaryPrimitives.WriteUInt64LittleEndian(state, _key);
+        BinaryPrimitives.WriteUInt64LittleEndian(state.AsSpan(8), _tag);
+        BinaryPrimitives.WriteUInt16LittleEndian(state.AsSpan(16), (ushort)_receiver);
+        BinaryPrimitives.WriteUInt16LittleEndian(state.AsSpan(18), (ushort)Volatile.Read(ref _sequence));
+        return state;
+    }
+
+    public static T5Envelope? Restore(ReadOnlySpan<byte> state) => state.Length != StateSize ? null : new()
+    {
+        _key = BinaryPrimitives.ReadUInt64LittleEndian(state),
+        _tag = BinaryPrimitives.ReadUInt64LittleEndian(state[8..]),
+        _receiver = BinaryPrimitives.ReadUInt16LittleEndian(state[16..]),
+        _sequence = BinaryPrimitives.ReadUInt16LittleEndian(state[18..]) + Skipped,
+        _hasKey = true,
+        _hasTag = true,
+        _isAccepted = true,
+    };
+
     // Padding, and the header.
     public int Overhead => Header + KeySize;
 

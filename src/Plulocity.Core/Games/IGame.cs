@@ -36,6 +36,9 @@ public interface IGame
     /// <summary>A new client's connection to the front door, or null if this game's clients need none.</summary>
     IEnvelope? NewEnvelope() => null;
 
+    /// <summary>One from before the proxy restarted. Null if the state makes no sense.</summary>
+    IEnvelope? RestoreEnvelope(ReadOnlySpan<byte> state) => null;
+
     /// <summary>Server queries, as in server browsers.</summary>
     IStatusProtocol Status { get; }
 

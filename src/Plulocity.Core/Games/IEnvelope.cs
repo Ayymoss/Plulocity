@@ -45,6 +45,12 @@ public interface IEnvelope
     /// <summary>Wraps a packet for the client. Returns its length, or 0 if they cannot be sent anything yet.</summary>
     int Wrap(ReadOnlySpan<byte> packet, Span<byte> into);
 
+    /// <summary>
+    /// What <see cref="IGame.RestoreEnvelope"/> needs to carry on from here, or null if there is
+    /// nothing to carry on with yet. It may be a few seconds old by then.
+    /// </summary>
+    byte[]? Save();
+
     /// <summary>The most that wrapping adds.</summary>
     int Overhead { get; }
 }
