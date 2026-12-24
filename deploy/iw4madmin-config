@@ -1,0 +1,19 @@
+#!/usr/bin/env python3
+"""Writes settings for both IW4MAdmin test instances, taking the RCON password from .env."""
+import json, os
+here = os.path.dirname(os.path.abspath(__file__)); os.chdir(here)
+env = dict(l.strip().split("=", 1) for l in open(".env") if "=" in l)
+def server(host, port, log):
+    return {"IPAddress": host, "Port": port, "Password": env["RCON_PASSWORD"], "ManualLogPath": log,
+            "RConParserVersion": "Plutonium T4 MP Parser", "EventParserVersion": "Plutonium T4 MP Parser"}
+def write(name, servers):
+    for d in ("Configuration", "Database", "Log"): os.makedirs(f"{name}/{d}", exist_ok=True)
+    settings = {"Servers": servers, "DatabaseProvider": "sqlite", "CommandPrefix": "!", "BroadcastCommandPrefix": "@",
+                "RConPollRate": 5000, "AutoMessagePeriod": 600, "AutoMessages": [], "GlobalRules": [], "MaximumTempBanTime": "30.00:00:00",
+                "MapChangeDelaySeconds": 5, "MinimumNameLength": 3, "EnableMultipleOwners": True, "Webfront": {"Enabled": True, "BindUrl": "http://0.0.0.0:1624"},
+                # A test: do not announce it on IW4MAdmin's public instance list.
+                "MasterUrl": "http://127.0.0.1:9"}
+    path = f"{name}/Configuration/IW4MAdminSettings.json"
+    with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f: json.dump(settings, f, indent=2)
+write("iw4m-servers", [server(n, p, f"/gamelogs/{n}/games_mp.log") for n, p in (("alpha", 28961), ("bravo", 28962), ("charlie", 28963))])
+write("iw4m-network", [server("172.31.0.1", 28952, "/gamelogs/network/games_mp.log")])

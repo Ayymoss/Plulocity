@@ -1,0 +1,21 @@
+#!/bin/bash
+# Builds the agent and updates the game servers one at a time. Players are moved to another
+# server first, so they see a loading screen instead of being dropped.
+# Not possible when the new agent cannot read the old one's handovers (blob_magic changed):
+# then use --all-at-once, with nobody on.
+set -euo pipefail
+cd "$(dirname "$0")"
+set -a; . ./.env; set +a
+admin() { exec 3<>/dev/tcp/127.0.0.1/$((28951 + ${STACK_OFFSET:-0})); echo "$1" >&3; head -1 <&3; exec 3<&-; }
+docker run --rm -u "$(id -u):$(id -g)" -v "$PWD/agent:/work" plulocity-re sh build.sh </dev/null >/dev/null
+update() { sudo install -o 1000 -g 1000 agent/plulocity-agent.dll "$1/runtime/plutonium/plugins/"; ./start-server "$1" </dev/null; }
+if [ "${1:-}" = --all-at-once ]; then
+  for s in alpha bravo charlie; do update $s & done; wait; exit
+fi
+for s in alpha bravo charlie; do
+  left=$(admin "drain $s")
+  if [ "$left" != ok ]; then echo "$s: $left. Not updated."; admin "resume $s" >/dev/null; continue; fi
+  update $s
+  sleep 2  # let the proxy see it is back
+  admin "resume $s" >/dev/null
+done

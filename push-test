@@ -1,0 +1,9 @@
+#!/bin/bash
+# Builds the proxy and puts it on the test stack.
+set -euo pipefail
+cd "$(dirname "$0")"; host=${1:-claude@10.10.1.22}
+./build.sh
+ssh -o BatchMode=yes $host 'rm -rf ~/plulocity-test/proxy-new'
+scp -q -r artifacts/proxy $host:plulocity-test/proxy-new
+scp -q tools/*.py $host:plulocity-test/
+ssh -o BatchMode=yes $host 'cd ~/plulocity-test && ./deploy-proxy 2>&1 | tail -1'

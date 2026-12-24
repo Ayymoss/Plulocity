@@ -1,0 +1,118 @@
+name: plulocity-poc
+
+x-t4: &t4
+  image: ghcr.io/ayymoss/plutainer:latest
+  restart: "no"
+
+services:
+  alpha:
+    <<: *t4
+    container_name: plulocity-alpha
+    ports: ["127.0.0.1:28961:28961/udp", "127.0.0.1:28971:28971/tcp"]
+    volumes:
+      - /opt/game-files/T4ServerFiles:/home/plutainer/gamefiles:ro
+      - ./alpha:/home/plutainer/app
+    environment:
+      PLUTAINER_GAME: t4mp
+      PLUTAINER_CONFIG_FILE: server.cfg
+      PLUTAINER_PORT: "28961"
+      PLUTAINER_RCON_PASSWORD: ${RCON_PASSWORD:?}
+      PLULOCITY_AGENT_PORT: "28971"
+      PLULOCITY_SERVER_NUMBER: "1"
+      PLULOCITY_SECRET: ${PLULOCITY_SECRET:?}
+      PLUTO_SERVER_KEY: plulocity-poc-placeholder
+
+  bravo:
+    <<: *t4
+    container_name: plulocity-bravo
+    ports: ["127.0.0.1:28962:28962/udp", "127.0.0.1:28972:28972/tcp"]
+    volumes:
+      - /opt/game-files/T4ServerFiles:/home/plutainer/gamefiles:ro
+      - ./bravo:/home/plutainer/app
+    environment:
+      PLUTAINER_GAME: t4mp
+      PLUTAINER_CONFIG_FILE: server.cfg
+      PLUTAINER_PORT: "28962"
+      PLUTAINER_RCON_PASSWORD: ${RCON_PASSWORD:?}
+      PLULOCITY_AGENT_PORT: "28972"
+      PLULOCITY_SERVER_NUMBER: "2"
+      PLULOCITY_SECRET: ${PLULOCITY_SECRET:?}
+      PLUTO_SERVER_KEY: plulocity-poc-placeholder
+
+  charlie:
+    <<: *t4
+    container_name: plulocity-charlie
+    ports: ["127.0.0.1:28963:28963/udp", "127.0.0.1:28975:28975/tcp"]
+    volumes:
+      - /opt/game-files/T4ServerFiles:/home/plutainer/gamefiles:ro
+      - ./charlie:/home/plutainer/app
+    environment:
+      PLUTAINER_GAME: t4mp
+      PLUTAINER_CONFIG_FILE: server.cfg
+      PLUTAINER_PORT: "28963"
+      PLUTAINER_RCON_PASSWORD: ${RCON_PASSWORD:?}
+      PLULOCITY_AGENT_PORT: "28975"
+      PLULOCITY_SERVER_NUMBER: "3"
+      PLULOCITY_SECRET: ${PLULOCITY_SECRET:?}
+      PLUTO_SERVER_KEY: plulocity-poc-placeholder
+
+  # Carries the proxy's server-list entry. Nobody plays here: it reports the proxy's
+  # port as its own, and that port is not published from this container.
+  beacon:
+    <<: *t4
+    container_name: plulocity-beacon
+    ports: ["127.0.0.1:28974:28974/tcp"]
+    volumes:
+      - /opt/game-files/T4ServerFiles:/home/plutainer/gamefiles:ro
+      - ./beacon:/home/plutainer/app
+    environment:
+      PLUTAINER_GAME: t4mp
+      PLUTAINER_CONFIG_FILE: server.cfg
+      PLUTAINER_PORT: "28950"
+      PLUTO_SERVER_KEY: ${PLUTONIUM_T4_MP:-plulocity-poc-placeholder}
+      # Reports every real player and slot behind the proxy. Remove to report only itself.
+      PLULOCITY_LISTING: "1"
+      PLULOCITY_AGENT_PORT: "28974"
+      PLULOCITY_SECRET: ${PLULOCITY_SECRET:?}
+
+  # Development copy of the beacon. Never give it a real key: it is where listing changes
+  # are tried out, and Plutonium turns its heartbeats away.
+  beacon-test:
+    <<: *t4
+    profiles: [test]
+    container_name: plulocity-beacon-test
+    ports: ["127.0.0.1:28973:28973/tcp"]
+    volumes:
+      - /opt/game-files/T4ServerFiles:/home/plutainer/gamefiles:ro
+      - ./beacon-test:/home/plutainer/app
+    environment:
+      PLUTAINER_GAME: t4mp
+      PLUTAINER_CONFIG_FILE: server.cfg
+      PLUTAINER_PORT: "28950"
+      PLUTO_SERVER_KEY: plulocity-poc-placeholder
+      PLULOCITY_AGENT_PORT: "28973"
+      PLULOCITY_LISTING: "1"
+      PLULOCITY_LISTING_DEBUG_FILE: heartbeat.txt
+      PLULOCITY_SECRET: ${PLULOCITY_SECRET:?}
+
+  proxy:
+    image: mcr.microsoft.com/dotnet/runtime:11.0
+    container_name: plulocity-proxy
+    user: "1000:1000"
+    restart: "no"
+    network_mode: host
+    working_dir: /proxy
+    environment:
+      PLULOCITY_SECRET: ${PLULOCITY_SECRET:?}
+      PLULOCITY_ADMIN_PASSWORD: ${RCON_PASSWORD:?}
+    command: ["dotnet", "Plulocity.Proxy.dll", "/config/proxy.json"]
+    volumes:
+      - ./proxy:/proxy:ro
+      - ./config:/config
+      - ./admin:/admin
+      - ./capture:/capture
+
+networks:
+  default:
+    # Fixed, because the proxy's admin view listens on this network's gateway.
+    ipam: { config: [{ subnet: 172.31.0.0/16, gateway: 172.31.0.1 }] }
