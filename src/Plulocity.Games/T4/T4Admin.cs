@@ -6,7 +6,9 @@ using Plulocity.Games.Quake3;
 namespace Plulocity.Games.T4;
 
 /// <summary>What IW4MAdmin and similar tools expect of a Plutonium World at War server.</summary>
-internal sealed class T4Admin : IAdminProtocol
+/// <param name="version">What the <c>version</c> command answers. Tools pick their parser by it.</param>
+/// <param name="gameName">As in the game's own log.</param>
+internal sealed class T4Admin(string version, string gameName) : IAdminProtocol
 {
     public string WrongPassword => "Invalid password.\n";
 
@@ -32,7 +34,7 @@ internal sealed class T4Admin : IAdminProtocol
         }
         var value = words[0].ToLowerInvariant() switch
         {
-            "version" => "Plutonium T4 Multiplayer (Plulocity)",
+            "version" => version,
             "sv_running" => "1",
             "sv_hostname" => network.Name,
             "mapname" => network.Map,
@@ -65,7 +67,7 @@ internal sealed class T4Admin : IAdminProtocol
         $@"infoResponse{'\n'}\challenge\{request.Challenge}\protocol\101\hostname\{network.Name}\mapname\{network.Map}\clients\{network.Players.Count}\sv_maxclients\{network.Slots}\gametype\{network.Mode}");
 
     public string LogStart(AdminNetwork network) =>
-        $@"InitGame: \g_gametype\{network.Mode}\gamename\PT4MP\mapname\{network.Map}\sv_hostname\{network.Name}\sv_maxclients\{network.Slots}";
+        $@"InitGame: \g_gametype\{network.Mode}\gamename\{gameName}\mapname\{network.Map}\sv_hostname\{network.Name}\sv_maxclients\{network.Slots}";
 
     public string LogJoined(int slot, string id, string name) => $"J;{id};{slot};{name}";
     public string LogLeft(int slot, string id, string name) => $"Q;{id};{slot};{name}";
