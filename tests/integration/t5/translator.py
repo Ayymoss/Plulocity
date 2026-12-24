@@ -7,7 +7,11 @@ A wrapped packet: type 6, version 2, receiver's id (2), sequence (2), tag (8, th
 length (2), then the body XORed with the listed server's 8-byte session id and padded to 8. Anything past the
 padded part is plain.
 
-    python3 translator.py LISTEN_IP:PORT LISTED_IP:PORT LAN_IP:PORT SESSION_ID_HEX|container:NAME
+    python3 translator.py LISTEN_IP:PORT LISTED_IP:PORT LAN_IP:PORT SESSION_ID_HEX|container:NAME [CONTROL_PORT]
+
+With a control port, "move CONNECTION_ID FROM_AGENT_PORT TO_AGENT_PORT TO_IP:PORT" sent there, from this machine,
+moves a player mid-game. That needs PLULOCITY_SECRET, and tests/integration/support on PYTHONPATH.
+
 Never prints packet contents, since a connect holds login data.
 """
 import collections, re, select, socket, struct, subprocess, sys, time
@@ -49,22 +53,46 @@ def session_id(source):
 class Client:
     def __init__(self, address, key):
         self.address, self.key, self.tag, self.receiver, self.sequence, self.seen = address, key, None, None, 0, time.time()
+        self.connection = self.server = None
         self.listed, self.game = (socket.socket(socket.AF_INET, socket.SOCK_DGRAM) for _ in range(2)); self.counts = collections.Counter()
+
+    def send(self, public, payload):
+        public.sendto(wrap(payload, self.key, self.receiver, self.sequence, self.tag), self.address); self.sequence += 1
+
+
+def move(clients, public, words):
+    """The same steps as the proxy. Nothing is passed on meanwhile, because there is only one thread."""
+    from fake_player import ask
+    connection, source, target = map(int, words[1:4]); host, port = words[4].rsplit(":", 1)
+    c = next((c for c in clients.values() if c.connection == connection), None)
+    if c is None: return "nobody has that connection id"
+    ok, text, state = ask(source, "export", str(connection))
+    if not ok: return f"export: {text}"
+    ok, level, _ = ask(target, "import", payload=state)
+    if not ok: return f"import: {level}"
+    c.server = (host, int(port)); c.counts.clear()
+    c.send(public, OOB + b"loadingnewmap\n" + level.replace(" ", "\n").encode())
+    return f"moved to {level}, release: {ask(source, 'release', str(connection))[:2]}"
 
 
 def main():
     at = lambda s: (s.rsplit(":", 1)[0], int(s.rsplit(":", 1)[1]))
     listen, listed, game = map(at, sys.argv[1:4]); clients = {}; owner = {}
-    public = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); public.bind(listen); report = time.time(); numbers = {}
+    public = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); public.bind(listen); control = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); report = time.time(); numbers = {}
+    control.bind(("127.0.0.1", int(sys.argv[5]) if len(sys.argv) > 5 else 0))
     while True:
-        for s in select.select([public, *owner], [], [], 1)[0]:
+        for s in select.select([public, control, *owner], [], [], 1)[0]:
             try: data, sender = s.recvfrom(4096)
             except ConnectionError: continue
-            if s is public:
+            if s is control:
+                try: answer = move(clients, public, data.decode().split())
+                except (OSError, ValueError, IndexError) as e: answer = f"failed: {e!r}"
+                print(time.strftime("%H:%M:%S"), answer, flush=True); control.sendto(answer.encode(), sender)
+            elif s is public:
                 c = clients.get(sender)
                 if c is None:
                     if len(clients) >= 200: continue
-                    c = clients[sender] = Client(sender, session_id(sys.argv[4])); owner[c.listed] = owner[c.game] = c; numbers[sender] = len(numbers) + 1
+                    c = clients[sender] = Client(sender, session_id(sys.argv[4])); c.server = game; owner[c.listed] = owner[c.game] = c; numbers[sender] = len(numbers) + 1
                 c.seen = time.time()
                 if data[:2] == b"\x06\x02":
                     payload = unwrap(data, c.key)
@@ -74,8 +102,8 @@ def main():
                         if is_refused(payload): c.counts["refused " + word(payload).decode()] += 1; continue
                         c.counts["> " + word(payload).decode()] += 1
                     elif len(payload) <= 15: c.counts["refused short"] += 1; continue
-                    else: c.counts["> in game"] += 1
-                    c.game.sendto(payload, game)
+                    else: c.counts["> in game"] += 1; c.connection, = struct.unpack_from("<h", payload, 4)
+                    c.game.sendto(payload, c.server)
                 elif data[:4] != OOB or word(data) in TO_LISTED: c.counts[f"handshake {data[0]}" if data[:4] != OOB else "query"] += 1; c.listed.sendto(data, listed)
             elif (c := owner.get(s)) is None: continue
             elif s is c.listed:
@@ -83,9 +111,9 @@ def main():
                     if data[0] >= 5 and c.tag: c.counts[f"listed server sent {data[0]}"] += 1; continue
                     c.receiver, = struct.unpack_from("<H", data, 2); c.counts[f"handshake reply {data[0]}"] += 1
                 public.sendto(data, c.address)
-            elif c.tag and c.receiver is not None:
+            elif sender == c.server and c.tag and c.receiver is not None:
                 c.counts["< " + (word(data).decode() if data[:4] == OOB else "in game")] += 1
-                public.sendto(wrap(data, c.key, c.receiver, c.sequence, c.tag), c.address); c.sequence += 1
+                c.send(public, data)
         now = time.time()
         if now - report > 5:
             report = now
