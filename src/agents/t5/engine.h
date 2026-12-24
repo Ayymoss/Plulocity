@@ -1,5 +1,8 @@
 // Black Ops multiplayer (t5mp.exe, as shipped with Plutonium r5417): addresses and layouts.
 // See common/engine-interface.md for what the shared code expects of this file.
+//
+// Servers must run with -lan. Otherwise T5 receives through DemonWare's socket router, which
+// expects each player's connection to be encrypted for that one server.
 #pragma once
 #include <cstdint>
 #include <cstdio>
@@ -91,14 +94,9 @@ inline std::uint32_t execute_message;
 inline std::uint32_t called_at(std::uint32_t address) { return address + 5 + at<std::int32_t>(address + 1); }
 inline void execute_client_message(void* message, std::uint8_t* c) { call<void>(execute_message, c, message); }
 
-// The first map waits for this file, which the server can only download with a valid key.
-// Plutonium ships it too. Returns true once the server has it, from anywhere.
-constexpr std::uint32_t online_file = 0x4397BD8, online_file_size = 0x10000, online_file_arrived = 0x43A7CD8, online_file_read = 0x43A7BD9;
-inline bool has_online_file() { return at<bool>(online_file_arrived) && at<bool>(online_file_read); }
-
 inline bool is_supported() {
     return at<std::uint8_t>(0x48B630) == 0xE8 && !std::strcmp(reinterpret_cast<const char*>(0xA464B0), "loadingnewmap\n%s\n%s")
-        && !std::strcmp(reinterpret_cast<const char*>(0xA2BBA4), "Early out of maprotate, waiting for WAD!\n");
+        && !std::strcmp(reinterpret_cast<const char*>(0xA321EC), "Going from CS_FREE to CS_CONNECTED for %s (num %i guid %i)\n");
 }
 
 // ---- moving a player ----
