@@ -14,7 +14,6 @@ import collections, re, select, socket, struct, subprocess, sys, time
 
 OOB = b"\xff" * 4
 TO_LISTED = (b"getinfo", b"getstatus", b"ping")
-TO_GAME = (b"getchallenge", b"connect", b"stats", b"disconnect")
 
 
 def xor(data, key):
@@ -34,7 +33,11 @@ def wrap(payload, key, receiver, sequence, tag):
 
 
 def word(payload):
-    return re.split(rb"[^a-z]", payload[4:20].lower())[0]
+    return re.split(rb"[^a-z_]", payload[4:28].lower().lstrip(b"\0 \t\r\n\"'"))[0]
+
+
+def is_refused(payload):
+    return b"rcon" in payload[4:24].lower() or payload[4:7].lower() == b"pb_"
 
 
 def session_id(source):
@@ -68,7 +71,7 @@ def main():
                     if payload is None: c.counts["bad"] += 1; continue
                     c.tag = data[6:14]
                     if payload[:4] == OOB:
-                        if word(payload) not in TO_GAME: c.counts["refused " + word(payload).decode()] += 1; continue
+                        if is_refused(payload): c.counts["refused " + word(payload).decode()] += 1; continue
                         c.counts["> " + word(payload).decode()] += 1
                     elif len(payload) <= 15: c.counts["refused short"] += 1; continue
                     else: c.counts["> in game"] += 1
