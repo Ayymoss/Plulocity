@@ -44,6 +44,16 @@ public interface IProxy
     Task<bool> RemoveServerAsync(IGameServer server, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Moves several players to one server together. Nobody is moved if there is not room for
+    /// all of them, a plugin refuses one, or one is not ready within 10 seconds, such as while
+    /// loading. Those already there count as moved.
+    /// </summary>
+    Task<GroupMoveResult> MoveGroupAsync(IEnumerable<IPlayer> players, IGameServer target, CancellationToken cancellationToken = default);
+
+    /// <summary>The same, using slots reserved earlier. It needs one for each player who is not already there.</summary>
+    Task<GroupMoveResult> MoveGroupAsync(IEnumerable<IPlayer> players, IReservation reservation, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Calls a handler whenever something happens. Handlers run one at a time in the order
     /// they subscribed, and the proxy waits for them, so start anything slow without awaiting it.
     /// Dispose the result to unsubscribe.
@@ -86,6 +96,22 @@ public interface IGameServer
 
     /// <summary>How many players it can hold. 0 until it has first been heard from.</summary>
     int Slots { get; }
+
+    /// <summary>
+    /// How many more players may come: not taken by anyone, bots included, and not reserved.
+    /// Slots that players leave may take a second to count.
+    /// </summary>
+    int FreeSlots { get; }
+
+    /// <summary>
+    /// Keeps slots for players you are about to send, or returns null if there are not enough.
+    /// Others are then turned away as if the server were that much smaller. Only players
+    /// rescued from a server that died may still take them. Dispose it to give up what is left.
+    /// Not remembered if the proxy restarts.
+    /// </summary>
+    /// <param name="slots">How many, at least 1.</param>
+    /// <param name="time">How long at most, up to an hour.</param>
+    IReservation? Reserve(int slots, TimeSpan time);
 
     /// <summary>The map's internal name, such as <c>mp_castle</c>.</summary>
     string Map { get; }
@@ -135,6 +161,9 @@ public interface IPlayer
     /// <summary>Moves them to another server. They see a map change. If it fails they stay where they are.</summary>
     Task<MoveResult> MoveToAsync(IGameServer target, CancellationToken cancellationToken = default);
 
+    /// <summary>Moves them into a reserved slot. If it fails, the slot stays reserved.</summary>
+    Task<MoveResult> MoveToAsync(IReservation reservation, CancellationToken cancellationToken = default);
+
     /// <summary>Shows them a line of text. Returns false if they are not able to see it, such as while loading.</summary>
     Task<bool> SendMessageAsync(string text, CancellationToken cancellationToken = default);
 
@@ -162,6 +191,23 @@ public sealed record NotMoved(string Reason);
 
 /// <summary>How an attempt to move a player went.</summary>
 public union MoveResult(Moved, NotMoved);
+
+/// <summary>Some of a group were moved, but others then failed, such as by losing their connection.</summary>
+/// <param name="NotMoved">Who was not, and why.</param>
+public sealed record PartlyMoved(IReadOnlyDictionary<IPlayer, NotMoved> NotMoved);
+
+/// <summary>How an attempt to move a group went.</summary>
+public union GroupMoveResult(Moved, NotMoved, PartlyMoved);
+
+/// <summary>Slots kept on a server for a while.</summary>
+public interface IReservation : IDisposable
+{
+    /// <summary>The server.</summary>
+    IGameServer Server { get; }
+
+    /// <summary>How many are left. 0 once the time is up.</summary>
+    int Left { get; }
+}
 
 /// <summary>
 /// The text of the network's server list entry. Player and slot counts are always the real

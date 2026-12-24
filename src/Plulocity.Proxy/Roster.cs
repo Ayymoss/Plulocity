@@ -28,10 +28,11 @@ internal sealed partial class Roster(Relay relay, ServerRegistry servers, Switch
         do
         {
             if (server.Health is { IsDown: true, IsStarting: false } || await server.Agent.SendAsync("roster", ct) is not AgentOk roster) continue;
-            // "slots start-stamp map mode match over", the last two missing from older agents
+            // "slots start-stamp map mode match over free", the rest missing from older agents
             if (roster.Text.Split(' ') is not [var slots, var stamp, var map, var mode, .. var match]) continue;
             var first = server.StartStamp is null;
-            var (started, ended) = server.Update(int.Parse(slots, CultureInfo.InvariantCulture), stamp, map, mode, match.ElementAtOrDefault(0) ?? "", match.ElementAtOrDefault(1) == "1");
+            var (started, ended) = server.Update(int.Parse(slots, CultureInfo.InvariantCulture), stamp, map, mode, match.ElementAtOrDefault(0) ?? "", match.ElementAtOrDefault(1) == "1",
+                match.ElementAtOrDefault(2) is { } free ? int.Parse(free, CultureInfo.InvariantCulture) : int.MaxValue);
             if (first || started) LogStarted(server, map, mode);
             if (ended) LogEnded(server);
             if (started) await events.PublishAsync(new MatchStarted(server), ct);

@@ -38,7 +38,7 @@ internal sealed partial class Switcher(Relay relay, EventBus events, ILogger<Swi
         {
             await Task.WhenAll(relay.Sessions.Where(IsOn).Select(async s =>
             {
-                foreach (var target in others.Where(o => o != server && o.TakesPlayers).OrderByDescending(o => o.Slots - o.Players.Count))
+                foreach (var target in others.Where(o => o != server && o.TakesPlayers).OrderByDescending(o => o.FreeSlots))
                     if (await SwitchAsync(s, target, ct) is Switched) return;
             }));
             if (relay.Sessions.Any(IsOn)) await Task.Delay(1000, ct);
@@ -52,7 +52,12 @@ internal sealed partial class Switcher(Relay relay, EventBus events, ILogger<Swi
     /// The target accepts the player before the source lets go, so any failure up to
     /// that point leaves the player where they were.
     /// </summary>
-    public async Task<SwitchResult> SwitchAsync(Session session, GameServer target, CancellationToken ct)
+    /// <param name="session">Who.</param>
+    /// <param name="target">Where to.</param>
+    /// <param name="reservation">Where to take a slot from. Null to take any that is free.</param>
+    /// <param name="agreed">True if plugins have already been asked.</param>
+    /// <param name="ct">Stops the proxy.</param>
+    public async Task<SwitchResult> SwitchAsync(Session session, GameServer target, CancellationToken ct, Reservation? reservation = null, bool agreed = false)
     {
         if (session.QPort is not { } id) return new Refused("not in game yet");
         if (target.Health.IsDown) return new Refused($"{target} is offline");
@@ -60,25 +65,99 @@ internal sealed partial class Switcher(Relay relay, EventBus events, ILogger<Swi
 
         var source = session.Server;
         if (source == target) return new Refused($"already on {target}");
-        if (session.Player is { } player)
-        {
-            var moving = new PlayerMoving(player, source, target);
-            await events.PublishAsync(moving, ct);
-            if (moving.RefusedBecause is { } reason) return new Refused(reason);
-        }
+        if (!agreed && session.Player is { } player && await AskAsync(player, target, ct) is { } reason) return new Refused(reason);
 
-        SwitchResult result;
+        using var slot = reservation is null ? target.ReserveOne() : reservation.TakeOne();
+        if (slot is null) return new Refused(reservation is null ? $"{target}: server is full" : $"the slots reserved on {target} are used up or have expired");
+
+        SwitchResult result = new Refused("interrupted");
         await target.Arrivals.WaitAsync(ct);
         Interlocked.Increment(ref _inProgress);
         try
         {
-            if (_finishing) return new Refused("the network is being updated, try again in a moment");
-            if (!session.TryPause()) return new Refused("already switching");
-            result = await SwitchPausedAsync(session, id.ToString(CultureInfo.InvariantCulture), target, ct);
+            result = _finishing ? new Refused("the network is being updated, try again in a moment")
+                : !session.TryPause() ? new Refused("already switching")
+                : await SwitchPausedAsync(session, id.ToString(CultureInfo.InvariantCulture), target, ct);
         }
-        finally { Interlocked.Decrement(ref _inProgress); target.Arrivals.Release(); }
+        finally
+        {
+            Interlocked.Decrement(ref _inProgress);
+            target.Arrivals.Release();
+            if (result is not Switched) reservation?.PutBack();
+            slot.Dispose(); // they count as being there now
+        }
         if (result is Switched) await AnnounceAsync(session, source, target, rescued: false, ct);
         return result;
+    }
+
+    /// <summary>Lets plugins refuse a move. Returns why, or null if none did.</summary>
+    private async Task<string?> AskAsync(Player player, GameServer target, CancellationToken ct)
+    {
+        var moving = new PlayerMoving(player, player.Session.Server, target);
+        await events.PublishAsync(moving, ct);
+        return moving.RefusedBecause;
+    }
+
+    /// <summary>
+    /// Moves a group, or nobody. Everything that can be checked is checked before the first
+    /// one goes, because fetching people back would mean another loading screen.
+    /// </summary>
+    public async Task<GroupMoveResult> MoveGroupAsync(IReadOnlyCollection<Player> players, GameServer target, Reservation? reservation, CancellationToken ct)
+    {
+        Player[] movers = [.. players.Distinct().Where(p => p.Session.Server != target)];
+        if (movers.Length == 0) return new Moved();
+        if (movers.FirstOrDefault(p => !p.IsConnected) is { } gone) return new NotMoved($"{gone.Name} has left");
+        if (target.Health.IsDown) return new NotMoved($"{target} is offline");
+        if (!target.TakesPlayers) return new NotMoved($"{target} is not taking players right now");
+
+        using var own = reservation is null ? target.Reserve(movers.Length, ReadyTime * 3) : null;
+        var slots = reservation ?? own;
+        if (slots is null || slots.Left < movers.Length) return new NotMoved($"{target} does not have room for {movers.Length}");
+
+        foreach (var player in movers)
+            if (await AskAsync(player, target, ct) is { } reason) return new NotMoved($"{player.Name}: {reason}");
+        if (await WaitUntilReadyAsync(movers, ct) is { } unready) return new NotMoved($"{unready.Name} is not ready");
+
+        var results = await Task.WhenAll(movers.Select(async p => (Player: (IPlayer)p, Result: await MoveMemberAsync(p, target, slots, ct))));
+        var failed = results.Where(r => r.Result is Refused).ToDictionary(r => r.Player, r => new NotMoved(r.Result is Refused refused ? refused.Reason : ""));
+        if (failed.Count == 0) return new Moved();
+        return failed.Count < movers.Length ? new PartlyMoved(failed) : failed.Values.First();
+    }
+
+    /// <summary>
+    /// Members can type commands and change maps meanwhile, so one that cannot go right now
+    /// gets a few more tries. The rest are already on their way.
+    /// </summary>
+    private async Task<SwitchResult> MoveMemberAsync(Player player, GameServer target, Reservation slots, CancellationToken ct)
+    {
+        var started = Stopwatch.GetTimestamp();
+        while (true)
+        {
+            var result = await SwitchAsync(player.Session, target, ct, slots, agreed: true);
+            if (result is Switched || player.Session.Server == target) return new Switched(TimeSpan.Zero); // perhaps by themselves
+            if (!player.IsConnected || !target.TakesPlayers || slots.IsOver || Stopwatch.GetElapsedTime(started) > ReadyTime) return result;
+            await Task.Delay(250, ct);
+        }
+    }
+
+    private static readonly TimeSpan ReadyTime = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// A server only lets go of someone who has finished loading, so waits until all could go.
+    /// Returns someone who could not in time.
+    /// </summary>
+    private static async Task<Player?> WaitUntilReadyAsync(Player[] players, CancellationToken ct)
+    {
+        var started = Stopwatch.GetTimestamp();
+        while (true)
+        {
+            var ready = await Task.WhenAll(players.Select(async p => p.IsConnected && !p.Session.Paused && p.Session.QPort is { } id
+                && await p.Session.Server.Agent.SendAsync("export", ct, id.ToString(CultureInfo.InvariantCulture)) is AgentOk));
+            var unready = Array.IndexOf(ready, false);
+            if (unready < 0) return null;
+            if (!players[unready].IsConnected || Stopwatch.GetElapsedTime(started) > ReadyTime) return players[unready];
+            await Task.Delay(250, ct);
+        }
     }
 
     private async Task<SwitchResult> SwitchPausedAsync(Session session, string qport, GameServer target, CancellationToken ct)

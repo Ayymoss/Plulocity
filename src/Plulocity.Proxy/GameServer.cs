@@ -20,7 +20,7 @@ internal sealed record Occupant(string Id, string Name, short QPort, int Ping, i
 
 /// <summary>A backend players can be on.</summary>
 [SuppressMessage("Design", "CA1001", Justification = "The token source has no timer, so there is nothing to dispose of.")]
-internal sealed class GameServer(string name, ServerConfig config, string secret, bool starting, Func<GameServer, IReadOnlyCollection<IPlayer>> players) : IGameServer
+internal sealed class GameServer(string name, ServerConfig config, string secret, bool starting, ServerRegistry registry) : IGameServer
 {
     private readonly CancellationTokenSource _removed = new();
 
@@ -56,19 +56,64 @@ internal sealed class GameServer(string name, ServerConfig config, string secret
     public string Mode { get; private set; } = "";
     public bool IsMatchOver { get; private set; }
     private string _match = "";
-    public IReadOnlyCollection<IPlayer> Players => players(this);
+    public IReadOnlyCollection<IPlayer> Players => registry.PlayersOn(this);
+
+    // ---- slots ----
+
+    /// <summary>Longer than any move takes, in case one is cut short without giving its slot back.</summary>
+    private static readonly TimeSpan MoveTime = TimeSpan.FromSeconds(30);
+
+    private readonly Lock _slotLock = new();
+    private readonly List<Reservation> _reservations = [];
+    private int _unused; // as the server last said
+
+    public int FreeSlots
+    {
+        get
+        {
+            lock (_slotLock)
+            {
+                _reservations.RemoveAll(r => r.IsOver);
+                // The server also counts bots, but is up to a second behind on who came through here.
+                return Math.Max(0, Math.Min(_unused, Slots - registry.TakenOn(this)) - _reservations.Sum(r => r.Left));
+            }
+        }
+    }
+
+    IReservation? IGameServer.Reserve(int slots, TimeSpan time) => Reserve(slots, time);
+
+    public Reservation? Reserve(int slots, TimeSpan time)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(slots, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(time, TimeSpan.FromHours(1));
+        lock (_slotLock) return FreeSlots >= slots ? Keep(slots, time) : null;
+    }
+
+    /// <summary>A slot for one move about to happen, or null if the server is full.</summary>
+    public Reservation? ReserveOne() => Reserve(1, MoveTime);
+
+    /// <summary>The same, without checking for room, for a slot that was already reserved.</summary>
+    public Reservation KeepOne() => Keep(1, MoveTime);
+
+    private Reservation Keep(int slots, TimeSpan time)
+    {
+        var reservation = new Reservation(this, slots, time, _slotLock);
+        lock (_slotLock) _reservations.Add(reservation);
+        return reservation;
+    }
 
     /// <summary>
     /// Takes what the server says about itself. Returns whether a match started or ended since
     /// last time; neither the first time, when there is nothing to compare with.
     /// </summary>
     /// <param name="match">Differs from one match to the next.</param>
-    public (bool Started, bool Ended) Update(int slots, string stamp, string map, string mode, string match, bool over)
+    /// <param name="unused">Slots with nobody in them.</param>
+    public (bool Started, bool Ended) Update(int slots, string stamp, string map, string mode, string match, bool over, int unused)
     {
         var known = StartStamp is not null;
         var started = known && (stamp, map, mode, match) != (StartStamp, Map, Mode, _match);
         var ended = known && over && (started || !IsMatchOver);
-        (Slots, StartStamp, Map, Mode, _match, IsMatchOver) = (slots, stamp, map, mode, match, over);
+        (Slots, StartStamp, Map, Mode, _match, IsMatchOver, _unused) = (slots, stamp, map, mode, match, over, unused);
         return (started, ended);
     }
 
@@ -114,11 +159,14 @@ internal sealed partial class ServerRegistry
     /// <summary>Tells who is on a server. Set at startup.</summary>
     public Func<GameServer, IReadOnlyCollection<IPlayer>> PlayersOn { get; set; } = _ => [];
 
+    /// <summary>Tells how many slots people who came through the proxy take up on a server. Set at startup.</summary>
+    public Func<GameServer, int> TakenOn { get; set; } = _ => 0;
+
     /// <summary>Servers that can take players, the default first.</summary>
     public IEnumerable<GameServer> Running => All.Where(s => s.TakesPlayers).OrderByDescending(s => s == Default);
 
-    /// <summary>Where someone new goes.</summary>
-    public GameServer Entry => Running.FirstOrDefault() ?? Default;
+    /// <summary>Where someone new goes: the first with room, or failing that the first that is up.</summary>
+    public GameServer Entry => Running.FirstOrDefault(s => s.FreeSlots > 0) ?? Running.FirstOrDefault() ?? Default;
 
     public GameServer Add(string name, IPEndPoint game, IPEndPoint agent)
     {
@@ -192,7 +240,7 @@ internal sealed partial class ServerRegistry
     public bool TryGet(string name, [NotNullWhen(true)] out GameServer? server) =>
         (server = All.FirstOrDefault(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase))) is not null;
 
-    private GameServer Create(string name, ServerConfig config, bool starting) => new(name, config, _secret, starting, s => PlayersOn(s));
+    private GameServer Create(string name, ServerConfig config, bool starting) => new(name, config, _secret, starting, this);
 
     private string? Conflict(string name, IPEndPoint game, IPEndPoint agent) =>
         TryGet(name, out _) ? $"there is already a server called {name}"

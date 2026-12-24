@@ -40,7 +40,7 @@ public sealed class QuickJoinPlugin : Plugin
     private IGameServer? Busiest(IProxy proxy, IPlayer? except = null) => proxy.Servers
         .Where(s => s is { IsOnline: true, IsOpen: true } && !_config.Exclude.Contains(s.Name, StringComparer.OrdinalIgnoreCase))
         .Select(s => (Server: s, Others: s.Players.Count(p => p != except)))
-        .Where(s => s.Others > 0 && s.Others < s.Server.Slots - _config.KeepFree)
+        .Where(s => s.Others > 0 && s.Server.FreeSlots + (except?.Server == s.Server ? 1 : 0) > _config.KeepFree)
         .OrderByDescending(s => s.Others)
         .FirstOrDefault().Server;
 }

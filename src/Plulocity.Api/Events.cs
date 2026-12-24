@@ -12,7 +12,7 @@ public abstract record ProxyEvent;
 /// <param name="Address">Where they are connecting from.</param>
 public sealed record ChoosingServer(IPAddress Address) : ProxyEvent
 {
-    /// <summary>Where they will go. Handlers may change it. One that is offline or closed is ignored.</summary>
+    /// <summary>Where they will go. Handlers may change it. One that is offline, closed or full is ignored.</summary>
     public required IGameServer Server { get; set; }
 }
 

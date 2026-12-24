@@ -4,7 +4,9 @@ from stack import GATEWAY, PREFIX
 AGENT, GAME = 28975, 28963
 from stack import O
 TESTS = [["test_arrival.py", str(O + AGENT), str(O + GAME), GATEWAY], ["test_switching.py", GATEWAY, "30", "3"], ["test_admin.py", GATEWAY], ["test_admin_view.py", GATEWAY],
-         ["test_rejoin.py", GATEWAY], ["test_identity.py"], ["test_api.py"], ["test_scripts.py"], *[["test_failures.py", c, GATEWAY] for c in ("full", "hang", "freeze", "crash", "kill")], ["test_restart.py"]]
+         ["test_rejoin.py", GATEWAY], ["test_identity.py"], ["test_api.py"], ["test_scripts.py"], ["test_groups.py"], *[["test_failures.py", c, GATEWAY] for c in ("full", "hang", "freeze", "crash", "kill")], ["test_restart.py"]]
+from test_admin_common import rcon
+for port in (28961, 28962, 28963): rcon(O + port, "scr_dm_timelimit 0")  # no map changes in the middle of a test
 bad = 0
 for test in TESTS:
     if sys.argv[1:] and not any(w in " ".join(test) for w in sys.argv[1:]): continue

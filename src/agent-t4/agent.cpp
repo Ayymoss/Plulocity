@@ -268,11 +268,13 @@ reply import_client(const std::vector<std::uint8_t>& payload, const std::string&
     return {true, std::string(t4::map_name()) + " " + t4::gametype(), {}};
 }
 
-// Text: "<slots> <start stamp> <map> <game type> <match number> <1 if the match is over>".
+// Text: "<slots> <start stamp> <map> <game type> <match number> <1 if the match is over> <free slots>".
 // Everyone in the game: one per line:
 // "<id> <ping> <connection id> <1 if emulated> <score> <1 if not here yet> <real address or -> <name>"
 reply roster() {
-    reply r{true, std::to_string(t4::max_clients()) + " " + std::to_string(started_at) + " " + t4::map_name() + " " + t4::gametype() + " " + std::to_string(match_number) + " " + (match_over ? "1" : "0"), {}};
+    int free = 0;
+    for (int i = 0; i < t4::max_clients(); ++i) free += t4::field<int>(t4::client(i), t4::cl::state) == t4::cs_free;
+    reply r{true, std::to_string(t4::max_clients()) + " " + std::to_string(started_at) + " " + t4::map_name() + " " + t4::gametype() + " " + std::to_string(match_number) + " " + (match_over ? "1" : "0") + " " + std::to_string(free), {}};
     for (int i = 0; i < t4::max_clients(); ++i) {
         auto* c = t4::client(i);
         if (t4::field<int>(c, t4::cl::state) < t4::cs_connected || t4::field<int>(c, t4::cl::is_bot)) continue;

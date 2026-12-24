@@ -92,6 +92,10 @@ internal sealed partial class PluginHost(
         public IListing Listing => host.List;
         public Task<IGameServer> AddServerAsync(string name, IPEndPoint game, IPEndPoint agent, CancellationToken cancellationToken) => host.AddServerAsync(name, game, agent, cancellationToken);
         public Task<bool> RemoveServerAsync(IGameServer server, CancellationToken cancellationToken) => host.RemoveServerAsync(server, cancellationToken);
+        public Task<GroupMoveResult> MoveGroupAsync(IEnumerable<IPlayer> players, IGameServer target, CancellationToken cancellationToken) =>
+            target is GameServer server ? host.MoveGroupAsync(players, server, null, cancellationToken) : throw new ArgumentException("not a server of this proxy", nameof(target));
+        public Task<GroupMoveResult> MoveGroupAsync(IEnumerable<IPlayer> players, IReservation reservation, CancellationToken cancellationToken) =>
+            reservation is Reservation reserved ? host.MoveGroupAsync(players, reserved.Target, reserved, cancellationToken) : throw new ArgumentException("not a reservation of this proxy", nameof(reservation));
         public IGameServer? FindServer(string name) => host.Find(name);
         public IDisposable Subscribe<TEvent>(Func<TEvent, CancellationToken, ValueTask> handler) where TEvent : ProxyEvent => host.Events.Subscribe(name, handler);
         public IReadOnlyCollection<CommandInfo> Commands => host.Commands.All;
@@ -107,6 +111,9 @@ internal sealed partial class PluginHost(
     private EventBus Events => events;
     private Commands Commands => commands;
     private GameServer? Find(string name) => servers.TryGet(name, out var server) ? server : null;
+
+    private Task<GroupMoveResult> MoveGroupAsync(IEnumerable<IPlayer> players, GameServer target, Reservation? reservation, CancellationToken ct) =>
+        switcher.MoveGroupAsync([.. players.Cast<Player>()], target, reservation, ct);
 
     private async Task<IGameServer> AddServerAsync(string name, IPEndPoint game, IPEndPoint agent, CancellationToken ct)
     {

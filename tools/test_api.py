@@ -48,7 +48,7 @@ try:
     crowd.run(50, lambda: any("MatchStarted bravo over=False" in e for e in events())); check("the next match starting is noticed", any("MatchStarted bravo over=False" in e for e in events()))
     check("nobody was dropped", all(not b.dead for b in bots), [b.dead for b in bots])
 finally:
-    rcon(O + 28962, "scr_dm_timelimit 10"); write(original); probe(a, "next none"); probe(a, "remove added1", 20); probe(a, "add charlie " + CHARLIE)
+    rcon(O + 28962, "scr_dm_timelimit 0"); write(original); probe(a, "next none"); probe(a, "remove added1", 20); probe(a, "add charlie " + CHARLIE)
     for b in bots:
         for p in AGENT.values(): ask(p, "release", str(b.qport))
     subprocess.run(["docker", "restart", "-t", "10", f"{PREFIX}-proxy"], capture_output=True); time.sleep(3)

@@ -41,6 +41,8 @@ Install it as `plugins/Welcome/Welcome.dll` next to the proxy: the folder and th
 |---|---|
 | `Proxy.Servers`, `Proxy.Players` | See every server and player |
 | `player.MoveToAsync(server)` | Move someone. If it fails they stay put, and you get the reason |
+| `Proxy.MoveGroupAsync(players, server)` | Move several people together, or nobody |
+| `server.FreeSlots`, `server.Reserve(slots, time)` | See how much room there is, and keep some for a while |
 | `player.SendMessageAsync(text)`, `player.DisconnectAsync(reason)` | Talk to or remove someone |
 | `Proxy.AddServerAsync(name, game, agent)`, `Proxy.RemoveServerAsync(server)` | Add and remove servers while the proxy runs. Removing moves the players first |
 | `server.IsOpen` | Set to false to stop new players going there, such as before an update |
@@ -60,6 +62,28 @@ proxy.Subscribe<MatchEnded>((ended, _) =>
     return ValueTask.CompletedTask;
 });
 ```
+
+## Parties and matchmaking
+
+```csharp
+using var places = server.Reserve(party.Count, TimeSpan.FromMinutes(1));
+if (places is null) return; // not enough room
+
+// ... ask the players, wait for a map to load, and so on ...
+
+switch (await proxy.MoveGroupAsync(party, places))
+{
+    case Moved: break;
+    case NotMoved no: logger.LogInformation("nobody went: {Reason}", no.Reason); break;
+    case PartlyMoved partly: /* partly.NotMoved says who and why */ break;
+}
+```
+
+- Without a reservation, `MoveGroupAsync(party, server)` checks for room itself.
+- It waits up to 10 seconds for members who are loading, and moves nobody if one is still not ready.
+- `PartlyMoved` is rare: someone's connection or the server failed after the first ones had gone.
+- Reserved slots are closed to everyone else, including new players. Only players rescued from a server that died may take them.
+- What a party is, and who leads it, is up to the plugin.
 
 ## Talking to game scripts
 

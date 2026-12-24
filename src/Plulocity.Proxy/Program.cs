@@ -38,5 +38,7 @@ builder.Services
 // A background service that fails stops the host, so the proxy never runs half alive.
 var host = builder.Build();
 var roster = host.Services.GetRequiredService<Roster>();
-host.Services.GetRequiredService<ServerRegistry>().PlayersOn = server => [.. roster.Players.Where(p => p.Server == server)];
+var servers = host.Services.GetRequiredService<ServerRegistry>();
+servers.TakenOn = host.Services.GetRequiredService<Relay>().Taken;
+servers.PlayersOn = server => [.. roster.Players.Where(p => p.Server == server)];
 await host.RunAsync();

@@ -1,6 +1,6 @@
 """Leaving and coming straight back, from the same address with a new connection id: test_rejoin.py SOURCE_IP"""
 from stack import GATEWAY, O, PREFIX
-import random, sys, time
+import random, socket, sys, time
 from bot_player import Bot, Crowd, ask, blob
 
 source = sys.argv[1]; base = random.randrange(1000, 30000); crowd = Crowd(); failed = 0
@@ -32,8 +32,13 @@ try:
     ask((O + 28971), "release", str(base)); end = time.time() + 4
     while time.time() < end: time.sleep(0.1)
     second = enter(base + 1, first); got = commands(second); check("and after coming back", len(got) >= 3, got)
+    # Someone else, already in the game, whose router gives them the port of a player who just left.
+    ask(O + 28971, "import", payload=blob(base + 2, 7, source, name="Heir")); second.sock.setblocking(False); port = second.sock.getsockname()
+    crowd.selector.unregister(second.sock); crowd.bots.remove(second); second.sock.close(); time.sleep(1.5)
+    heir = Bot("Heir", base + 2, ("127.0.0.1", O + 28950), server_id=7); heir.sock.close(); heir.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); heir.sock.bind(port); heir.sock.connect(("127.0.0.1", O + 28950)); heir.sock.setblocking(False)
+    crowd.add(heir); crowd.run(8, lambda: heir.feed is not None); crowd.run(2); check("a port taken over from someone who left", len(commands(heir)) >= 3); second = heir
     second.say_command("server bravo"); crowd.run(6); check("so does /server", second.map == "mp_airfield", second.map)
 finally:
-    for q in (base, base + 1):
+    for q in (base, base + 1, base + 2):
         for a in ((O + 28971), (O + 28972), (O + 28975)): ask(a, "release", str(q))
 sys.exit(bool(failed))

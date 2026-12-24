@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Net;
 using Microsoft.Extensions.Logging;
 using Plulocity.Api;
@@ -11,6 +12,8 @@ public sealed partial class ApiProbePlugin : Plugin
     private ILogger _log = null!;
     private string? _next;
     private bool _carry;
+    private string? _refuse;
+    private IReservation? _reservation;
     private readonly ConcurrentDictionary<(string? Player, string Channel), TaskCompletionSource<string>> _waiting = new();
     private readonly ConcurrentDictionary<string, string?> _points = new();
 
@@ -46,6 +49,8 @@ public sealed partial class ApiProbePlugin : Plugin
             });
             if (e is ScriptMessage { Player: var about, Channel: var channel, Text: var said } && _waiting.TryRemove((about?.Id, channel), out var waiting)) waiting.TrySetResult(said);
 
+            if (e is PlayerMoving asked && asked.Player.Name == _refuse) asked.RefusedBecause = "refused by the test";
+
             // What a plugin that carries points between servers would do.
             if (_carry && e is PlayerMoving leaving) _points[leaving.Player.Id] = await AskAsync(leaving.Player, "points_get", "1", "points", ct);
             if (_carry && e is PlayerMoved arrived && _points.TryRemove(arrived.Player.Id, out var points) && points is not null)
@@ -67,7 +72,7 @@ public sealed partial class ApiProbePlugin : Plugin
 
     private async Task<string> RunAsync(IProxy proxy, IReadOnlyList<string> words, IPlayer player, CancellationToken ct)
     {
-        switch (words)
+        switch (words.ToArray())
         {
             case ["add", var name, var game, var agent]:
                 var added = await proxy.AddServerAsync(name, IPEndPoint.Parse(game), IPEndPoint.Parse(agent), ct);
@@ -90,10 +95,28 @@ public sealed partial class ApiProbePlugin : Plugin
             case ["points"]: return $"points={await AskAsync(player, "points_get", "1", "points", ct)}";
             case ["add"]: return $"delivered={await player.SendToScriptsAsync("points_add", "1", ct)}";
             case ["carry", var on]: _carry = on == "on"; return $"carry={_carry}";
+            case ["free", .. var names]: return "free=" + string.Join(',', names.Select(n => proxy.FindServer(n)!.FreeSlots));
+            case ["reserve", var name, var slots, var seconds]:
+                _reservation = proxy.FindServer(name)!.Reserve(int.Parse(slots, CultureInfo.InvariantCulture), TimeSpan.FromSeconds(int.Parse(seconds, CultureInfo.InvariantCulture)));
+                return $"reserved={_reservation?.Left.ToString(CultureInfo.InvariantCulture) ?? "none"}";
+            case ["left"]: return $"left={_reservation?.Left}";
+            case ["dispose"]: _reservation?.Dispose(); return "disposed";
+            case ["take"]: return $"taken={Describe(await player.MoveToAsync(_reservation!, ct))}";
+            case ["refuse", var who]: _refuse = who; return $"refusing {who}";
+            case ["group", var name, .. var members]:
+                var group = proxy.Players.Where(p => members.Contains(p.Name));
+                return "group=" + (await (name == "reserved" ? proxy.MoveGroupAsync(group, _reservation!, ct) : proxy.MoveGroupAsync(group, proxy.FindServer(name)!, ct)) switch
+                {
+                    Moved => "moved",
+                    NotMoved no => $"nobody: {no.Reason}",
+                    PartlyMoved partly => $"partly, not {string.Join(' ', partly.NotMoved.Select(p => $"{p.Key.Name}: {p.Value.Reason}"))}",
+                });
             case ["servers"]: return string.Join(' ', proxy.Servers.Select(s => $"{s.Name}:{(s.IsOnline ? "up" : "down")}:{s.Slots}:{s.Players.Count}"));
             default: return "what?";
         }
     }
+
+    private static string Describe(MoveResult result) => result switch { Moved => "moved", NotMoved no => no.Reason };
 
     [LoggerMessage(LogLevel.Information, "EVENT {Event} {Detail}")]
     private partial void LogEvent(string @event, string detail);

@@ -31,6 +31,13 @@ internal sealed partial class Relay(
 
     public Session? Find(GameServer server, short qport) => _sessions.Values.Where(s => s.QPort == qport && s.Server == server).MaxBy(s => s.Id);
 
+    /// <summary>
+    /// How many slots people take up on a server: those known to be on it, and those on their
+    /// way in. Only logins the server accepted count, or strangers could make it look full.
+    /// </summary>
+    public int Taken(GameServer server) => _sessions.Values.Count(s =>
+        s.Server == server && (s.Player is not null || (s.Identified || s.LoggedIn) && s.Idle < TimeSpan.FromSeconds(5)));
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         LogListening(config.Listen, servers.Default);
@@ -60,12 +67,21 @@ internal sealed partial class Relay(
                 session = await OpenAsync(from, isNew: true, ct);
             }
             if (!Protocol.TryReadSender(packet.Span, out var qport)) continue;
+            if (qport is { } other && session.QPort is { } own && other != own)
+            {
+                // Routers hand out the ports of people who left to others, who may be mid-game.
+                // As for anyone claiming an address, not believed while the first still talks.
+                if (session.Paused || session.InGameIdle <= Quiet) continue;
+                await ForgetAsync(session, ct);
+                session = await OpenAsync(from, isNew: false, ct);
+            }
             if (session.Observe(packet.Span, fromClient: true) is { } command)
             {
                 LogFromClient(session.Id, session.Server, command, length);
                 if (command.Equals("rcon", StringComparison.OrdinalIgnoreCase) && !config.ForwardRcon) continue;
             }
-            if (qport is { } claimed && ((session.QPort ??= claimed) != claimed || !Identify(session, claimed))) continue;
+            session.QPort ??= qport;
+            if (qport is { } claimed && !Identify(session, claimed)) continue;
             capture.Write(session.Id, 'C', session.Server.Name, packet.Span);
             if (session.Paused) continue;
 
@@ -181,7 +197,7 @@ internal sealed partial class Relay(
         from.Buffer.Span[..from.Size].CopyTo(client.Buffer.Span);
         var choice = new ChoosingServer(((IPEndPoint)new IPEndPoint(IPAddress.Any, 0).Create(client)).Address) { Server = servers.Entry };
         if (isNew) await events.PublishAsync(choice, ct);
-        var server = choice.Server is GameServer { TakesPlayers: true } chosen ? chosen : servers.Entry;
+        var server = choice.Server is GameServer { TakesPlayers: true, FreeSlots: > 0 } chosen ? chosen : servers.Entry;
         var session = new Session(++_nextId, client, CreateSocket(new IPEndPoint(IPAddress.Any, 0)), server);
         _sessions[client] = session;
         _ = PumpAsync(session, ct); // ends when the session is closed
@@ -200,14 +216,16 @@ internal sealed partial class Relay(
 
     /// <summary>
     /// Someone logging in on a session from when they only looked at the server list, whose
-    /// server has gone since.
+    /// server has closed or filled up since.
     /// </summary>
-    private static bool IsStranded(Session session, ReadOnlySpan<byte> packet) =>
-        session is { IsPlayer: false, Server.TakesPlayers: false } && Protocol.IsOutOfBand(packet, out var body) && body.StartsWith("getchallenge"u8);
+    private bool IsStranded(Session session, ReadOnlySpan<byte> packet) =>
+        !session.IsPlayer && Protocol.IsOutOfBand(packet, out var body) && body.StartsWith("getchallenge"u8)
+        && session.Server is { TakesPlayers: false } or { FreeSlots: 0 }
+        && servers.Entry is { TakesPlayers: true, FreeSlots: > 0 };
 
     private async ValueTask ForgetAsync(Session session, CancellationToken ct)
     {
-        if (session.IsPlayer) LogReturning(session.Id);
+        if (session.IsPlayer) LogReplaced(session.Id);
         Close(session);
         if (session.Player is not { } player) return;
         session.Player = null;
@@ -260,8 +278,8 @@ internal sealed partial class Relay(
     private partial void LogPlayer(int session, IPEndPoint client, GameServer server);
     [LoggerMessage(LogLevel.Information, "#{Session} continues #{Earlier} on {Server}")]
     private partial void LogContinues(int session, int earlier, GameServer server);
-    [LoggerMessage(LogLevel.Information, "#{Session} is logging in again")]
-    private partial void LogReturning(int session);
+    [LoggerMessage(LogLevel.Information, "#{Session} has gone, someone new is at their address")]
+    private partial void LogReplaced(int session);
     [LoggerMessage(LogLevel.Information, "closed {Session}")]
     private partial void LogClosed(Session session);
     [LoggerMessage(LogLevel.Warning, "receive failed: {Error}")]

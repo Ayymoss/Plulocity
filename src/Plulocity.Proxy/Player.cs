@@ -30,6 +30,11 @@ internal sealed class Player(string id, string name, Session session, Switcher s
         : target is not GameServer server ? throw new ArgumentException("not a server of this proxy", nameof(target))
         : await switcher.SwitchAsync(_session, server, cancellationToken) is Refused refused ? new NotMoved(refused.Reason) : new Moved();
 
+    public async Task<MoveResult> MoveToAsync(IReservation reservation, CancellationToken cancellationToken = default) =>
+        !IsConnected ? new NotMoved("no longer connected")
+        : reservation is not Reservation reserved ? throw new ArgumentException("not a reservation of this proxy", nameof(reservation))
+        : await switcher.SwitchAsync(_session, reserved.Target, cancellationToken, reserved) is Refused refused ? new NotMoved(refused.Reason) : new Moved();
+
     public async Task<bool> SendMessageAsync(string text, CancellationToken cancellationToken = default) =>
         IsConnected && await _session.Server.Agent.SendAsync("tell", cancellationToken, QPort, Encoding.Latin1.GetBytes(text)) is AgentOk;
 
