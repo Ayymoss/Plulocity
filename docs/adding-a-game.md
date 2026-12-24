@@ -13,6 +13,8 @@ Then add the adapter to `src/Plulocity.Proxy/Program.cs`. If something in `Plulo
 
 `IGame` documents each member. The one to be careful with is `ReadClient`. Servers may know players by nothing but a connection id, so it must name the id on every packet that has one, and refuse packets a server could read differently.
 
+Some games' clients only connect to a server in the public list, and wrap everything for it from then on. `IEnvelope` is for those: the listed server becomes the proxy's `frontDoor`, which greets clients and has no players of its own. See `T5`. Other games leave `NewEnvelope` out.
+
 `Quake3` has what games of that family share. Move something there once a second game needs it, not before.
 
 ## The agent
@@ -42,6 +44,7 @@ It listens on a TCP port, for one request per connection:
 | `script` | `<id or ->,<channel>` | Leaves the payload for a script to collect |
 | `log` | `<position, or -1 for the end>` | Payload: the game log from there. Text: the new position |
 | `listing` | `<slots>` | What to put in the server list. Payload: map, mode, then `<player id> <ping> <name>` lines |
+| `session` | | Only for a front door. Payload: passed to `IEnvelope.FromClient` |
 | `status` | | For people |
 
 Moving a player goes: `export` from the old server, `import` on the new one, `ChangeMap` to the client, `release` on the old. If `import` fails, the player has noticed nothing.

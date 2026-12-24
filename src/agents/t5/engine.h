@@ -1,8 +1,8 @@
 // Black Ops multiplayer (t5mp.exe, as shipped with Plutonium r5417): addresses and layouts.
 // See common/engine-interface.md for what the shared code expects of this file.
 //
-// Servers must run with -lan. Otherwise T5 receives through DemonWare's socket router, which
-// expects each player's connection to be encrypted for that one server.
+// Servers people play on must run with -lan. Otherwise T5 receives through DemonWare's socket
+// router, which only takes packets from clients that have greeted that one server.
 #pragma once
 #include <cstdint>
 #include <cstdio>
@@ -73,6 +73,17 @@ inline std::uint8_t* game_client(int n) { return at<std::uint8_t*>(0x3443800) + 
 inline int score(int n) { return field<std::int32_t>(game_client(n), 0x2864); }
 // As the game scripts set it. 3 is intermission: the final scoreboard.
 inline bool in_intermission(int n) { return field<std::int32_t>(game_client(n), 0x26E8) == 3; }
+
+// Someone who came through a login. Not bots, nor the "democlient" that records matches,
+// which only shows by having no address.
+inline bool is_person(std::uint8_t* c) { return !field<int>(c, cl::is_bot) && chan(c).remote.bytes[0] != 0; }
+
+inline int argc() { return at<std::int32_t>(0x355BE0C + at<std::int32_t>(0x355BD88) * 4); }
+inline const char* argv(int n) { return n < argc() ? at<const char**>(0x355BE2C + at<std::int32_t>(0x355BD88) * 4)[n] : ""; }
+inline const char* dvar_text(const char* name) {
+    auto* d = call<dvar*>(0x512F70, name);
+    return d && d->current.string ? d->current.string : "";
+}
 
 inline int max_clients() { return at<dvar*>(0x35A0360)->current.integer; }
 inline bool running() { return at<dvar*>(0x355E970) && at<dvar*>(0x355E970)->current.enabled && at<std::uint8_t*>(0x372D11C); }
@@ -180,5 +191,23 @@ inline bool hook_messages(void (*target)(void*, std::uint8_t*)) {
 // NET_AdrToString, where the status command calls it for each player.
 inline const char* address_text(netadr a) { return call<const char*>(0x49F970, a); }
 inline bool hook_status_addresses(const char*(__cdecl* target)(netadr)) { return redirect_call(0x876583, 0x49F970, reinterpret_cast<const void*>(target)); }
+
+// G_Say(entity, target, 0 all or 1 team, text), at both places the say commands call it.
+inline void(__cdecl* say_listener)(const char* text, const std::int32_t* entity, int to_team);
+inline void __cdecl say_hook(const std::int32_t* entity, void* target, int mode, const char* text) {
+    say_listener(text, entity, mode == 1);
+    call<void>(0x51BBD0, entity, target, mode, text);
+}
+inline bool hook_chat(void(__cdecl* listener)(const char*, const std::int32_t*, int)) {
+    say_listener = listener;
+    bool all = true;
+    for (const auto address : {0x63DBE2u, 0x63DC2Au}) all &= redirect_call(address, 0x51BBD0, reinterpret_cast<const void*>(&say_hook));
+    return all;
+}
+
+// ---- the front door ----
+
+// What clients wrap their packets with, once this server has greeted them.
+inline const std::uint8_t* session_id() { return &at<std::uint8_t>(0x295C9A4); }
 
 }  // namespace engine

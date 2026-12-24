@@ -33,6 +33,9 @@ public interface IGame
     /// <summary>Tells a client that the server no longer knows them.</summary>
     byte[] Disconnect();
 
+    /// <summary>A new client's connection to the front door, or null if this game's clients need none.</summary>
+    IEnvelope? NewEnvelope() => null;
+
     /// <summary>Server queries, as in server browsers.</summary>
     IStatusProtocol Status { get; }
 

@@ -1,0 +1,102 @@
+"""Black Ops through the proxy: unwrapping, identity, /server and coming back. Emulated player, and a stand-in for the listed server.
+
+Run in ~/plulocity-t5test with its .env loaded, and tests/integration/support and this folder on PYTHONPATH.
+"""
+import os, random, socket, struct, threading, time
+from fake_player import ask
+import player as t
+from translator import OOB, unwrap, wrap
+
+ALPHA, BRAVO, PROXY, DOOR = (29761, 29771), (29762, 29772), ("127.0.0.1", 29755), ("127.0.0.1", 29756)
+t.GATEWAY = "172.16.248.1"
+SESSION, failures = os.urandom(8), []
+
+
+def check(ok, what): print("PASS" if ok else "FAIL", what, flush=True); ok or failures.append(what)
+
+
+class Door:
+    """Answers greetings and says what its session is, as the listed server and its agent do."""
+    def __init__(self):
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); self.sock.bind(DOOR); self.got = []; self.receiver = 0x1000
+        self.agent = socket.create_server(("127.0.0.1", 29773)); self.last = None
+        for work in (self.greet, self.answer): threading.Thread(target=work, daemon=True).start()
+    def greet(self):
+        while True:
+            data, self.last = self.sock.recvfrom(4096); self.got.append(data)
+            if data[:4] == OOB: self.sock.sendto(OOB + b"infoResponse", self.last); continue
+            if data[0] == 1: self.receiver += 1
+            self.sock.sendto(bytes([{1: 2, 3: 4, 13: 12}[data[0]], 2]) + self.receiver.to_bytes(2, "little") + b"hi", self.last)
+    def answer(self):
+        while True:
+            with self.agent.accept()[0] as s: s.recv(500); s.sendall(b"ok 8 \n" + SESSION)
+
+
+class Wrapped:
+    """A client's socket."""
+    def __init__(self, tag=None):
+        self.s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); self.s.settimeout(2); self.tag = tag or os.urandom(8); self.n = 0; self.replies = []
+    def greet(self, session=SESSION):
+        self.s.settimeout(2)
+        for kind, answer in ((13, 12), (1, 2), (3, 4)):
+            self.s.sendto(bytes([kind, 2, 0, 0]) + b"x" * 25 + (session if kind == 3 else b""), PROXY)
+            while (r := self.s.recv(4096))[0] != answer: pass
+        self.receiver = r[2:4]; self.s.setblocking(False); return True
+    def connect(self, address): pass
+    def setblocking(self, on): self.s.setblocking(on)
+    def send(self, payload): self.s.sendto(wrap(payload, SESSION, 7, self.n, self.tag), PROXY); self.n += 1
+    def recv(self, size):
+        r = self.s.recv(size)
+        if r[:2] != b"\x06\x02": return OOB + b"raw"
+        self.replies.append((r[2:4], struct.unpack_from("<H", r, 4)[0], r[6:14])); return unwrap(r, SESSION)
+    def hears(self, seconds=1.0):
+        end = time.time() + seconds
+        while time.time() < end:
+            try: return self.recv(4096)
+            except BlockingIOError: time.sleep(.01)
+
+
+def enter(p, server, q):
+    p.run(12, lambda: p.states > p.seen); got = p.states > p.seen; p.seen = p.states; p.server_id = t.ident(server); m = t.me(server, q); p.reliable = int(m["rel"]) if m else 0
+    p.run(1); p.server_id ^= 8; p.run(.5); p.server_id ^= 8; p.run(1.5); m = t.me(server, q); return got and bool(m) and m["state"] == "5"
+
+
+def say(p, number, text):
+    for _ in range(5):
+        p.sock.send(struct.pack("<IHBii", p.sequence, p.qport & 0xFFFF, p.server_id & 255, p.ack, p.reliable) + b"\0\x1a" + struct.pack("<i", number) + text.encode() + b"\0"); p.sequence += 1; time.sleep(.02)
+
+
+def main():
+    door = Door(); time.sleep(2.5); q = random.randrange(1000, 30000)
+    raw = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); raw.settimeout(1)
+    def answered(data):
+        raw.sendto(data, PROXY)
+        try: raw.recv(4096); return True
+        except TimeoutError: return False
+    check(answered(OOB + b"getinfo x"), "server browsers get an answer from the listed server")
+    check(not answered(OOB + b"rcon x status") and not any(b"rcon" in d for d in door.got), "remote control does not reach it")
+    check(not answered(OOB + b"getchallenge 0"), "logging in without greeting is ignored")
+    raw.settimeout(.5); check(not answered(wrap(OOB + b"moddl_list", SESSION, 7, 0, b"stranger")), "so are wrapped packets from strangers")
+
+    s = Wrapped(); check(s.greet(), "greeting passes both ways")
+    s.send(OOB + b"moddl_list"); r = s.hears(); check(r and r[4:16] == b"moddl_list_r", "a game server answers, unwrapped and wrapped again")
+    check(s.replies[0] == (s.receiver, 0, s.tag), "replies are addressed as the client expects")
+    tag, s.tag = s.tag, b"imposter"; s.send(OOB + b"moddl_list"); check(s.hears(.5) is None, "a packet with another tag is refused"); s.tag = tag
+    s.send(OOB + b"rcon x status"); check(s.hears(.5) is None, "wrapped remote control is refused")
+
+    print(ask(ALPHA[1], "import", payload=t.blob(q, 7, "Traveller"))[:2]); p = t.Player(q, ALPHA[0], 7); p.sock.close(); p.sock = s; p.seen = 0
+    check(enter(p, ALPHA, q), "in the game on alpha")
+    roster = ask(ALPHA[1], "roster")[2]; check(b"democlient" not in roster and b"Traveller" in roster, "the roster has people only")
+    p.sock.send(struct.pack("<IHBii", p.sequence + 50, q & 0xFFFF, p.server_id, p.ack, p.reliable)); p.run(1); check(t.me(ALPHA, q) is not None, "a packet that would crash the server is refused")
+    door.sock.sendto(b"\x05\x02\0\0bye", door.last); n = len(s.replies); p.run(.5); check(len(s.replies) > n, "the listed server giving up on them changes nothing")
+
+    say(p, 1, "server bravo"); p.run(4, lambda: any(b"loadingnewmap" in x for x in p.log)); check(any(b"loadingnewmap\nmp_array\ndm" in x for x in p.log), "/server has the client load the new map")
+    check(enter(p, BRAVO, q), "in the game on bravo"); check(t.me(ALPHA, q) is None, "alpha has let go")
+    numbers = [x[1] for x in s.replies]; check(numbers == sorted(set(numbers)), "every packet to the client was numbered in order")
+
+    # Straight back in from the same port, as after a crash.
+    time.sleep(1.3); s.tag = os.urandom(8); s.n = 0; s.replies.clear(); s.greet(); s.send(OOB + b"moddl_list"); r = s.hears(); check(r and r[4:16] == b"moddl_list_r" and s.replies[-1][2] == s.tag, "coming back from the same port works")
+    ask(BRAVO[1], "release", str(q)); print("PASS" if not failures else f"FAIL {len(failures)}")
+
+
+main()

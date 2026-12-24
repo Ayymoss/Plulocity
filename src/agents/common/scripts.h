@@ -9,18 +9,13 @@
 namespace {
 
 constexpr int whole_server = 64;  // after the player slots
-constexpr std::size_t max_waiting = 1024, max_script_text = 1000;
+constexpr std::size_t max_waiting = 1024;
 constexpr int max_unread = 64;  // per channel
 struct script_message { std::string channel, text; };
 std::deque<script_message> for_scripts[whole_server + 1];
 
 bool valid_channel(const std::string& name) {
     return !name.empty() && name.size() <= 32 && name.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_") == std::string::npos;
-}
-
-std::string one_line(std::string text) {
-    for (auto& ch : text) if (static_cast<unsigned char>(ch) < ' ') ch = ' ';
-    return text.substr(0, max_script_text);
 }
 
 void script_send(int slot) {
@@ -51,7 +46,7 @@ reply script_deliver(const request& r) {
     const auto& [command, to, payload] = r;
     const auto comma = to.find(',');
     if (comma == std::string::npos || !valid_channel(to.substr(comma + 1))) return fail("bad channel");
-    if (payload.size() > max_script_text) return fail("too long");
+    if (payload.size() > max_line) return fail("too long");
     int slot = whole_server;
     if (to.substr(0, comma) != "-") {
         auto* c = find_client(to.substr(0, comma), engine::cs_connected);

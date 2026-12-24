@@ -76,7 +76,7 @@ reply roster(const request&) {
     reply r{true, std::to_string(engine::max_clients()) + " " + std::to_string(started_at) + " " + engine::map_name() + " " + engine::gametype() + " " + std::to_string(match_number) + " " + (match_over ? "1" : "0") + " " + std::to_string(free) + " " + std::to_string(bots), {}};
     for (int i = 0; i < engine::max_clients(); ++i) {
         auto* c = engine::client(i);
-        if (engine::field<int>(c, engine::cl::state) < engine::cs_connected || engine::field<int>(c, engine::cl::is_bot)) continue;
+        if (engine::field<int>(c, engine::cl::state) < engine::cs_connected || !engine::is_person(c)) continue;
         // No ping has been measured until the first exchanges are done.
         const int ping = engine::field<int>(c, engine::cl::ping);
         char numbers[120];

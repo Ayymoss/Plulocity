@@ -73,6 +73,9 @@ inline const char* dvar_text(const char* name) {
 }
 inline const char* map_name() { return dvar_text("mapname"); }
 
+// Someone who came through a login, as opposed to a bot.
+inline bool is_person(std::uint8_t* c) { return !field<int>(c, cl::is_bot); }
+
 inline int argc() { return at<std::int32_t>(0x22469F4 + at<std::int32_t>(0x22469B0) * 4); }
 inline const char* argv(int n) { return n < argc() ? at<const char**>(0x2246A14 + at<std::int32_t>(0x22469B0) * 4)[n] : ""; }
 

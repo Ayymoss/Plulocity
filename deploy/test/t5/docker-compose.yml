@@ -32,5 +32,17 @@ services:
     volumes: ["/opt/game-files/T5ServerFiles:/home/plutainer/gamefiles:ro", "./online:/home/plutainer/app"]
     environment: { PLUTAINER_GAME: t5mp, PLUTAINER_CONFIG_FILE: dedicated.cfg, PLUTAINER_PORT: "28955", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: "${PLUTONIUM_T5_MP:-missing}", PLULOCITY_AGENT_PORT: "29573", PLULOCITY_SERVER_NUMBER: "3", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
 
+  # Give it a build of the proxy in ./proxy.
+  proxy:
+    image: mcr.microsoft.com/dotnet/runtime:11.0
+    container_name: plut5-proxy
+    user: "1000:1000"
+    restart: "no"
+    network_mode: host
+    working_dir: /proxy
+    environment: { PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
+    command: ["dotnet", "Plulocity.Proxy.dll", "/config/proxy.json"]
+    volumes: ["./proxy:/proxy:ro", "./config:/config"]
+
 networks:
   default: { ipam: { config: [{ subnet: 172.16.245.0/24, gateway: 172.16.245.1 }] } }

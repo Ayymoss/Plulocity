@@ -39,6 +39,12 @@ internal sealed record ProxyConfig
     /// </summary>
     public AdminViewConfig? AdminView { get; init; }
 
+    /// <summary>
+    /// The listed server, for games whose clients greet it before playing. Not one of the
+    /// servers: nobody plays on it.
+    /// </summary>
+    public ServerConfig? FrontDoor { get; init; }
+
     /// <summary>The network's server list entry, if it has one.</summary>
     public ListingConfig? Listing { get; init; }
 

@@ -14,6 +14,8 @@ public static class ProxyHost
         var config = ProxyConfig.Load(configFile);
         var game = games.FirstOrDefault(g => g.Id.Equals(config.Game, StringComparison.OrdinalIgnoreCase))
             ?? throw new InvalidDataException($"there is no game '{config.Game}', only {string.Join(", ", games.Select(g => g.Id))}");
+        if (game.NewEnvelope() is not null != config.FrontDoor is not null)
+            throw new InvalidDataException(config.FrontDoor is null ? $"{game.Name} needs a frontDoor, the listed server" : $"{game.Name} has no use for a frontDoor");
         var secret = Environment.GetEnvironmentVariable("PLULOCITY_SECRET") is { Length: > 0 } value
             ? value : throw new InvalidOperationException("PLULOCITY_SECRET is not set");
 
@@ -30,6 +32,7 @@ public static class ProxyHost
             .AddSingleton<NetworkStatus>()
             .AddSingleton<EventBus>()
             .AddSingleton<Permissions>()
+            .AddSingleton(s => ActivatorUtilities.CreateInstance<FrontDoor>(s, secret))
             .AddSingleton<Relay>()
             .AddSingleton<Switcher>()
             .AddSingleton<Roster>()
@@ -37,6 +40,7 @@ public static class ProxyHost
             .AddSingleton(s => ActivatorUtilities.CreateInstance<Listing>(s, secret))
             // First, so plugins are ready before anyone can join.
             .AddHostedService<PluginHost>()
+            .AddHostedService(s => s.GetRequiredService<FrontDoor>())
             .AddHostedService(s => s.GetRequiredService<Relay>())
             .AddHostedService(s => s.GetRequiredService<NetworkStatus>())
             .AddHostedService(s => s.GetRequiredService<Commands>())

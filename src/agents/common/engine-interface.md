@@ -8,7 +8,7 @@ All in `namespace engine`, for one exact game binary. T4 passes some arguments i
 | `cs_free`, `cs_zombie`, `cs_connected`, `cs_loading`, `cs_active` | Client states, ascending |
 | `client(n)`, `slot_of(c)`, `field<T>(c, offset)`, `chan(c)` | A player's structure and its connection: `qport`, `remote`, `unsent_fragments`, the sequences |
 | `cl::` | Offsets the shared code reads: `state`, `name`, `guid`, `is_bot`, `ping`, `server_id`, the `reliable_`, `_acknowledge`, `gamestate_message` and `_time` ones |
-| `max_clients()`, `running()`, `time()`, `server_id()`, `map_name()`, `gametype()`, `score(n)`, `in_intermission(n)` | The server |
+| `max_clients()`, `running()`, `is_person(c)`, `time()`, `server_id()`, `map_name()`, `gametype()`, `score(n)`, `in_intermission(n)` | The server |
 | `drop_client`, `userinfo_changed`, `send_map_state`, `execute_client_message`, `print` | Engine functions |
 | `carried`, `carried_magic`, `save(c, p)`, `restore(slot, p, progress)` | What moves with a player. `restore` follows the engine's own connect path from where the login has been accepted. Change the magic with the layout |
 | `hook_messages`, `hook_status_addresses`, `netadr`, `address_text` | Where to step in |

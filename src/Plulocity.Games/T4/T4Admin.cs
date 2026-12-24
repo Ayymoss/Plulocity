@@ -6,7 +6,8 @@ using Plulocity.Games.Quake3;
 namespace Plulocity.Games.T4;
 
 /// <summary>What IW4MAdmin and similar tools expect of a Plutonium World at War server.</summary>
-internal sealed class T4Admin : IAdminProtocol
+/// <param name="version">What the <c>version</c> command answers. Tools pick their parser by it.</param>
+internal sealed class T4Admin(string version) : IAdminProtocol
 {
     public string WrongPassword => "Invalid password.\n";
 
@@ -32,7 +33,7 @@ internal sealed class T4Admin : IAdminProtocol
         }
         var value = words[0].ToLowerInvariant() switch
         {
-            "version" => "Plutonium T4 Multiplayer (Plulocity)",
+            "version" => version + " (Plulocity)",
             "sv_running" => "1",
             "sv_hostname" => network.Name,
             "mapname" => network.Map,

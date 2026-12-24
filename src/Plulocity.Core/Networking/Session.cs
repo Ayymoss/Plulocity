@@ -4,7 +4,7 @@ using System.Net.Sockets;
 namespace Plulocity.Core.Networking;
 
 /// <summary>One client address, and the backend its traffic goes to.</summary>
-internal sealed class Session(int id, SocketAddress client, Socket upstream, GameServer server, IProgress progress) : IDisposable
+internal sealed class Session(int id, SocketAddress client, Socket upstream, GameServer server, IProgress progress, IEnvelope? envelope) : IDisposable
 {
     private static readonly IPEndPoint AnyAddress = new(IPAddress.Any, 0);
 
@@ -47,6 +47,9 @@ internal sealed class Session(int id, SocketAddress client, Socket upstream, Gam
 
     /// <summary>Who this is, once a server has said.</summary>
     public Player? Player { get; set; }
+
+    /// <summary>Their connection to the front door, if the game has such a thing.</summary>
+    public IEnvelope? Envelope { get; set; } = envelope;
 
     /// <summary>How far the client and server have got, for a rescue.</summary>
     public IProgress Progress => progress;
