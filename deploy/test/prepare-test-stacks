@@ -1,0 +1,26 @@
+#!/bin/bash
+# Puts what scripts/test uploaded on every test stack, all at the same time.
+#   prepare-test-stacks [--agents]     with --agents, the game servers are updated too
+set -euo pipefail
+from=$(cd "$(dirname "$0")/.." && pwd)
+if [ "${1:-}" = --agents ]; then docker run --rm -u "$(id -u):$(id -g)" -v "$from/t4:/work" plulocity-re sh build.sh </dev/null >/dev/null; fi
+prepare() {
+  cp "$from"/stack/* "$1"/
+  cd "$1"; set -a; . ./.env; set +a
+  rm -rf agent; cp -r "$from/t4" agent  # update-agent builds from there
+  rm -rf proxy-new; cp -r "$from/proxy" proxy-new; cp -r "$from/ApiProbe" proxy-new/plugins/ApiProbe
+  for s in alpha bravo charlie; do sudo install -o 1000 -g 1000 "$from/api_probe.gsc" $s/scripts/; done
+  ./deploy-proxy >/dev/null 2>&1 || { echo "$1: proxy did not start"; return 1; }
+  [ "${2:-}" = --agents ] || return 0
+  local jobs=()
+  for s in alpha bravo charlie; do
+    sudo install -D -o 1000 -g 1000 "$from/t4/plulocity-agent.dll" $s/runtime/plutonium/plugins/plulocity-agent.dll
+    ./start-server $s </dev/null >/dev/null & jobs+=($!)
+  done
+  for j in "${jobs[@]}"; do wait "$j" || { echo "$1: a server did not start"; return 1; }; done
+}
+jobs=()
+for stack in "$from"/../plulocity-test[0-9]*; do prepare "$(realpath "$stack")" "${1:-}" & jobs+=($!); done
+for j in "${jobs[@]}"; do wait "$j" || failed=1; done
+[ -z "${failed:-}" ] || exit 1
+echo "ready: $(ls -d "$from"/../plulocity-test[0-9]* | xargs -n1 basename | tr '\n' ' ')"

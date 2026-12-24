@@ -1,0 +1,39 @@
+# Plulocity
+
+A proxy for Call of Duty servers, in the spirit of Velocity for Minecraft. Players join one address and move between the servers behind it without disconnecting: to them it looks like a map change. If a server dies, its players are moved to another.
+
+The proxy itself stays small. Lobbies, matchmaking, balancing and the like are plugins, written in C#.
+
+Works with Plutonium World at War multiplayer (T4). Other games are planned.
+
+## Layout
+
+| | |
+|---|---|
+| `src/Plulocity.Proxy` | The proxy |
+| `src/Plulocity.Api` | What plugins are written against |
+| `src/agents/t4` | Runs inside each T4 game server, and hands players over |
+| `plugins` | Plugins that come with the proxy |
+| `deploy/stack` | Game servers and proxy as containers |
+| `deploy/iw4madmin` | IW4MAdmin, watching each server or the network as one |
+| `deploy/test` | Separate stacks for tests |
+| `tests/integration` | Tests with emulated players on real game servers |
+| `tests/ApiProbe` | A plugin and game script that let those tests use the plugin API |
+| `tools` | Looking at servers and traffic; `tools/reverse` is for the game itself |
+| `scripts` | Building, testing and going live |
+
+In the proxy: `Networking` passes packets on, `Servers` knows the servers and talks to their agents, `Players` tracks and moves people, `Plugins` runs plugins, and `Admin` is for the host and admin tools.
+
+## Working on it
+
+```bash
+scripts/build.sh            # proxy and plugins, to artifacts/proxy
+scripts/test                # builds, then runs every test on the test stacks
+scripts/test rejoin groups  # only some
+scripts/push-live           # what is committed, without dropping players
+```
+
+Needs the .NET 11 SDK, and a Linux host with Docker, the game files and the `plulocity-re` image, which has the compiler for the agent. `deploy/test/make-test-stack 1` makes a test stack there; more of them make the tests faster.
+
+- [Writing a plugin](docs/plugins.md)
+- [Using IW4MAdmin](docs/iw4madmin.md)
