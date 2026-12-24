@@ -1,0 +1,96 @@
+using System.Net;
+using System.Net.Sockets;
+
+namespace Plulocity.Core.Networking;
+
+/// <summary>One client address, and the backend its traffic goes to.</summary>
+internal sealed class Session(int id, SocketAddress client, Socket upstream, GameServer server, IProgress progress) : IDisposable
+{
+    private static readonly IPEndPoint AnyAddress = new(IPAddress.Any, 0);
+
+    private volatile GameServer _server = server;
+    private long _lastActivity = Environment.TickCount64;
+    private long _clientPackets, _serverPackets;
+    private long _lastInGame = Environment.TickCount64;
+    private readonly long _opened = Environment.TickCount64;
+    private long _lastTurn = long.MinValue / 2;
+    private int _paused;
+
+    public int Id => id;
+    public SocketAddress ClientAddress => client;
+    public IPEndPoint Client { get; } = (IPEndPoint)AnyAddress.Create(client);
+    public Socket Upstream => upstream;
+    public GameServer Server => _server;
+
+    /// <summary>True once the client has used a connection id, as opposed to only querying servers.</summary>
+    public bool IsPlayer => ConnectionId is not null;
+
+    /// <summary>The number the client's server knows them by.</summary>
+    public long? ConnectionId { get; set; }
+
+    /// <summary>True if the server accepted a login on this session, so it is a fresh join.</summary>
+    public bool LoggedIn { get; private set; }
+
+    /// <summary>Set once it is certain who this is. Until then no in-game traffic is passed on.</summary>
+    public bool Identified { get; set; }
+
+    /// <summary>True if the player was already in the game when the proxy started.</summary>
+    public bool Restored { get; set; }
+
+    /// <summary>While paused, nothing is forwarded in either direction.</summary>
+    public bool Paused => Volatile.Read(ref _paused) != 0;
+    public bool TryPause() => Interlocked.CompareExchange(ref _paused, 1, 0) == 0;
+    public void Resume() => Volatile.Write(ref _paused, 0);
+
+    /// <summary>A recent copy of the connection, for when the server dies without handing it over.</summary>
+    public byte[]? LastCopy { get; set; }
+
+    /// <summary>Who this is, once a server has said.</summary>
+    public Player? Player { get; set; }
+
+    /// <summary>How far the client and server have got, for a rescue.</summary>
+    public IProgress Progress => progress;
+
+    public TimeSpan Idle => TimeSpan.FromMilliseconds(Environment.TickCount64 - Volatile.Read(ref _lastActivity));
+
+    /// <summary>Time since the player's last in-game packet, whatever else has arrived from their address.</summary>
+    public TimeSpan InGameIdle => TimeSpan.FromMilliseconds(Environment.TickCount64 - Volatile.Read(ref _lastInGame));
+
+    public TimeSpan Age => TimeSpan.FromMilliseconds(Environment.TickCount64 - _opened);
+
+    /// <summary>True at most once per interval, to limit how often something is done.</summary>
+    public bool TakeTurn(TimeSpan interval)
+    {
+        var now = Environment.TickCount64;
+        if (now - _lastTurn < interval.TotalMilliseconds) return false;
+        _lastTurn = now;
+        return true;
+    }
+
+    public void Route(GameServer target) => _server = target;
+
+    /// <summary>Notes a packet that is being passed on.</summary>
+    public void FromClient(ClientPacketKind kind, ReadOnlySpan<byte> packet)
+    {
+        // Only the client keeps a session alive; a server may keep sending to a dead one.
+        Volatile.Write(ref _lastActivity, Environment.TickCount64);
+        Interlocked.Increment(ref _clientPackets);
+        if (kind != ClientPacketKind.Play) return;
+        Volatile.Write(ref _lastInGame, Environment.TickCount64);
+        progress.FromClient(packet);
+    }
+
+    /// <summary>Notes a packet that is being passed on.</summary>
+    public void FromServer(ServerPacketKind kind, ReadOnlySpan<byte> packet)
+    {
+        Interlocked.Increment(ref _serverPackets);
+        if (kind == ServerPacketKind.Play) progress.FromServer(packet);
+        // The server's word for it, not the client's.
+        else if (kind == ServerPacketKind.LoginAccepted) LoggedIn = true;
+    }
+
+    public override string ToString() =>
+        $"#{id} {(IsPlayer ? "player" : "query")} {Client} on {Server}, {Interlocked.Read(ref _clientPackets)} packets in, {Interlocked.Read(ref _serverPackets)} out";
+
+    public void Dispose() => upstream.Dispose();
+}

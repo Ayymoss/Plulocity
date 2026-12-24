@@ -1,5 +1,7 @@
 <Solution>
   <Project Path="src/Plulocity.Api/Plulocity.Api.csproj" />
+  <Project Path="src/Plulocity.Core/Plulocity.Core.csproj" />
+  <Project Path="src/Plulocity.Games/Plulocity.Games.csproj" />
   <Project Path="src/Plulocity.Proxy/Plulocity.Proxy.csproj" />
   <Folder Name="/plugins/">
     <Project Path="plugins/ServerCommand/ServerCommand.csproj" />

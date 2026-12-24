@@ -1,0 +1,29 @@
+using System.Globalization;
+using System.Text;
+using Plulocity.Core.Games;
+
+namespace Plulocity.Games.Quake3;
+
+/// <summary>The <c>getstatus</c> and <c>getinfo</c> queries.</summary>
+internal sealed class Quake3Status : IStatusProtocol
+{
+    public ReadOnlyMemory<byte> Query { get; } = OutOfBand.Create("getstatus");
+
+    public ServerStatus? Read(ReadOnlySpan<byte> reply) =>
+        OutOfBand.Is(reply, out var body) && Encoding.Latin1.GetString(body).Split('\n', StringSplitOptions.RemoveEmptyEntries) is ["statusResponse", var info, .. var players]
+        && int.TryParse(InfoString.Get(info, "sv_maxclients"), CultureInfo.InvariantCulture, out var slots) ? new ServerStatus(slots, players) : null;
+
+    public ReadOnlyMemory<byte> Replace(ReadOnlyMemory<byte> packet, ServerStatus status)
+    {
+        if (!OutOfBand.Is(packet.Span, out var body)) return packet;
+        var info = body.StartsWith("infoResponse\n"u8);
+        if (!info && !body.StartsWith("statusResponse\n"u8)) return packet;
+        if (Encoding.Latin1.GetString(body).Split('\n') is not [var header, var fields, ..]) return packet;
+
+        var slots = status.Slots.ToString(CultureInfo.InvariantCulture);
+        fields = InfoString.Set(fields, "sv_maxclients", slots);
+        return OutOfBand.Create(info
+            ? $"{header}\n{InfoString.Set(fields, "clients", status.Players.Count.ToString(CultureInfo.InvariantCulture))}"
+            : string.Join('\n', [header, InfoString.Set(fields, "ui_maxclients", slots), .. status.Players, ""]));
+    }
+}

@@ -15,7 +15,7 @@ compose = port(compose).replace("name: plulocity-poc", f"name: plulocity-test{N}
 assert "beacon" not in compose and "PLUTONIUM_T4_MP" not in compose
 open(f"{there}/docker-compose.yml", "w").write(compose)
 os.makedirs(f"{there}/config", exist_ok=True); os.makedirs(f"{there}/admin", exist_ok=True)
-config = json.loads(port(open(f"{here}/config/proxy.json").read()).replace("172.31.0.1", GATEWAY)); config.pop("listing", None); config["adminView"]["name"] = "Test Network"
+config = json.loads(port(open(f"{here}/config/proxy.json").read()).replace("172.31.0.1", GATEWAY)); config = {"game": "t4mp", **config}; config.pop("listing", None); config["adminView"]["name"] = "Test Network"
 subprocess.run(["sudo", "tee", f"{there}/config/proxy.json"], input=json.dumps(config, indent=2).encode(), stdout=subprocess.DEVNULL, check=True)
 if not os.path.exists(f"{there}/.env"):
     with open(os.open(f"{there}/.env", os.O_WRONLY | os.O_CREAT, 0o600), "w") as f:

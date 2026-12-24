@@ -1,0 +1,102 @@
+namespace Plulocity.Core.Games;
+
+/// <summary>
+/// One game the proxy can carry. This is everything about it that the rest of the proxy
+/// depends on, and the only place where games differ: the other half of supporting a game is
+/// an agent inside its servers, which speaks the same language for every game.
+/// </summary>
+/// <remarks>Shared by all players and called from several threads, so keep no state in it.</remarks>
+public interface IGame
+{
+    /// <summary>What the host writes in the configuration, such as <c>t4mp</c>.</summary>
+    string Id { get; }
+
+    /// <summary>For people, such as "World at War multiplayer".</summary>
+    string Name { get; }
+
+    /// <summary>The most slots its server list takes for one entry.</summary>
+    int ListedSlots { get; }
+
+    /// <summary>What a packet from a client is. Must refuse whatever a server could read differently.</summary>
+    ClientPacket ReadClient(ReadOnlySpan<byte> packet);
+
+    /// <summary>What a packet from a server is.</summary>
+    ServerPacket ReadServer(ReadOnlySpan<byte> packet);
+
+    /// <summary>Starts following one client's traffic, to be able to rescue them.</summary>
+    IProgress FollowProgress();
+
+    /// <summary>Has a client load the map of the server they were just moved to, as if their own had changed maps.</summary>
+    /// <param name="level">What that server's agent answered when it took them in.</param>
+    byte[] ChangeMap(string level);
+
+    /// <summary>Tells a client that the server no longer knows them.</summary>
+    byte[] Disconnect();
+
+    /// <summary>Server queries, as in server browsers.</summary>
+    IStatusProtocol Status { get; }
+
+    /// <summary>How admin tools expect this game's servers to talk.</summary>
+    IAdminProtocol Admin { get; }
+}
+
+/// <summary>What a client's packet is for.</summary>
+public enum ClientPacketKind
+{
+    /// <summary>Malformed, or made to look like something it is not. Never passed on.</summary>
+    Refused,
+
+    /// <summary>A question or a step of logging in, which belongs to no player yet.</summary>
+    Query,
+
+    /// <summary>The first step of logging in.</summary>
+    LoginStart,
+
+    /// <summary>A command for the server's administrator.</summary>
+    RemoteControl,
+
+    /// <summary>Something else a player sends besides playing. Has their connection id.</summary>
+    PlayerData,
+
+    /// <summary>Playing. Has their connection id.</summary>
+    Play,
+}
+
+/// <param name="Kind">What it is for.</param>
+/// <param name="ConnectionId">Whose it claims to be: the number their server knows them by.</param>
+/// <param name="Command">Its name for the log, if it has one.</param>
+public readonly record struct ClientPacket(ClientPacketKind Kind, long? ConnectionId = null, string? Command = null);
+
+/// <summary>What a server's packet is for.</summary>
+public enum ServerPacketKind
+{
+    /// <summary>Anything the proxy only passes on.</summary>
+    Other,
+
+    /// <summary>The server let the client in.</summary>
+    LoginAccepted,
+
+    /// <summary>Playing.</summary>
+    Play,
+}
+
+/// <param name="Kind">What it is for.</param>
+/// <param name="Command">Its name for the log, if it has one.</param>
+public readonly record struct ServerPacket(ServerPacketKind Kind, string? Command = null);
+
+/// <summary>
+/// Remembers how far a client and server had got. When a server dies, the copy of a player it
+/// leaves behind is a few seconds old, and their next server has to continue from here.
+/// </summary>
+/// <remarks>Client and server packets come from different threads.</remarks>
+public interface IProgress
+{
+    /// <summary>Takes a <see cref="ClientPacketKind.Play"/> packet that was passed on.</summary>
+    void FromClient(ReadOnlySpan<byte> packet);
+
+    /// <summary>Takes a <see cref="ServerPacketKind.Play"/> packet that was passed on.</summary>
+    void FromServer(ReadOnlySpan<byte> packet);
+
+    /// <summary>In the form the game's agent takes. No spaces.</summary>
+    string Describe();
+}

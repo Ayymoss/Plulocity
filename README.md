@@ -10,7 +10,9 @@ Works with Plutonium World at War multiplayer (T4). Other games are planned.
 
 | | |
 |---|---|
-| `src/Plulocity.Proxy` | The proxy |
+| `src/Plulocity.Core` | The proxy itself. Knows no game |
+| `src/Plulocity.Games` | What each game needs, behind `IGame` |
+| `src/Plulocity.Proxy` | The program: lists the games and starts the core |
 | `src/Plulocity.Api` | What plugins are written against |
 | `src/agents/t4` | Runs inside each T4 game server, and hands players over |
 | `plugins` | Plugins that come with the proxy |
@@ -22,7 +24,7 @@ Works with Plutonium World at War multiplayer (T4). Other games are planned.
 | `tools` | Looking at servers and traffic; `tools/reverse` is for the game itself |
 | `scripts` | Building, testing and going live |
 
-In the proxy: `Networking` passes packets on, `Servers` knows the servers and talks to their agents, `Players` tracks and moves people, `Plugins` runs plugins, and `Admin` is for the host and admin tools.
+In the core: `Games` defines what a game provides, `Networking` passes packets on, `Servers` knows the servers and talks to their agents, `Players` tracks and moves people, `Plugins` runs plugins, and `Admin` is for the host and admin tools.
 
 ## Working on it
 
@@ -37,3 +39,4 @@ Needs the .NET 11 SDK, and a Linux host with Docker, the game files and the `plu
 
 - [Writing a plugin](docs/plugins.md)
 - [Using IW4MAdmin](docs/iw4madmin.md)
+- [Adding a game](docs/adding-a-game.md)

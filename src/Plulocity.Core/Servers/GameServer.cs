@@ -1,0 +1,117 @@
+using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
+using System.Net;
+using Plulocity.Api;
+
+namespace Plulocity.Core.Servers;
+
+/// <summary>A backend players can be on.</summary>
+[SuppressMessage("Design", "CA1001", Justification = "The token source has no timer, so there is nothing to dispose of.")]
+internal sealed class GameServer(string name, ServerConfig config, string secret, bool starting, ServerRegistry registry) : IGameServer
+{
+    private readonly CancellationTokenSource _removed = new();
+
+    /// <summary>Cancelled when a plugin removes the server.</summary>
+    public CancellationToken Removed => _removed.Token;
+    public void MarkRemoved() => _removed.Cancel();
+
+    /// <summary>Limits simultaneous arrivals, so a slow server only delays players heading there.</summary>
+    public SemaphoreSlim Arrivals { get; } = new(4);
+
+    public ServerHealth Health { get; } = new(TimeProvider.System, starting);
+
+    /// <summary>Players rescued from here, to be let go of if the server was only frozen.</summary>
+    public ConcurrentQueue<string> LeftBehind { get; } = new();
+
+    /// <summary>Differs each time the server process starts. Null until it is first heard from.</summary>
+    public string? StartStamp { get; private set; }
+
+    /// <summary>Which start, and how many commands, the server was last given commands for.</summary>
+    public (string Stamp, int Count) CommandsKnownTo { get; set; }
+
+    /// <summary>Who the server last said it has. Null until it is first heard from.</summary>
+    public IReadOnlyList<Occupant>? Occupants { get; set; }
+
+    public bool IsOpen { get; set; } = true;
+    public bool IsOnline => !Health.IsDown;
+
+    /// <summary>Whether anyone new may be sent here.</summary>
+    public bool TakesPlayers => IsOnline && IsOpen && !Removed.IsCancellationRequested;
+
+    public int Slots { get; private set; }
+    public string Map { get; private set; } = "";
+    public string Mode { get; private set; } = "";
+    public bool IsMatchOver { get; private set; }
+    public int Bots { get; set; }
+    private string _match = "";
+    public IReadOnlyCollection<IPlayer> Players => registry.PlayersOn(this);
+
+    // ---- slots ----
+
+    /// <summary>Longer than any move takes, in case one is cut short without giving its slot back.</summary>
+    private static readonly TimeSpan MoveTime = TimeSpan.FromSeconds(30);
+
+    private readonly Lock _slotLock = new();
+    private readonly List<Reservation> _reservations = [];
+    private int _unused; // as the server last said
+
+    public int FreeSlots
+    {
+        get
+        {
+            lock (_slotLock)
+            {
+                _reservations.RemoveAll(r => r.IsOver);
+                // The server also counts bots, but is up to a second behind on who came through here.
+                return Math.Max(0, Math.Min(_unused, Slots - registry.TakenOn(this)) - _reservations.Sum(r => r.Left));
+            }
+        }
+    }
+
+    IReservation? IGameServer.Reserve(int slots, TimeSpan time) => Reserve(slots, time);
+
+    public Reservation? Reserve(int slots, TimeSpan time)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(slots, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(time, TimeSpan.FromHours(1));
+        lock (_slotLock) return FreeSlots >= slots ? Keep(slots, time) : null;
+    }
+
+    /// <summary>A slot for one move about to happen, or null if the server is full.</summary>
+    public Reservation? ReserveOne() => Reserve(1, MoveTime);
+
+    /// <summary>The same, without checking for room, for a slot that was already reserved.</summary>
+    public Reservation KeepOne() => Keep(1, MoveTime);
+
+    private Reservation Keep(int slots, TimeSpan time)
+    {
+        var reservation = new Reservation(this, slots, time, _slotLock);
+        lock (_slotLock) _reservations.Add(reservation);
+        return reservation;
+    }
+
+    /// <summary>
+    /// Takes what the server says about itself. Returns whether a match started or ended since
+    /// last time; neither the first time, when there is nothing to compare with.
+    /// </summary>
+    /// <param name="match">Differs from one match to the next.</param>
+    /// <param name="unused">Slots with nobody in them.</param>
+    public (bool Started, bool Ended) Update(int slots, string stamp, string map, string mode, string match, bool over, int unused)
+    {
+        var known = StartStamp is not null;
+        var started = known && (stamp, map, mode, match) != (StartStamp, Map, Mode, _match);
+        var ended = known && over && (started || !IsMatchOver);
+        (Slots, StartStamp, Map, Mode, _match, IsMatchOver, _unused) = (slots, stamp, map, mode, match, over, unused);
+        return (started, ended);
+    }
+
+    public Task<bool> SendToScriptsAsync(string channel, string text, CancellationToken cancellationToken = default) =>
+        ScriptChannel.SendAsync(Agent, "-", channel, text, cancellationToken);
+
+    public string Name => name;
+    public IPEndPoint EndPoint => config.Game;
+    public IPEndPoint AgentEndPoint => config.Agent;
+    public SocketAddress Address { get; } = config.Game.Serialize();
+    public AgentClient Agent { get; } = new(config.Agent, secret);
+    public override string ToString() => name;
+}

@@ -4,16 +4,8 @@
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
   <ItemGroup>
-    <Using Include="Plulocity.Proxy.Admin" />
-    <Using Include="Plulocity.Proxy.Configuration" />
-    <Using Include="Plulocity.Proxy.Networking" />
-    <Using Include="Plulocity.Proxy.Players" />
-    <Using Include="Plulocity.Proxy.Plugins" />
-    <Using Include="Plulocity.Proxy.Servers" />
-  </ItemGroup>
-  <ItemGroup>
-    <ProjectReference Include="../Plulocity.Api/Plulocity.Api.csproj" />
-    <PackageReference Include="Microsoft.Extensions.Hosting" Version="11.0.*" />
+    <ProjectReference Include="../Plulocity.Core/Plulocity.Core.csproj" />
+    <ProjectReference Include="../Plulocity.Games/Plulocity.Games.csproj" />
     <Content Include="proxy.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

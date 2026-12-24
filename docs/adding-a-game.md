@@ -1,0 +1,45 @@
+# Adding a game
+
+A game has two halves. The core knows neither, only the interface to each.
+
+| | Where | What it does |
+|---|---|---|
+| Adapter | `src/Plulocity.Games/<Game>`, implements `IGame` | Reads the game's packets, and tells clients to change maps |
+| Agent | `src/agents/<game>` | Runs inside each server. Hands players over and takes them in |
+
+Then add the adapter to `src/Plulocity.Proxy/Program.cs`. If something in `Plulocity.Core` has to change for a game, the interface is wrong: fix that, not the core.
+
+## The adapter
+
+`IGame` documents each member. The one to be careful with is `ReadClient`. Servers may know players by nothing but a connection id, so it must name the id on every packet that has one, and refuse packets a server could read differently.
+
+`Quake3` has what games of that family share. Move something there once a second game needs it, not before.
+
+## The agent
+
+It listens on a TCP port, for one request per connection:
+
+```
+-> <secret> <command> <argument, or -> <payload length>\n<payload>
+<- ok|err <payload length> <text>\n<payload>
+```
+
+`<id>` is the connection id: the number the adapter reads from packets. Text is Latin-1.
+
+| Command | Argument | Answer |
+|---|---|---|
+| `roster` | | Text: `<slots> <start stamp> <map> <mode> <match number> <1 if over> <free slots> <bots>`. Payload, a line per player: `<player id> <ping> <id> <1 if emulated> <score> <1 if not here yet> <real address or -> <name>` |
+| `events` | | What happened since the last time, a line each: `<id> <command> <arguments>` for a typed command, `! <id> all\|team <text>` for chat, `@ <id or -> <channel> <text>` from a script |
+| `export` | `<id>` | Payload: everything the next server needs. Only read by the same game's agent. Refused while the player loads |
+| `import` | `-`, or for a rescue what `IProgress.Describe` gave | Takes the payload in. Text: passed to `IGame.ChangeMap` |
+| `release` | `<id>` | Forgets a player who has moved on |
+| `kick` | `<id>` | Removes a player. Payload: the reason |
+| `tell` | `<id>` | Shows a player the payload. Refused while they load |
+| `address` | `<id>,<address>:<port>` | Where a player really connects from |
+| `register` | `<name>` | From now on, report this console command |
+| `script` | `<id or ->,<channel>` | Leaves the payload for a script to collect |
+| `log` | `<position, or -1 for the end>` | Payload: the game log from there. Text: the new position |
+| `listing` | `<slots>` | What to put in the server list. Payload: map, mode, then `<player id> <ping> <name>` lines |
+| `status` | | For people |
+
+Moving a player goes: `export` from the old server, `import` on the new one, `ChangeMap` to the client, `release` on the old. If `import` fails, the player has noticed nothing.
