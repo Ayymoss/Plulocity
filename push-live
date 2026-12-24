@@ -1,0 +1,18 @@
+#!/bin/bash
+# Puts the committed build on the live stack without dropping anyone: the proxy first, since
+# it understands older agents, then the servers one at a time. Run the tests first.
+#   push-live [--proxy-only] [host]
+set -euo pipefail
+cd "$(dirname "$0")"
+only=; [ "${1:-}" = --proxy-only ] && { only=1; shift; }; host=${1:-claude@10.10.1.22}
+[ -z "$(git status --porcelain)" ] || { echo "commit first, so it is known what is live"; exit 1; }
+./build.sh
+ssh -o BatchMode=yes $host 'rm -rf ~/plulocity-poc/proxy-new'
+scp -q -r artifacts/proxy $host:plulocity-poc/proxy-new
+scp -q deploy/deploy-proxy deploy/update-agent deploy/start-server $host:plulocity-poc/
+ssh -o BatchMode=yes $host 'cd ~/plulocity-poc && ./deploy-proxy 2>&1 | tail -1'
+[ -n "$only" ] && exit
+scp -q src/agent-t4/* $host:plulocity-poc/agent/
+# Detached, so losing the connection cannot leave it half done.
+ssh -o BatchMode=yes $host 'cd ~/plulocity-poc && sleep 4 && (nohup setsid ./update-agent > update.txt 2>&1 < /dev/null; echo "exit $?" >> update.txt) & sleep 5'
+echo "servers are updating: see update.txt in plulocity-poc"
