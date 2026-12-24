@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Plulocity.Api/Plulocity.Api.csproj" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="11.0.*" />
+    <Content Include="proxy.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
