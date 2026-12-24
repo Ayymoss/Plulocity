@@ -1,0 +1,8 @@
+<Solution>
+  <Project Path="src/Plulocity.Api/Plulocity.Api.csproj" />
+  <Project Path="src/Plulocity.Proxy/Plulocity.Proxy.csproj" />
+  <Folder Name="/plugins/">
+    <Project Path="plugins/ServerCommand/ServerCommand.csproj" />
+    <Project Path="plugins/QuickJoin/QuickJoin.csproj" />
+  </Folder>
+</Solution>
