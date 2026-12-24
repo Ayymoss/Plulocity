@@ -1,0 +1,46 @@
+using Plulocity.Api;
+
+namespace QuickJoin;
+
+/// <summary>
+/// Sends new players to the busiest server that still has room, so people end up together
+/// instead of spread over empty servers. <c>/play</c> does the same for those already here.
+/// </summary>
+public sealed class QuickJoinPlugin : Plugin
+{
+    /// <param name="KeepFree">Slots to leave on each server, so friends can still follow someone in.</param>
+    /// <param name="Exclude">Servers never to choose, such as a lobby or an event server.</param>
+    public sealed record Config(int KeepFree, IReadOnlyList<string> Exclude);
+
+    private Config _config = new(KeepFree: 2, Exclude: []);
+
+    public override string Name => "QuickJoin";
+
+    public override ValueTask StartAsync(IPluginContext context, CancellationToken stopping)
+    {
+        _config = context.LoadConfig(_config);
+        var proxy = context.Proxy;
+
+        proxy.Subscribe<ChoosingServer>((choosing, _) =>
+        {
+            choosing.Server = Busiest(proxy) ?? choosing.Server;
+            return ValueTask.CompletedTask;
+        });
+
+        proxy.RegisterCommand("play", "join the busiest server with room", async (call, ct) =>
+        {
+            var target = Busiest(proxy, call.Player);
+            if (target is null || target == call.Player.Server) await call.ReplyAsync("you are already in the best place to play", ct);
+            else if (await call.Player.MoveToAsync(target, ct) is NotMoved refusal) await call.ReplyAsync(refusal.Reason, ct);
+        });
+        return ValueTask.CompletedTask;
+    }
+
+    /// <summary>Null if nobody is playing anywhere there is room.</summary>
+    private IGameServer? Busiest(IProxy proxy, IPlayer? except = null) => proxy.Servers
+        .Where(s => s.IsOnline && !_config.Exclude.Contains(s.Name, StringComparer.OrdinalIgnoreCase))
+        .Select(s => (Server: s, Others: s.Players.Count(p => p != except)))
+        .Where(s => s.Others > 0 && s.Others < s.Server.Slots - _config.KeepFree)
+        .OrderByDescending(s => s.Others)
+        .FirstOrDefault().Server;
+}

@@ -1,0 +1,32 @@
+using Plulocity.Api;
+
+namespace ServerCommand;
+
+/// <summary><c>/server list</c>, <c>/server name</c> and <c>/commands</c>.</summary>
+public sealed class ServerCommandPlugin : Plugin
+{
+    public override string Name => "ServerCommand";
+
+    public override ValueTask StartAsync(IPluginContext context, CancellationToken stopping)
+    {
+        var proxy = context.Proxy;
+        proxy.RegisterCommand("server", "list servers, or move to one: /server <name>", async (call, ct) =>
+        {
+            if (call.Arguments is not [var name] || name.Equals("list", StringComparison.OrdinalIgnoreCase))
+                await call.ReplyAsync("Servers: " + string.Join(", ", proxy.Servers.Select(s => Describe(s, call.Player.Server))), ct);
+            else if (proxy.FindServer(name) is not { } target)
+                await call.ReplyAsync($"no server called {name}", ct);
+            else if (await call.Player.MoveToAsync(target, ct) is NotMoved refusal)
+                await call.ReplyAsync(refusal.Reason, ct);
+        });
+        proxy.RegisterCommand("commands", "show this list", async (call, ct) =>
+        {
+            foreach (var command in proxy.Commands) await call.ReplyAsync($"/{command.Name} - {command.Description}", ct);
+        });
+        return ValueTask.CompletedTask;
+    }
+
+    private static string Describe(IGameServer server, IGameServer current) =>
+        !server.IsOnline ? $"{server.Name} (offline)"
+        : $"{server.Name} {server.Players.Count}/{server.Slots}{(server == current ? " (you are here)" : "")}";
+}
