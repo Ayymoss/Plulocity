@@ -1,5 +1,5 @@
 # Two Black Ops servers for trying the T5 agent. Placeholder keys, and only reachable from
-# this machine, so they are never listed. -lan is needed: see src/agents/t5/engine.h.
+# this machine unless LAN_ADDRESS is set, so they are never listed. -lan is needed: see src/agents/t5/engine.h.
 name: plulocity-t5
 
 x-t5: &t5
@@ -10,16 +10,27 @@ services:
   alpha:
     <<: *t5
     container_name: plut5-alpha
-    ports: ["127.0.0.1:29561:29561/udp", "127.0.0.1:29571:29571/tcp"]
+    ports: ["${LAN_ADDRESS:-127.0.0.1}:29561:29561/udp", "127.0.0.1:29571:29571/tcp"]
     volumes: ["/opt/game-files/T5ServerFiles:/home/plutainer/gamefiles:ro", "./alpha:/home/plutainer/app"]
     environment: { PLUTAINER_GAME: t5mp, PLUTAINER_CONFIG_FILE: dedicated.cfg, PLUTAINER_EXTRA_ARGS: "-lan", PLUTAINER_PORT: "29561", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "29571", PLULOCITY_SERVER_NUMBER: "1", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
 
   bravo:
     <<: *t5
     container_name: plut5-bravo
-    ports: ["127.0.0.1:29562:29562/udp", "127.0.0.1:29572:29572/tcp"]
+    ports: ["${LAN_ADDRESS:-127.0.0.1}:29562:29562/udp", "127.0.0.1:29572:29572/tcp"]
     volumes: ["/opt/game-files/T5ServerFiles:/home/plutainer/gamefiles:ro", "./bravo:/home/plutainer/app"]
     environment: { PLUTAINER_GAME: t5mp, PLUTAINER_CONFIG_FILE: dedicated.cfg, PLUTAINER_EXTRA_ARGS: "-lan", PLUTAINER_PORT: "29562", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "29572", PLULOCITY_SERVER_NUMBER: "2", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
+
+  # A normal, listed server, to see what real clients send: T5 clients can only connect to
+  # servers Plutonium knows. Needs a real key, so it only starts when asked for by name:
+  #   docker compose --env-file .env --env-file FILE_WITH_T5_MP_KEY --profile online up -d online
+  online:
+    <<: *t5
+    profiles: [online]
+    container_name: plut5-online
+    ports: ["${LAN_ADDRESS:-127.0.0.1}:28955:28955/udp", "127.0.0.1:29573:29573/tcp"]
+    volumes: ["/opt/game-files/T5ServerFiles:/home/plutainer/gamefiles:ro", "./online:/home/plutainer/app"]
+    environment: { PLUTAINER_GAME: t5mp, PLUTAINER_CONFIG_FILE: dedicated.cfg, PLUTAINER_PORT: "28955", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: "${T5_MP_KEY:-missing}", PLULOCITY_AGENT_PORT: "29573", PLULOCITY_SERVER_NUMBER: "3", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
 
 networks:
   default: { ipam: { config: [{ subnet: 172.16.245.0/24, gateway: 172.16.245.1 }] } }
