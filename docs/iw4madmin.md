@@ -1,0 +1,38 @@
+# IW4MAdmin
+
+Point IW4MAdmin at each server, at the network as a whole, or both. It depends on what your network is to its players.
+
+| | Watch each server | Watch the network |
+|---|---|---|
+| **Suits** | Separate servers people choose between, or are matched into | One place with several maps or a lobby behind it |
+| **Admins see** | Every server with its own map, chat and players | One server with everyone in it |
+| **A player switching** | Leaves one server and joins another | Stays put, in the same slot |
+| **Map changes, map commands** | Work as usual | Not available: there is no single map |
+
+If you run one of each, give them different `CommandPrefix` settings. Both see the same chat, so otherwise every `!command` runs twice.
+
+Either way, bans apply everywhere that instance watches, and players' real addresses are shown rather than the proxy's.
+
+## Watching each server
+
+Set it up as if there were no proxy. Each server needs an RCON password, and IW4MAdmin needs its game log. Reach them over a private network: the proxy's public port ignores RCON unless `forwardRcon` is on.
+
+## Watching the network
+
+Add this to `proxy.json` and set `PLULOCITY_ADMIN_PASSWORD`:
+
+```json
+"adminView": { "listen": "172.31.0.1:28952", "name": "My Network", "log": "/admin/games_mp.log" }
+```
+
+Then add one server in IW4MAdmin with that address and password, `ManualLogPath` set to that log, and the `Plutonium T4 MP Parser`. No RCON or log access to the servers behind the proxy is needed.
+
+- Anyone with the password can kick players and message the whole network. Keep the address private.
+- The proxy only appends to the log. Rotate it as you would a game server's, by emptying it in place.
+- Score is the player's score on their current server, so it starts again when they move.
+- The map and mode come from the listing text, in lower case with underscores.
+- Only tested with three players so far. With more than 64 on at once, slot numbers go past what a World at War server can have, and IW4MAdmin may not accept that.
+
+## Example
+
+`deploy/iw4madmin.yml` runs one instance of each kind.
