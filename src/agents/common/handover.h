@@ -31,6 +31,20 @@ bool never_showed_up(int slot) {
            engine::field<int>(engine::client(slot), engine::cl::last_packet_time) == arrivals[slot].imported_at;
 }
 
+// The engine keeps a slot for a few seconds after someone leaves, to tell them why. Nobody is
+// listening once they have moved on, and with four slots a few seconds matter.
+bool moved_on[64];
+
+void let_go(std::uint8_t* c) {
+    engine::drop_client(c, "EXE_DISCONNECTED");
+    moved_on[engine::slot_of(c)] = true;
+}
+
+bool is_open(int slot) {
+    const int state = engine::field<int>(engine::client(slot), engine::cl::state);
+    return state == engine::cs_free || (state == engine::cs_zombie && moved_on[slot]);
+}
+
 void on_client_message(void* message, std::uint8_t* c) {
     using namespace engine;
     const auto slot = static_cast<std::size_t>(slot_of(c));
@@ -54,7 +68,6 @@ reply export_client(const request& r) {
     auto* c = find_client(r.arg, engine::cs_connected);
     if (!c) return fail("no such client");
     if (engine::field<int>(c, engine::cl::state) != engine::cs_active) return fail("client is still loading");
-    if (engine::chan(c).unsent_fragments) return fail("client has a message in flight");
 
     reply out{true, "", std::vector<std::uint8_t>(sizeof(blob))};
     auto& b = *reinterpret_cast<blob*>(out.payload.data());
@@ -63,6 +76,10 @@ reply export_client(const request& r) {
     b.synthetic = synthetic[engine::slot_of(c)];
     std::memcpy(b.real_address, real_address[engine::slot_of(c)], sizeof b.real_address);
     engine::save(c, b.player);
+    // A message still going out in pieces counts as lost, like any other packet can be. Waiting
+    // for it is no use: some games only finish it once the client has confirmed every piece, and
+    // the proxy is holding the client's packets.
+    if (engine::chan(c).unsent_fragments) ++b.player.outgoing_sequence;
     return out;
 }
 
@@ -72,20 +89,22 @@ reply import_client(const request& r) {
     const auto& b = *reinterpret_cast<const blob*>(r.payload.data());
     if (b.magic != engine::carried_magic || b.size != sizeof(blob)) return fail("wrong payload version");
 
-    int slot = -1;
+    int slot = -1, vacated = -1;
     for (int i = 0; i < engine::max_clients(); ++i) {
         auto* c = engine::client(i);
         const int state = engine::field<int>(c, engine::cl::state);
         if (state != engine::cs_free && engine::chan(c).qport == b.player.qport) {
             if (state >= engine::cs_connected) {
                 if (!never_showed_up(i)) return fail("client is already here");
-                engine::drop_client(c, "EXE_DISCONNECTED");
+                let_go(c);
             }
             slot = i;  // Left moments ago. Must be reused: the engine would match packets to it first.
             break;
         }
         if (state == engine::cs_free && slot < 0) slot = i;
+        if (is_open(i) && vacated < 0) vacated = i;
     }
+    if (slot < 0) slot = vacated;
     if (slot < 0) return fail("server is full");
 
     for (const auto forget : on_vacant) forget(slot);
@@ -100,6 +119,7 @@ reply import_client(const request& r) {
     userinfo_changed(c);
     // Something to confirm, for when the map ids are the same.
     if (field<int>(c, cl::reliable_sequence) == restored_reliable) print(c, "");
+    moved_on[slot] = false;
     arrivals[slot] = {true, 0, time(), b.player.server_id};
     synthetic[slot] = b.synthetic != 0;
     std::memcpy(real_address[slot], b.real_address, sizeof b.real_address);
@@ -112,21 +132,24 @@ reply import_client(const request& r) {
 reply release_client(const request& r) {
     auto* c = find_client(r.arg, engine::cs_connected);
     if (!c) return fail("no such client");
-    engine::drop_client(c, "EXE_DISCONNECTED");
+    let_go(c);
     return {true, "", {}};
 }
 
 void drop_no_shows() {
     for (int i = 0; i < engine::max_clients(); ++i)
         if (engine::field<int>(engine::client(i), engine::cl::state) >= engine::cs_connected && never_showed_up(i)
-            && engine::time() - arrivals[i].imported_at > arrival_grace_ms) engine::drop_client(engine::client(i), "EXE_DISCONNECTED");
+            && engine::time() - arrivals[i].imported_at > arrival_grace_ms) let_go(engine::client(i));
 }
 
 bool offer_handover() {
     requests["export"] = export_client;
     requests["import"] = import_client;
     requests["release"] = release_client;
-    on_vacant.push_back([](int slot) { arrivals[slot] = {}; synthetic[slot] = false; real_address[slot][0] = 0; });
+    on_vacant.push_back([](int slot) { 
+        arrivals[slot] = {}; synthetic[slot] = false; real_address[slot][0] = 0;
+        if (engine::field<int>(engine::client(slot), engine::cl::state) == engine::cs_free) moved_on[slot] = false;
+    });
     return engine::hook_messages(on_client_message);
 }
 

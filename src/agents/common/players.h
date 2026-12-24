@@ -70,7 +70,7 @@ reply roster(const request&) {
     int free = 0, bots = 0;
     for (int i = 0; i < engine::max_clients(); ++i) {
         const int state = engine::field<int>(engine::client(i), engine::cl::state);
-        free += state == engine::cs_free;
+        free += is_open(i);
         bots += state >= engine::cs_connected && engine::field<int>(engine::client(i), engine::cl::is_bot);
     }
     reply r{true, std::to_string(engine::max_clients()) + " " + std::to_string(started_at) + " " + engine::map_name() + " " + engine::gametype() + " " + std::to_string(match_number) + " " + (match_over ? "1" : "0") + " " + std::to_string(free) + " " + std::to_string(bots), {}};
