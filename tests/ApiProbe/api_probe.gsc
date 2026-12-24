@@ -7,6 +7,8 @@ init()
 		text = plulocity_receive("probe");
 		if (isDefined(text)) plulocity_send("echo", text);
 		if (isDefined(plulocity_receive("misuse"))) level thread misuse();
+		if (isDefined(plulocity_receive("bot_add"))) level.probe_bot = addTestClient();
+		if (isDefined(plulocity_receive("bot_kick"))) kick(level.probe_bot getEntityNumber());
 		wait 0.05;
 	}
 }

@@ -26,6 +26,13 @@ public interface IPlayer
     /// <summary>False once they have left the network.</summary>
     bool IsConnected { get; }
 
+    /// <summary>
+    /// Whether they may do something. Plugins decide, see <see cref="IProxy.AddPermissionSource"/>.
+    /// </summary>
+    /// <param name="permission">A name such as <c>myplugin.kick</c>.</param>
+    /// <param name="otherwise">The answer if no plugin has one.</param>
+    bool HasPermission(string permission, bool otherwise = false);
+
     /// <summary>Moves them to another server. They see a map change. If it fails they stay where they are.</summary>
     Task<MoveResult> MoveToAsync(IGameServer target, CancellationToken cancellationToken = default);
 

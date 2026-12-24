@@ -96,6 +96,10 @@ constexpr std::uint32_t status_address_calls[] = {0x574478, 0x5747BE};
 // SV_ExecuteClientMessage and the only place it is called from.
 constexpr std::uint32_t execute_message = 0x579170, execute_message_call = 0x57ECD8;
 
+// G_Say, with the text in eax and the entity and 0, or 1 for team chat, on the stack.
+// These are its calls for "say" and "say_team".
+constexpr std::uint32_t say = 0x4F0310, say_calls[] = {0x4F15B0, 0x4F0514};
+
 // SV_SendClientGameState. Asks for the client's stats first if it has none.
 inline void send_map_state(std::uint8_t* c) { reinterpret_cast<void(__cdecl*)(std::uint8_t*)>(0x577210)(c); }
 

@@ -42,16 +42,18 @@ Install it as `plugins/Welcome/Welcome.dll` next to the proxy: the folder and th
 | `Proxy.Servers`, `Proxy.Players` | See every server and player |
 | `player.MoveToAsync(server)` | Move someone. If it fails they stay put, and you get the reason |
 | `Proxy.MoveGroupAsync(players, server)` | Move several people together, or nobody |
+| `server.Bots` | How many bots it has. They take slots but are not players |
 | `server.FreeSlots`, `server.Reserve(slots, time)` | See how much room there is, and keep some for a while |
 | `player.SendMessageAsync(text)`, `player.DisconnectAsync(reason)` | Talk to or remove someone |
 | `Proxy.AddServerAsync(name, game, agent)`, `Proxy.RemoveServerAsync(server)` | Add and remove servers while the proxy runs. Removing moves the players first |
 | `server.IsOpen` | Set to false to stop new players going there, such as before an update |
 | `player.SendToScriptsAsync(channel, text)`, `server.SendToScriptsAsync(channel, text)` | Talk to game scripts, see below |
-| `Proxy.RegisterCommand(name, description, handler)` | Add a console command on every server. `/commands` lists them |
+| `Proxy.RegisterCommand(name, description, handler, permission)` | Add a console command on every server. `/commands` lists those a player may use |
+| `player.HasPermission(name)`, `Proxy.AddPermissionSource(...)` | Ask what a player may do, or help decide it |
 | `Proxy.Listing.Map`, `.Mode` | Set the text of the server list entry. Counts are always real |
-| `Proxy.Subscribe<T>(handler)` | React to `ChoosingServer`, `PlayerJoined`, `PlayerMoving`, `PlayerMoved`, `PlayerLeft`, `PlayerRestored`, `MatchEnded`, `MatchStarted`, `ScriptMessage`, `ServerAdded`, `ServerRemoved`, `ServerDown`, `ServerUp` |
+| `Proxy.Subscribe<T>(handler)` | React to `ChoosingServer`, `ChoosingRescue`, `PlayerJoined`, `PlayerChat`, `PlayerMoving`, `PlayerMoved`, `PlayerLeft`, `PlayerRestored`, `MatchEnded`, `MatchStarted`, `ScriptMessage`, `ServerAdded`, `ServerRemoved`, `ServerDown`, `ServerUp` |
 
-`ChoosingServer` decides where someone new goes. `PlayerMoving` can refuse a move.
+`ChoosingServer` decides where someone new goes. `PlayerMoving` can refuse a move. `ChoosingRescue` decides where players go when their server dies. `PlayerChat` tells you what was said, after the game has shown it, so it cannot hide a message.
 
 `MatchEnded` comes when the final scoreboard appears, some seconds before the next map. It is the best time to move people, because they are about to see a loading screen anyway:
 
@@ -62,6 +64,19 @@ proxy.Subscribe<MatchEnded>((ended, _) =>
     return ValueTask.CompletedTask;
 });
 ```
+
+## Permissions
+
+The proxy only asks plugins, and has no list of its own. The bundled `Permissions` plugin reads one from `plugins/Permissions.json` when the proxy starts:
+
+```json
+{
+  "groups": { "everyone": ["party.*"], "moderator": ["kick"], "admin": ["*"] },
+  "players": { "123456": ["admin"] }
+}
+```
+
+To use something else, such as IW4MAdmin's levels, write a plugin that calls `AddPermissionSource` and remove this one. Without an answer from any plugin, the answer is no.
 
 ## Parties and matchmaking
 
@@ -133,4 +148,4 @@ proxy.Subscribe<PlayerMoved>(async (moved, ct) => await moved.Player.SendToScrip
 - Give every T4 server its own `PLULOCITY_SERVER_NUMBER`, 0 to 15. It lets the servers tell whether a player has loaded their map yet.
 - Moving a player does not carry over score, weapons or money by itself. A plugin can, with a script on each server.
 
-`plugins/ServerCommand` and `plugins/QuickJoin` in this repository are complete examples, built with nothing but this API.
+`plugins/ServerCommand`, `plugins/QuickJoin` and `plugins/Permissions` in this repository are complete examples, built with nothing but this API.

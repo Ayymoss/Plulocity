@@ -22,6 +22,29 @@ public sealed record PlayerJoined(IPlayer Player) : ProxyEvent;
 /// </summary>
 public sealed record PlayerRestored(IPlayer Player) : ProxyEvent;
 
+/// <summary>
+/// A player wrote in chat. The server has shown it already, within the last quarter of a second.
+/// </summary>
+/// <param name="Player">Who.</param>
+/// <param name="Text">What they wrote, so do not trust it.</param>
+/// <param name="ToTeam">True if only their team saw it.</param>
+public sealed record PlayerChat(IPlayer Player, string Text, bool ToTeam) : ProxyEvent;
+
+/// <summary>
+/// A player's server died, and they are about to be moved to another. They are standing still
+/// meanwhile, so be quick. May be raised again if they could not be moved.
+/// </summary>
+/// <param name="Player">Who.</param>
+/// <param name="From">The server that died.</param>
+public sealed record ChoosingRescue(IPlayer Player, IGameServer From) : ProxyEvent
+{
+    /// <summary>
+    /// Where to try first. Null leaves it to the proxy, which also decides if this one cannot
+    /// take them.
+    /// </summary>
+    public IGameServer? To { get; set; }
+}
+
 /// <summary>A player has left the network.</summary>
 public sealed record PlayerLeft(IPlayer Player) : ProxyEvent;
 

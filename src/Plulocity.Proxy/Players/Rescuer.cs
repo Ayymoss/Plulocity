@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Plulocity.Api;
 
 namespace Plulocity.Proxy.Players;
 
@@ -10,7 +11,7 @@ namespace Plulocity.Proxy.Players;
 /// a recent copy of each player's connection and brings it up to date from what the proxy
 /// saw go past.
 /// </summary>
-internal sealed partial class Rescuer(Relay relay, ServerRegistry servers, Switcher switcher, ILogger<Rescuer> log) : BackgroundService
+internal sealed partial class Rescuer(Relay relay, ServerRegistry servers, Switcher switcher, EventBus events, ILogger<Rescuer> log) : BackgroundService
 {
     private static readonly TimeSpan CopyInterval = TimeSpan.FromSeconds(3), CheckInterval = TimeSpan.FromMilliseconds(250);
 
@@ -48,7 +49,15 @@ internal sealed partial class Rescuer(Relay relay, ServerRegistry servers, Switc
     private async Task RescueAsync(Session session, CancellationToken ct)
     {
         var from = session.Server;
-        foreach (var target in servers.Running)
+        if (!servers.Running.Any()) return;
+        GameServer? chosen = null;
+        if (session.Player is { } who)
+        {
+            var choice = new ChoosingRescue(who, from);
+            await events.PublishAsync(choice, ct);
+            chosen = choice.To as GameServer;
+        }
+        foreach (var target in servers.Running.OrderByDescending(s => s == chosen))
         {
             if (await switcher.RescueAsync(session, target, ct) is not Switched) continue;
             var player = session.QPort!.Value.ToString(CultureInfo.InvariantCulture);

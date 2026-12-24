@@ -42,6 +42,7 @@ internal sealed class GameServer(string name, ServerConfig config, string secret
     public string Map { get; private set; } = "";
     public string Mode { get; private set; } = "";
     public bool IsMatchOver { get; private set; }
+    public int Bots { get; set; }
     private string _match = "";
     public IReadOnlyCollection<IPlayer> Players => registry.PlayersOn(this);
 

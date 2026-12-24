@@ -17,7 +17,7 @@ public interface IGameServer
 
     /// <summary>
     /// True from when the final scoreboard appears until the next map starts. A good time to
-    /// move players, who are about to see a loading screen anyway. Never true with nobody on.
+    /// move players, who are about to see a loading screen anyway. Never true with nobody on, though bots alone are enough.
     /// </summary>
     bool IsMatchOver { get; }
 
@@ -29,6 +29,12 @@ public interface IGameServer
     /// Slots that players leave may take a second to count.
     /// </summary>
     int FreeSlots { get; }
+
+    /// <summary>
+    /// How many bots it has. They take up slots, are not in <see cref="Players"/>, and never
+    /// count in the server list.
+    /// </summary>
+    int Bots { get; }
 
     /// <summary>
     /// Keeps slots for players you are about to send, or returns null if there are not enough.

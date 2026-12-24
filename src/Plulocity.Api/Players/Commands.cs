@@ -4,7 +4,8 @@ namespace Plulocity.Api;
 /// <param name="Name">What they type after the slash.</param>
 /// <param name="Description">What it does.</param>
 /// <param name="Plugin">The plugin that added it.</param>
-public sealed record CommandInfo(string Name, string Description, string Plugin);
+/// <param name="Permission">What players need to use it. Null if anyone may.</param>
+public sealed record CommandInfo(string Name, string Description, string Plugin, string? Permission);
 
 /// <summary>A command a player typed.</summary>
 /// <param name="Player">Who typed it.</param>

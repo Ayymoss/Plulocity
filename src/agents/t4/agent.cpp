@@ -121,6 +121,8 @@ struct agent final : pluto::plugin {
         if (!redirect_call(t4::execute_message_call, t4::execute_message, reinterpret_cast<void*>(&message_hook))) return i->log()->error("plulocity: could not hook client messages");
         for (const auto call : t4::status_address_calls)
             if (!redirect_call(call, 0x56E5A0, reinterpret_cast<void*>(&status_address))) i->log()->warn("plulocity: status will show the proxy's address");
+        for (const auto call : t4::say_calls)
+            if (!redirect_call(call, t4::say, reinterpret_cast<void*>(&say_hook))) i->log()->warn("plulocity: plugins will not see all chat");
         job_done = CreateEventA(nullptr, TRUE, FALSE, nullptr);
         started_at = GetTickCount();
         i->gsc()->add_function("plulocity_send", script_send_function);

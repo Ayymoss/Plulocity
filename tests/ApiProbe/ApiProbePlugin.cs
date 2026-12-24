@@ -12,7 +12,8 @@ public sealed partial class ApiProbePlugin : Plugin
     private ILogger _log = null!;
     private string? _next;
     private bool _carry;
-    private string? _refuse;
+    private string? _refuse, _rescueTo;
+    private volatile string? _allowed;
     private IReservation? _reservation;
     private readonly ConcurrentDictionary<(string? Player, string Channel), TaskCompletionSource<string>> _waiting = new();
     private readonly ConcurrentDictionary<string, string?> _points = new();
@@ -45,11 +46,14 @@ public sealed partial class ApiProbePlugin : Plugin
                 ServerDown s => s.Server.Name,
                 PlayerMoved p => $"{p.Player.Name} {p.From.Name}->{p.To.Name}",
                 ScriptMessage m => $"{m.Server.Name} {m.Player?.Name ?? "-"} {m.Channel} {m.Text}",
+                PlayerChat c => $"{c.Player.Name} team={c.ToTeam} {c.Text}",
                 _ => "",
             });
             if (e is ScriptMessage { Player: var about, Channel: var channel, Text: var said } && _waiting.TryRemove((about?.Id, channel), out var waiting)) waiting.TrySetResult(said);
 
             if (e is PlayerMoving asked && asked.Player.Name == _refuse) asked.RefusedBecause = "refused by the test";
+
+            if (e is ChoosingRescue rescue && _rescueTo is { } haven) rescue.To = proxy.FindServer(haven);
 
             // What a plugin that carries points between servers would do.
             if (_carry && e is PlayerMoving leaving) _points[leaving.Player.Id] = await AskAsync(leaving.Player, "points_get", "1", "points", ct);
@@ -67,6 +71,8 @@ public sealed partial class ApiProbePlugin : Plugin
             catch (Exception e) when (e is ArgumentException or InvalidOperationException) { answer = $"{e.GetType().Name}: {e.Message}"; }
             await call.ReplyAsync($"probe {answer}", ct);
         });
+        proxy.AddPermissionSource((player, permission) => permission != "probe.secret" ? null : _allowed == "crash" ? throw new InvalidOperationException("test") : player.Name == _allowed);
+        proxy.RegisterCommand("secret", "needs permission", async (call, ct) => await call.ReplyAsync("probe secret ran", ct), "probe.secret");
         return ValueTask.CompletedTask;
     }
 
@@ -99,6 +105,10 @@ public sealed partial class ApiProbePlugin : Plugin
             case ["reserve", var name, var slots, var seconds]:
                 _reservation = proxy.FindServer(name)!.Reserve(int.Parse(slots, CultureInfo.InvariantCulture), TimeSpan.FromSeconds(int.Parse(seconds, CultureInfo.InvariantCulture)));
                 return $"reserved={_reservation?.Left.ToString(CultureInfo.InvariantCulture) ?? "none"}";
+            case ["allow", var who]: _allowed = who; return $"allowed {who}";
+            case ["may", var what]: return $"may={player.HasPermission(what)} otherwise={player.HasPermission(what, true)}";
+            case ["rescue", var name]: _rescueTo = name == "none" ? null : name; return "rescue set";
+            case ["bots", var name]: return $"bots={proxy.FindServer(name)!.Bots} free={proxy.FindServer(name)!.FreeSlots} players={proxy.FindServer(name)!.Players.Count}";
             case ["left"]: return $"left={_reservation?.Left}";
             case ["dispose"]: _reservation?.Dispose(); return "disposed";
             case ["take"]: return $"taken={Describe(await player.MoveToAsync(_reservation!, ct))}";

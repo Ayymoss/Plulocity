@@ -9,7 +9,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 STACKS = sorted(d for d in glob.glob(os.path.join(os.path.dirname(HERE), "plulocity-test[0-9]*")) if os.path.exists(d + "/.env"))
 # Longest first, so that no stack is left with a long one at the end.
 TESTS = [["test_api.py"], ["test_restart.py", "restart", "crash"], ["test_restart.py", "switching", "killed"], ["test_groups.py"], ["test_restart.py", "rolling", "impostor"],
-         ["test_rejoin.py", "{GATEWAY}"], ["test_admin_view.py", "{GATEWAY}"], ["test_failures.py", "freeze", "{GATEWAY}"], ["test_scripts.py"], ["test_admin.py", "{GATEWAY}"],
+         ["test_rejoin.py", "{GATEWAY}"], ["test_admin_view.py", "{GATEWAY}"], ["test_failures.py", "freeze", "{GATEWAY}"], ["test_people.py"], ["test_scripts.py"], ["test_admin.py", "{GATEWAY}"],
          ["test_switching.py", "{GATEWAY}", "30", "3"], ["test_arrival.py", "{AGENT}", "{GAME}", "{GATEWAY}"], ["test_failures.py", "hang", "{GATEWAY}"],
          ["test_failures.py", "crash", "{GATEWAY}"], ["test_identity.py"], ["test_failures.py", "kill", "{GATEWAY}"], ["test_failures.py", "full", "{GATEWAY}"]]
 
@@ -31,8 +31,8 @@ def work(stack):
     subprocess.run([sys.executable, "-c", "from rcon import rcon; from stack import O\nfor port in (28961, 28962, 28963): rcon(O + port, 'scr_dm_timelimit 0')"], cwd=stack, env=everything)
     while True:
         with lock:
-            if not waiting: return
-            test = waiting.pop(0)
+            test = waiting.pop(0) if waiting else None
+        if test is None: return start_missing(stack, env)  # leave it whole for whoever comes next
         start_missing(stack, env); begin = time.time()
         r = subprocess.run([sys.executable, "-u", f"{HERE}/{test[0]}", *(a.format(**env) for a in test[1:])], cwd=stack, env=everything, capture_output=True, text=True); lines = r.stdout.splitlines()
         failed = [l for l in lines if l.startswith("FAIL")] or (["no result"] if r.returncode else [])

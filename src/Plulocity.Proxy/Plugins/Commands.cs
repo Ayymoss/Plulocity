@@ -11,15 +11,15 @@ namespace Plulocity.Proxy.Plugins;
 /// <summary>Watches each server's health, and runs the commands its players type.</summary>
 internal sealed partial class Commands(Relay relay, ServerRegistry servers, EventBus events, ILogger<Commands> log) : BackgroundService
 {
-    private sealed record Command(string Plugin, string Description, Func<CommandCall, CancellationToken, ValueTask> Run);
+    private sealed record Command(string Plugin, string Description, string? Permission, Func<CommandCall, CancellationToken, ValueTask> Run);
     private readonly ConcurrentDictionary<string, Command> _commands = new(StringComparer.OrdinalIgnoreCase);
 
-    public IReadOnlyCollection<CommandInfo> All => [.. _commands.OrderBy(c => c.Key).Select(c => new CommandInfo(c.Key, c.Value.Description, c.Value.Plugin))];
+    public IReadOnlyCollection<CommandInfo> All => [.. _commands.OrderBy(c => c.Key).Select(c => new CommandInfo(c.Key, c.Value.Description, c.Value.Plugin, c.Value.Permission))];
 
-    public void Register(string plugin, string name, string description, Func<CommandCall, CancellationToken, ValueTask> run)
+    public void Register(string plugin, string name, string description, string? permission, Func<CommandCall, CancellationToken, ValueTask> run)
     {
         if (!ValidName.IsMatch(name)) throw new ArgumentException("use 1 to 32 lower case letters, digits and underscores", nameof(name));
-        if (!_commands.TryAdd(name, new Command(plugin, description, run))) throw new InvalidOperationException($"the command {name} is taken by {_commands[name].Plugin}");
+        if (!_commands.TryAdd(name, new Command(plugin, description, permission, run))) throw new InvalidOperationException($"the command {name} is taken by {_commands[name].Plugin}");
     }
 
     protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
@@ -49,16 +49,17 @@ internal sealed partial class Commands(Relay relay, ServerRegistry servers, Even
             // Not awaited: one player's slow command must not hold up everyone else's.
             foreach (var line in Encoding.Latin1.GetString(typed).Split('\n', StringSplitOptions.RemoveEmptyEntries))
             {
-                // "@ connection-id-or-dash channel text" is from a script
-                if (line.Split(' ', 4) is ["@", var about, var channel, var text])
-                    messages[about] = PublishAsync(messages.GetValueOrDefault(about, Task.CompletedTask), server, about, channel, text, ct);
+                // "@ connection-id-or-dash channel text" is from a script, "! connection-id all-or-team text" is chat
+                if (line.Split(' ', 4) is [("@" or "!") and var mark, var about, var kind, var text])
+                    messages[about] = PublishAsync(messages.GetValueOrDefault(about, Task.CompletedTask), server, about,
+                        player => mark == "@" ? new ScriptMessage(server, player, kind, text) : new PlayerChat(player!, text, ToTeam: kind == "team"), ct);
                 else _ = RunAsync(server, line.Split(' ', StringSplitOptions.RemoveEmptyEntries), ct);
             }
             foreach (var (about, last) in messages) if (last.IsCompleted) messages.Remove(about);
         }
     }
 
-    private async Task PublishAsync(Task previous, GameServer server, string about, string channel, string text, CancellationToken ct)
+    private async Task PublishAsync(Task previous, GameServer server, string about, Func<Player?, ProxyEvent> create, CancellationToken ct)
     {
         await previous.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         Player? player = null;
@@ -66,9 +67,9 @@ internal sealed partial class Commands(Relay relay, ServerRegistry servers, Even
         {
             // A script can greet someone before the proxy has noticed they are in.
             for (var i = 0; (player = relay.Find(server, qport)?.Player) is null && i < 30; i++) await Task.Delay(100, ct);
-            if (player is null) { LogMessageLost(server, channel); return; }
+            if (player is null) { LogMessageLost(server); return; }
         }
-        await events.PublishAsync(new ScriptMessage(server, player, channel, text), ct);
+        await events.PublishAsync(create(player), ct);
     }
 
     /// <summary>A server forgets the commands when it restarts.</summary>
@@ -88,6 +89,11 @@ internal sealed partial class Commands(Relay relay, ServerRegistry servers, Even
             || !_commands.TryGetValue(name, out var command)
             || relay.Find(server, qport)?.Player is not { } player) return;
         LogCommand(player, name, string.Join(' ', arguments));
+        if (command.Permission is { } needed && !player.HasPermission(needed))
+        {
+            await player.SendMessageAsync($"you are not allowed to use /{name.ToLowerInvariant()}", ct);
+            return;
+        }
         try { await command.Run(new CommandCall(player, name, arguments), ct); }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
         catch (Exception e) { LogFailed(e, command.Plugin, name); }
@@ -102,8 +108,8 @@ internal sealed partial class Commands(Relay relay, ServerRegistry servers, Even
     private partial void LogFailed(Exception exception, string plugin, string command);
     [LoggerMessage(LogLevel.Warning, "/{Command} could not be added on {Server}: {Reason}")]
     private partial void LogNotRegistered(string command, GameServer server, string reason);
-    [LoggerMessage(LogLevel.Warning, "{Server} sent a script message on {Channel} about someone who has gone")]
-    private partial void LogMessageLost(GameServer server, string channel);
+    [LoggerMessage(LogLevel.Warning, "{Server} sent a message about someone who has gone")]
+    private partial void LogMessageLost(GameServer server);
     [LoggerMessage(LogLevel.Warning, "{Server} is down")]
     private partial void LogDown(GameServer server);
     [LoggerMessage(LogLevel.Information, "{Server} is back")]

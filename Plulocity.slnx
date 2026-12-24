@@ -4,6 +4,7 @@
   <Folder Name="/plugins/">
     <Project Path="plugins/ServerCommand/ServerCommand.csproj" />
     <Project Path="plugins/QuickJoin/QuickJoin.csproj" />
+    <Project Path="plugins/Permissions/Permissions.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/ApiProbe/ApiProbe.csproj" />

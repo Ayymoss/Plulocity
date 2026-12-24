@@ -34,12 +34,6 @@ internal sealed partial class EventBus(ILogger<EventBus> log)
         }
     }
 
-    private sealed class Subscription(Action end) : IDisposable
-    {
-        private Action? _end = end;
-        public void Dispose() => Interlocked.Exchange(ref _end, null)?.Invoke();
-    }
-
     [LoggerMessage(LogLevel.Error, "plugin {Plugin} failed to handle {Event}")]
     private partial void LogFailed(Exception exception, string plugin, string @event);
 }

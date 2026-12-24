@@ -6,7 +6,7 @@ using Plulocity.Api;
 namespace Plulocity.Proxy.Players;
 
 /// <summary>A player as plugins see them. Outlives the session if their address changes.</summary>
-internal sealed class Player(string id, string name, Session session, Switcher switcher) : IPlayer
+internal sealed class Player(string id, string name, Session session, Switcher switcher, Permissions permissions) : IPlayer
 {
     private volatile Session _session = session;
     private volatile bool _connected = true;
@@ -24,6 +24,8 @@ internal sealed class Player(string id, string name, Session session, Switcher s
     public required bool IsEmulated { get; init; }
 
     private string QPort => _session.QPort!.Value.ToString(CultureInfo.InvariantCulture);
+
+    public bool HasPermission(string permission, bool otherwise = false) => permissions.Check(this, permission) ?? otherwise;
 
     public async Task<MoveResult> MoveToAsync(IGameServer target, CancellationToken cancellationToken = default) =>
         !IsConnected ? new NotMoved("no longer connected")

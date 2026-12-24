@@ -10,7 +10,7 @@ namespace Plulocity.Proxy.Plugins;
 
 /// <summary>Loads plugins from <c>plugins/Name/Name.dll</c> and starts them before players can join.</summary>
 internal sealed partial class PluginHost(
-    ProxyConfig config, ServerRegistry servers, Switcher switcher, Roster roster, Listing listing, EventBus events, Commands commands, ILoggerFactory loggers, ILogger<PluginHost> log) : IHostedService, IDisposable
+    ProxyConfig config, ServerRegistry servers, Switcher switcher, Roster roster, Listing listing, EventBus events, Permissions permissions, Commands commands, ILoggerFactory loggers, ILogger<PluginHost> log) : IHostedService, IDisposable
 {
     private readonly List<Plugin> _plugins = [];
     private readonly CancellationTokenSource _stopping = new();
@@ -99,7 +99,8 @@ internal sealed partial class PluginHost(
         public IGameServer? FindServer(string name) => host.Find(name);
         public IDisposable Subscribe<TEvent>(Func<TEvent, CancellationToken, ValueTask> handler) where TEvent : ProxyEvent => host.Events.Subscribe(name, handler);
         public IReadOnlyCollection<CommandInfo> Commands => host.Commands.All;
-        public void RegisterCommand(string command, string description, Func<CommandCall, CancellationToken, ValueTask> handler) => host.Commands.Register(name, command, description, handler);
+        public void RegisterCommand(string command, string description, Func<CommandCall, CancellationToken, ValueTask> handler, string? permission) => host.Commands.Register(name, command, description, permission, handler);
+        public IDisposable AddPermissionSource(Func<IPlayer, string, bool?> source) => host.Allowed.Add(name, source);
     }
 
     private string StatePath(string name) => Path.Combine(config.Directory, "state", $"{name}.json");
@@ -109,6 +110,7 @@ internal sealed partial class PluginHost(
     private GameServer Default => servers.Default;
     private Listing List => listing;
     private EventBus Events => events;
+    private Permissions Allowed => permissions;
     private Commands Commands => commands;
     private GameServer? Find(string name) => servers.TryGet(name, out var server) ? server : null;
 

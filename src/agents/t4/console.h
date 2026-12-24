@@ -1,8 +1,31 @@
-// Players' console commands, and the game log.
+// What players type: chat and console commands. Also the game log.
 #pragma once
 #include "common.h"
+#include "scripts.h"
 
 namespace {
+
+// ---- chat ----
+
+void __cdecl on_say(const char* text, const std::int32_t* entity, int to_team) {
+    const int slot = *entity;  // an entity starts with its number, which for players is the slot
+    if (slot < 0 || slot >= t4::max_clients() || events.size() >= max_events) return;
+    if (t4::field<int>(t4::client(slot), t4::cl::is_bot)) return;
+    auto line = one_line(text);
+    line.erase(0, line.find_first_not_of(' '));
+    if (!line.empty()) events.push_back("! " + std::to_string(t4::chan(t4::client(slot)).qport) + (to_team ? " team " : " all ") + line);
+}
+
+const std::uint32_t say_target = t4::say;
+void(__cdecl* say_listener)(const char*, const std::int32_t*, int) = on_say;
+
+// Called in place of the engine function, and goes on to it with everything as it was.
+extern "C" __attribute__((naked, used)) void say_hook() {
+    asm volatile("pushl %%eax\n\tpushl 12(%%esp)\n\tpushl 12(%%esp)\n\tpushl 8(%%esp)\n\tcall *%0\n\taddl $12, %%esp\n\tpopl %%eax\n\tjmp *%1"
+                 : : "m"(say_listener), "m"(say_target));
+}
+
+// ---- commands ----
 
 // Those passed to the proxy. A deque, so their text stays put.
 std::deque<std::string> commands;

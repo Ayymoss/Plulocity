@@ -68,7 +68,15 @@ public interface IProxy
     /// <param name="name">What players type after the slash.</param>
     /// <param name="description">A few words for <c>/commands</c>.</param>
     /// <param name="handler">Runs the command.</param>
+    /// <param name="permission">What players need to use it. Null if anyone may.</param>
     /// <exception cref="ArgumentException">The name is not valid.</exception>
     /// <exception cref="InvalidOperationException">Another plugin has the name.</exception>
-    void RegisterCommand(string name, string description, Func<CommandCall, CancellationToken, ValueTask> handler);
+    void RegisterCommand(string name, string description, Func<CommandCall, CancellationToken, ValueTask> handler, string? permission = null);
+
+    /// <summary>
+    /// Has a say in what players may do. It is given the player and the permission's name, and
+    /// answers true, false, or null if it does not know. The first answer counts, in the order
+    /// sources were added. Called often, so keep it quick. Dispose the result to stop.
+    /// </summary>
+    IDisposable AddPermissionSource(Func<IPlayer, string, bool?> source);
 }

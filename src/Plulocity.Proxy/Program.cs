@@ -18,6 +18,7 @@ builder.Services
     .AddSingleton<PacketCapture>()
     .AddSingleton<NetworkStatus>()
     .AddSingleton<EventBus>()
+    .AddSingleton<Permissions>()
     .AddSingleton<Relay>()
     .AddSingleton<Switcher>()
     .AddSingleton<Roster>()

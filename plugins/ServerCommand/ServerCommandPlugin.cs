@@ -21,7 +21,7 @@ public sealed class ServerCommandPlugin : Plugin
         });
         proxy.RegisterCommand("commands", "show this list", async (call, ct) =>
         {
-            foreach (var command in proxy.Commands) await call.ReplyAsync($"/{command.Name} - {command.Description}", ct);
+            foreach (var command in proxy.Commands.Where(c => c.Permission is not { } needed || call.Player.HasPermission(needed))) await call.ReplyAsync($"/{command.Name} - {command.Description}", ct);
         });
         return ValueTask.CompletedTask;
     }

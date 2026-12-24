@@ -11,7 +11,7 @@ namespace Plulocity.Proxy.Players;
 /// Keeps track of who is where by asking the servers, gives them players' real addresses,
 /// and announces arrivals and departures.
 /// </summary>
-internal sealed partial class Roster(Relay relay, ServerRegistry servers, Switcher switcher, EventBus events, ILogger<Roster> log) : BackgroundService
+internal sealed partial class Roster(Relay relay, ServerRegistry servers, Switcher switcher, Permissions permissions, EventBus events, ILogger<Roster> log) : BackgroundService
 {
     // Someone who quits falls silent and is let go by their server. Silence alone may only be
     // a frozen game or a bad connection, and the server keeps their place for minutes.
@@ -28,11 +28,12 @@ internal sealed partial class Roster(Relay relay, ServerRegistry servers, Switch
         do
         {
             if (server.Health is { IsDown: true, IsStarting: false } || await server.Agent.SendAsync("roster", ct) is not AgentOk roster) continue;
-            // "slots start-stamp map mode match over free", the rest missing from older agents
+            // "slots start-stamp map mode match over free bots", the rest missing from older agents
             if (roster.Text.Split(' ') is not [var slots, var stamp, var map, var mode, .. var match]) continue;
             var first = server.StartStamp is null;
             var (started, ended) = server.Update(int.Parse(slots, CultureInfo.InvariantCulture), stamp, map, mode, match.ElementAtOrDefault(0) ?? "", match.ElementAtOrDefault(1) == "1",
                 match.ElementAtOrDefault(2) is { } free ? int.Parse(free, CultureInfo.InvariantCulture) : int.MaxValue);
+            server.Bots = match.ElementAtOrDefault(3) is { } bots ? int.Parse(bots, CultureInfo.InvariantCulture) : 0;
             if (first || started) LogStarted(server, map, mode);
             if (ended) LogEnded(server);
             if (started) await events.PublishAsync(new MatchStarted(server), ct);
@@ -63,7 +64,7 @@ internal sealed partial class Roster(Relay relay, ServerRegistry servers, Switch
 
         var arrived = session.Player is null;
         if (arrived && session.Idle >= GoneAfter) return; // left, and the server has not noticed yet
-        var player = session.Player ??= new Player(occupant.Id, occupant.Name, session, switcher) { IsEmulated = occupant.IsEmulated };
+        var player = session.Player ??= new Player(occupant.Id, occupant.Name, session, switcher, permissions) { IsEmulated = occupant.IsEmulated };
         (player.Ping, player.Score) = (occupant.Ping, occupant.Score);
         if (!arrived) return;
         if (session.Restored) LogRestored(player, server); else LogJoined(player, server);
