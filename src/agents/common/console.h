@@ -33,7 +33,7 @@ reply read_log(const request& r) {
     const std::string& from = r.arg;
     constexpr long long max_read = 256 * 1024;
     const std::string mod = engine::dvar_text("fs_game");
-    const auto path = std::string(engine::dvar_text("fs_localAppData")) + "\\" + (mod.empty() ? "main" : mod) + "\\" + engine::dvar_text("g_log");
+    const auto path = std::string(engine::dvar_text(engine::home_path_dvar)) + "\\" + (mod.empty() ? "main" : mod) + "\\" + engine::dvar_text("g_log");
     const HANDLE file = CreateFileA(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
     if (file == INVALID_HANDLE_VALUE) return fail("no game log at " + path);
     LARGE_INTEGER size{};

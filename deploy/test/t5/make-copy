@@ -2,10 +2,10 @@
 # Creates ../plulocity-t5test, a copy on other ports for automated tests. They stand in for the listed
 # server themselves, so it needs no key and is never listed. Run in the folder of the original.
 set -euo pipefail
-there=../plulocity-t5test; mkdir -p $there/config $there/proxy
-change() { sed 's/plut5-/plut5t-/g; s/plulocity-t5$/plulocity-t5test/; s/172\.16\.245/172.16.248/g; s/\b295\([67]\)/297\1/g; s/10\.10\.1\.22:28955/127.0.0.1:29755/; s/28955/29756/g; s/28957/29757/' "$1"; }
+there=../plulocity-t5test; mkdir -p $there/config $there/proxy $there/admin
+change() { sed 's/plut5-/plut5t-/g; s/plulocity-t5$/plulocity-t5test/; s/172\.16\.245/172.16.248/g; s/\b295\([67]\)/297\1/g; s/10\.10\.1\.22:28955/127.0.0.1:29755/; s/28955/29756/g; s/:1626:/:1627:/; s/2895\([78]\)/2975\1/g' "$1"; }
 change docker-compose.yml > $there/docker-compose.yml
 change proxy.json | sudo tee $there/config/proxy.json > /dev/null
 for name in alpha bravo; do [ -d $there/$name ] || sudo cp -a $name $there/$name; done
-sudo chown -R 1000:1000 $there/config  # plugins write their settings there
+sudo chown -R 1000:1000 $there/config $there/admin  # plugins write their settings there
 [ -f $there/.env ] || (umask 077; for name in PLULOCITY_SECRET RCON_PASSWORD; do echo "$name=$(openssl rand -hex 24)"; done > $there/.env)

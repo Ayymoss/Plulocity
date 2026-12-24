@@ -13,7 +13,7 @@ All in `namespace engine`, for one exact game binary. T4 passes some arguments i
 | `carried`, `carried_magic`, `save(c, p)`, `restore(slot, p, progress)` | What moves with a player. `restore` follows the engine's own connect path from where the login has been accepted. Change the magic with the layout |
 | `hook_messages`, `hook_status_addresses`, `netadr`, `address_text` | Where to step in |
 
-Then an `agent.cpp` derived from `agent_base` calls `start` and adds what the game has: `offer_console` (needs `hook_chat`, `argc`, `argv`, `dvar_text`), `offer_scripts` (needs `script_argument`, `script_return`).
+Then an `agent.cpp` derived from `agent_base` calls `start` and adds what the game has: `offer_console` (needs `hook_chat`, `argc`, `argv`, `dvar_text`, `home_path_dvar`), `offer_scripts` (needs `script_argument`, `script_return`).
 
 ## Finding things
 

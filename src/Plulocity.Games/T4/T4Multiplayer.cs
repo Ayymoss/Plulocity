@@ -14,7 +14,7 @@ public sealed class T4Multiplayer : IGame
     public int ListedSlots => 64;
 
     public IStatusProtocol Status { get; } = new Quake3Status();
-    public IAdminProtocol Admin { get; } = new T4Admin("Plutonium T4 Multiplayer");
+    public IAdminProtocol Admin { get; } = new T4Admin("Plutonium T4 Multiplayer (Plulocity)", "PT4MP");
 
     // In game: sequence (4 bytes), connection id (2), then what T4Progress reads.
     public ClientPacket ReadClient(ReadOnlySpan<byte> packet)

@@ -109,7 +109,7 @@ The agent adds two script functions. Call them on a player, or on nothing for th
 [player] plulocity_receive(channel)         // the next text, or undefined
 ```
 
-A script on each server, in Plutainer's `scripts` folder:
+A script on each server, in Plutainer's `scripts` folder (`scripts/mp` for Black Ops):
 
 ```c
 run() // threaded on each player

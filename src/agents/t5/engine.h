@@ -30,6 +30,7 @@ constexpr std::uint32_t command_text = 0xB18, commands = 0x4B1C;  // commands: p
 constexpr std::uint32_t reliable_sequence = 0x511C, reliable_acknowledge = 0x5120, reliable_sent = 0x5124, message_acknowledge = 0x5128, gamestate_message = 0x512C;
 constexpr std::uint32_t entity = 0x556C;  // end of that block
 constexpr std::uint32_t name = 0x5570;
+constexpr std::uint32_t logged_id = 0x5598;  // who the game log and scripts say they are
 constexpr std::uint32_t local_login = 0x575C, last_packet_time = 0x5760, last_connect_time = 0x5764, next_snapshot_time = 0x5768, last_snapshot = 0x576C;
 constexpr std::uint32_t ping = 0x49D34, unsent_buffer = 0x49D44, fragment_buffer = 0x59D44;
 constexpr std::uint32_t guid = 0x5A544, script_id = 0x5A548, is_bot = 0x5A550, server_id = 0x5A558;
@@ -78,12 +79,23 @@ inline bool in_intermission(int n) { return field<std::int32_t>(game_client(n), 
 // which only shows by having no address.
 inline bool is_person(std::uint8_t* c) { return !field<int>(c, cl::is_bot) && chan(c).remote.bytes[0] != 0; }
 
+constexpr const char* home_path_dvar = "fs_homepath";  // where it keeps its logs
+
 inline int argc() { return at<std::int32_t>(0x355BE0C + at<std::int32_t>(0x355BD88) * 4); }
 inline const char* argv(int n) { return n < argc() ? at<const char**>(0x355BE2C + at<std::int32_t>(0x355BD88) * 4)[n] : ""; }
 inline const char* dvar_text(const char* name) {
     auto* d = call<dvar*>(0x512F70, name);
     return d && d->current.string ? d->current.string : "";
 }
+
+// Script function arguments and results, for the server's scripts. A missing or unsuitable argument
+// ends the calling script with an error, by a long jump: have no C++ objects alive when asking for one.
+inline const char* script_argument(int n) {
+    const char* text = call<const char*>(0x6A8160, n, 0);
+    return text ? text : "";
+}
+inline void script_return(const char* text) { call<void>(0x68B8C0, text, 0); }
+inline void script_return(int value) { call<void>(0x49F830, value, 0); }
 
 inline int max_clients() { return at<dvar*>(0x35A0360)->current.integer; }
 inline bool running() { return at<dvar*>(0x355E970) && at<dvar*>(0x355E970)->current.enabled && at<std::uint8_t*>(0x372D11C); }
@@ -175,6 +187,7 @@ inline const char* restore(int slot, const carried& p, const char* progress) {
     // Whatever the engine's own connect path calls, which Plutonium wraps.
     const char* refusal = call<const char*>(called_at(0x48B630), slot, script_id);
     if (refusal) std::memset(c, 0, client_size);
+    else if (auto& id = field<int>(c, cl::logged_id); !id) id = p.guid;
     return refusal;
 }
 
@@ -188,9 +201,10 @@ inline bool hook_messages(void (*target)(void*, std::uint8_t*)) {
     return redirect_call(execute_message_call, execute_message, reinterpret_cast<const void*>(&message_hook));
 }
 
-// NET_AdrToString, where the status command calls it for each player.
+// NET_AdrToString, where the status command calls it for each player. There is another status
+// command nearby, with teams, which is not the one admin tools use.
 inline const char* address_text(netadr a) { return call<const char*>(0x49F970, a); }
-inline bool hook_status_addresses(const char*(__cdecl* target)(netadr)) { return redirect_call(0x876583, 0x49F970, reinterpret_cast<const void*>(target)); }
+inline bool hook_status_addresses(const char*(__cdecl* target)(netadr)) { return redirect_call(0x876242, 0x49F970, reinterpret_cast<const void*>(target)); }
 
 // G_Say(entity, target, 0 all or 1 team, text), at both places the say commands call it.
 inline void(__cdecl* say_listener)(const char* text, const std::int32_t* entity, int to_team);

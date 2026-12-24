@@ -4,6 +4,7 @@
   "admin": "127.0.0.1:28957",
   "default": "alpha",
   "frontDoor": { "game": "127.0.0.1:28955", "agent": "127.0.0.1:29573" },
+  "adminView": { "listen": "172.16.245.1:28958", "name": "Black Ops Test Network", "log": "/admin/games_mp.log" },
   "listing": { "beacon": "127.0.0.1:29573" },
   "servers": {
     "alpha": { "game": "127.0.0.1:29561", "agent": "127.0.0.1:29571" },

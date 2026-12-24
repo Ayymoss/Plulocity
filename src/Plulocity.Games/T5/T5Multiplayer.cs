@@ -1,7 +1,6 @@
 using System.Buffers.Binary;
 using Plulocity.Core.Games;
 using Plulocity.Games.Quake3;
-using Plulocity.Games.T4;
 
 namespace Plulocity.Games.T5;
 
@@ -22,7 +21,7 @@ public sealed class T5Multiplayer : IGame
     public int ListedSlots => 18;
 
     public IStatusProtocol Status { get; } = new T5Status();
-    public IAdminProtocol Admin { get; } = new T4Admin("Plutonium T5 Multiplayer");
+    public IAdminProtocol Admin { get; } = new T5Admin();
 
     public IEnvelope NewEnvelope() => new T5Envelope();
     public IEnvelope? RestoreEnvelope(ReadOnlySpan<byte> state) => T5Envelope.Restore(state);
@@ -35,8 +34,9 @@ public sealed class T5Multiplayer : IGame
 
         if (!OutOfBand.TryReadCommand(body, out var name, out var rest)) return default;
         var command = OutOfBand.Printable(name);
-        // Voice and answers to the server's challenge name a player, and the server believes them.
-        if (OutOfBand.Same(name, "v"u8) || OutOfBand.Same(name, "dwcr"u8))
+        // Statistics, voice and answers to the server's challenge name a player. The server believes
+        // them, and from then on sends that player's packets to wherever this one came from.
+        if (OutOfBand.Same(name, "stats"u8) || OutOfBand.Same(name, "v"u8) || OutOfBand.Same(name, "dwcr"u8))
             return rest is [0, ..] && ReadId(rest, 1) is { } id ? new(ClientPacketKind.PlayerData, id, command) : default;
         return new(OutOfBand.Same(name, "getchallenge"u8) ? ClientPacketKind.LoginStart
             : OutOfBand.Same(name, "rcon"u8) ? ClientPacketKind.RemoteControl : ClientPacketKind.Query, Command: command);

@@ -139,6 +139,13 @@ def main():
     s.replies.clear(); docker("restart", "-t", "10"); time.sleep(5); docker("restart", "-t", "10"); time.sleep(1.5); before = t.me(BRAVO, q); p.run(4); after = t.me(BRAVO, q)
     check(bool(s.replies) and before and after and after["state"] == "5" and int(after["in"]) > int(before["in"]) + 100, "silent through two restarts: still playing")
     raw2 = Wrapped(b"imposter"); raw2.setblocking(False); raw2.send(OOB + b"moddl_list"); check(raw2.hears(.5) is None, "a stranger gets nothing out of it")
+    # Statistics name a player, and the server believes them. This one is waiting for a map, when it listens to them.
+    victim = random.randrange(1000, 30000); stats = OOB + b"stats\0" + struct.pack("<H", victim)
+    ask(ALPHA[1], "import", payload=t.blob(victim, 7, "Victim")); near = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); near.settimeout(1); near.sendto(stats, ("127.0.0.1", ALPHA[0]))
+    try: got = near.recv(99)
+    except TimeoutError: got = b""
+    check(b"statsOK" in got, "a server believes statistics from anyone")
+    thief = Wrapped(); thief.greet(); thief.send(stats); thief.send(stats); check(thief.hears(1) is None, "the proxy does not pass on someone else's"); ask(ALPHA[1], "release", str(victim))
     p.log.clear(); say(p, 2, "server alpha"); p.run(4, lambda: any(b"loadingnewmap" in x for x in p.log)); check(enter(p, ALPHA, q), "/server works afterwards, back to a server they had left")
 
     # Straight back in from the same port, as after a crash.
@@ -146,4 +153,4 @@ def main():
     ask(ALPHA[1], "release", str(q)); listing(door); print("PASS" if not failures else f"FAIL {len(failures)}")
 
 
-main()
+if __name__ == "__main__": main()

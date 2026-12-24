@@ -12,14 +12,14 @@ services:
     container_name: plut5-alpha
     ports: ["${LAN_ADDRESS:-127.0.0.1}:29561:29561/udp", "127.0.0.1:29571:29571/tcp"]
     volumes: ["/opt/game-files/T5ServerFiles:/home/plutainer/gamefiles:ro", "./alpha:/home/plutainer/app"]
-    environment: { PLUTAINER_GAME: t5mp, PLUTAINER_CONFIG_FILE: dedicated.cfg, PLUTAINER_EXTRA_ARGS: "-lan", PLUTAINER_PORT: "29561", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "29571", PLULOCITY_SERVER_NUMBER: "1", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
+    environment: { PLUTAINER_GAME: t5mp, PLUTAINER_CONFIG_FILE: dedicated.cfg, PLUTAINER_EXTRA_ARGS: "-lan", PLUTAINER_PORT: "29561", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "29571", PLULOCITY_SERVER_NUMBER: "1", PLUTAINER_RCON_WHITELIST: "172.16.245.110", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
 
   bravo:
     <<: *t5
     container_name: plut5-bravo
     ports: ["${LAN_ADDRESS:-127.0.0.1}:29562:29562/udp", "127.0.0.1:29572:29572/tcp"]
     volumes: ["/opt/game-files/T5ServerFiles:/home/plutainer/gamefiles:ro", "./bravo:/home/plutainer/app"]
-    environment: { PLUTAINER_GAME: t5mp, PLUTAINER_CONFIG_FILE: dedicated.cfg, PLUTAINER_EXTRA_ARGS: "-lan", PLUTAINER_PORT: "29562", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "29572", PLULOCITY_SERVER_NUMBER: "2", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
+    environment: { PLUTAINER_GAME: t5mp, PLUTAINER_CONFIG_FILE: dedicated.cfg, PLUTAINER_EXTRA_ARGS: "-lan", PLUTAINER_PORT: "29562", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "29572", PLULOCITY_SERVER_NUMBER: "2", PLUTAINER_RCON_WHITELIST: "172.16.245.110", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
 
   # A normal, listed server, to see what real clients send: T5 clients can only connect to
   # servers Plutonium knows. Needs a real key, so it only starts when asked for by name.
@@ -42,9 +42,20 @@ services:
     restart: "no"
     network_mode: host
     working_dir: /proxy
-    environment: { PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
+    environment: { PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}", PLULOCITY_ADMIN_PASSWORD: "${RCON_PASSWORD:?}" }
     command: ["dotnet", "Plulocity.Proxy.dll", "/config/proxy.json"]
-    volumes: ["./proxy:/proxy:ro", "./config:/config"]
+    volumes: ["./proxy:/proxy:ro", "./config:/config", "./admin:/admin"]
+
+  # IW4MAdmin watching each server, and the network as one. Run iw4madmin-config t5 first.
+  iw4madmin:
+    image: ghcr.io/raidmax/iw4madmin:feature-zombie-stats
+    profiles: [admin]
+    container_name: plut5-iw4m
+    restart: "no"
+    environment: { PUID: "1000", PGID: "1000", TZ: Europe/London }
+    networks: { default: { ipv4_address: 172.16.245.110 } }  # the servers only answer addresses they are told of
+    ports: ["${LAN_ADDRESS:-127.0.0.1}:1626:1624"]
+    volumes: ["./iw4m/Configuration:/app/Configuration", "./iw4m/Database:/app/Database", "./iw4m/Log:/app/Log", "./alpha/logs:/gamelogs/alpha:ro", "./bravo/logs:/gamelogs/bravo:ro", "./admin:/gamelogs/network:ro"]
 
 networks:
   default: { ipam: { config: [{ subnet: 172.16.245.0/24, gateway: 172.16.245.1 }] } }
