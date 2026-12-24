@@ -12,6 +12,12 @@ public enum EnvelopeKind
     /// <summary>Anything else for the front door, as is.</summary>
     Greeting,
 
+    /// <summary>
+    /// Like <see cref="Greeting"/>, but for a session the front door does not have. The server
+    /// list may still give out the last one for a while after it restarts.
+    /// </summary>
+    UnknownSession,
+
     /// <summary>A packet for the client's server.</summary>
     Packet,
 }

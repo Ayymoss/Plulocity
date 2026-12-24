@@ -78,6 +78,9 @@ def main():
     check(not answered(OOB + b"getchallenge 0"), "logging in without greeting is ignored")
     raw.settimeout(.5); check(not answered(wrap(OOB + b"moddl_list", SESSION, 7, 0, b"stranger")), "so are wrapped packets from strangers")
 
+    late = Wrapped(); late.greet(b"outdated"); check(any(b"outdated" in d for d in door.got), "a greeting for an old session still gets the server's answer")
+    late.send(OOB + b"moddl_list"); check(late.hears(.5) is None, "but nothing after it")
+
     s = Wrapped(); check(s.greet(), "greeting passes both ways")
     s.send(OOB + b"moddl_list"); r = s.hears(); check(r and r[4:16] == b"moddl_list_r", "a game server answers, unwrapped and wrapped again")
     check(s.replies[0] == (s.receiver, 0, s.tag), "replies are addressed as the client expects")

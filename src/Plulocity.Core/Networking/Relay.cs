@@ -61,7 +61,7 @@ internal sealed partial class Relay(
             {
                 var envelope = session?.Envelope ?? game.NewEnvelope()!;
                 var opened = envelope.FromClient(packet.Span, door.Sessions);
-                if (opened.Kind is EnvelopeKind.Start or EnvelopeKind.Greeting) await GreetAsync(from, session, envelope, opened.Kind, packet, ct);
+                if (opened.Kind is EnvelopeKind.Start or EnvelopeKind.Greeting or EnvelopeKind.UnknownSession) await GreetAsync(from, session, envelope, opened.Kind, packet, ct);
                 if (opened.Kind != EnvelopeKind.Packet || session is null) continue;
                 packet = packet[opened.Content];
             }
@@ -121,6 +121,7 @@ internal sealed partial class Relay(
             session = await OpenAsync(from, isNew: true, ct, envelope);
         }
         session.FromClient(ClientPacketKind.Query, packet.Span);
+        if (kind == EnvelopeKind.UnknownSession && session.TakeTurn(TimeSpan.FromSeconds(5))) LogUnknownSession(session.Id, session.Client);
         try { session.Upstream.SendTo(packet.Span, SocketFlags.None, door.Address); }
         catch (SocketException e) { LogGreetingFailed(session.Id, e.SocketErrorCode); }
     }
@@ -336,6 +337,8 @@ internal sealed partial class Relay(
     private partial void LogReceiveFailed(SocketError error);
     [LoggerMessage(LogLevel.Warning, "#{Session} forwarding for {Server} failed: {Error}")]
     private partial void LogForwardFailed(int session, GameServer server, SocketError error);
+    [LoggerMessage(LogLevel.Information, "#{Session} {Client} looked up a session that the front door no longer has")]
+    private partial void LogUnknownSession(int session, IPEndPoint client);
     [LoggerMessage(LogLevel.Warning, "#{Session} greeting the front door failed: {Error}")]
     private partial void LogGreetingFailed(int session, SocketError error);
     [LoggerMessage(LogLevel.Error, "#{Session} forwarding from {Server} failed")]

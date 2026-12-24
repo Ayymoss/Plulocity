@@ -49,7 +49,9 @@ internal sealed class T5Envelope : IEnvelope
                     _hasKey = true;
                     return new(EnvelopeKind.Greeting);
                 }
-                return default;
+                // The server turns them away, which is a quicker answer than silence.
+                _hasKey = false;
+                return new(EnvelopeKind.UnknownSession);
             case Kind.Data when _hasKey && _isAccepted && packet.Length >= Header && packet[1] == Version: return Unwrap(packet);
             default: return default;
         }
