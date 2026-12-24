@@ -14,7 +14,7 @@ Works with Plutonium World at War multiplayer (T4). Other games are planned.
 | `src/Plulocity.Games` | What each game needs, behind `IGame` |
 | `src/Plulocity.Proxy` | The program: lists the games and starts the core |
 | `src/Plulocity.Api` | What plugins are written against |
-| `src/agents/t4` | Runs inside each T4 game server, and hands players over |
+| `src/agents` | Runs inside each game server, and hands players over. `common` is shared, and each game has its own `engine.h` |
 | `plugins` | Plugins that come with the proxy |
 | `deploy/stack` | Game servers and proxy as containers |
 | `deploy/iw4madmin` | IW4MAdmin, watching each server or the network as one |

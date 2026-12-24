@@ -5,7 +5,7 @@ A game has two halves. The core knows neither, only the interface to each.
 | | Where | What it does |
 |---|---|---|
 | Adapter | `src/Plulocity.Games/<Game>`, implements `IGame` | Reads the game's packets, and tells clients to change maps |
-| Agent | `src/agents/<game>` | Runs inside each server. Hands players over and takes them in |
+| Agent | `src/agents/<game>` | Runs inside each server. Hands players over and takes them in. Mostly shared code: a game supplies `engine.h` |
 
 Then add the adapter to `src/Plulocity.Proxy/Program.cs`. If something in `Plulocity.Core` has to change for a game, the interface is wrong: fix that, not the core.
 
@@ -16,6 +16,8 @@ Then add the adapter to `src/Plulocity.Proxy/Program.cs`. If something in `Plulo
 `Quake3` has what games of that family share. Move something there once a second game needs it, not before.
 
 ## The agent
+
+The work is in `engine.h`: where the game keeps things, and how to copy a player out of one server and into another. `src/agents/common/engine-interface.md` lists what it must define, and the parts an agent can add once that works. A game that cannot use the shared code at all can still speak the protocol below.
 
 It listens on a TCP port, for one request per connection:
 

@@ -1,0 +1,133 @@
+// Taking players over from another server, and handing them on.
+#pragma once
+#include "common.h"
+
+namespace {
+
+struct blob {
+    std::uint32_t magic, size;
+    std::int32_t synthetic;  // an emulated player from the test tools
+    char real_address[24];
+    engine::carried player;
+};
+
+// ---- players still on their previous server's map ----
+//
+// The engine spots a client on an old map by the top half of a one-byte map id, which two
+// servers can easily share. For an imported player the agent decides instead, by the whole
+// byte: the bottom half is the server's own number, so ids from different servers differ.
+//
+// Should the ids match anyway (a map restart also counts in the bottom half), the fallback
+// is that importing queues commands, which the client can only confirm once it has them.
+// That can be wrong if the map state is lost and more commands follow it.
+struct arrival { bool pending; int gamestate_reliable, imported_at, old_id; };
+arrival arrivals[64];
+
+// The proxy may have given up on an import that ran late, leaving the player elsewhere.
+constexpr int arrival_grace_ms = 2500;
+
+bool never_showed_up(int slot) {
+    return arrivals[slot].pending &&
+           engine::field<int>(engine::client(slot), engine::cl::last_packet_time) == arrivals[slot].imported_at;
+}
+
+void on_client_message(void* message, std::uint8_t* c) {
+    using namespace engine;
+    const auto slot = static_cast<std::size_t>(slot_of(c));
+    if (slot >= std::size(arrivals) || !arrivals[slot].pending) return execute_client_message(message, c);
+
+    auto& a = arrivals[slot];
+    const bool has_map_state = a.old_id != server_id() ? field<int>(c, cl::server_id) == server_id()
+                                                       : field<int>(c, cl::reliable_acknowledge) >= a.gamestate_reliable;
+    if (field<int>(c, cl::state) == cs_loading && has_map_state) {
+        a.pending = false;
+        return execute_client_message(message, c);
+    }
+    // Nothing in the message matters until then. It is not even readable for a rescued
+    // player, whose last server took the text it is scrambled with down with it.
+    if (field<int>(c, cl::message_acknowledge) <= field<int>(c, cl::gamestate_message)) return;
+    send_map_state(c);
+    if (field<int>(c, cl::state) == cs_loading) a.gamestate_reliable = field<int>(c, cl::reliable_sequence);
+}
+
+reply export_client(const request& r) {
+    auto* c = find_client(r.arg, engine::cs_connected);
+    if (!c) return fail("no such client");
+    if (engine::field<int>(c, engine::cl::state) != engine::cs_active) return fail("client is still loading");
+    if (engine::chan(c).unsent_fragments) return fail("client has a message in flight");
+
+    reply out{true, "", std::vector<std::uint8_t>(sizeof(blob))};
+    auto& b = *reinterpret_cast<blob*>(out.payload.data());
+    b.magic = engine::carried_magic;
+    b.size = sizeof(blob);
+    b.synthetic = synthetic[engine::slot_of(c)];
+    std::memcpy(b.real_address, real_address[engine::slot_of(c)], sizeof b.real_address);
+    engine::save(c, b.player);
+    return out;
+}
+
+// The engine then sees a client on an old map and sends it the current one.
+reply import_client(const request& r) {
+    if (r.payload.size() != sizeof(blob)) return fail("wrong payload size");
+    const auto& b = *reinterpret_cast<const blob*>(r.payload.data());
+    if (b.magic != engine::carried_magic || b.size != sizeof(blob)) return fail("wrong payload version");
+
+    int slot = -1;
+    for (int i = 0; i < engine::max_clients(); ++i) {
+        auto* c = engine::client(i);
+        const int state = engine::field<int>(c, engine::cl::state);
+        if (state != engine::cs_free && engine::chan(c).qport == b.player.qport) {
+            if (state >= engine::cs_connected) {
+                if (!never_showed_up(i)) return fail("client is already here");
+                engine::drop_client(c, "EXE_DISCONNECTED");
+            }
+            slot = i;  // Left moments ago. Must be reused: the engine would match packets to it first.
+            break;
+        }
+        if (state == engine::cs_free && slot < 0) slot = i;
+    }
+    if (slot < 0) return fail("server is full");
+
+    for (const auto forget : on_vacant) forget(slot);
+    if (const char* refusal = engine::restore(slot, b.player, r.arg.c_str())) return fail(std::string("refused by game: ") + refusal);
+
+    using namespace engine;
+    auto* c = client(slot);
+    const int restored_reliable = field<int>(c, cl::reliable_sequence);
+    for (const auto offset : {cl::last_packet_time, cl::last_connect_time, cl::next_snapshot_time}) field<int>(c, offset) = time();
+    field<int>(c, cl::gamestate_message) = -1;
+    field<int>(c, cl::state) = cs_connected;
+    userinfo_changed(c);
+    // Something to confirm, for when the map ids are the same.
+    if (field<int>(c, cl::reliable_sequence) == restored_reliable) print(c, "");
+    arrivals[slot] = {true, 0, time(), b.player.server_id};
+    synthetic[slot] = b.synthetic != 0;
+    std::memcpy(real_address[slot], b.real_address, sizeof b.real_address);
+    real_address[slot][sizeof b.real_address - 1] = 0;
+
+    // What the adapter's ChangeMap gets.
+    return {true, std::string(map_name()) + " " + gametype(), {}};
+}
+
+reply release_client(const request& r) {
+    auto* c = find_client(r.arg, engine::cs_connected);
+    if (!c) return fail("no such client");
+    engine::drop_client(c, "EXE_DISCONNECTED");
+    return {true, "", {}};
+}
+
+void drop_no_shows() {
+    for (int i = 0; i < engine::max_clients(); ++i)
+        if (engine::field<int>(engine::client(i), engine::cl::state) >= engine::cs_connected && never_showed_up(i)
+            && engine::time() - arrivals[i].imported_at > arrival_grace_ms) engine::drop_client(engine::client(i), "EXE_DISCONNECTED");
+}
+
+bool offer_handover() {
+    requests["export"] = export_client;
+    requests["import"] = import_client;
+    requests["release"] = release_client;
+    on_vacant.push_back([](int slot) { arrivals[slot] = {}; synthetic[slot] = false; real_address[slot][0] = 0; });
+    return engine::hook_messages(on_client_message);
+}
+
+}  // namespace

@@ -14,8 +14,8 @@ scp -q deploy/stack/deploy-proxy deploy/stack/update-agent deploy/stack/start-se
 ssh -o BatchMode=yes $host 'cd ~/plulocity-poc && grep -q "\"game\": \"[a-z]" config/proxy.json || sudo sed -i "0,/{/s//{\n  \"game\": \"t4mp\",/" config/proxy.json'
 ssh -o BatchMode=yes $host 'cd ~/plulocity-poc && ./deploy-proxy 2>&1 | tail -1'
 [ -n "$only" ] && exit
-ssh -o BatchMode=yes $host 'cd ~/plulocity-poc/agent && rm -f *.cpp *.h'  # files that no longer exist must not linger
-scp -q src/agents/t4/* $host:plulocity-poc/agent/
+ssh -o BatchMode=yes $host 'mv ~/plulocity-poc/agent/sdk ~/plulocity-poc/agent-sdk 2>/dev/null; rm -rf ~/plulocity-poc/agent'  # files that no longer exist must not linger
+scp -q -r src/agents $host:plulocity-poc/agent
 # Detached, so losing the connection cannot leave it half done.
 ssh -o BatchMode=yes $host 'cd ~/plulocity-poc && sleep 4 && (nohup setsid ./update-agent > update.txt 2>&1 < /dev/null; echo "exit $?" >> update.txt) & sleep 5'
 echo "servers are updating: see update.txt in plulocity-poc"

@@ -6,7 +6,7 @@ Test servers only. Needs PLULOCITY_SECRET.
 """
 import os, socket, struct, time
 
-BLOB_MAGIC = 0x33434C50
+BLOB_MAGIC = 0x34433454  # carried_magic in src/agents/t4/engine.h
 
 def ask(port, command, arg="-", payload=b""):
     with socket.create_connection(("127.0.0.1", port), 6) as s:
@@ -22,9 +22,9 @@ def blob(qport, server_id, source_ip, out=500, inc=900, name=None):
     connection = bytearray(0x21334 - 0x6EC)
     info = rf"\name\{name or f'Fake{qport}'}\rate\25000\snaps\20\protocol\101\qport\{qport}".encode()
     connection[:len(info)] = info
-    body = struct.pack("<4s4sH14x24x", b"\x04\0\0\0", socket.inet_aton(source_ip), 9) + bytes(connection) + bytes(0xBA0B8 - 0xBA05A)
+    body = struct.pack("<6i", out, inc, 0, qport, server_id, 10_000_000 + qport) + struct.pack("<4s4sH14x", b"\x04\0\0\0", socket.inet_aton(source_ip), 9) + bytes(connection) + bytes(0xBA0B8 - 0xBA05A)
     body += bytes(-(len(body) + 36) % 4)
-    return struct.pack("<9i", BLOB_MAGIC, len(body) + 36, out, inc, 0, qport, server_id, 10_000_000 + qport, 1) + body
+    return struct.pack("<3i24x", BLOB_MAGIC, len(body) + 36, 1) + body
 
 class FakePlayer:
     def __init__(self, target, qport, server_id, out=500, inc=900):

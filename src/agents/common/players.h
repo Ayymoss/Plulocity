@@ -1,0 +1,132 @@
+// Who is on, where they really connect from, and how the match is going.
+#pragma once
+#include "common.h"
+#include "handover.h"
+
+namespace {
+
+// ---- real addresses ----
+//
+// Everyone reaches this server through the proxy, so the engine only knows the proxy's
+// address. Admin tools read players' addresses from "status", so that prints the real ones.
+
+const char* __cdecl status_address(engine::netadr address) {
+    for (int i = 0; i < engine::max_clients(); ++i) {
+        auto* c = engine::client(i);
+        if (engine::field<int>(c, engine::cl::state) && real_address[i][0] && !std::memcmp(&engine::chan(c).remote, &address, sizeof address))
+            return real_address[i];
+    }
+    return engine::address_text(address);
+}
+
+reply status(const request&) {
+    char line[256];
+    std::snprintf(line, sizeof line, "%s %s server_id=%02x time=%d", engine::map_name(), engine::gametype(), engine::server_id(), engine::time());
+    std::string text = line;
+    for (int i = 0; i < engine::max_clients(); ++i) {
+        auto* c = engine::client(i);
+        const int state = engine::field<int>(c, engine::cl::state);
+        if (!state) continue;
+        const auto& n = engine::chan(c);
+        std::snprintf(line, sizeof line, " | slot=%d state=%d qport=%d out=%d in=%d client_server_id=%02x reliable=%d/%d fragments=%d arriving=%d",
+                      i, state, n.qport, n.outgoing_sequence, n.incoming_sequence, engine::field<int>(c, engine::cl::server_id),
+                      engine::field<int>(c, engine::cl::reliable_sequence), engine::field<int>(c, engine::cl::reliable_acknowledge), n.unsent_fragments, arrivals[i].pending);
+        text += line;
+    }
+    return {true, text, {}};
+}
+
+// ---- matches ----
+
+int match_number;
+bool match_over;
+
+// Notices matches starting and ending. The engine counts maps in the top half of its map id;
+// rounds only change the bottom half.
+void watch_match() {
+    static int last_map = -1;
+    if (!engine::running()) return;
+    if (const int map = engine::server_id() >> 4; map != last_map) {
+        last_map = map;
+        ++match_number;
+        match_over = false;
+    }
+    if (match_over) return;
+    int playing = 0, finished = 0;
+    for (int i = 0; i < engine::max_clients(); ++i) {
+        if (engine::field<int>(engine::client(i), engine::cl::state) != engine::cs_active) continue;
+        ++playing;
+        finished += engine::in_intermission(i);
+    }
+    match_over = finished * 2 > playing;
+}
+
+// ---- roster ----
+
+// Text: "<slots> <start stamp> <map> <game type> <match number> <1 if the match is over> <free slots> <bots>".
+// Everyone in the game: one per line:
+// "<id> <ping> <connection id> <1 if emulated> <score> <1 if not here yet> <real address or -> <name>"
+reply roster(const request&) {
+    int free = 0, bots = 0;
+    for (int i = 0; i < engine::max_clients(); ++i) {
+        const int state = engine::field<int>(engine::client(i), engine::cl::state);
+        free += state == engine::cs_free;
+        bots += state >= engine::cs_connected && engine::field<int>(engine::client(i), engine::cl::is_bot);
+    }
+    reply r{true, std::to_string(engine::max_clients()) + " " + std::to_string(started_at) + " " + engine::map_name() + " " + engine::gametype() + " " + std::to_string(match_number) + " " + (match_over ? "1" : "0") + " " + std::to_string(free) + " " + std::to_string(bots), {}};
+    for (int i = 0; i < engine::max_clients(); ++i) {
+        auto* c = engine::client(i);
+        if (engine::field<int>(c, engine::cl::state) < engine::cs_connected || engine::field<int>(c, engine::cl::is_bot)) continue;
+        // No ping has been measured until the first exchanges are done.
+        const int ping = engine::field<int>(c, engine::cl::ping);
+        char numbers[120];
+        std::snprintf(numbers, sizeof numbers, "%d %d %d %d %d %d %s ", engine::field<int>(c, engine::cl::guid), ping < 0 || ping > 999 ? 0 : ping, engine::chan(c).qport, synthetic[i], engine::score(i),
+                      arrivals[i].pending, real_address[i][0] ? real_address[i] : "-");
+        const auto line = std::string(numbers) + reinterpret_cast<const char*>(c + engine::cl::name) + "\n";
+        r.payload.insert(r.payload.end(), line.begin(), line.end());
+    }
+    return r;
+}
+
+// ---- acting on players ----
+
+// Engine text commands cannot carry these.
+std::string plain(const std::vector<std::uint8_t>& text) {
+    std::string out(text.begin(), text.end());
+    for (auto& ch : out) if (ch == '"' || ch < ' ') ch = ' ';
+    return out.substr(0, 200);
+}
+
+reply kick(const request& r) {
+    auto* c = find_client(r.arg, engine::cs_connected);
+    if (!c) return fail("no such client");
+    engine::drop_client(c, plain(r.payload).c_str());
+    return {true, "", {}};
+}
+
+reply tell(const request& r) {
+    auto* c = find_client(r.arg, engine::cs_active);
+    if (!c) return fail("no such client");
+    engine::print(c, plain(r.payload));
+    return {true, "", {}};
+}
+
+// "<connection id>,<ip>:<port>"
+reply set_address(const request& r) {
+    const auto comma = r.arg.find(',');
+    auto* c = find_client(r.arg.substr(0, comma), engine::cs_connected);
+    if (!c || comma == std::string::npos) return fail("no such client");
+    std::snprintf(real_address[engine::slot_of(c)], sizeof real_address[0], "%s", r.arg.c_str() + comma + 1);
+    return {true, "", {}};
+}
+
+void offer_players() {
+    requests["status"] = status;
+    requests["roster"] = roster;
+    requests["kick"] = kick;
+    requests["tell"] = tell;
+    requests["address"] = set_address;
+    if (!engine::hook_status_addresses(status_address)) host->log()->warn("plulocity: status will show the proxy's address");
+}
+
+}  // namespace

@@ -1,9 +1,15 @@
 // World at War multiplayer (t4mp.exe, sha256 943bb930...) addresses and layouts.
+// See common/engine-interface.md for what the shared code expects of this file.
 #pragma once
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
+#include <string>
 
-namespace t4 {
+#include "patch.h"
+#include "plutonium.h"
+
+namespace engine {
 
 enum client_state { cs_free, cs_zombie, cs_connected, cs_loading, cs_active };
 
@@ -46,7 +52,7 @@ struct dvar {
     union { std::int32_t integer; const char* string; bool enabled; } current;
 };
 
-template <typename T> T& at(std::uint32_t address) { return *reinterpret_cast<T*>(address); }
+template <typename T> T& at(std::uint32_t address) { return memory<T>(address); }
 
 inline std::uint8_t* client(int n) { return reinterpret_cast<std::uint8_t*>(0x28C7B10 + n * client_size); }
 template <typename T> T& field(std::uint8_t* c, std::uint32_t offset) { return *reinterpret_cast<T*>(c + offset); }
@@ -139,4 +145,126 @@ inline void send_command(std::uint8_t* c, const char* text) {
                  : "+a"(eax), "+c"(ecx), "+d"(edx) : "S"(format) : "ebx", "edi", T4_CLOBBERS);
 }
 
-}  // namespace t4
+// ---- for the shared code ----
+
+constexpr const char* game_name = "World at War multiplayer";
+constexpr auto game = pluto::game::t4;
+
+// SP and MP share a game id; every address here is for the MP binary.
+inline bool is_supported() {
+    return at<std::uint8_t>(0x576CB2) == 0xE8 && !std::strcmp(reinterpret_cast<const char*>(0x873D9C), "loadingnewmap\n%s\n%s");
+}
+
+inline int slot_of(const std::uint8_t* c) { return static_cast<int>((reinterpret_cast<std::uint32_t>(c) - 0x28C7B10) / client_size); }
+
+inline void print(std::uint8_t* c, const std::string& text) { send_command(c, ("e \"" + text + "\"").c_str()); }
+
+// ---- moving a player ----
+
+constexpr std::uint32_t carried_magic = 0x34433454;  // "T4C4"
+
+// Everything the next server needs of this one.
+struct carried {
+    std::int32_t outgoing_sequence, incoming_sequence, dropped, qport, server_id, guid;
+    std::uint8_t remote[24];
+    std::uint8_t connection[cl::entity - cl::userinfo];
+    std::uint8_t identity[client_size - cl::identity];
+};
+
+inline void save(std::uint8_t* c, carried& p) {
+    const auto& n = chan(c);
+    p.outgoing_sequence = n.outgoing_sequence;
+    p.incoming_sequence = n.incoming_sequence;
+    p.dropped = n.dropped;
+    p.qport = n.qport;
+    p.server_id = field<int>(c, cl::server_id);
+    p.guid = field<int>(c, cl::guid);
+    std::memcpy(p.remote, &n.remote, sizeof p.remote);
+    std::memcpy(p.connection, c + cl::userinfo, sizeof p.connection);
+    std::memcpy(p.identity, c + cl::identity, sizeof p.identity);
+}
+
+// Mirrors the engine's connect path from the point where the login has been accepted.
+// Returns why the game refused, or null.
+//
+// For a rescue, the copy is a few seconds older than what the client last saw, and the
+// proxy supplies how far it had got: "<next message number>,<last command received>".
+inline const char* restore(int slot, const carried& p, const char* progress) {
+    int next_message = 0, last_command = 0;
+    const bool rescue = std::sscanf(progress, "%d,%d", &next_message, &last_command) == 2;
+    auto* c = client(slot);
+    std::memset(c, 0, client_size);
+    std::memcpy(c + cl::userinfo, p.connection, sizeof p.connection);
+    std::memcpy(c + cl::identity, p.identity, sizeof p.identity);
+    field<std::uint32_t>(c, cl::entity) = at<std::uint32_t>(0x23C3968) + slot * at<std::uint32_t>(0x23C396C);
+    field<int>(c, cl::guid) = p.guid;
+    field<int>(c, cl::server_id) = p.server_id;
+
+    if (rescue)
+        for (const auto offset : {cl::reliable_sequence, cl::reliable_acknowledge, cl::reliable_sent}) field<int>(c, offset) = last_command;
+
+    const int script_id = alloc_script_id();
+    field<int>(c, cl::script_id) = script_id;
+    const auto variable = 0xF88D71C + script_id * 28;
+    at<std::uint32_t>(variable + 0x10) = 0x74;
+    at<std::uint16_t>(variable + 0x8) = 0;
+    at<std::uint16_t>(variable + 0xC) = 0;
+
+    auto& n = chan(c);
+    n.outgoing_sequence = rescue ? next_message : p.outgoing_sequence;
+    n.incoming_sequence = p.incoming_sequence;
+    n.dropped = p.dropped;
+    n.socket = 1;
+    n.qport = p.qport;
+    std::memcpy(&n.remote, p.remote, sizeof n.remote);
+    n.unsent_buffer = c + cl::unsent_buffer;
+    n.unsent_buffer_size = 0x20000;
+    n.fragment_buffer = c + cl::fragment_buffer;
+    n.fragment_buffer_size = 0x800;
+    field<std::uint8_t>(c, cl::voice_flag) = 1;
+
+    const char* refusal = client_connect(slot, script_id);
+    if (refusal) std::memset(c, 0, client_size);
+    return refusal;
+}
+
+// ---- hooks ----
+
+inline void (*message_target)(void* message, std::uint8_t* c);
+
+// Called in place of the engine function: message in eax, client on the stack.
+extern "C" __attribute__((naked, used)) inline void message_hook() {
+    asm volatile("pushl 4(%%esp)\n\tpushl %%eax\n\tcall *%0\n\taddl $8, %%esp\n\tret" : : "m"(message_target));
+}
+
+inline bool hook_messages(void (*target)(void*, std::uint8_t*)) {
+    message_target = target;
+    return redirect_call(execute_message_call, execute_message, reinterpret_cast<const void*>(&message_hook));
+}
+
+using address_function = const char*(__cdecl*)(netadr);
+inline bool hook_status_addresses(address_function target) {
+    bool all = true;
+    for (const auto call : status_address_calls) all &= redirect_call(call, 0x56E5A0, reinterpret_cast<const void*>(target));
+    return all;
+}
+
+// The entity starts with its number, which for players is the slot.
+inline void (__cdecl* say_listener)(const char* text, const std::int32_t* entity, int to_team);
+constexpr std::uint32_t say_address = say;
+inline const std::uint32_t say_target = say_address;
+
+// Called in place of the engine function, and goes on to it with everything as it was.
+extern "C" __attribute__((naked, used)) inline void say_hook() {
+    asm volatile("pushl %%eax\n\tpushl 12(%%esp)\n\tpushl 12(%%esp)\n\tpushl 8(%%esp)\n\tcall *%0\n\taddl $12, %%esp\n\tpopl %%eax\n\tjmp *%1"
+                 : : "m"(say_listener), "m"(say_target));
+}
+
+inline bool hook_chat(void(__cdecl* listener)(const char*, const std::int32_t*, int)) {
+    say_listener = listener;
+    bool all = true;
+    for (const auto call : say_calls) all &= redirect_call(call, say, reinterpret_cast<const void*>(&say_hook));
+    return all;
+}
+
+}  // namespace engine
