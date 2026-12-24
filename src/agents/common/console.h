@@ -1,7 +1,6 @@
 // What players type: chat and console commands. Also the game log.
 #pragma once
 #include "common.h"
-#include "scripts.h"
 
 namespace {
 
@@ -10,7 +9,7 @@ namespace {
 void __cdecl on_say(const char* text, const std::int32_t* entity, int to_team) {
     const int slot = *entity;  // an entity starts with its number, which for players is the slot
     if (slot < 0 || slot >= engine::max_clients() || events.size() >= max_events) return;
-    if (engine::field<int>(engine::client(slot), engine::cl::is_bot)) return;
+    if (!engine::is_person(engine::client(slot))) return;
     auto line = one_line(text);
     line.erase(0, line.find_first_not_of(' '));
     if (!line.empty()) events.push_back("! " + std::to_string(engine::chan(engine::client(slot)).qport) + (to_team ? " team " : " all ") + line);
@@ -34,7 +33,7 @@ reply read_log(const request& r) {
     const std::string& from = r.arg;
     constexpr long long max_read = 256 * 1024;
     const std::string mod = engine::dvar_text("fs_game");
-    const auto path = std::string(engine::dvar_text("fs_localAppData")) + "\\" + (mod.empty() ? "main" : mod) + "\\" + engine::dvar_text("g_log");
+    const auto path = std::string(engine::dvar_text(engine::home_path_dvar)) + "\\" + (mod.empty() ? "main" : mod) + "\\" + engine::dvar_text("g_log");
     const HANDLE file = CreateFileA(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
     if (file == INVALID_HANDLE_VALUE) return fail("no game log at " + path);
     LARGE_INTEGER size{};

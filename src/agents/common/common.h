@@ -61,4 +61,10 @@ std::string env(const char* name) {
     return n && n < sizeof value ? std::string(value, n) : std::string();
 }
 
+constexpr std::size_t max_line = 1000;
+std::string one_line(std::string text) {
+    for (auto& ch : text) if (static_cast<unsigned char>(ch) < ' ') ch = ' ';
+    return text.substr(0, max_line);
+}
+
 }  // namespace

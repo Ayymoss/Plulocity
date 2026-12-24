@@ -8,7 +8,7 @@ namespace Plulocity.Games.T4;
 /// <summary>What IW4MAdmin and similar tools expect of a Plutonium World at War server.</summary>
 /// <param name="version">What the <c>version</c> command answers. Tools pick their parser by it.</param>
 /// <param name="gameName">As in the game's own log.</param>
-internal sealed class T4Admin(string version, string gameName) : IAdminProtocol
+internal class T4Admin(string version, string gameName) : IAdminProtocol
 {
     public string WrongPassword => "Invalid password.\n";
 
@@ -39,7 +39,7 @@ internal sealed class T4Admin(string version, string gameName) : IAdminProtocol
             "sv_hostname" => network.Name,
             "mapname" => network.Map,
             "g_gametype" => network.Mode,
-            "sv_maxclients" => network.Slots.ToString(CultureInfo.InvariantCulture),
+            "sv_maxclients" or "com_maxclients" => network.Slots.ToString(CultureInfo.InvariantCulture),
             "g_log" => network.LogFile,
             "g_logsync" => "1",
             "logfile" => "2",
@@ -51,7 +51,7 @@ internal sealed class T4Admin(string version, string gameName) : IAdminProtocol
         return new AnswerWith(value is null ? $"Unknown command \"{words[0]}\"\n" : $"\"{words[0]}\" is: \"{value}^7\" default: \"^7\"\n");
     }
 
-    public string Status(AdminNetwork network)
+    public virtual string Status(AdminNetwork network)
     {
         var text = new StringBuilder($"map: {network.Map}\nnum score ping guid       name            lastmsg address               qport  rate\n--- ----- ---- ---------- --------------- ------- --------------------- ------ -----\n");
         foreach (var p in network.Players)
@@ -63,7 +63,7 @@ internal sealed class T4Admin(string version, string gameName) : IAdminProtocol
     public IEnumerable<byte[]> Reply(string text) =>
         text.Chunk(1200).DefaultIfEmpty([]).Select(piece => OutOfBand.Create("print\n" + new string(piece)));
 
-    public byte[] Info(InfoRequest request, AdminNetwork network) => OutOfBand.Create(
+    public virtual byte[] Info(InfoRequest request, AdminNetwork network) => OutOfBand.Create(
         $@"infoResponse{'\n'}\challenge\{request.Challenge}\protocol\101\hostname\{network.Name}\mapname\{network.Map}\clients\{network.Players.Count}\sv_maxclients\{network.Slots}\gametype\{network.Mode}");
 
     public string LogStart(AdminNetwork network) =>
@@ -72,7 +72,7 @@ internal sealed class T4Admin(string version, string gameName) : IAdminProtocol
     public string LogJoined(int slot, string id, string name) => $"J;{id};{slot};{name}";
     public string LogLeft(int slot, string id, string name) => $"Q;{id};{slot};{name}";
 
-    public string? Translate(string line, Func<string, int?> slotOf)
+    public virtual string? Translate(string line, Func<string, int?> slotOf)
     {
         var fields = line[(line.IndexOf(' ', StringComparison.Ordinal) + 1)..].Split(';');
         switch (fields[0])

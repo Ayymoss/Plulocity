@@ -52,6 +52,11 @@ inline int score(int n) { return field<std::int32_t>(game_client(n), gc::score);
 // As the game scripts set it. 3 is intermission: the final scoreboard.
 inline bool in_intermission(int n) { return field<std::int32_t>(game_client(n), gc::session_state) == 3; }
 
+// Someone who came through a login, as opposed to a bot.
+inline bool is_person(std::uint8_t* c) { return !field<int>(c, cl::is_bot); }
+
+constexpr const char* home_path_dvar = "fs_localAppData";  // where it keeps its logs
+
 inline int max_clients() { return at<dvar*>(address::sv_maxclients)->current.integer; }
 inline bool running() { return at<dvar*>(address::sv_running) && at<dvar*>(address::sv_running)->current.enabled; }
 inline std::int32_t& time() { return at<std::int32_t>(address::time); }
