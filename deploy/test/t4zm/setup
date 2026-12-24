@@ -1,0 +1,21 @@
+#!/bin/bash
+# Makes this folder a zombies stack, on the dev host. Run it where docker-compose.yml is. Safe to rerun.
+# Afterwards: start-server derriese; start-server nacht; docker compose up -d proxy
+set -euo pipefail
+cd "$(dirname "$0")"
+[ -f .env ] || (umask 077; printf 'PLULOCITY_SECRET=%s\nRCON_PASSWORD=%s\nSTACK_PREFIX=plut4zm\nSTACK_OFFSET=700\nSTACK_GATEWAY=172.16.246.1\nSTACK_GAME=t4sp\nSTACK_PROXY=10.10.1.22\n' "$(openssl rand -hex 24)" "$(openssl rand -hex 16)" > .env)
+mkdir -p proxy config
+sudo cp proxy.json config/
+declare -A map=([derriese]=nazi_zombie_factory [nacht]=nazi_zombie_prototype)
+for server in "${!map[@]}"; do
+  sudo install -d -o 1000 -g 1000 "$server"
+  # Plutainer writes the default configuration on the first start.
+  if ! sudo test -f "$server/configs/server_zm.cfg"; then
+    docker compose up -d "$server"
+    for _ in $(seq 1 240); do sudo test -f "$server/configs/server_zm.cfg" && break; sleep 1; done
+    sleep 2; docker compose stop -t 1 "$server"
+  fi
+  sudo sed -i "s/^set sv_mapRotation .*/set sv_mapRotation \"map ${map[$server]}\"/" "$server/configs/server_zm.cfg"
+done
+sudo chown -R 1000:1000 config
+echo "ready: $PWD"

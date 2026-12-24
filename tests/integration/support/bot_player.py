@@ -1,4 +1,4 @@
-"""Emulated players that follow the T4 protocol closely enough to play through the proxy.
+"""Emulated players that follow the T4 protocol closely enough to play through the proxy, in multiplayer or zombies.
 
 They enter the game, look around, run /server and follow switches. The login is skipped:
 an agent imports a fabricated connection first. Test servers only.
@@ -10,8 +10,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CODES = {int(k): v for k, v in json.load(open(os.path.join(HERE, "huffman_t4.json"))).items() if int(k) < 256}
 SYMBOLS = {v: k for k, v in CODES.items()}
 OOB = b"\xff" * 4
-# Client number, movement key, then short sections 5, 6 and 7 and the end marker.
-MAPSTATE_TAIL = re.compile(rb"[\x00-\x3f]\0\0\0(.{4})\x05.{2,60}?\x0c", re.S)
 
 def deflate(data):
     bits = "".join(CODES[b] for b in data)
@@ -56,6 +54,47 @@ class Writer:
             self.bit += 1
     def raw(self, data): self.data += data
 
+class Multiplayer:
+    """How multiplayer wraps messages: compressed, then scrambled with the last text the other side confirmed."""
+    # Client number, movement key, then short sections 5, 6 and 7 and the end marker.
+    mapstate_tail = re.compile(rb"[\x00-\x3f]\0\0\0(.{4})\x05.{2,60}?\x0c", re.S)
+    unchanged_after_turn = 2       # parts of a movement command
+
+    @staticmethod
+    def pack(bot, data): return scramble(deflate(data), (bot.server_id ^ bot.acknowledge) & 255, bot.commands[bot.reliable])
+    @staticmethod
+    def unpack(seq, body, confirmed): return inflate(scramble(body, seq & 255, confirmed))
+    @staticmethod
+    def confirm(bot): return bot.reliable
+    @staticmethod
+    def fragment(bot, raw, p):
+        """Returns sequence, place, data, and whether it is the last."""
+        start, length = struct.unpack_from("<IH", p, 4)
+        return raw & 0x7FFFFFFF, start, p[10:10 + length], length != 0x48C
+
+class Zombies:
+    """Zombies only compresses, and says how. Lost fragments are sent again until confirmed."""
+    mapstate_tail = re.compile(rb"[\x00-\x03]\0\0\0(.{4})\x05.{2,60}?\x0b", re.S)
+    unchanged_after_turn = 9
+
+    @staticmethod
+    def pack(bot, data): return b"\1" + deflate(data)
+    @staticmethod
+    def unpack(seq, body, confirmed): return inflate(body[1:]) if body[0] == 1 else iter(body[1:])
+    @staticmethod
+    def confirm(bot): return bot.reliable | (10 if bot.feed is not None else 7) << 28  # playing, or loading
+    @staticmethod
+    def fragment(bot, raw, p):
+        seq = raw & 0x1FFFFFFF
+        place, last, size, length = struct.unpack_from("<BBHH", p, 4)
+        have = set(bot.parts.get(seq, ())) | {place}
+        if raw & 0x40000000 and seq >= bot.acknowledge:
+            bits = [0xFFFFFFFF] * 4 if seq == bot.acknowledge else [sum(1 << (i & 31) for i in have if i >> 5 == w) for w in range(4)]
+            bot.send(struct.pack("<IHBBHH4I", seq | 0xA0000000, bot.qport & 0xFFFF, place, last, size, length, *bits))
+        return seq, place, p[10:10 + length], len(have) == last + 1
+
+WIRE = {"t4mp": Multiplayer, "t4sp": Zombies}[os.environ.get("STACK_GAME", "t4mp")]
+
 class Bot:
     def __init__(self, name, qport, target, server_id=0x70, out=500, inc=900):
         self.name, self.qport = name, qport
@@ -89,10 +128,10 @@ class Bot:
             w.bits(key & 1, 1)                              # no buttons
             w.bits(0, 1)
             w.bits(1, 1); w.raw(struct.pack("<H", ((t * 20) ^ key) & 0xFFFF))  # turn
-            w.bits(0, 2)
+            w.bits(0, WIRE.unchanged_after_turn)
             w.raw(bytes(16))
-        body = scramble(deflate(w.data), (self.server_id ^ self.acknowledge) & 255, self.commands[self.reliable])
-        self.send(struct.pack("<IHBii", self.sequence, self.qport & 0xFFFF, self.server_id, self.acknowledge, self.reliable) + body)
+        body = WIRE.pack(self, w.data)
+        self.send(struct.pack("<IHBiI", self.sequence, self.qport & 0xFFFF, self.server_id, self.acknowledge, WIRE.confirm(self)) + body)
         self.sequence += 1
 
     def send(self, data):
@@ -107,18 +146,18 @@ class Bot:
             if self.dead: continue
             if p[:4] == OOB: self.out_of_band(p[4:]); continue
             raw, = struct.unpack_from("<I", p)
-            seq = raw & 0x7FFFFFFF
+            if raw >> 31: seq, place, piece, last = WIRE.fragment(self, raw, p)
+            else: seq = raw
             if seq <= self.acknowledge: continue
             self.longest_gap = max(self.longest_gap, now - self.last_packet)
             self.last_packet = now
             if raw >> 31:
-                start, length = struct.unpack_from("<IH", p, 4)
                 parts = self.parts.setdefault(seq, {})
-                parts[start] = p[10:10 + length]
-                if length == 0x48C: continue
+                parts[place] = piece
+                if not last: continue
                 message = b"".join(parts[k] for k in sorted(parts))
                 self.parts.clear()
-                if len(message) != start + length: continue
+                if WIRE is Multiplayer and len(message) != place + len(piece): continue
             else: message = p[4:]
             self.acknowledge = seq
             self.message(seq, message)
@@ -130,14 +169,15 @@ class Bot:
         elif p.startswith(b"loadingnewmap"): self.feed = None
         elif p.startswith(b"disconnect"): self.dead = "told to disconnect"
 
-    def message(self, seq, message):
+    def message(self, seq, message, whole=False):
         if len(message) < 5: return
         self.server_ack, = struct.unpack_from("<i", message)
         text = self.sent.get(self.server_ack)
         if text is None: self.errors.append("unknown command ack"); return
         # Only the leading commands matter, so unscramble a prefix unless a map state follows.
         body = message[4:]
-        stream = inflate(scramble(body, seq & 255, text) if len(body) < 4000 or self.feed is None else scramble(body[:4000], seq & 255, text))
+        whole = whole or len(body) < 4000 or self.feed is None
+        stream = WIRE.unpack(seq, body if whole else body[:4000], text)
         for op in stream:
             if op == 8:
                 number = bytes(itertools.islice(stream, 4))
@@ -152,8 +192,9 @@ class Bot:
                     if line[:1] == b"w": self.dead = "kicked: " + line.decode("latin-1")
                 elif number > self.reliable: self.errors.append("missed a command")
             elif op == 1:
+                if not whole: return self.message(seq, message, whole=True)  # a game starting over is not always announced
                 rest = bytes(stream)
-                found = MAPSTATE_TAIL.search(rest, max(0, len(rest) - 90))
+                found = WIRE.mapstate_tail.search(rest, max(0, len(rest) - 90))
                 ident = re.search(rb"sv_serverId\\+(\d+)", rest, re.I)
                 if not found or not ident: self.errors.append("unreadable map state " + rest[-60:].hex()); return
                 self.reliable, = struct.unpack_from("<i", rest)

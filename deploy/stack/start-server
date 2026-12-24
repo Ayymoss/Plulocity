@@ -4,13 +4,13 @@
 cd "$(dirname "$0")"
 set -a; . ./.env; set +a
 prefix=${STACK_PREFIX:-plulocity}
-declare -A ports=([alpha]=28961 [bravo]=28962 [charlie]=28963)
-port=$((${ports[$1]:?unknown server} + ${STACK_OFFSET:-0}))
+port=$(docker inspect -f '{{range $inside, $outside := .HostConfig.PortBindings}}{{$inside}} {{(index $outside 0).HostPort}}{{"\n"}}{{end}}' "$prefix-$1" | awk '/udp/ {print $2}')
+[ -n "$port" ] || { echo "unknown server $1"; exit 1; }
 for attempt in $(seq 1 8); do
   docker restart -t 1 "$prefix-$1" >/dev/null; since=$(date +%s)
   # Long, because a first start sets things up. A crash is noticed sooner.
   for _ in $(seq 1 130); do
-    if python3 query.py 127.0.0.1:$port "getinfo x" | grep mapname; then exit 0; fi
+    if python3 query.py 127.0.0.1:$port getstatus | grep mapname; then exit 0; fi
     docker logs --since "$since" "$prefix-$1" 2>&1 | grep -q "The game ran into a problem" && break
     sleep 0.3
   done

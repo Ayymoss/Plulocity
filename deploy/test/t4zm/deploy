@@ -1,0 +1,16 @@
+#!/bin/bash
+# Run by push, on the dev host: takes what was uploaded to new/, and restarts everything with it.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+docker run --rm -u "$(id -u):$(id -g)" -v "$PWD/new/agents:/work" plulocity-re sh common/build.sh t4sp </dev/null
+cp new/{docker-compose.yml,proxy.json,setup,start-server,query.py} .
+rm -rf tests proxy; mv new/integration tests; mv new/proxy proxy
+./setup
+docker compose up -d --no-start
+for s in derriese nacht; do
+  sudo install -D -o 1000 -g 1000 new/agents/t4sp/plulocity-agent.dll $s/runtime/plutonium/plugins/plulocity-agent.dll
+  ./start-server $s </dev/null & jobs+=($!)
+done
+for j in "${jobs[@]}"; do wait "$j"; done
+docker compose up -d --force-recreate proxy
+rm -rf new

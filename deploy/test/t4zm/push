@@ -1,0 +1,9 @@
+#!/bin/bash
+# Builds everything and puts it on the zombies stack: push [test ...]
+# With tests, runs those from tests/integration/zombies/test_zombies.py too, or "all".
+set -euo pipefail
+cd "$(dirname "$0")/../../.."; host=${HOST:-claude@10.10.1.22}
+scripts/build.sh
+tar czf - --exclude=__pycache__ -C src agents -C ../artifacts proxy -C ../tests integration -C ../deploy/test/t4zm . -C ../../stack start-server -C ../../tools query.py |
+  ssh -o BatchMode=yes "$host" 'mkdir -p ~/plulocity-t4zm/new && tar xzf - -C ~/plulocity-t4zm/new && ~/plulocity-t4zm/new/deploy'
+[ $# = 0 ] || ssh -o BatchMode=yes "$host" "cd ~/plulocity-t4zm && set -a && . ./.env && PYTHONPATH=tests/support python3 -u tests/zombies/test_zombies.py ${*/#all/}"

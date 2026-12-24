@@ -4,7 +4,7 @@ A proxy for Call of Duty servers, in the spirit of Velocity for Minecraft. Playe
 
 The proxy itself stays small. Lobbies, matchmaking, balancing and the like are plugins, written in C#.
 
-Works with Plutonium World at War multiplayer (T4). Other games are planned.
+Works with Plutonium World at War (T4): multiplayer, and zombies, which has only been tried with emulated players so far. Other games are planned.
 
 ## Layout
 
@@ -18,7 +18,7 @@ Works with Plutonium World at War multiplayer (T4). Other games are planned.
 | `plugins` | Plugins that come with the proxy |
 | `deploy/stack` | Game servers and proxy as containers |
 | `deploy/iw4madmin` | IW4MAdmin, watching each server or the network as one |
-| `deploy/test` | Separate stacks for tests |
+| `deploy/test` | Separate stacks for tests. `t4zm` is for zombies, see its `push` |
 | `tests/integration` | Tests with emulated players on real game servers |
 | `tests/ApiProbe` | A plugin and game script that let those tests use the plugin API |
 | `tools` | Looking at servers and traffic; `tools/reverse` is for the game itself |
@@ -40,3 +40,4 @@ Needs the .NET 11 SDK, and a Linux host with Docker, the game files and the `plu
 - [Writing a plugin](docs/plugins.md)
 - [Using IW4MAdmin](docs/iw4madmin.md)
 - [Adding a game](docs/adding-a-game.md)
+- [Zombies and co-op](docs/co-op.md)

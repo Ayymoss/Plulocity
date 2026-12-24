@@ -1,0 +1,97 @@
+"""World at War zombies through the proxy, on the deploy/test/t4zm stack: test_zombies.py [move] [full] [over] [crash]
+
+Kills the nacht container for "crash" and starts it again afterwards.
+"""
+import os, random, subprocess, sys, time
+from stack import GATEWAY, O, PREFIX
+from bot_player import Bot, Crowd, ask, blob, slots
+
+PROXY = (os.environ["STACK_PROXY"], O + 28950)
+AGENT = {"derriese": O + 28971, "nacht": O + 28972}; MAP = {"derriese": "nazi_zombie_factory", "nacht": "nazi_zombie_prototype"}
+base = random.randrange(1000, 30000); crowd = Crowd(); failed = 0
+
+def check(name, ok, **facts):
+    global failed; failed += not ok; print("PASS" if ok else "FAIL", name, facts, flush=True)
+
+def people(server):
+    """id -> (player id, name), as the server knows them."""
+    ok, _, lines = ask(AGENT[server], "roster")
+    return {int(f[2]): (int(f[0]), f[7]) for f in (l.split(" ", 7) for l in lines.decode("latin-1").splitlines())} if ok else {}
+
+def said(b): return [c[2:].decode('latin-1').strip('" ') for c in b.commands.values() if c[:2] == b"e " and len(c) > 4]
+
+def join(n):
+    bots = []
+    for _ in range(n):
+        q = base + len(crowd.bots); name = f"Survivor{len(crowd.bots)}"
+        ok, text, _ = ask(AGENT["derriese"], "import", payload=blob(q, 7, GATEWAY, name=name))
+        if not ok: sys.exit(f"import: {text}")
+        bots.append(Bot(name, q, PROXY, server_id=7)); crowd.add(bots[-1]); crowd.run(0.05)
+    crowd.run(10, lambda: all(b.feed is not None for b in bots)); crowd.run(2)
+    return bots
+
+def playing(bots, server):
+    """Those in the round there, with the player id and name they came with."""
+    states, known = slots(AGENT[server]), people(server)
+    return [b for b in bots if not b.dead and states.get(b.qport) == 4 and b.map == MAP[server] and known.get(b.qport) == (10_000_000 + b.qport, b.name) and time.time() - b.last_packet < 1]
+
+def move(bots, server):
+    for b in bots: b.before = b.maps; b.longest_gap = 0; b.say_command(f"server {server}")
+    took = crowd.run(10, lambda: all(b.maps > b.before and b.feed is not None for b in bots)); crowd.run(2)
+    return took and round(took, 1)
+
+def report(name, bots, server, others=(), **facts):
+    here, elsewhere = playing(bots, server), [b.name for b in bots for s in AGENT if s != server and slots(AGENT[s]).get(b.qport, 0) > 1]
+    check(name, len(here) == len(bots) and not elsewhere, playing=f"{len(here)}/{len(bots)}", on_both=elsewhere, silence=round(max(b.longest_gap for b in bots), 2),
+          errors=sorted({e for b in bots for e in b.errors}), dead=[b.dead for b in bots if b.dead], told=sorted({t for b in bots if b not in here for t in said(b)}), **facts)
+
+def leave():
+    for b in crowd.bots:
+        for a in AGENT.values():
+            try: ask(a, "release", str(b.qport))
+            except OSError: pass
+
+cases = sys.argv[1:] or ["move", "full", "over", "crash"]
+try:
+    if "move" in cases:
+        first, second, third = everyone = join(3)
+        report("three players in one game", everyone, "derriese")
+        took = move([first], "nacht")
+        report("one moves on in the middle of a round", [first], "nacht", took=took)
+        report("the others play on", [second, third], "derriese")
+        took = move([second, third], "nacht"); report("friends follow into a game under way", everyone, "nacht", took=took)
+        took = move(everyone, "derriese"); report("everyone back at once", everyone, "derriese", took=took)
+        for i in range(6): last = "nacht" if i % 2 == 0 else "derriese"; move(everyone, last)
+        report("six more moves", everyone, last)
+        leave(); crowd.bots.clear(); base += 100; time.sleep(3)
+    if "full" in cases:
+        there = join(4); move(there, "nacht"); extra = join(1)
+        extra[0].say_command("server nacht"); extra[0].longest_gap = 0; crowd.run(4)
+        report("a fifth player is told it is full and stays", extra, "derriese", refused=any(b"server is full" in c for c in extra[0].commands.values()))
+        for b in there: b.longest_gap = 0
+        crowd.run(2); report("the four are undisturbed", there, "nacht")
+        leave(); crowd.bots.clear(); base += 100; time.sleep(3)
+    if "over" in cases:
+        # The game ends once only spectators are left, and the server then loads the map again.
+        # Whoever is there when a game starts plays, and later arrivals spectate.
+        [first] = join(1); crowd.run(4); [second] = join(1); move([first], "nacht")
+        for b in (first, second): b.before = b.maps; b.longest_gap = 0
+        took = crowd.run(40, lambda: second.maps > second.before and second.feed is not None); crowd.run(3)
+        check("the game ends for a spectator left alone, and a new one starts", took, after=took and round(took, 1))
+        report("they are in it", [second], "derriese")
+        report("the one who left is unaffected", [first], "nacht")
+        leave(); crowd.bots.clear(); base += 100; time.sleep(3)
+    if "crash" in cases:
+        everyone = join(4); move(everyone, "nacht"); report("four players on nacht", everyone, "nacht")
+        for b in everyone: b.before = b.maps; b.longest_gap = 0
+        subprocess.run(["docker", "kill", f"{PREFIX}-nacht"], check=True, capture_output=True)
+        took = crowd.run(20, lambda: all(b.maps > b.before and b.feed is not None for b in everyone)); crowd.run(3)
+        told = sum(any(b"went down" in c for c in b.commands.values()) for b in everyone)
+        here = playing(everyone, "derriese")
+        check("rescued when the server dies", len(here) == 4 and told == 4, rescued=len(here), told=told, back_after=took and round(took, 1), silence=round(max(b.longest_gap for b in everyone), 1),
+              errors=sorted({e for b in everyone for e in b.errors}), dead=[b.dead for b in everyone if b.dead],
+              seen=[(b.map, round(time.time() - b.last_packet, 1), slots(AGENT["derriese"]).get(b.qport), people("derriese").get(b.qport)) for b in everyone if b not in here])
+finally:
+    leave()
+    if "crash" in cases: subprocess.run(["./start-server", "nacht"], capture_output=True)
+sys.exit(bool(failed))

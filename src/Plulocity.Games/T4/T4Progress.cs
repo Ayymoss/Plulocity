@@ -8,6 +8,10 @@ namespace Plulocity.Games.T4;
 internal sealed class T4Progress : IProgress
 {
     private const uint Fragment = 0x80000000;
+    // Zombies marks fragments that need confirming, and the confirmations, in the next two bits.
+    private const uint Sequence = 0x1FFFFFFF;
+    // Zombies clients put how far they have loaded in the top four.
+    private const int Command = 0x0FFFFFFF;
     private uint _serverSequence;
     private int _lastCommand;
 
@@ -15,12 +19,12 @@ internal sealed class T4Progress : IProgress
     public void FromClient(ReadOnlySpan<byte> packet)
     {
         if (packet.Length >= 15 && (BinaryPrimitives.ReadUInt32LittleEndian(packet) & Fragment) == 0)
-            Volatile.Write(ref _lastCommand, BinaryPrimitives.ReadInt32LittleEndian(packet[11..]));
+            Volatile.Write(ref _lastCommand, BinaryPrimitives.ReadInt32LittleEndian(packet[11..]) & Command);
     }
 
     public void FromServer(ReadOnlySpan<byte> packet)
     {
-        if (packet.Length >= 4) Volatile.Write(ref _serverSequence, BinaryPrimitives.ReadUInt32LittleEndian(packet) & ~Fragment);
+        if (packet.Length >= 4) Volatile.Write(ref _serverSequence, BinaryPrimitives.ReadUInt32LittleEndian(packet) & Sequence);
     }
 
     public string Describe() => string.Create(CultureInfo.InvariantCulture, $"{(int)(Volatile.Read(ref _serverSequence) + 1)},{Volatile.Read(ref _lastCommand)}");

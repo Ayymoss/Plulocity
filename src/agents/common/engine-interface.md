@@ -13,8 +13,12 @@ All in `namespace engine`, for one exact game binary. T4 passes some arguments i
 | `carried`, `carried_magic`, `save(c, p)`, `restore(slot, p, progress)` | What moves with a player. `restore` follows the engine's own connect path from where the login has been accepted. Change the magic with the layout |
 | `hook_messages`, `hook_status_addresses`, `netadr`, `address_text` | Where to step in |
 
+Two builds of one engine, such as multiplayer and zombies, can share most of this: `t4/family.h` has everything but the addresses, offsets and hooks for T4.
+
 Then an `agent.cpp` derived from `agent_base` calls `start` and adds what the game has: `offer_console` (needs `hook_chat`, `argc`, `argv`, `dvar_text`), `offer_scripts` (needs `script_argument`, `script_return`).
 
 ## Finding things
 
 `tools/reverse/disasm.py` finds functions by the text they mention. Start with `Going from CS_FREE to CS_CONNECTED`: the login function touches most of the player structure.
+
+If a close relative of the binary is already done, `match.py` pairs up their functions and says where each address and offset went. It found nearly all of zombies from multiplayer; check anything few places agree on.

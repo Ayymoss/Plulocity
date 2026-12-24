@@ -1,0 +1,37 @@
+# Two World at War zombies servers behind a proxy, to try moving between maps with a real
+# game. Placeholder keys, and only the proxy is reachable from the LAN, so they are never
+# listed. `setup` makes the folder this runs in.
+name: plulocity-t4zm
+
+x-t4sp: &t4sp
+  image: ghcr.io/ayymoss/plutainer:latest
+  restart: "no"
+
+services:
+  derriese:
+    <<: *t4sp
+    container_name: plut4zm-derriese
+    ports: ["127.0.0.1:29661:29661/udp", "127.0.0.1:29671:29671/tcp"]
+    volumes: ["/opt/game-files/T4ServerFiles:/home/plutainer/gamefiles:ro", "./derriese:/home/plutainer/app"]
+    environment: { PLUTAINER_GAME: t4sp, PLUTAINER_CONFIG_FILE: server_zm.cfg, PLUTAINER_PORT: "29661", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "29671", PLULOCITY_SERVER_NUMBER: "1", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
+
+  nacht:
+    <<: *t4sp
+    container_name: plut4zm-nacht
+    ports: ["127.0.0.1:29662:29662/udp", "127.0.0.1:29672:29672/tcp"]
+    volumes: ["/opt/game-files/T4ServerFiles:/home/plutainer/gamefiles:ro", "./nacht:/home/plutainer/app"]
+    environment: { PLUTAINER_GAME: t4sp, PLUTAINER_CONFIG_FILE: server_zm.cfg, PLUTAINER_PORT: "29662", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "29672", PLULOCITY_SERVER_NUMBER: "2", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
+
+  proxy:
+    image: mcr.microsoft.com/dotnet/runtime:11.0
+    container_name: plut4zm-proxy
+    user: "1000:1000"
+    restart: "no"
+    network_mode: host
+    working_dir: /proxy
+    environment: { PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}", PLULOCITY_ADMIN_PASSWORD: "${RCON_PASSWORD:?}" }
+    command: ["dotnet", "Plulocity.Proxy.dll", "/config/proxy.json"]
+    volumes: ["./proxy:/proxy:ro", "./config:/config"]
+
+networks:
+  default: { ipam: { config: [{ subnet: 172.16.246.0/24, gateway: 172.16.246.1 }] } }
