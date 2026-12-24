@@ -1,0 +1,52 @@
+using System.Net;
+
+namespace Plulocity.Api;
+
+/// <summary>Something that happened on the network.</summary>
+public abstract record ProxyEvent;
+
+/// <summary>
+/// Someone is arriving and needs a server. Raised before they have logged in, so only their
+/// address is known, and also for people looking at the server in a list. Keep it quick.
+/// </summary>
+/// <param name="Address">Where they are connecting from.</param>
+public sealed record ChoosingServer(IPAddress Address) : ProxyEvent
+{
+    /// <summary>Where they will go. Handlers may change it. An offline server is ignored.</summary>
+    public required IGameServer Server { get; set; }
+}
+
+/// <summary>A player is in the game for the first time since joining the network.</summary>
+public sealed record PlayerJoined(IPlayer Player) : ProxyEvent;
+
+/// <summary>
+/// A player was already in the game when the proxy started, because it was updated or
+/// restarted under them. Raised instead of <see cref="PlayerJoined"/>.
+/// </summary>
+public sealed record PlayerRestored(IPlayer Player) : ProxyEvent;
+
+/// <summary>A player has left the network.</summary>
+public sealed record PlayerLeft(IPlayer Player) : ProxyEvent;
+
+/// <summary>A player is about to be moved. Not raised for rescues, which cannot be refused.</summary>
+/// <param name="Player">Who.</param>
+/// <param name="From">Where they are.</param>
+/// <param name="To">Where they are going.</param>
+public sealed record PlayerMoving(IPlayer Player, IGameServer From, IGameServer To) : ProxyEvent
+{
+    /// <summary>Set to refuse the move. The player is shown this text.</summary>
+    public string? RefusedBecause { get; set; }
+}
+
+/// <summary>A player has been moved and is loading the new map.</summary>
+/// <param name="Player">Who.</param>
+/// <param name="From">Where they were.</param>
+/// <param name="To">Where they are now.</param>
+/// <param name="Rescued">True if they were moved because their server went down.</param>
+public sealed record PlayerMoved(IPlayer Player, IGameServer From, IGameServer To, bool Rescued) : ProxyEvent;
+
+/// <summary>A server stopped responding. Its players are about to be rescued.</summary>
+public sealed record ServerDown(IGameServer Server) : ProxyEvent;
+
+/// <summary>A server is responding again.</summary>
+public sealed record ServerUp(IGameServer Server) : ProxyEvent;
