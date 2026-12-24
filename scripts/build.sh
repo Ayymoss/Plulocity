@@ -1,0 +1,10 @@
+#!/bin/bash
+# Publishes the proxy with its bundled plugins to artifacts/proxy.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+rm -rf artifacts/proxy
+dotnet publish src/Plulocity.Proxy -c Release -o artifacts/proxy --nologo -v quiet
+for plugin in plugins/*/; do
+  name=$(basename "$plugin")
+  dotnet publish "$plugin" -c Release -o "artifacts/proxy/plugins/$name" --nologo -v quiet
+done

@@ -1,4 +1,4 @@
-// The game's half of tools/test_scripts.py. For the test stack only.
+// The game's half of tests/integration/test_scripts.py. For the test stack only.
 init()
 {
 	level thread on_connect();

@@ -1,9 +1,0 @@
-#!/bin/bash
-# Swaps in the build uploaded to proxy-new. Players stay connected: the new proxy asks the
-# servers who is on. They notice a second or two of standing still.
-set -euo pipefail
-cd "$(dirname "$0")"
-[ -f proxy-new/Plulocity.Proxy.dll ] || { echo "nothing in proxy-new"; exit 1; }
-# Ready beside the old one first, so the gap is only the restart itself.
-rm -rf proxy-old; mv proxy proxy-old; mv proxy-new proxy
-docker compose up -d -t 10 --force-recreate proxy

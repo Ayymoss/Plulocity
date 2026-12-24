@@ -6,7 +6,7 @@ using Plulocity.Api;
 
 namespace ApiProbe;
 
-/// <summary>Lets tools/test_api.py use the plugin API from in game, and logs every event. For the test stack only.</summary>
+/// <summary>Lets tests/integration/test_api.py use the plugin API from in game, and logs every event. For the test stack only.</summary>
 public sealed partial class ApiProbePlugin : Plugin
 {
     private ILogger _log = null!;

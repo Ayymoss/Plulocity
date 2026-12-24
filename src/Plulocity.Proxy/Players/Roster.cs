@@ -1,0 +1,103 @@
+using System.Globalization;
+using System.Net;
+using System.Text;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Plulocity.Api;
+
+namespace Plulocity.Proxy.Players;
+
+/// <summary>
+/// Keeps track of who is where by asking the servers, gives them players' real addresses,
+/// and announces arrivals and departures.
+/// </summary>
+internal sealed partial class Roster(Relay relay, ServerRegistry servers, Switcher switcher, EventBus events, ILogger<Roster> log) : BackgroundService
+{
+    // Someone who quits falls silent and is let go by their server. Silence alone may only be
+    // a frozen game or a bad connection, and the server keeps their place for minutes.
+    private static readonly TimeSpan GoneAfter = TimeSpan.FromSeconds(3), GivenUpAfter = TimeSpan.FromSeconds(60);
+
+    public IReadOnlyCollection<Player> Players => [.. relay.Sessions.Select(s => s.Player).OfType<Player>()];
+
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
+        Task.WhenAll(SweepAsync(stoppingToken), servers.ForEachAsync(PollAsync, stoppingToken));
+
+    private async Task PollAsync(GameServer server, CancellationToken ct)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        do
+        {
+            if (server.Health is { IsDown: true, IsStarting: false } || await server.Agent.SendAsync("roster", ct) is not AgentOk roster) continue;
+            // "slots start-stamp map mode match over free", the rest missing from older agents
+            if (roster.Text.Split(' ') is not [var slots, var stamp, var map, var mode, .. var match]) continue;
+            var first = server.StartStamp is null;
+            var (started, ended) = server.Update(int.Parse(slots, CultureInfo.InvariantCulture), stamp, map, mode, match.ElementAtOrDefault(0) ?? "", match.ElementAtOrDefault(1) == "1",
+                match.ElementAtOrDefault(2) is { } free ? int.Parse(free, CultureInfo.InvariantCulture) : int.MaxValue);
+            if (first || started) LogStarted(server, map, mode);
+            if (ended) LogEnded(server);
+            if (started) await events.PublishAsync(new MatchStarted(server), ct);
+            if (ended) await events.PublishAsync(new MatchEnded(server), ct);
+
+            Occupant[] occupants = [.. Encoding.Latin1.GetString(roster.Payload).Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(Parse).OfType<Occupant>()];
+            server.Occupants = occupants;
+            foreach (var occupant in occupants) await SeenAsync(server, occupant, ct);
+        }
+        while (await timer.WaitForNextTickAsync(ct));
+    }
+
+    // "id ping connection-id emulated score arriving address name"
+    private static Occupant? Parse(string line) =>
+        line.Split(' ', 8) is [var id, var ping, var connection, var emulated, var score, var arriving, var address, var name]
+        && short.TryParse(connection, CultureInfo.InvariantCulture, out var qport)
+            ? new Occupant(id, name, qport, int.Parse(ping, CultureInfo.InvariantCulture),
+                int.Parse(score, CultureInfo.InvariantCulture), emulated == "1", arriving == "1", IPEndPoint.TryParse(address, out var real) ? real : null)
+            : null;
+
+    private async Task SeenAsync(GameServer server, Occupant occupant, CancellationToken ct)
+    {
+        if (relay.Find(server, occupant.QPort) is not { Identified: true } session) return;
+
+        // The engine only sees the proxy, so tell it who this really is.
+        if (!session.Client.Equals(occupant.Address))
+            await server.Agent.SendAsync("address", ct, $"{occupant.QPort.ToString(CultureInfo.InvariantCulture)},{session.Client}");
+
+        var arrived = session.Player is null;
+        if (arrived && session.Idle >= GoneAfter) return; // left, and the server has not noticed yet
+        var player = session.Player ??= new Player(occupant.Id, occupant.Name, session, switcher) { IsEmulated = occupant.IsEmulated };
+        (player.Ping, player.Score) = (occupant.Ping, occupant.Score);
+        if (!arrived) return;
+        if (session.Restored) LogRestored(player, server); else LogJoined(player, server);
+        await events.PublishAsync(session.Restored ? new PlayerRestored(player) : new PlayerJoined(player), ct);
+    }
+
+    private async Task SweepAsync(CancellationToken ct)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        while (await timer.WaitForNextTickAsync(ct))
+        {
+            foreach (var session in relay.Sessions)
+            {
+                if (session is not { Player: { } player, Paused: false } || session.Idle < GoneAfter) continue;
+                var kept = session.Server.Occupants?.Any(o => o.QPort == session.QPort) == true;
+                if (kept && session.Idle < GivenUpAfter) continue;
+                session.Player = null;
+                session.Restored = false;
+                session.LastCopy = null; // nobody to rescue
+                player.IsConnected = false;
+                LogLeft(player);
+                await events.PublishAsync(new PlayerLeft(player), ct);
+            }
+        }
+    }
+
+    [LoggerMessage(LogLevel.Information, "{Player} joined on {Server}")]
+    private partial void LogJoined(Player player, GameServer server);
+    [LoggerMessage(LogLevel.Information, "{Player} was already on {Server}")]
+    private partial void LogRestored(Player player, GameServer server);
+    [LoggerMessage(LogLevel.Information, "{Player} left")]
+    private partial void LogLeft(Player player);
+    [LoggerMessage(LogLevel.Information, "{Server} finished a match")]
+    private partial void LogEnded(GameServer server);
+    [LoggerMessage(LogLevel.Information, "{Server} is running {Map} {Mode}")]
+    private partial void LogStarted(GameServer server, string map, string mode);
+}

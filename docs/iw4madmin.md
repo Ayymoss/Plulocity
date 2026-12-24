@@ -35,4 +35,4 @@ Then add one server in IW4MAdmin with that address and password, `ManualLogPath`
 
 ## Example
 
-`deploy/iw4madmin.yml` runs one instance of each kind.
+`deploy/iw4madmin/iw4madmin.yml` runs one instance of each kind.
