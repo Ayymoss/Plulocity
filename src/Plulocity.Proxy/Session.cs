@@ -27,11 +27,11 @@ internal sealed class Session(int id, SocketAddress client, Socket upstream, Gam
     public Socket Upstream => upstream;
     public GameServer Server => _server;
 
-    /// <summary>True once in-game traffic is seen, as opposed to server queries.</summary>
+    /// <summary>True once the client has used a connection id, as opposed to only querying servers.</summary>
     public bool IsPlayer => QPort is not null;
 
     /// <summary>The client's connection id. Signed, because that is how the engine stores and reports it.</summary>
-    public short? QPort { get; private set; }
+    public short? QPort { get; set; }
 
     /// <summary>True if the server accepted a login on this session, so it is a fresh join.</summary>
     public bool LoggedIn { get; private set; }
@@ -104,7 +104,6 @@ internal sealed class Session(int id, SocketAddress client, Socket upstream, Gam
         else if (packet.Length >= 6)
         {
             Volatile.Write(ref _lastInGame, Environment.TickCount64);
-            QPort ??= Protocol.ConnectionId(packet);
             if (!fragment && packet.Length >= 15) Volatile.Write(ref _lastServerCommand, BinaryPrimitives.ReadInt32LittleEndian(packet[11..]));
         }
         return null;
@@ -112,9 +111,8 @@ internal sealed class Session(int id, SocketAddress client, Socket upstream, Gam
 
     private static string CommandName(ReadOnlySpan<byte> body)
     {
-        var length = body.IndexOfAnyExcept(Protocol.CommandCharacters);
-        if (length < 0) length = body.Length;
-        return length == 0 ? "<binary>" : Encoding.ASCII.GetString(body[..Math.Min(length, 24)]);
+        var name = Protocol.CommandName(body);
+        return name.IsEmpty ? "<binary>" : Encoding.ASCII.GetString(name[..Math.Min(name.Length, 24)]);
     }
 
     public override string ToString() =>

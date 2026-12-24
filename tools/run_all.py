@@ -4,7 +4,7 @@ from stack import GATEWAY, PREFIX
 AGENT, GAME = 28975, 28963
 from stack import O
 TESTS = [["test_arrival.py", str(O + AGENT), str(O + GAME), GATEWAY], ["test_switching.py", GATEWAY, "30", "3"], ["test_admin.py", GATEWAY], ["test_admin_view.py", GATEWAY],
-         ["test_rejoin.py", GATEWAY], *[["test_failures.py", c, GATEWAY] for c in ("full", "hang", "freeze", "crash", "kill")], ["test_restart.py"]]
+         ["test_rejoin.py", GATEWAY], ["test_identity.py"], *[["test_failures.py", c, GATEWAY] for c in ("full", "hang", "freeze", "crash", "kill")], ["test_restart.py"]]
 bad = 0
 for test in TESTS:
     if sys.argv[1:] and not any(w in " ".join(test) for w in sys.argv[1:]): continue

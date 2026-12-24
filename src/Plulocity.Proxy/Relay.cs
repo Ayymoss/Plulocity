@@ -59,12 +59,13 @@ internal sealed partial class Relay(
                 await ForgetAsync(session, ct);
                 session = await OpenAsync(from, isNew: true, ct);
             }
+            if (!Protocol.TryReadSender(packet.Span, out var qport)) continue;
             if (session.Observe(packet.Span, fromClient: true) is { } command)
             {
                 LogFromClient(session.Id, session.Server, command, length);
-                if (command == "rcon" && !config.ForwardRcon) continue;
+                if (command.Equals("rcon", StringComparison.OrdinalIgnoreCase) && !config.ForwardRcon) continue;
             }
-            else if (Protocol.ConnectionId(packet.Span) is not { } qport || qport != session.QPort || !Identify(session, qport)) continue;
+            if (qport is { } claimed && ((session.QPort ??= claimed) != claimed || !Identify(session, claimed))) continue;
             capture.Write(session.Id, 'C', session.Server.Name, packet.Span);
             if (session.Paused) continue;
 
@@ -136,7 +137,10 @@ internal sealed partial class Relay(
 
         if (session.LoggedIn)
         {
+            // They may have logged in with one id and be using another. The list of who is on
+            // can be a second old, so look at who is talking as well.
             if (session.Server.Occupants?.Any(o => o.QPort == qport && !o.Matches(session.Client, qport) && o.Address is not null) == true) return false;
+            if (_sessions.Values.Any(s => s != session && s.Identified && s.QPort == qport && s.Server == session.Server && s.InGameIdle < Quiet)) return false;
         }
         else if (earlier is not null)
         {
