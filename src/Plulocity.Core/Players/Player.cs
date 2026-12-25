@@ -1,7 +1,8 @@
 using System.Globalization;
 using System.Net;
 using System.Text;
-using Plulocity.Api;
+using Plulocity.Api.Players;
+using Plulocity.Api.Servers;
 
 namespace Plulocity.Core.Players;
 

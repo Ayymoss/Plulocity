@@ -1,4 +1,6 @@
-namespace Plulocity.Api;
+using Plulocity.Api.Servers;
+
+namespace Plulocity.Api.Events;
 
 /// <summary>
 /// A match finished and the final scoreboard is up. The next map starts some seconds later.

@@ -1,4 +1,4 @@
-using Plulocity.Api;
+using Plulocity.Api.Servers;
 
 namespace Plulocity.Core.Servers;
 

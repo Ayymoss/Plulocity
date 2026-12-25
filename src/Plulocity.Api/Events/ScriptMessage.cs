@@ -1,4 +1,7 @@
-namespace Plulocity.Api;
+using Plulocity.Api.Players;
+using Plulocity.Api.Servers;
+
+namespace Plulocity.Api.Events;
 
 /// <summary>
 /// A game script called <c>plulocity_send(channel, text)</c>. Those about the same player

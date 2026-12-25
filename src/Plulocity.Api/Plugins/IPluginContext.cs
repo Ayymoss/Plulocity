@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Logging;
 
-namespace Plulocity.Api;
+namespace Plulocity.Api.Plugins;
 
 /// <summary>What a plugin is given to work with.</summary>
 public interface IPluginContext

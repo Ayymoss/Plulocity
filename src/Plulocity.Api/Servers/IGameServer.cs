@@ -1,4 +1,6 @@
-namespace Plulocity.Api;
+using Plulocity.Api.Players;
+
+namespace Plulocity.Api.Servers;
 
 /// <summary>A game server behind the proxy.</summary>
 public interface IGameServer

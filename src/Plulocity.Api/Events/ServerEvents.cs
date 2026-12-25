@@ -1,4 +1,6 @@
-namespace Plulocity.Api;
+using Plulocity.Api.Servers;
+
+namespace Plulocity.Api.Events;
 
 /// <summary>A plugin added a server. It may not be up yet.</summary>
 public sealed record ServerAdded(IGameServer Server) : ProxyEvent;

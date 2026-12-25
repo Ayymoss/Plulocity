@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Plulocity.Api;
+using Plulocity.Api.Events;
 
 namespace Plulocity.Core.Players;
 

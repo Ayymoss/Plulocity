@@ -3,7 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Text.RegularExpressions;
 using System.Threading.Channels;
-using Plulocity.Api;
+using Plulocity.Api.Players;
 
 namespace Plulocity.Core.Servers;
 

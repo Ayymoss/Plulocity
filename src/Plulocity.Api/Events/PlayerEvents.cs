@@ -1,6 +1,8 @@
 using System.Net;
+using Plulocity.Api.Players;
+using Plulocity.Api.Servers;
 
-namespace Plulocity.Api;
+namespace Plulocity.Api.Events;
 
 /// <summary>
 /// Someone is arriving and needs a server. Raised before they have logged in, so only their

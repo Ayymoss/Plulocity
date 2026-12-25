@@ -1,4 +1,4 @@
-namespace Plulocity.Api;
+namespace Plulocity.Api.Servers;
 
 /// <summary>
 /// The text of the network's server list entry. Player and slot counts are always the real

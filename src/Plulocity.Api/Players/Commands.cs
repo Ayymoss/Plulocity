@@ -1,4 +1,6 @@
-namespace Plulocity.Api;
+using Plulocity.Api.Plugins;
+
+namespace Plulocity.Api.Players;
 
 /// <summary>A command players can use.</summary>
 /// <param name="Name">What they type after the slash.</param>

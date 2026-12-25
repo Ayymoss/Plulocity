@@ -1,7 +1,8 @@
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.Net;
-using Plulocity.Api;
+using Plulocity.Api.Players;
+using Plulocity.Api.Servers;
 
 namespace Plulocity.Core.Servers;
 

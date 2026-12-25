@@ -1,4 +1,4 @@
-namespace Plulocity.Api;
+namespace Plulocity.Api.Players;
 
 /// <summary>The player was moved.</summary>
 public sealed record Moved;

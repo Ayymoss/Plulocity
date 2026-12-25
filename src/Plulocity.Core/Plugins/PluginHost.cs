@@ -5,6 +5,10 @@ using System.Text.Json;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Plulocity.Api;
+using Plulocity.Api.Events;
+using Plulocity.Api.Players;
+using Plulocity.Api.Plugins;
+using Plulocity.Api.Servers;
 
 namespace Plulocity.Core.Plugins;
 

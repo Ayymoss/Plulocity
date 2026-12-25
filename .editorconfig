@@ -1,3 +1,7 @@
 # As in .gitattributes. Without it, dotnet format on Windows mixes in its own.
 [*.cs]
 end_of_line = lf
+
+# Namespaces follow folders.
+dotnet_style_namespace_match_folder = true
+dotnet_diagnostic.IDE0130.severity = warning

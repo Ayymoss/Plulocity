@@ -3,6 +3,10 @@ using System.Globalization;
 using System.Net;
 using Microsoft.Extensions.Logging;
 using Plulocity.Api;
+using Plulocity.Api.Events;
+using Plulocity.Api.Players;
+using Plulocity.Api.Plugins;
+using Plulocity.Api.Servers;
 
 namespace ApiProbe;
 

@@ -1,4 +1,4 @@
-namespace Plulocity.Api;
+namespace Plulocity.Api.Plugins;
 
 /// <summary>
 /// Base class for plugins. The proxy creates one instance of each public subclass it finds,

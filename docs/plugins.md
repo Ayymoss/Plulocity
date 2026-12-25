@@ -6,7 +6,8 @@ Your plugin is yours: give it any licence, and publish it or not. That holds as 
 
 ```csharp
 using Microsoft.Extensions.Logging;
-using Plulocity.Api;
+using Plulocity.Api.Events;
+using Plulocity.Api.Plugins;
 
 namespace Welcome;
 

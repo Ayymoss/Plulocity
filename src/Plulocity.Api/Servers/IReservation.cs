@@ -1,4 +1,4 @@
-namespace Plulocity.Api;
+namespace Plulocity.Api.Servers;
 
 /// <summary>Slots kept on a server for a while.</summary>
 public interface IReservation : IDisposable

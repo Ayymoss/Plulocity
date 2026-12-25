@@ -1,7 +1,8 @@
 using System.Diagnostics;
 using System.Globalization;
 using Microsoft.Extensions.Logging;
-using Plulocity.Api;
+using Plulocity.Api.Events;
+using Plulocity.Api.Players;
 
 namespace Plulocity.Core.Players;
 

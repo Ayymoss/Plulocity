@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using Microsoft.Extensions.Logging;
-using Plulocity.Api;
+using Plulocity.Api.Events;
+using Plulocity.Api.Plugins;
 
 namespace Plulocity.Core.Plugins;
 

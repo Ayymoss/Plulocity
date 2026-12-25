@@ -1,6 +1,7 @@
 using System.Net;
+using Plulocity.Api.Servers;
 
-namespace Plulocity.Api;
+namespace Plulocity.Api.Players;
 
 /// <summary>Someone in the game. The same object stays with them as they move between servers.</summary>
 public interface IPlayer
