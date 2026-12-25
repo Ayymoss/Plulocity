@@ -13,5 +13,5 @@ started=$(date +%s)
 docker compose --env-file "$keys" --env-file .env --profile online up -d online </dev/null >/dev/null 2>&1
 for i in $(seq 1 60); do docker logs --since "$started" "$server" 2>&1 | grep -qa "Heartbeat successful" && break; sleep 2; done
 docker logs --since "$started" "$server" 2>&1 | grep -qa "Session creation complete" || { echo "FAILED: no session"; exit 1; }
-seen=$(flows | grep -oE "dport=[0-9]+" | awk 'NR % 2 == 0' | sort -u | tr '\n' ' ')
+for i in $(seq 1 15); do seen=$(flows | grep -oE "dport=[0-9]+" | awk 'NR % 2 == 0' | sort -u | tr '\n' ' ' || true); [ -z "$seen" ] || break; sleep 2; done
 [ "$seen" = "dport=$port " ] && echo "ready: seen from port $port" || { echo "FAILED: Plutonium sees ${seen:-nothing}instead of port $port"; exit 1; }
