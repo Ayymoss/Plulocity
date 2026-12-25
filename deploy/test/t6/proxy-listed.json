@@ -4,7 +4,7 @@
   "admin": "127.0.0.1:29851",
   "default": "alpha",
   "networkTotals": true,
-  "listing": { "beacon": "127.0.0.1:29873", "map": "Lobby", "mode": "Proxy Test", "slotLimit": 64 },
+  "listing": { "beacon": "127.0.0.1:29873", "map": "Lobby", "mode": "Proxy Test" },
   "adminView": { "listen": "172.16.249.1:29852", "name": "Black Ops II Test Network", "log": "/admin/games_mp.log" },
   "servers": {
     "alpha": { "game": "127.0.0.1:29861", "agent": "127.0.0.1:29871" },

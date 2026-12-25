@@ -8,8 +8,8 @@ public sealed class T6Multiplayer : T6Game
     public override string Id => "t6mp";
     public override string Name => "Black Ops II multiplayer";
 
-    // The most one server can have. Nobody has tried listing more.
-    public override int ListedSlots => 18;
+    // The server browser shows 64. Plutonium turned away 96 for World at War, so nobody has tried more.
+    public override int ListedSlots => 64;
 
     public override IAdminProtocol Admin { get; } = new T6Admin("Plutonium T6 Multiplayer (Plulocity)", "PT6MP");
 }
