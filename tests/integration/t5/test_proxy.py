@@ -133,6 +133,7 @@ def main():
         try: raw.recv(4096); return True
         except TimeoutError: return False
     check(answered(OOB + b"getinfo x"), "server browsers get an answer from the listed server")
+    check(answered(OOB + b"\2" + SESSION), "and so does the game's own browser, which asks in its own way"); check(not answered(OOB + b"\2" + SESSION + b"more"), "but nothing else that starts like it")
     check(not answered(OOB + b"rcon x status") and not any(b"rcon" in d for d in door.got), "remote control does not reach it")
     check(not answered(OOB + b"getchallenge 0"), "logging in without greeting is ignored")
     raw.settimeout(.5); check(not answered(wrap(OOB + b"moddl_list", SESSION, 7, 0, b"stranger")), "so are wrapped packets from strangers")
