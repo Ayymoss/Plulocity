@@ -12,6 +12,7 @@
 #include <dlfcn.h>
 #include <link.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -254,6 +255,10 @@ inline void save(std::uint8_t* c, carried& p) {
 inline const char* restore(int slot, const carried& p, const char* progress) {
     int next_message = 0, last_command = 0, out = 0, in = 0;
     const bool rescue = std::sscanf(progress, "%d,%d,%d,%d", &next_message, &last_command, &out, &in) == 4;
+    // The second channel says nothing for minutes while people play. A proxy that has started since then has
+    // not seen where it is, and gives zeros. These numbers only go up, so the copy of the player is right then.
+    out = std::max(out, p.out_confirmed);
+    in = std::max(in, p.in_next);
     auto* c = client(slot);
     if (second_channel(c)) SV_DisconnectReliableMessageProtocol(c);  // of someone who has left
     std::memset(c, 0, client_size);

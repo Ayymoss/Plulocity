@@ -128,6 +128,8 @@ def main():
         crowd.run(6); after = t.me(BRAVO, a.qport); check(after and after["state"] == "5" and after["slot"] == before["slot"] and int(after["in"]) > int(before["in"]) + 100, f"proxy {what}: still playing")
     for p in crowd: p.log.clear(); crowd.type(p, "server alpha")
     check(crowd.settle(ALPHA), "back to a server they had left"); crowd.run(4)
+    # The next proxy has only seen them play when it has to rescue them, not load a map.
+    docker("restart", "-t", "10", f"{STACK}-proxy"); crowd.run(10); check(crowd.playing(ALPHA), "playing on after another restart")
 
     for p in crowd: p.log.clear()
     docker("kill", f"{STACK}-alpha"); started = time.time(); crowd.run(t.NOTICED_WITHIN + 4, crowd.told(MAPS["bravo"])); took = time.time() - started
