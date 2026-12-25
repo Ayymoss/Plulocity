@@ -141,7 +141,8 @@ inline const char* gametype() { return dvar_text("g_gametype"); }
 // Client, reason, whether to tell them, whether to take them off the lobby's list too.
 inline void drop_client(std::uint8_t* c, const char* reason) { call<void>(where::drop, c, reason, true, true); }
 inline void send_map_state(std::uint8_t* c) { call<void>(where::map_state, c); }
-inline void print(std::uint8_t* c, const std::string& text) { call<void>(where::send_command, c, 0, "%s", ("; \"" + text + "\"").c_str()); }
+// 1: may not be left out, as other commands are for someone who is still loading.
+inline void print(std::uint8_t* c, const std::string& text) { call<void>(where::send_command, c, 1, "%s", ("; \"" + text + "\"").c_str()); }
 // The engine works this out from what the login said, which it does not keep. What comes of it moves along instead.
 inline void userinfo_changed(std::uint8_t* c) { call<void>(where::player_changed, slot_of(c)); }
 

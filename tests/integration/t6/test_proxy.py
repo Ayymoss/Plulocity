@@ -84,8 +84,24 @@ class Crowd(list):
     def told(self, map_name, who=None): return lambda: all(any(b"loadingnewmap\n" + map_name.encode() == x for x in p.log) for p in who or self)
 
 
+def last_words(server):
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s: s.sendto(OOB + f"rcon {PASSWORD} say famous last words".encode(), t.game_address(server))
+
+
+def old_copy(crowd):
+    """A rescue from a copy that is older than the last thing the server said, and with nobody else on. Messages are scrambled
+    with the last text both sides have, so the next server has to come up with a new one, or it can never read what they send."""
+    p = crowd.join("Lone"); there = crowd.settle(ALPHA, [p]); crowd.run(4); ok, _, copy = ask(ALPHA[1], "export", str(p.qport))
+    last_words(ALPHA); crowd.run(1); heard = any(b"famous last words" in c for c in p.commands.values()); p.seen = p.states
+    taken, _, _ = ask(BRAVO[1], "import", t.progress(p), copy); p.sock.close(); p.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); p.sock.connect(t.game_address(BRAVO)); p.sock.setblocking(False)
+    crowd.run(15, lambda: p.states > p.seen); p.server_id = t.ident(BRAVO); crowd.run(1); p.type("say can you read this", 1); crowd.run(8, lambda: p.server_ack == max(p.sent))
+    check(there and ok and heard and taken and p.server_ack == max(p.sent), f"rescued from an old copy: the next server can read them ({there}, {ok}, {heard}, {taken}, {p.server_ack} of {max(p.sent)})"); crowd.remove(p)
+    for server in (ALPHA, BRAVO): ask(server[1], "release", str(p.qport))
+
+
 def main():
     crowd = Crowd(); info = query(b"getinfo x"); check(b"infoResponse" in info and b"\0" not in info.rstrip(b"\0"), "server browsers get an answer they can read to the end"); check(not query(b"rcon x status"), "remote control is closed to the public")
+    if hasattr(t, "progress"): old_copy(crowd)
     a, b = crowd.join("Tool0"), crowd.join("Tool1"); check(crowd.settle(ALPHA), "both in the game on alpha"); crowd.run(2)
     if steam := getattr(a, "steam", None): check(steam[0] == b"reset", f"told to get a new Steam ticket first {steam[:3]}")
     roster = ask(ALPHA[1], "roster")[2]; check(roster.count(b"\n") == 2, "the roster has people only")
@@ -133,6 +149,7 @@ def main():
     docker("restart", "-t", "10", f"{STACK}-proxy"); crowd.run(10); check(crowd.playing(ALPHA), "playing on after another restart")
 
     for p in crowd: p.log.clear()
+    last_words(ALPHA); crowd.run(.2)
     docker("kill", f"{STACK}-alpha"); started = time.time(); crowd.run(t.NOTICED_WITHIN + 4, crowd.told(MAPS["bravo"])); took = time.time() - started
     check(crowd.told(MAPS["bravo"])(), f"alpha dies: told to load bravo after {took:.1f}s"); check(crowd.settle(BRAVO), "and in the game there"); docker("start", f"{STACK}-alpha")
     rows = [l for l in rcon(VIEW, "status").split("\n") if "Tool" in l]; slot = {r.split()[t.NAME_AT].removesuffix("^7"): r.split()[0] for r in rows}

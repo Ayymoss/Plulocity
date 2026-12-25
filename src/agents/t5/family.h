@@ -94,7 +94,8 @@ inline const char* gametype() { return at<dvar*>(address::g_gametype)->current.s
 inline void drop_client(std::uint8_t* c, const char* reason) { call<void>(address::drop_client, c, reason, 1, 0); }
 inline void userinfo_changed(std::uint8_t* c) { call<void>(address::userinfo_changed, c); }
 inline void send_map_state(std::uint8_t* c) { call<void>(address::send_map_state, c); }
-inline void print(std::uint8_t* c, const std::string& text) { call<void>(address::send_command, c, 0, "%s", ("e \"" + text + "\"").c_str()); }
+// 1: may not be left out, as other commands are for someone who is still loading.
+inline void print(std::uint8_t* c, const std::string& text) { call<void>(address::send_command, c, 1, "%s", ("e \"" + text + "\"").c_str()); }
 
 // The only place SV_ExecuteClientMessage is called from. Plutonium has its own function
 // called there, so whatever is found is what gets called.

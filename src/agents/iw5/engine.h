@@ -131,7 +131,8 @@ inline const char* gametype() { return dvar_text("g_gametype"); }
 // Client, reason, whether to tell them.
 inline void drop_client(std::uint8_t* c, const char* reason) { call<void>(where::drop, c, reason, 1); }
 inline void userinfo_changed(std::uint8_t* c) { call<void>(where::userinfo_changed, c); }
-inline void print(std::uint8_t* c, const std::string& text) { call<void>(where::send_command, c, 0, "%s", ("e \"" + text + "\"").c_str()); }
+// 1: may not be left out, as other commands are for someone who is still loading.
+inline void print(std::uint8_t* c, const std::string& text) { call<void>(where::send_command, c, 1, "%s", ("e \"" + text + "\"").c_str()); }
 
 // SV_SendClientGameState takes the client in esi.
 inline void send_map_state(std::uint8_t* c) {

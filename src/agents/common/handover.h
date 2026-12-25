@@ -151,7 +151,8 @@ reply import_client(const request& r) {
     field<int>(c, cl::gamestate_message) = -1;
     field<int>(c, cl::state) = cs_connected;
     userinfo_changed(c);
-    // Something to confirm, for when the map ids are the same.
+    // Something to confirm, for when the map ids are the same. And a text that both sides have: messages are scrambled
+    // with the last one, and what a server said just before it died is not in the copy of someone being rescued.
     if (field<int>(c, cl::reliable_sequence) == restored_reliable) print(c, "");
     moved_on[slot] = false;
     arrivals[slot] = {true, 0, time(), b.player.server_id, server_id(), false, 0};

@@ -120,3 +120,6 @@ class Player:
 def me(server, q):
     m = re.search(rf"\| slot=(\d+) state=(\d) qport={q} out=(\d+) in=(\d+) client_server_id=(\w+) reliable=(\d+)/(\d+)", ask(server[1], "status")[1]); return m and dict(zip("slot state out in id rel ack".split(), m.groups()))
 def ident(server): return int(re.search(r"server_id=(\w+)", ask(server[1], "status")[1])[1], 16)
+
+
+def progress(p): return f"{p.ack + 1},{p.reliable}"  # what the proxy tells the next server about someone it rescues
