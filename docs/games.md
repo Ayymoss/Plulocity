@@ -24,7 +24,8 @@ Every server behind the proxy runs the agent, with these in its environment:
 ## CoD4x
 
 - For the server's version 1154 on Linux, 32-bit.
-- The agent is a CoD4x plugin, and calls many functions of the server that its plugin interface does not offer. CoD4x is under the AGPL, so look at what that asks of you before handing the agent out.
+- The agent is a CoD4x plugin, and calls many functions of the server that its plugin interface does not offer. Both are under the AGPL.
+- CoD4x has [conditions for hosts](https://github.com/callofduty4x/CoD4x_Server#usage-conditions-for-server-hosters). They ask for the source of server plugins, and for content connected to the server when its developers request it. Plugins of the proxy do not run in CoD4x, so we do not think they are meant, but the wording is broad. Read it if you use closed ones.
 - Its own bans go by address too. See [Using IW4MAdmin](iw4madmin.md).
 
 ## IW4x

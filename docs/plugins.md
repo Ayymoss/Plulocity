@@ -2,6 +2,8 @@
 
 A plugin is a .NET 11 class library that references `Plulocity.Api`. It runs inside the proxy with the proxy's full rights, so only install ones you trust.
 
+Your plugin is yours: give it any licence, and publish it or not. That holds as long as it only uses `Plulocity.Api`. See [Licensing](../LICENSING.md).
+
 ```csharp
 using Microsoft.Extensions.Logging;
 using Plulocity.Api;

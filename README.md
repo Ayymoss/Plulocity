@@ -46,3 +46,7 @@ Needs the .NET 11 SDK, and a Linux host with Docker, the game files and the comp
 - [Setting up each game](docs/games.md)
 - [Adding a game](docs/adding-a-game.md)
 - [Zombies and co-op](docs/co-op.md)
+
+## Licence
+
+The proxy and the agents are under the AGPL, version 3 or later. The plugin API and the bundled plugins are under the MIT licence, and **plugins you write can have any licence**, published or not. See [LICENSING.md](LICENSING.md).
