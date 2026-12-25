@@ -1,13 +1,12 @@
-"""World at War zombies through the proxy, on the deploy/test/t4zm stack: test_zombies.py [move] [full] [over] [crash]
+"""World at War zombies through the proxy, on the deploy/test/t4zm stack: test_zombies.py [move] [full] [chat] [restart] [over] [crash]
 
-Kills the nacht container for "crash" and starts it again afterwards.
+"chat" needs ApiProbe in the proxy. "crash" kills the nacht container and starts it again afterwards.
 """
-import os, random, subprocess, sys, time
-from stack import GATEWAY, O, PREFIX
+import random, re, subprocess, sys, threading, time
+from stack import AGENT, GATEWAY, PREFIX, PROXY
 from bot_player import Bot, Crowd, ask, blob, slots
 
-PROXY = (os.environ["STACK_PROXY"], O + 28950)
-AGENT = {"derriese": O + 28971, "nacht": O + 28972}; MAP = {"derriese": "nazi_zombie_factory", "nacht": "nazi_zombie_prototype"}
+MAP = {"derriese": "nazi_zombie_factory", "nacht": "nazi_zombie_prototype"}
 base = random.randrange(1000, 30000); crowd = Crowd(); failed = 0
 
 def check(name, ok, **facts):
@@ -51,7 +50,7 @@ def leave():
             try: ask(a, "release", str(b.qport))
             except OSError: pass
 
-cases = sys.argv[1:] or ["move", "full", "over", "crash"]
+cases = sys.argv[1:] or ["move", "full", "chat", "restart", "over", "crash"]
 try:
     if "move" in cases:
         first, second, third = everyone = join(3)
@@ -70,6 +69,23 @@ try:
         report("a fifth player is told it is full and stays", extra, "derriese", refused=any(b"server is full" in c for c in extra[0].commands.values()))
         for b in there: b.longest_gap = 0
         crowd.run(2); report("the four are undisturbed", there, "nacht")
+        leave(); crowd.bots.clear(); base += 100; time.sleep(3)
+    if "chat" in cases:
+        since = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()); [one, two] = join(2); move([two], "nacht")
+        one.say_command('say "hello ; there  %s"'); two.say_command("say several plain words"); crowd.run(2)
+        log = subprocess.run(["docker", "logs", "--since", since, f"{PREFIX}-proxy"], capture_output=True, text=True); chat = re.findall("EVENT PlayerChat (.*)", log.stdout + log.stderr)
+        check("plugins see chat on both servers", [c.split(" ", 2)[2] for c in chat] == ["hello ; there  %s", "several plain words"], chat=chat)
+        check("and so do players", any(b"hello" in c for c in one.commands.values()), told=list(one.commands.values())[-3:])
+        leave(); crowd.bots.clear(); base += 100; time.sleep(3)
+    if "restart" in cases:
+        time.sleep(20)  # a server that people left starts over, which would look like the restart's doing
+        everyone = join(3); move(everyone[2:], "nacht")
+        for what, commands in ("restarted", [["restart", "-t", "10"]]), ("killed", [["kill"], ["start"]]):
+            for b in everyone: b.before = b.maps; b.longest_gap = 0
+            job = threading.Thread(target=lambda: [subprocess.run(["docker", *c, f"{PREFIX}-proxy"], check=True, capture_output=True) for c in commands]); job.start()
+            while job.is_alive(): crowd.run(.1)
+            crowd.run(6); report(f"the proxy is {what}: still playing on derriese", everyone[:2], "derriese", loaded=sum(b.maps - b.before for b in everyone)); report("and on nacht", everyone[2:], "nacht")
+        took = move(everyone[:1], "nacht"); report("moving works afterwards", everyone[:1], "nacht", took=took)
         leave(); crowd.bots.clear(); base += 100; time.sleep(3)
     if "over" in cases:
         # The game ends once only spectators are left, and the server then loads the map again.

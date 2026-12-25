@@ -1,6 +1,6 @@
 # Two World at War zombies servers behind a proxy, to try moving between maps with a real
 # game. Placeholder keys, and only the proxy is reachable from the LAN, so they are never
-# listed. `setup` makes the folder this runs in.
+# listed. deploy/test/zombies/push makes the folder this runs in.
 name: plulocity-t4zm
 
 x-t4sp: &t4sp
@@ -31,7 +31,17 @@ services:
     working_dir: /proxy
     environment: { PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}", PLULOCITY_ADMIN_PASSWORD: "${RCON_PASSWORD:?}" }
     command: ["dotnet", "Plulocity.Proxy.dll", "/config/proxy.json"]
-    volumes: ["./proxy:/proxy:ro", "./config:/config"]
+    volumes: ["./proxy:/proxy:ro", "./config:/config", "./admin:/admin"]
+
+  # IW4MAdmin watching each server, and the network as one. Run iw4madmin-config t4zm first.
+  iw4madmin:
+    image: ghcr.io/raidmax/iw4madmin:feature-zombie-stats
+    profiles: [admin]
+    container_name: plut4zm-iw4m
+    restart: "no"
+    environment: { PUID: "1000", PGID: "1000", TZ: Europe/London }
+    ports: ["127.0.0.1:1628:1624"]
+    volumes: ["./iw4m/Configuration:/app/Configuration", "./iw4m/Database:/app/Database", "./iw4m/Log:/app/Log", "./derriese/logs:/gamelogs/derriese:ro", "./nacht/logs:/gamelogs/nacht:ro", "./admin:/gamelogs/network:ro"]
 
 networks:
   default: { ipam: { config: [{ subnet: 172.16.246.0/24, gateway: 172.16.246.1 }] } }

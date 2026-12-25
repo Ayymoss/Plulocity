@@ -72,8 +72,10 @@ internal class T4Admin(string version, string gameName) : IAdminProtocol
     public string LogJoined(int slot, string id, string name) => $"J;{id};{slot};{name}";
     public string LogLeft(int slot, string id, string name) => $"Q;{id};{slot};{name}";
 
-    public virtual string? Translate(string line, Func<string, int?> slotOf)
+    public string? Translate(string line, Func<string, int?> slotOf)
     {
+        // World at War multiplayer starts its lines with a clock, the others with minutes and seconds, padded.
+        line = line.TrimStart();
         var fields = line[(line.IndexOf(' ', StringComparison.Ordinal) + 1)..].Split(';');
         switch (fields[0])
         {

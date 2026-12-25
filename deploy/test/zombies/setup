@@ -1,0 +1,24 @@
+#!/bin/bash
+# Makes this folder a zombies stack, on the dev host. Run it where docker-compose.yml and settings are. Safe to rerun.
+# Afterwards: start-server for each; docker compose up -d proxy
+set -euo pipefail
+cd "$(dirname "$0")"
+[ -f .env ] || (umask 077; printf 'PLULOCITY_SECRET=%s\nRCON_PASSWORD=%s\n' "$(openssl rand -hex 24)" "$(openssl rand -hex 16)" > .env)
+(umask 077; grep -E '^(PLULOCITY_SECRET|RCON_PASSWORD)=' .env | cat - settings > .env.new); mv .env.new .env
+. ./settings
+mkdir -p proxy config admin
+sudo cp proxy.json config/
+IFS='|' read -ra rotations <<< "$STACK_ROTATIONS"
+for server in $STACK_SERVERS; do
+  rotation=${rotations[0]}; rotations=("${rotations[@]:1}"); config="$server/configs/$STACK_CONFIG"
+  sudo install -d -o 1000 -g 1000 "$server"
+  # Plutainer writes the default configuration on the first start.
+  if ! sudo test -f "$config"; then
+    docker compose up -d "$server"
+    for _ in $(seq 1 240); do sudo test -f "$config" && break; sleep 1; done
+    sleep 2; docker compose stop -t 1 "$server"
+  fi
+  sudo sed -i -E "s/^(set|seta) sv_mapRotation .*/\1 sv_mapRotation \"$rotation\"/" "$config"
+done
+sudo chown -R 1000:1000 config admin
+echo "ready: $PWD"

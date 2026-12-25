@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
-"""Writes settings for the IW4MAdmin test instances, taking the RCON password from .env: iw4madmin-config [t4|t5]"""
+"""Writes settings for the IW4MAdmin test instances, taking the RCON password from .env: iw4madmin-config [t4|t5|t4zm|t5zm]"""
 import json, os, sys
-black_ops = sys.argv[1:] == ["t5"]; PARSER = "Plutonium T5 Parser (2025)" if black_ops else "Plutonium T4 MP Parser"
+stack = (sys.argv[1:] or ["t4"])[0]
+PARSER = {"t4": "Plutonium T4 MP Parser", "t4zm": "Plutonium T4 CO-OP/Zombies Parser"}.get(stack, "Plutonium T5 Parser (2025)")
+# Those of deploy/test have one instance watching both ways. Servers, their log, and the network's address.
+BOTH = {"t5": ({"alpha": 29561, "bravo": 29562}, "games_mp.log", ("172.16.245.1", 28958)),
+        "t4zm": ({"derriese": 29661, "nacht": 29662}, "games_zm.log", ("172.16.246.1", 29652))}
 here = os.path.dirname(os.path.abspath(__file__)); os.chdir(here)
 env = dict(l.strip().split("=", 1) for l in open(".env") if "=" in l)
 def server(host, port, log):
@@ -16,7 +20,8 @@ def write(name, servers):
                 "MasterUrl": "http://127.0.0.1:9"}
     path = f"{name}/Configuration/IW4MAdminSettings.json"
     with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f: json.dump(settings, f, indent=2)
-if black_ops:  # one instance watching both ways, on the stack of deploy/test/t5
-    write("iw4m", [server(n, p, f"/gamelogs/{n}/games_mp.log") for n, p in (("alpha", 29561), ("bravo", 29562))] + [server("172.16.245.1", 28958, "/gamelogs/network/games_mp.log")]); sys.exit()
+if stack in BOTH:
+    servers, log, network = BOTH[stack]
+    write("iw4m", [server(n, p, f"/gamelogs/{n}/{log}") for n, p in servers.items()] + [server(*network, "/gamelogs/network/games_mp.log")]); sys.exit()
 write("iw4m-servers", [server(n, p, f"/gamelogs/{n}/games_mp.log") for n, p in (("alpha", 28961), ("bravo", 28962), ("charlie", 28963))])
 write("iw4m-network", [server("172.31.0.1", 28952, "/gamelogs/network/games_mp.log")])

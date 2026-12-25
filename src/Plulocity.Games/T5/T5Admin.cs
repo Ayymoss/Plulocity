@@ -19,7 +19,4 @@ internal sealed class T5Admin() : T4Admin("Plutonium T5 Multiplayer (Plulocity)"
 
     public override byte[] Info(InfoRequest request, AdminNetwork network) => OutOfBand.Create(
         $@"infoResponse{'\n'}hostname\{network.Name}\mapname\{network.Map}\gametype\{network.Mode}\game\\pswrd\0\clients\{network.Players.Count}\com_maxclients\{network.Slots}\voice\1\pure\0");
-
-    // Its lines start with the time in minutes and seconds, padded.
-    public override string? Translate(string line, Func<string, int?> slotOf) => base.Translate(line.TrimStart(), slotOf);
 }

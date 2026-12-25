@@ -1,0 +1,10 @@
+STACK_GAME=t4sp
+STACK_PREFIX=plut4zm
+STACK_OFFSET=700
+STACK_GATEWAY=172.16.246.1
+STACK_PROXY=10.10.1.22
+STACK_SERVERS="derriese nacht"
+STACK_ROTATIONS="map nazi_zombie_factory|map nazi_zombie_prototype"
+STACK_CONFIG=server_zm.cfg
+IW4MADMIN=http://127.0.0.1:1628
+STACK_SCRIPTS=runtime/plutonium/storage/t4/raw/scripts/sp
