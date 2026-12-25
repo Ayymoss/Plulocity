@@ -196,6 +196,26 @@ internal sealed partial class Switcher(IGame game, Relay relay, EventBus events,
         return new Switched(held);
     }
 
+    /// <summary>
+    /// Finishes a move the last proxy died in the middle of: both servers have the player, who is
+    /// paused. If the next server has given up on them after all, they stay where they were.
+    /// </summary>
+    public async Task FinishMoveAsync(Session session, GameServer target)
+    {
+        var source = session.Server;
+        var connection = session.ConnectionId!.Value.ToString(CultureInfo.InvariantCulture);
+        AgentReply arrival;
+        try
+        {
+            arrival = await target.Agent.SendAsync("arrival", CancellationToken.None, connection, timeout: StepTimeout);
+            if (arrival is AgentOk { Text: var level }) Arrive(session, target, level);
+        }
+        finally { session.Resume(); }
+        if (arrival is not AgentOk) return;
+        LogFinished(session.Id, source, target);
+        if (await source.Agent.SendAsync("release", CancellationToken.None, connection) is AgentError left) LogReleaseFailed(session.Id, source, left.Reason);
+    }
+
     /// <summary>Moves a player whose server has died, from the last copy of their connection.</summary>
     public async Task<SwitchResult> RescueAsync(Session session, GameServer target, CancellationToken ct)
     {
@@ -238,6 +258,8 @@ internal sealed partial class Switcher(IGame game, Relay relay, EventBus events,
         relay.Inject(session, game.ChangeMap(level));
     }
 
+    [LoggerMessage(LogLevel.Information, "#{Session} was being moved {Source} -> {Target}, and now has been")]
+    private partial void LogFinished(int session, GameServer source, GameServer target);
     [LoggerMessage(LogLevel.Information, "#{Session} rescued from {Source} to {Target}")]
     private partial void LogRescued(int session, GameServer source, GameServer target);
     [LoggerMessage(LogLevel.Warning, "#{Session} rescue from {Source} to {Target} failed: {Reason}")]

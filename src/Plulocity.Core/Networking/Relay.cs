@@ -28,6 +28,9 @@ internal sealed partial class Relay(
     private readonly long _started = Stopwatch.GetTimestamp();
     private int _nextId;
 
+    /// <summary>Finishes a move that the last proxy began, and then resumes the session.</summary>
+    public Action<Session, GameServer>? FinishMove { get; set; }
+
     public IEnumerable<Session> Sessions => _sessions.Values.OrderBy(s => s.Id);
 
     public Session? Find(GameServer server, long connection) => _sessions.Values.Where(s => s.ConnectionId == connection && s.Server == server).MaxBy(s => s.Id);
@@ -238,8 +241,14 @@ internal sealed partial class Relay(
         }
         else if (servers.Locate(session.Client, connection) is { } server)
         {
+            var starting = Stopwatch.GetElapsedTime(_started);
+            // They may be on another server too, one that has not answered yet.
+            if (servers.StillAsking && starting < TimeSpan.FromSeconds(1)) return false;
             session.Route(server);
-            session.Restored = Stopwatch.GetElapsedTime(_started) < StartupTime;
+            session.Restored = starting < StartupTime;
+            // The last proxy died while moving them, and may or may not have told them. Either way
+            // it is safe to go on with it, and not to go back: they could be loading the next map.
+            if (servers.LocateArrival(session.Client, connection, server) is { } next && session.TryPause()) FinishMove?.Invoke(session, next);
         }
         else
         {

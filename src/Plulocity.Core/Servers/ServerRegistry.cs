@@ -110,9 +110,13 @@ internal sealed partial class ServerRegistry
     public GameServer? Locate(IPEndPoint client, long connection) => All
         .Select(s => (Server: s, Occupant: s.Occupants?.FirstOrDefault(o => o.Matches(client, connection))))
         .Where(s => s.Occupant is not null)
-        // On two servers if the last proxy died mid-switch. They are still on the first.
+        // On two servers if the last proxy died mid-switch. The first, then: see LocateArrival.
         .OrderBy(s => s.Occupant!.Arriving)
         .FirstOrDefault().Server;
+
+    /// <summary>The server a client was being moved to when the last proxy died, if they are still on another as well.</summary>
+    public GameServer? LocateArrival(IPEndPoint client, long connection, GameServer from) =>
+        All.FirstOrDefault(s => s != from && s.Occupants?.Any(o => o.Arriving && o.Matches(client, connection)) == true);
 
     /// <summary>True until every server has answered or been found to be down.</summary>
     public bool StillAsking => All.Any(s => s.Occupants is null && !s.Health.IsDown);

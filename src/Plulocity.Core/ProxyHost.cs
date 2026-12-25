@@ -57,6 +57,7 @@ public static class ProxyHost
         var roster = host.Services.GetRequiredService<Roster>();
         var servers = host.Services.GetRequiredService<ServerRegistry>();
         servers.TakenOn = host.Services.GetRequiredService<Relay>().Taken;
+        host.Services.GetRequiredService<Relay>().FinishMove = (session, target) => _ = host.Services.GetRequiredService<Switcher>().FinishMoveAsync(session, target);
         servers.PlayersOn = server => [.. roster.Players.Where(p => p.Server == server)];
         await host.RunAsync();
     }

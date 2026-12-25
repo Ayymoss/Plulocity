@@ -37,6 +37,7 @@ It listens on a TCP port, for one request per connection:
 | `export` | `<id>` | Payload: everything the next server needs. Only read by the same game's agent. Refused while the player loads |
 | `import` | `-`, or for a rescue what `IProgress.Describe` gave | Takes the payload in. Text: passed to `IGame.ChangeMap` |
 | `release` | `<id>` | Forgets a player who has moved on |
+| `arrival` | `<id>` | Text: what `import` answered, for someone still on their way in. Refused for anyone else |
 | `kick` | `<id>` | Removes a player. Payload: the reason |
 | `tell` | `<id>` | Shows a player the payload. Refused while they load |
 | `address` | `<id>,<address>:<port>` | Where a player really connects from |

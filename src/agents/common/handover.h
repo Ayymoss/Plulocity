@@ -24,7 +24,8 @@ struct arrival { bool pending; int gamestate_reliable, imported_at, old_id; };
 arrival arrivals[64];
 
 // The proxy may have given up on an import that ran late, leaving the player elsewhere.
-constexpr int arrival_grace_ms = 2500;
+// Or it has died, and the next one will want to finish the move.
+constexpr int arrival_grace_ms = 6000;
 
 bool never_showed_up(int slot) {
     return arrivals[slot].pending &&
@@ -116,6 +117,14 @@ reply release_client(const request& r) {
     return {true, "", {}};
 }
 
+// For a proxy that finds someone on two servers, because the last one died in the middle of
+// moving them: what import answered, if they are still on their way in here.
+reply about_arrival(const request& r) {
+    auto* c = find_client(r.arg, engine::cs_connected);
+    if (!c || !arrivals[engine::slot_of(c)].pending) return fail("not on their way in");
+    return {true, std::string(engine::map_name()) + " " + engine::gametype(), {}};
+}
+
 void drop_no_shows() {
     for (int i = 0; i < engine::max_clients(); ++i)
         if (engine::field<int>(engine::client(i), engine::cl::state) >= engine::cs_connected && never_showed_up(i)
@@ -126,6 +135,7 @@ bool offer_handover() {
     requests["export"] = export_client;
     requests["import"] = import_client;
     requests["release"] = release_client;
+    requests["arrival"] = about_arrival;
     on_vacant.push_back([](int slot) { arrivals[slot] = {}; synthetic[slot] = false; real_address[slot][0] = 0; });
     return engine::hook_messages(on_client_message);
 }
