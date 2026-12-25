@@ -173,7 +173,7 @@ def main():
     raw2 = Wrapped(b"imposter"); raw2.setblocking(False); raw2.send(OOB + b"moddl_list"); check(raw2.hears(.5) is None, "a stranger gets nothing out of it")
     # Statistics name a player, and the server believes them. This one is waiting for a map, when it listens to them.
     victim = random.randrange(1000, 30000); stats = OOB + b"stats\0" + struct.pack("<H", victim) + b"\0\1" * t.ZOMBIES
-    ask(ALPHA[1], "import", payload=t.blob(victim, 7, "Victim", stats_in=False)); near = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); near.settimeout(1); near.sendto(stats, ("127.0.0.1", ALPHA[0]))
+    ask(ALPHA[1], "import", payload=t.blob(victim, 7, "Victim", stats_in=not t.ZOMBIES)); near = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); near.settimeout(1); near.sendto(stats, ("127.0.0.1", ALPHA[0]))
     try: got = near.recv(99)
     except TimeoutError: got = b""
     check(b"statsOK" in got or b"statresponse" in got, "a server believes statistics from anyone")
