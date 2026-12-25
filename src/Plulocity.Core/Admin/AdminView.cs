@@ -19,6 +19,7 @@ internal sealed partial class AdminView(
     IGame game, ProxyConfig config, ServerRegistry servers, Roster roster, Listing listing, EventBus events, ILogger<AdminView> log) : BackgroundService
 {
     private static readonly TimeSpan LockOut = TimeSpan.FromSeconds(1);
+    private const int LongestChallenge = 128;
 
     private readonly ConcurrentDictionary<int, Player> _bySlot = new();
     private readonly Lock _slots = new(), _file = new();
@@ -43,7 +44,7 @@ internal sealed partial class AdminView(
         using var left = events.Subscribe<PlayerLeft>(nameof(AdminView), (e, _) => { Leave((Player)e.Player); return ValueTask.CompletedTask; });
         foreach (var player in roster.Players) Join(player);
 
-        await Task.WhenAll(ListenAsync(view, password, stoppingToken), ForgetAbsentAsync(stoppingToken), servers.ForEachAsync(FollowLogAsync, stoppingToken));
+        await Together.RunAsync(ListenAsync(view, password, stoppingToken), ForgetAbsentAsync(stoppingToken), servers.ForEachAsync(FollowLogAsync, stoppingToken));
     }
 
     private AdminNetwork Describe(AdminViewConfig view) => new(view.Name, Map, Mode, Slots, Path.GetFileName(view.Log),
@@ -142,6 +143,7 @@ internal sealed partial class AdminView(
         using var udp = new UdpClient(view.Listen);
         LogListening(view.Listen);
         var refused = new Dictionary<IPAddress, DateTimeOffset>();
+        var warned = long.MinValue / 2;
         while (true)
         {
             UdpReceiveResult request;
@@ -149,8 +151,8 @@ internal sealed partial class AdminView(
             catch (SocketException) { continue; }
             switch (game.Admin.Read(request.Buffer))
             {
-                case InfoRequest info:
-                    udp.Send(game.Admin.Info(info, Describe(view)), request.RemoteEndPoint);
+                case InfoRequest { Challenge.Length: <= LongestChallenge } info:
+                    Send(game.Admin.Info(info, Describe(view)), request.RemoteEndPoint);
                     break;
                 case AdminRequest admin:
                     var from = request.RemoteEndPoint.Address;
@@ -161,12 +163,22 @@ internal sealed partial class AdminView(
                     {
                         if (refused.Count > 1000) refused.Clear();
                         refused[from] = DateTimeOffset.UtcNow;
-                        LogRefused(from);
+                        if (Environment.TickCount64 - warned > LockOut.TotalMilliseconds)
+                        {
+                            warned = Environment.TickCount64;
+                            LogRefused(from);
+                        }
                         reply = game.Admin.WrongPassword;
                     }
-                    foreach (var piece in game.Admin.Reply(reply)) udp.Send(piece, request.RemoteEndPoint);
+                    foreach (var piece in game.Admin.Reply(reply)) Send(piece, request.RemoteEndPoint);
                     break;
             }
+        }
+
+        void Send(byte[] packet, IPEndPoint to)
+        {
+            try { udp.Send(packet, to); }
+            catch (SocketException) { } // whatever address they made up, nothing can be sent there
         }
     }
 

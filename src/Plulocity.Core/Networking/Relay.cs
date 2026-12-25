@@ -26,7 +26,7 @@ internal sealed partial class Relay(
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan StartupTime = TimeSpan.FromSeconds(10);
     private readonly long _started = Stopwatch.GetTimestamp();
-    private long _warned = long.MinValue / 2;
+    private long _warned = long.MinValue / 2, _faulted = long.MinValue / 2, _looked = long.MinValue / 2;
     private int _nextId;
     private Strangers _strangers = null!; // set at the start, as it needs this
 
@@ -54,7 +54,7 @@ internal sealed partial class Relay(
         _strangers = new(Close);
         LogListening(config.Listen, servers.Default);
         if (door.IsUsed) remembered.Load();
-        await Task.WhenAll(ReceiveAsync(stoppingToken), SweepAsync(stoppingToken), door.IsUsed ? RememberAsync(stoppingToken) : Task.CompletedTask);
+        await Together.RunAsync(ReceiveAsync(stoppingToken), SweepAsync(stoppingToken), door.IsUsed ? RememberAsync(stoppingToken) : Task.CompletedTask);
     }
 
     // Often, because the proxy may not get to say goodbye.
@@ -78,57 +78,69 @@ internal sealed partial class Relay(
             try { length = await _listener.ReceiveFromAsync(buffer, SocketFlags.None, from, ct); }
             catch (SocketException e) { LogReceiveFailed(e.SocketErrorCode); continue; }
 
-            var packet = buffer.AsMemory(0, length);
-            if (answers.TryAnswer(packet.Span, from, out var answer))
+            try { await HandleAsync(buffer.AsMemory(0, length), from, ct); }
+            // Anyone can send anything here, and everyone depends on this going on.
+            catch (Exception e) when (!ct.IsCancellationRequested)
             {
-                if (answer.Length > 0) Send(answer, from);
-                continue;
+                if (Stopwatch.GetElapsedTime(_faulted) < TimeSpan.FromSeconds(1)) continue;
+                _faulted = Stopwatch.GetTimestamp();
+                LogHandlingFailed(e, length);
             }
-            _sessions.TryGetValue(from, out var session);
-            IEnvelope? envelope = null;
-            if (door.IsUsed)
-            {
-                envelope = session?.Envelope ?? remembered.Find(from) ?? game.NewEnvelope()!;
-                var opened = envelope.FromClient(packet.Span, door.Sessions);
-                if (opened.Kind is EnvelopeKind.Start or EnvelopeKind.Greeting or EnvelopeKind.UnknownSession && MayPass(session, from)) await GreetAsync(from, session, envelope, opened.Kind, packet, ct);
-                if (opened.Kind != EnvelopeKind.Packet) continue;
-                packet = packet[opened.Content];
-            }
-
-            var (kind, connection, command) = game.ReadClient(packet.Span);
-            if (kind == ClientPacketKind.Refused || kind == ClientPacketKind.RemoteControl && !config.ForwardRcon) continue;
-            if (!MayPass(session, from)) continue;
-            session ??= await OpenAsync(from, isNew: kind != ClientPacketKind.Play, ct, envelope);
-
-            if (kind == ClientPacketKind.LoginStart && (IsReturning(session) || IsStranded(session)))
-            {
-                await ForgetAsync(session, ct);
-                session = await OpenAsync(from, isNew: true, ct, session.Envelope);
-            }
-            if (connection is { } other && session.ConnectionId is { } own && other != own)
-            {
-                // Routers hand out the ports of people who left to others, who may be mid-game.
-                // As for anyone claiming an address, not believed while the first still talks.
-                if (session.Paused || session.InGameIdle <= Quiet) continue;
-                await ForgetAsync(session, ct);
-                session = await OpenAsync(from, isNew: false, ct, session.Envelope);
-            }
-            session.FromClient(kind, packet.Span);
-            if (command is not null) LogFromClient(session.Id, session.Server, command, packet.Length);
-            session.ConnectionId ??= connection;
-            if (connection is { } claimed && !Identify(session, claimed)) continue;
-            capture.Write(session.Id, 'C', session.Server.Name, packet.Span);
-            if (session.Paused) continue;
-
-            try { session.Upstream.SendTo(packet.Span, SocketFlags.None, session.Server.Address); }
-            catch (SocketException e) { LogForwardFailed(session.Id, session.Server, e.SocketErrorCode); }
-            catch (ObjectDisposedException) { } // closed just now for being silent; their next packet opens another
         }
+    }
+
+    private async ValueTask HandleAsync(Memory<byte> packet, SocketAddress from, CancellationToken ct)
+    {
+        if (answers.TryAnswer(packet.Span, from, out var answer))
+        {
+            if (answer.Length > 0) Send(answer, from);
+            return;
+        }
+        _sessions.TryGetValue(from, out var session);
+        IEnvelope? envelope = null;
+        if (door.IsUsed)
+        {
+            envelope = session?.Envelope ?? remembered.Find(from) ?? game.NewEnvelope()!;
+            var opened = envelope.FromClient(packet.Span, door.Sessions);
+            if (opened.Kind is EnvelopeKind.Start or EnvelopeKind.Greeting or EnvelopeKind.UnknownSession && MayPass(session, from)) await GreetAsync(from, session, envelope, opened.Kind, packet, ct);
+            if (opened.Kind != EnvelopeKind.Packet) return;
+            packet = packet[opened.Content];
+        }
+
+        var (kind, connection, command) = game.ReadClient(packet.Span);
+        if (kind == ClientPacketKind.Refused || kind == ClientPacketKind.RemoteControl && !config.ForwardRcon) return;
+        if (!MayPass(session, from)) return;
+        session ??= await OpenAsync(from, isNew: kind != ClientPacketKind.Play, ct, envelope);
+
+        if (kind == ClientPacketKind.LoginStart && (IsReturning(session) || IsStranded(session)))
+        {
+            await ForgetAsync(session, ct);
+            session = await OpenAsync(from, isNew: true, ct, session.Envelope);
+        }
+        if (connection is { } other && session.ConnectionId is { } own && other != own)
+        {
+            // Routers hand out the ports of people who left to others, who may be mid-game.
+            // As for anyone claiming an address, not believed while the first still talks.
+            if (session.Paused || session.InGameIdle <= Quiet) return;
+            await ForgetAsync(session, ct);
+            session = await OpenAsync(from, isNew: false, ct, session.Envelope);
+        }
+        session.FromClient(kind, packet.Span);
+        if (command is not null) LogFromClient(session.Id, session.Server, command, packet.Length);
+        session.ConnectionId ??= connection;
+        if (connection is { } claimed && !Identify(session, claimed)) return;
+        capture.Write(session.Id, 'C', session.Server.Name, packet.Span);
+        if (session.Paused) return;
+
+        try { session.Upstream.SendTo(packet.Span, SocketFlags.None, session.Server.Address); }
+        catch (SocketException e) { LogForwardFailed(session.Id, session.Server, e.SocketErrorCode); }
+        catch (ObjectDisposedException) { } // closed just now for being silent; their next packet opens another
     }
 
     private bool MayPass(Session? session, SocketAddress from)
     {
-        if (session is { IsKnown: true } || _strangers.MayPass(from, session is not null)) return true;
+        if (session is { IsKnown: true }) return session.IsWithinReason();
+        if (_strangers.MayPass(from, session is not null)) return true;
         if (_strangers.IsCrowded && Stopwatch.GetElapsedTime(_warned) > TimeSpan.FromMinutes(1))
         {
             _warned = Stopwatch.GetTimestamp();
@@ -154,7 +166,11 @@ internal sealed partial class Relay(
         }
         session ??= await OpenAsync(from, isNew: true, ct, envelope);
         session.FromClient(ClientPacketKind.Query, packet.Span);
-        if (kind == EnvelopeKind.UnknownSession && session.TakeTurn(TimeSpan.FromSeconds(5))) LogUnknownSession(session.Id, session.Client);
+        if (kind == EnvelopeKind.UnknownSession && Stopwatch.GetElapsedTime(_looked) > TimeSpan.FromSeconds(1))
+        {
+            _looked = Stopwatch.GetTimestamp();
+            LogUnknownSession(session.Id, session.Client);
+        }
         try { session.Upstream.SendTo(packet.Span, SocketFlags.None, door.Address); }
         catch (SocketException e) { LogGreetingFailed(session.Id, e.SocketErrorCode); }
         catch (ObjectDisposedException) { } // as above
@@ -332,7 +348,7 @@ internal sealed partial class Relay(
 
     private async ValueTask ForgetAsync(Session session, CancellationToken ct)
     {
-        if (session.IsPlayer) LogReplaced(session.Id);
+        if (session.IsKnown) LogReplaced(session.Id);
         Close(session);
         if (session.Player is not { } player) return;
         session.Player = null;
@@ -362,7 +378,7 @@ internal sealed partial class Relay(
             foreach (var session in _sessions.Values)
             {
                 if (session.Idle < (session.IsPlayer ? PlayerTimeout : QueryTimeout)) continue;
-                if (session.IsPlayer) LogClosed(session);
+                if (session.IsKnown) LogClosed(session);
                 Close(session);
             }
             _strangers.ForgetKnown();
@@ -401,6 +417,8 @@ internal sealed partial class Relay(
     private partial void LogCrowded();
     [LoggerMessage(LogLevel.Information, "closed {Session}")]
     private partial void LogClosed(Session session);
+    [LoggerMessage(LogLevel.Error, "a packet of {Length} bytes could not be handled")]
+    private partial void LogHandlingFailed(Exception exception, int length);
     [LoggerMessage(LogLevel.Warning, "receive failed: {Error}")]
     private partial void LogReceiveFailed(SocketError error);
     [LoggerMessage(LogLevel.Warning, "#{Session} forwarding for {Server} failed: {Error}")]

@@ -82,7 +82,7 @@ reply roster(const request&) {
         char numbers[160];
         std::snprintf(numbers, sizeof numbers, "%.40s %d %lld %d %d %d %.31s ", engine::player_id(c).c_str(), ping < 0 || ping > 999 ? 0 : ping, static_cast<long long>(engine::connection_id(c)), synthetic[i], engine::score(i),
                       arrivals[i].pending, real_address[i][0] ? real_address[i] : "-");
-        const auto line = std::string(numbers) + reinterpret_cast<const char*>(c + engine::cl::name) + "\n";
+        const auto line = std::string(numbers) + one_line(reinterpret_cast<const char*>(c + engine::cl::name)) + "\n";  // people choose their names
         r.payload.insert(r.payload.end(), line.begin(), line.end());
     }
     return r;

@@ -99,7 +99,7 @@ services:
     image: mcr.microsoft.com/dotnet/runtime:11.0
     container_name: plulocity-proxy
     user: "1000:1000"
-    restart: "no"
+    restart: on-failure  # it stops if any part of it fails, and players stay on through that
     network_mode: host
     working_dir: /proxy
     environment:

@@ -16,14 +16,14 @@ internal sealed partial class Rescuer(Relay relay, ServerRegistry servers, Switc
     private static readonly TimeSpan CopyInterval = TimeSpan.FromSeconds(3), CheckInterval = TimeSpan.FromMilliseconds(250);
 
     protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
-        Task.WhenAll(RescueAsync(stoppingToken), servers.ForEachAsync(CopyAsync, stoppingToken));
+        Together.RunAsync(RescueAsync(stoppingToken), servers.ForEachAsync(CopyAsync, stoppingToken));
 
     private async Task CopyAsync(GameServer server, CancellationToken ct)
     {
         using var timer = new PeriodicTimer(CopyInterval);
         while (await timer.WaitForNextTickAsync(ct))
         {
-            foreach (var session in relay.Sessions.Where(s => s.Server == server && s is { IsPlayer: true, Paused: false }))
+            foreach (var session in relay.Sessions.Where(s => s.Server == server && s is { Identified: true, Paused: false })) // anyone can claim to be a player
             {
                 if (server.Health.IsDown) break;
                 // Refused while loading a map; the previous copy still serves then.

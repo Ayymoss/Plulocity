@@ -12,7 +12,8 @@ TESTS = [["test_api.py"], ["test_restart.py", "restart", "crash"], ["test_restar
          ["test_rejoin.py", "{GATEWAY}"], ["test_admin_view.py", "{GATEWAY}"], ["test_failures.py", "freeze", "{GATEWAY}"], ["test_people.py"], ["test_scripts.py"], ["test_admin.py", "{GATEWAY}"],
          ["test_switching.py", "{GATEWAY}", "30", "3"], ["test_arrival.py", "{AGENT}", "{GAME}", "{GATEWAY}"], ["test_failures.py", "hang", "{GATEWAY}"],
          ["test_failures.py", "crash", "{GATEWAY}"], ["test_identity.py"], ["test_failures.py", "kill", "{GATEWAY}"], ["test_failures.py", "full", "{GATEWAY}"],
-         *(["test_flood.py", "{GATEWAY}", case] for case in ("queries", "logins", "address", "repeated"))]
+         *(["test_flood.py", "{GATEWAY}", case] for case in ("queries", "logins", "address", "repeated")),
+         *(["test_malformed.py", "{GATEWAY}", case] for case in ("claims", "packets", "names", "player", "admin"))]
 
 def environment(stack):
     env = dict(l.strip().split("=", 1) for l in open(stack + "/.env") if "=" in l); offset = int(env["STACK_OFFSET"])

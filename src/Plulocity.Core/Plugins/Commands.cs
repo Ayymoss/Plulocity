@@ -44,7 +44,7 @@ internal sealed partial class Commands(Relay relay, ServerRegistry servers, Swit
 
             await RegisterWithAsync(server, ct);
             while (server.LeftBehind.TryDequeue(out var player))
-                if (!relay.Sessions.Any(s => s.Server == server && s.ConnectionId?.ToString(CultureInfo.InvariantCulture) == player)) await server.Agent.SendAsync("release", ct, player);
+                if (!relay.Sessions.Any(s => s.Server == server && s.Identified && s.ConnectionId?.ToString(CultureInfo.InvariantCulture) == player)) await server.Agent.SendAsync("release", ct, player);
 
             // Not awaited: one player's slow command must not hold up everyone else's.
             foreach (var line in Encoding.Latin1.GetString(typed).Split('\n', StringSplitOptions.RemoveEmptyEntries))

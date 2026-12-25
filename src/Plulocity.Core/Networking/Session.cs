@@ -92,6 +92,19 @@ internal sealed class Session(int id, SocketAddress client, Socket upstream, Gam
         return true;
     }
 
+    // Several times what a game sends. For one thread.
+    private const int MostPerSecond = 1000;
+    private long _second;
+    private int _thisSecond;
+
+    /// <summary>False once the client has sent more this second than any game does.</summary>
+    public bool IsWithinReason()
+    {
+        var second = Environment.TickCount64 / 1000;
+        if (second != _second) (_second, _thisSecond) = (second, 0);
+        return ++_thisSecond <= MostPerSecond;
+    }
+
     public void Route(GameServer target) => _server = target;
 
     /// <summary>Notes a packet that is being passed on.</summary>

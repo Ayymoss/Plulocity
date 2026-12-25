@@ -20,7 +20,7 @@ internal sealed partial class Roster(Relay relay, ServerRegistry servers, Switch
     public IReadOnlyCollection<Player> Players => [.. relay.Sessions.Select(s => s.Player).OfType<Player>()];
 
     protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
-        Task.WhenAll(SweepAsync(stoppingToken), servers.ForEachAsync(PollAsync, stoppingToken));
+        Together.RunAsync(SweepAsync(stoppingToken), servers.ForEachAsync(PollAsync, stoppingToken));
 
     private async Task PollAsync(GameServer server, CancellationToken ct)
     {
@@ -50,8 +50,8 @@ internal sealed partial class Roster(Relay relay, ServerRegistry servers, Switch
     private static Occupant? Parse(string line) =>
         line.Split(' ', 8) is [var id, var ping, var connection, var emulated, var score, var arriving, var address, var name]
         && long.TryParse(connection, CultureInfo.InvariantCulture, out var number)
-            ? new Occupant(id, name, number, int.Parse(ping, CultureInfo.InvariantCulture),
-                int.Parse(score, CultureInfo.InvariantCulture), emulated == "1", arriving == "1", IPEndPoint.TryParse(address, out var real) ? real : null)
+        && int.TryParse(ping, CultureInfo.InvariantCulture, out var delay) && int.TryParse(score, CultureInfo.InvariantCulture, out var points)
+            ? new Occupant(id, name, number, delay, points, emulated == "1", arriving == "1", IPEndPoint.TryParse(address, out var real) ? real : null)
             : null;
 
     private async Task SeenAsync(GameServer server, Occupant occupant, CancellationToken ct)

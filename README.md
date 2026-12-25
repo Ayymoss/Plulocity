@@ -23,6 +23,7 @@ The proxy itself stays small. Lobbies, matchmaking, balancing and the like are p
 | `deploy/iw4madmin` | IW4MAdmin, watching each server or the network as one |
 | `deploy/test` | Separate stacks for tests. `t4zm` and `t5zm` are for zombies, see `zombies/push` |
 | `tests/integration` | Tests with emulated players on real game servers |
+| `tests/Fuzz` | Damaged packets for what reads each game's |
 | `tests/ApiProbe` | A plugin and game script that let those tests use the plugin API |
 | `tools` | Looking at servers and traffic; `tools/reverse` is for the game itself |
 | `scripts` | Building, testing and going live |
