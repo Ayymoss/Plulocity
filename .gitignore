@@ -3,3 +3,4 @@ obj/
 artifacts/
 .env
 *.dll
+__pycache__/

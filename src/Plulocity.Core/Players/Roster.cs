@@ -79,7 +79,8 @@ internal sealed partial class Roster(Relay relay, ServerRegistry servers, Switch
             foreach (var session in relay.Sessions)
             {
                 if (session is not { Player: { } player, Paused: false } || session.Idle < GoneAfter) continue;
-                var kept = session.Server.Occupants?.Any(o => o.ConnectionId == session.ConnectionId) == true;
+                var kept = session.Server.Occupants?.Any(o => o.ConnectionId == session.ConnectionId) == true
+                    || session is { MayBeLoading: true, Server.Health.IsDown: true }; // about to be rescued
                 if (kept && session.Idle < GivenUpAfter) continue;
                 session.Player = null;
                 session.Restored = false;

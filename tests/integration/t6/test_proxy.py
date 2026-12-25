@@ -141,4 +141,4 @@ def main():
     print("PASS" if not failures else f"FAIL {len(failures)}")
 
 
-main()
+if __name__ == "__main__": main()

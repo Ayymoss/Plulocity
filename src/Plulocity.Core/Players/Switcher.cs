@@ -33,8 +33,8 @@ internal sealed partial class Switcher(IGame game, Relay relay, EventBus events,
     public async Task<int> EmptyAsync(GameServer server, IEnumerable<GameServer> others, CancellationToken ct)
     {
         server.IsOpen = false;
-        // More than once, for those who were loading or on their way in.
-        for (var round = 0; round < 10 && relay.Sessions.Any(IsOn); round++)
+        // More than once, for those who were loading or on their way in. A server only lets go of them once they have loaded.
+        for (var round = 0; round < 45 && relay.Sessions.Any(IsOn); round++)
         {
             await Task.WhenAll(relay.Sessions.Where(IsOn).Select(async s =>
             {
@@ -45,7 +45,7 @@ internal sealed partial class Switcher(IGame game, Relay relay, EventBus events,
         }
         return relay.Sessions.Count(IsOn);
 
-        bool IsOn(Session s) => s.Server == server && s is { Identified: true, Idle.TotalSeconds: < 3 };
+        bool IsOn(Session s) => s.Server == server && s.Identified && s.IsThere(TimeSpan.FromSeconds(3));
     }
 
     /// <summary>
@@ -255,6 +255,12 @@ internal sealed partial class Switcher(IGame game, Relay relay, EventBus events,
     private void Arrive(Session session, GameServer target, string level)
     {
         session.Route(target);
+        ChangeMap(session, level);
+    }
+
+    private void ChangeMap(Session session, string level)
+    {
+        session.LoadsMap();
         relay.Inject(session, game.ChangeMap(level));
     }
 
@@ -262,7 +268,7 @@ internal sealed partial class Switcher(IGame game, Relay relay, EventBus events,
     public async Task AnnounceMapAsync(Session session, string level, CancellationToken ct)
     {
         var server = session.Server;
-        relay.Inject(session, game.ChangeMap(level));
+        ChangeMap(session, level);
         LogMapStarted(session.Id, server);
         await server.Agent.SendAsync("announced", ct, session.ConnectionId!.Value.ToString(CultureInfo.InvariantCulture));
     }

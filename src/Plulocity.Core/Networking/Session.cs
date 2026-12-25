@@ -15,6 +15,7 @@ internal sealed class Session(int id, SocketAddress client, Socket upstream, Gam
     private readonly long _opened = Environment.TickCount64;
     private long _lastTurn = long.MinValue / 2;
     private int _paused;
+    private long _toldToLoad = long.MinValue / 2;
 
     public int Id => id;
     public SocketAddress ClientAddress => client;
@@ -56,6 +57,18 @@ internal sealed class Session(int id, SocketAddress client, Socket upstream, Gam
 
     public TimeSpan Idle => TimeSpan.FromMilliseconds(Environment.TickCount64 - Volatile.Read(ref _lastActivity));
 
+    // Clients say nothing at all while they load a map, 7 seconds in Black Ops II on a good computer.
+    private static readonly TimeSpan LoadingTime = TimeSpan.FromSeconds(45);
+
+    /// <summary>True if they were told to load a map a short while ago, so that silence does not mean they have left.</summary>
+    public bool MayBeLoading => Environment.TickCount64 - Volatile.Read(ref _toldToLoad) < LoadingTime.TotalMilliseconds;
+
+    /// <summary>False if the client has been silent for longer than this, and not because it is loading a map.</summary>
+    public bool IsThere(TimeSpan patience) => Idle < patience || Player is not null && MayBeLoading;
+
+    /// <summary>Notes that the client has been told to load a map.</summary>
+    public void LoadsMap() => Volatile.Write(ref _toldToLoad, Environment.TickCount64);
+
     /// <summary>Time since the player's last in-game packet, whatever else has arrived from their address.</summary>
     public TimeSpan InGameIdle => TimeSpan.FromMilliseconds(Environment.TickCount64 - Volatile.Read(ref _lastInGame));
 
@@ -90,6 +103,7 @@ internal sealed class Session(int id, SocketAddress client, Socket upstream, Gam
         if (kind == ServerPacketKind.Play) progress.FromServer(packet);
         // The server's word for it, not the client's.
         else if (kind == ServerPacketKind.LoginAccepted) LoggedIn = true;
+        else if (kind == ServerPacketKind.MapChange) LoadsMap();
     }
 
     public override string ToString() =>

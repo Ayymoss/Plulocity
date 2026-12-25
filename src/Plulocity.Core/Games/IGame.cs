@@ -82,6 +82,9 @@ public enum ServerPacketKind
     /// <summary>The server let the client in.</summary>
     LoginAccepted,
 
+    /// <summary>The client is to load a map.</summary>
+    MapChange,
+
     /// <summary>Playing.</summary>
     Play,
 }

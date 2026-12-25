@@ -41,7 +41,7 @@ internal sealed partial class Rescuer(Relay relay, ServerRegistry servers, Switc
             // Bounded by each target's arrival limit. Those with nowhere to go are retried on
             // the next tick, which also covers a lone server coming back after a restart.
             await Task.WhenAll(relay.Sessions
-                .Where(s => s is { LastCopy: not null, Server.Health.IsDown: true, Idle.TotalSeconds: < 5 })
+                .Where(s => s is { LastCopy: not null, Server.Health.IsDown: true } && s.IsThere(TimeSpan.FromSeconds(5)))
                 .Select(s => RescueAsync(s, ct)));
         }
     }

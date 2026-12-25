@@ -32,7 +32,8 @@ public abstract class T4Game : IGame
     {
         if (!OutOfBand.Is(packet, out var body)) return new(ServerPacketKind.Play);
         var name = OutOfBand.Name(body);
-        return new(name.SequenceEqual("connectResponse"u8) ? ServerPacketKind.LoginAccepted : ServerPacketKind.Other, OutOfBand.Printable(name));
+        return new(name.SequenceEqual("connectResponse"u8) ? ServerPacketKind.LoginAccepted
+            : name.SequenceEqual("loadingnewmap"u8) ? ServerPacketKind.MapChange : ServerPacketKind.Other, OutOfBand.Printable(name));
     }
 
     // Signed, because that is how the engine stores and reports it.
