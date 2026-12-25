@@ -69,7 +69,7 @@ void watch_match() {
 
 // Text: "<slots> <start stamp> <map> <game type> <match number> <1 if the match is over> <free slots> <bots>".
 // Everyone in the game: one per line:
-// "<id> <ping> <connection id> <1 if emulated> <score> <1 if not here yet> <real address or -> <name>"
+// "<id, or - if not known yet> <ping> <connection id> <1 if emulated> <score> <1 if not here yet> <real address or -> <name>"
 reply roster(const request&) {
     int free = 0, bots = 0;
     for (int i = 0; i < engine::max_clients(); ++i) {

@@ -92,11 +92,13 @@ inline bool in_intermission(int n) { return field<std::int32_t>(static_cast<std:
 
 inline bool is_bot(std::uint8_t* c) { return chan(c).remote.type == 0; }
 inline bool is_person(std::uint8_t* c) { return chan(c).remote.type == 4 || chan(c).remote.type == 5; }
-// What scripts and the game's log know them by.
+// What scripts and the game's log know them by. Steam says who they are, shortly after they connect and
+// always before they get the map. On servers without Steam it stays 0.
 inline std::string player_id(std::uint8_t* c) {
     char buffer[40] = {};
     const char* id = SV_GetGuid(slot_of(c), buffer, sizeof buffer);
-    return id && *id ? id : "0";
+    const std::string known = id && *id ? id : "0";
+    return known == "0" && field<int>(c, cl::state) < cs_active ? "-" : known;
 }
 
 constexpr const char* home_path_dvar = "fs_homepath";

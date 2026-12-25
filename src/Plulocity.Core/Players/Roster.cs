@@ -64,6 +64,7 @@ internal sealed partial class Roster(Relay relay, ServerRegistry servers, Switch
 
         var arrived = session.Player is null;
         if (arrived && session.Idle >= GoneAfter) return; // left, and the server has not noticed yet
+        if (arrived && occupant.Id == Occupant.NotKnownYet) return; // plugins must not take them for someone else
         var player = session.Player ??= new Player(occupant.Id, occupant.Name, session, switcher, permissions) { IsEmulated = occupant.IsEmulated };
         (player.Ping, player.Score) = (occupant.Ping, occupant.Score);
         if (!arrived) return;

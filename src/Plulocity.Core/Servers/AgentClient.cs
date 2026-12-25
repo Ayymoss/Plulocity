@@ -27,14 +27,24 @@ internal sealed class AgentClient(IPEndPoint address, string secret)
     private const int MaxHeader = 64 * 1024, MaxPayload = 1024 * 1024;
     private static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(2);
 
+    // The system accepts connections by itself, however busy or frozen the game is. So if not even that happens, there is
+    // no system: a container that has stopped, or a machine that is off. Waiting to be told takes 3 seconds or more.
+    private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(1);
+
     public async Task<AgentReply> SendAsync(string command, CancellationToken ct, string arg = "-", ReadOnlyMemory<byte> payload = default, TimeSpan? timeout = null)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limit.CancelAfter(timeout ?? DefaultTimeout);
+        var connected = false;
         try
         {
             using var tcp = new TcpClient { NoDelay = true };
-            await tcp.ConnectAsync(address, limit.Token);
+            using (var connecting = CancellationTokenSource.CreateLinkedTokenSource(limit.Token))
+            {
+                connecting.CancelAfter(ConnectTimeout);
+                await tcp.ConnectAsync(address, connecting.Token);
+            }
+            connected = true;
             await using var stream = tcp.GetStream();
             await stream.WriteAsync(Encoding.ASCII.GetBytes($"{secret} {command} {arg} {payload.Length}\n"), limit.Token);
             await stream.WriteAsync(payload, limit.Token);
@@ -49,7 +59,7 @@ internal sealed class AgentClient(IPEndPoint address, string secret)
             // A container whose game has died can still accept a connection, only to drop it.
             return reply.WrittenCount == 0 ? new AgentError(AgentFailure.Gone, "agent hung up") : Parse(reply.WrittenSpan);
         }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return new AgentError(AgentFailure.Silent, "agent timed out"); }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return connected ? new AgentError(AgentFailure.Silent, "agent timed out") : new AgentError(AgentFailure.Gone, "agent unreachable: no answer"); }
         catch (Exception e) when (e is SocketException or IOException) { return new AgentError(AgentFailure.Gone, $"agent unreachable: {e.Message}"); }
     }
 
