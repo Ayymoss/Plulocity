@@ -21,6 +21,23 @@ services:
     volumes: ["/opt/game-files/IW5ServerFiles:/home/plutainer/gamefiles:ro", "./bravo:/home/plutainer/app"]
     environment: { PLUTAINER_GAME: iw5mp, PLUTAINER_CONFIG_FILE: server.cfg, PLUTAINER_PORT: "30162", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "30172", PLULOCITY_SERVER_NUMBER: "2", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
 
+  # Two more, so that the network has as many slots as the list takes.
+  charlie:
+    <<: *iw5
+    profiles: [online]
+    container_name: pluiw5-charlie
+    ports: ["127.0.0.1:30163:30163/udp", "127.0.0.1:30174:30174/tcp"]
+    volumes: ["/opt/game-files/IW5ServerFiles:/home/plutainer/gamefiles:ro", "./charlie:/home/plutainer/app"]
+    environment: { PLUTAINER_GAME: iw5mp, PLUTAINER_CONFIG_FILE: server.cfg, PLUTAINER_PORT: "30163", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "30174", PLULOCITY_SERVER_NUMBER: "3", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
+
+  delta:
+    <<: *iw5
+    profiles: [online]
+    container_name: pluiw5-delta
+    ports: ["127.0.0.1:30164:30164/udp", "127.0.0.1:30175:30175/tcp"]
+    volumes: ["/opt/game-files/IW5ServerFiles:/home/plutainer/gamefiles:ro", "./delta:/home/plutainer/app"]
+    environment: { PLUTAINER_GAME: iw5mp, PLUTAINER_CONFIG_FILE: server.cfg, PLUTAINER_PORT: "30164", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "30175", PLULOCITY_SERVER_NUMBER: "4", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
+
   # Stands for the whole network in Plutonium's list, at the proxy's port. Nobody plays on it, and it
   # is only reachable from this machine. Started by start-listing, with a real key.
   online:

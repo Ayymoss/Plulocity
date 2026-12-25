@@ -8,6 +8,8 @@
   "adminView": { "listen": "172.16.252.1:30152", "name": "Modern Warfare 3 Test Network", "log": "/admin/games_mp.log" },
   "servers": {
     "alpha": { "game": "127.0.0.1:30161", "agent": "127.0.0.1:30171" },
-    "bravo": { "game": "127.0.0.1:30162", "agent": "127.0.0.1:30172" }
+    "bravo": { "game": "127.0.0.1:30162", "agent": "127.0.0.1:30172" },
+    "charlie": { "game": "127.0.0.1:30163", "agent": "127.0.0.1:30174" },
+    "delta": { "game": "127.0.0.1:30164", "agent": "127.0.0.1:30175" }
   }
 }
