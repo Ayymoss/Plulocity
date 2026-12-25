@@ -40,6 +40,7 @@ def move(bots, server):
     return took and round(took, 1)
 
 def report(name, bots, server, others=(), **facts):
+    crowd.run(8, lambda: len(playing(bots, server)) == len(bots))  # the game may just be starting over
     here, elsewhere = playing(bots, server), [b.name for b in bots for s in AGENT if s != server and slots(AGENT[s]).get(b.qport, 0) > 1]
     check(name, len(here) == len(bots) and not elsewhere, playing=f"{len(here)}/{len(bots)}", on_both=elsewhere, silence=round(max(b.longest_gap for b in bots), 2),
           errors=sorted({e for b in bots for e in b.errors}), dead=[b.dead for b in bots if b.dead], told=sorted({t for b in bots if b not in here for t in said(b)}), **facts)

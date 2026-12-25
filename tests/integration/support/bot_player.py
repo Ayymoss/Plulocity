@@ -167,7 +167,9 @@ class Bot:
             for i in range(7):
                 self.send(OOB + b"stats\0" + struct.pack("<HB", self.qport & 0xFFFF, i) + bytes(752 if i == 6 else 1240))
         elif p.startswith(b"loadingnewmap"): self.feed = None
-        elif p.startswith(b"disconnect"): self.dead = "told to disconnect"
+        # Tests put players on a server without the proxy knowing. If the server then freezes for a moment, as zombies
+        # does when a game starts, the proxy says it has never heard of them. They have to be in for it to count.
+        elif p.startswith(b"disconnect") and self.maps: self.dead = "told to disconnect"
 
     def message(self, seq, message, whole=False):
         if len(message) < 5: return

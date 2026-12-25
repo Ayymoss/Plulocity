@@ -5,7 +5,7 @@ proxy. A login with an id in use is refused by the engine itself (EXE_ERR_QPORT)
 is up to the proxy.
 """
 import os, random, socket, struct, sys, time
-from stack import AGENT, FIRST, GAME, GATEWAY, PROXY
+from stack import AGENT, FIRST, GAME, GATEWAY, PROXY, SECOND
 from bot_player import Bot, Crowd, ask, blob, slots
 
 ALPHA, OOB = AGENT[FIRST], b"\xff" * 4
@@ -51,7 +51,7 @@ try:
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as claimant:
         claimant.bind(("127.0.0.2", 0)); claimant.connect(PROXY)
         for n in range(5): claimant.send(struct.pack("<IHBii", victim.sequence + 1000 + n, base & 0xFFFF, victim.server_id, victim.acknowledge, victim.reliable) + b"\0" * 20); crowd.run(0.05)
-        mark = victim.reliable; victim.say_command("server list"); crowd.run(2); check("commands work while someone claims to be the player", any(n > mark and b"bravo" in c for n, c in victim.commands.items()))
+        mark = victim.reliable; victim.say_command("server list"); crowd.run(2); check("commands work while someone claims to be the player", any(n > mark and SECOND.encode() in c for n, c in victim.commands.items()))
 
     password = os.environ["RCON_PASSWORD"].encode()
     for how, start in (("plainly", b"rcon "), ("other case", b"RCON "), ("leading space", b" rcon "), ("quoted", b'"rcon" ')):

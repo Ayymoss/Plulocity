@@ -8,7 +8,7 @@ ZOMBIES = os.environ.get("STACK_GAME") == "t5sp"
 MAGIC, USERINFO, ENTITY, STATS, RESERVED, ARRIVED = (0x315A3554, 0x71C, 0x11370, 0x3E9D5, 0x406C0, (0x3EE60, 1, 0)) if ZOMBIES else (0x31433554, 0x718, 0x556C, 0x5CE49, 0x7C2E0, (0x7C278, -1, 0xF))
 ACTIVE = "4" if ZOMBIES else "5"
 def blob(qport, server_id, name, out=500, inc=900, emulated=True, stats_in=True):  # not emulated: counted as a person. Only where nothing can be listed
-    connection = bytearray(ENTITY - USERINFO); info = rf"\name\{name}\rate\25000\snaps\20\protocol\1046\qport\{qport}".encode(); connection[:len(info)] = info
+    connection = bytearray(ENTITY - USERINFO); info = rf"\name\{name}\rate\25000\snaps\20\cl_voice\1\protocol\1046\qport\{qport}".encode(); connection[:len(info)] = info
     stats = bytearray(RESERVED - STATS); stats_in and struct.pack_into("<ii", stats, ARRIVED[0] - STATS, *ARRIVED[1:])
     body = struct.pack("<7i", out, inc, 0, qport, server_id, 10_000_000 + qport, 0) + struct.pack("<4s4sH6x", b"\4\0\0\0", socket.inet_aton(GATEWAY), 9) + bytes(connection) + bytes(stats)
     body += bytes(-(len(body)) % 4); return struct.pack("<3i24s", MAGIC, len(body) + 36, emulated, b"" if emulated else PROXY[0].encode() + b":1") + body

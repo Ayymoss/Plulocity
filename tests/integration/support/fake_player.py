@@ -26,7 +26,7 @@ def ask(port, command, arg="-", payload=b""):
 def blob(qport, server_id, source_ip, out=500, inc=900, name=None):
     connection, identity = bytearray(CONNECTION), bytearray(IDENTITY)
     for at, value in IDENTITY_BYTES.items(): identity[at] = value
-    info = rf"\name\{name or f'Fake{qport}'}\rate\25000\snaps\20\protocol\101\qport\{qport}".encode()
+    info = rf"\name\{name or f'Fake{qport}'}\rate\25000\snaps\20\cl_voice\1\protocol\101\qport\{qport}".encode()
     connection[:len(info)] = info
     body = struct.pack("<6i", out, inc, 0, qport, server_id, 10_000_000 + qport) + struct.pack("<4s4sH10xi", b"\x04\0\0\0", socket.inet_aton(source_ip), 9, ADDRESS_HANDLE) + bytes(connection + identity)
     body += bytes(-(len(body) + 36) % 4)

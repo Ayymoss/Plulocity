@@ -3,7 +3,7 @@ import json, os, random, re, socket, struct, subprocess, time, urllib.request
 from fake_player import ask
 import player as t
 from place import *
-from test_proxy import Door, check, drive, failures, join, say, settle
+from test_proxy import OOB, Door, Wrapped, check, drive, failures, join, say, settle
 
 PASSWORD = os.environ["RCON_PASSWORD"]
 began = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()); numbers = {}
@@ -43,6 +43,11 @@ def main():
     type_(a, f"probe server {FIRST} misuse"); run(1); type_(a, f"probe server {FIRST} probe"); run(1); check(f"{FIRST} - echo to the server" in events("ScriptMessage") and t.me(ALPHA, a.qport) is not None, "a script error does not break the server")
 
     type_(b, "say hello everyone"); type_(b, "say_team hello team"); run(1); chat = events("PlayerChat"); check("Tool1 team=False hello everyone" in chat and ("Tool1 team=True hello team" in chat) != t.ZOMBIES, f"plugins see chat {chat}")
+
+    voice = OOB + b"v\0" + struct.pack("<HBB", b.qport, 1, 20) + b"\x11" * 20; heard = lambda: any(x[:2] == b"v\0" for x in a.log)
+    a.log.clear(); b.sock.send(voice); run(1); own = heard(); thief = Wrapped(); thief.greet(); a.log.clear(); thief.send(voice); run(1)
+    if own: check(not heard(), "a player's own voice is heard, and a stranger's in their name is not")
+    else: print("SKIP voice: this server does not pass on even the player's own")
 
     port = b.sock.s.getsockname()[1]; row = next((l for l in rcon(("127.0.0.1", ALPHA[0]), "status").split("\n") if "Tool1" in l), ""); check(f"{PROXY[0]}:{port}" in row, f"a server's own status shows where a player really is: {row.strip()}")
     text = rcon(VIEW, "status"); rows = [l for l in text.split("\n") if "Tool" in l]; check(len(rows) == 2 and f"{PROXY[0]}:{port}" in text and "democlient" not in text, "the network's status shows both, and only people")
