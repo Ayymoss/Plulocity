@@ -14,9 +14,9 @@ namespace Plulocity.Core.Networking;
 /// upstream socket, so a backend tells clients apart by source port.
 /// </summary>
 internal sealed partial class Relay(
-    IGame game, FrontDoor door, RememberedEnvelopes remembered, ProxyConfig config, ServerRegistry servers, NetworkStatus status, PacketCapture capture, EventBus events, ILogger<Relay> log) : BackgroundService
+    IGame game, FrontDoor door, PublicAnswers answers, RememberedEnvelopes remembered, ProxyConfig config, ServerRegistry servers, NetworkStatus status, PacketCapture capture, EventBus events, ILogger<Relay> log) : BackgroundService
 {
-    private const int MaxDatagram = 65535, MaxSessions = 2048;
+    private const int MaxDatagram = 65535;
     private static readonly TimeSpan QueryTimeout = TimeSpan.FromSeconds(15), PlayerTimeout = TimeSpan.FromSeconds(90);
 
     private readonly Socket _listener = CreateSocket(config.Listen);
@@ -26,25 +26,32 @@ internal sealed partial class Relay(
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan StartupTime = TimeSpan.FromSeconds(10);
     private readonly long _started = Stopwatch.GetTimestamp();
+    private long _warned = long.MinValue / 2;
     private int _nextId;
+    private Strangers _strangers = null!; // set at the start, as it needs this
 
     /// <summary>Finishes a move that the last proxy began, and then resumes the session.</summary>
     public Action<Session, GameServer>? FinishMove { get; set; }
 
+    // Those a server knows. There are never many, while anyone can add to the others, and this is searched for every newcomer.
+    private readonly ConcurrentDictionary<Session, bool> _known = new();
+    private IEnumerable<Session> Known => _known.Select(s => s.Key);
+
     public IEnumerable<Session> Sessions => _sessions.Values.OrderBy(s => s.Id);
 
     /// <summary>The player a server knows by this id. Not someone who only claims to be.</summary>
-    public Session? Find(GameServer server, long connection) => _sessions.Values.Where(s => s.Identified && s.ConnectionId == connection && s.Server == server).MaxBy(s => s.Id);
+    public Session? Find(GameServer server, long connection) => Known.Where(s => s.Identified && s.ConnectionId == connection && s.Server == server).MaxBy(s => s.Id);
 
     /// <summary>
     /// How many slots people take up on a server: those known to be on it, and those on their
     /// way in. Only logins the server accepted count, or strangers could make it look full.
     /// </summary>
-    public int Taken(GameServer server) => _sessions.Values.Count(s =>
+    public int Taken(GameServer server) => Known.Count(s =>
         s.Server == server && (s.Player is not null || (s.Identified || s.LoggedIn) && s.Idle < TimeSpan.FromSeconds(5)));
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        _strangers = new(Close);
         LogListening(config.Listen, servers.Default);
         if (door.IsUsed) remembered.Load();
         await Task.WhenAll(ReceiveAsync(stoppingToken), SweepAsync(stoppingToken), door.IsUsed ? RememberAsync(stoppingToken) : Task.CompletedTask);
@@ -72,24 +79,26 @@ internal sealed partial class Relay(
             catch (SocketException e) { LogReceiveFailed(e.SocketErrorCode); continue; }
 
             var packet = buffer.AsMemory(0, length);
+            if (answers.TryAnswer(packet.Span, from, out var answer))
+            {
+                if (answer.Length > 0) Send(answer, from);
+                continue;
+            }
             _sessions.TryGetValue(from, out var session);
             IEnvelope? envelope = null;
             if (door.IsUsed)
             {
                 envelope = session?.Envelope ?? remembered.Find(from) ?? game.NewEnvelope()!;
                 var opened = envelope.FromClient(packet.Span, door.Sessions);
-                if (opened.Kind is EnvelopeKind.Start or EnvelopeKind.Greeting or EnvelopeKind.UnknownSession) await GreetAsync(from, session, envelope, opened.Kind, packet, ct);
+                if (opened.Kind is EnvelopeKind.Start or EnvelopeKind.Greeting or EnvelopeKind.UnknownSession && MayPass(session, from)) await GreetAsync(from, session, envelope, opened.Kind, packet, ct);
                 if (opened.Kind != EnvelopeKind.Packet) continue;
                 packet = packet[opened.Content];
             }
 
             var (kind, connection, command) = game.ReadClient(packet.Span);
-            if (kind == ClientPacketKind.Refused) continue;
-            if (session is null)
-            {
-                if (_sessions.Count >= MaxSessions) continue;
-                session = await OpenAsync(from, isNew: kind != ClientPacketKind.Play, ct, envelope);
-            }
+            if (kind == ClientPacketKind.Refused || kind == ClientPacketKind.RemoteControl && !config.ForwardRcon) continue;
+            if (!MayPass(session, from)) continue;
+            session ??= await OpenAsync(from, isNew: kind != ClientPacketKind.Play, ct, envelope);
 
             if (kind == ClientPacketKind.LoginStart && (IsReturning(session) || IsStranded(session)))
             {
@@ -106,7 +115,6 @@ internal sealed partial class Relay(
             }
             session.FromClient(kind, packet.Span);
             if (command is not null) LogFromClient(session.Id, session.Server, command, packet.Length);
-            if (kind == ClientPacketKind.RemoteControl && !config.ForwardRcon) continue;
             session.ConnectionId ??= connection;
             if (connection is { } claimed && !Identify(session, claimed)) continue;
             capture.Write(session.Id, 'C', session.Server.Name, packet.Span);
@@ -114,7 +122,19 @@ internal sealed partial class Relay(
 
             try { session.Upstream.SendTo(packet.Span, SocketFlags.None, session.Server.Address); }
             catch (SocketException e) { LogForwardFailed(session.Id, session.Server, e.SocketErrorCode); }
+            catch (ObjectDisposedException) { } // closed just now for being silent; their next packet opens another
         }
+    }
+
+    private bool MayPass(Session? session, SocketAddress from)
+    {
+        if (session is { IsKnown: true } || _strangers.MayPass(from, session is not null)) return true;
+        if (_strangers.IsCrowded && Stopwatch.GetElapsedTime(_warned) > TimeSpan.FromMinutes(1))
+        {
+            _warned = Stopwatch.GetTimestamp();
+            LogCrowded();
+        }
+        return false;
     }
 
     /// <summary>Passes a client's greeting on to the front door.</summary>
@@ -132,20 +152,23 @@ internal sealed partial class Relay(
             }
             session?.Envelope = envelope;
         }
-        if (session is null)
-        {
-            if (_sessions.Count >= MaxSessions) return;
-            session = await OpenAsync(from, isNew: true, ct, envelope);
-        }
+        session ??= await OpenAsync(from, isNew: true, ct, envelope);
         session.FromClient(ClientPacketKind.Query, packet.Span);
         if (kind == EnvelopeKind.UnknownSession && session.TakeTurn(TimeSpan.FromSeconds(5))) LogUnknownSession(session.Id, session.Client);
         try { session.Upstream.SendTo(packet.Span, SocketFlags.None, door.Address); }
         catch (SocketException e) { LogGreetingFailed(session.Id, e.SocketErrorCode); }
+        catch (ObjectDisposedException) { } // as above
     }
 
     private async Task PumpAsync(Session session, CancellationToken ct)
     {
-        var buffer = GC.AllocateUninitializedArray<byte>(MaxDatagram);
+        var buffer = ArrayPool<byte>.Shared.Rent(MaxDatagram);
+        try { await PumpAsync(session, buffer, ct); }
+        finally { ArrayPool<byte>.Shared.Return(buffer); }
+    }
+
+    private async Task PumpAsync(Session session, byte[] buffer, CancellationToken ct)
+    {
         var from = new SocketAddress(AddressFamily.InterNetwork);
         while (true)
         {
@@ -154,7 +177,8 @@ internal sealed partial class Relay(
                 var length = await session.Upstream.ReceiveFromAsync(buffer, SocketFlags.None, from, ct);
                 if (door.IsUsed && from.Equals(door.Address))
                 {
-                    if (session.Envelope?.FromFrontDoor(buffer.AsSpan(0, length)) == true) _listener.SendTo(status.RewriteForFrontDoor(buffer.AsMemory(0, length)).Span, SocketFlags.None, session.ClientAddress);
+                    session.FromServer(ServerPacketKind.Other, buffer.AsSpan(0, length));
+                    if (session.Envelope?.FromFrontDoor(buffer.AsSpan(0, length)) == true) Send(status.RewriteForFrontDoor(buffer.AsMemory(0, length)).Span, session.ClientAddress);
                     continue;
                 }
                 // Drop anything not from the current backend: strays from the previous
@@ -195,13 +219,20 @@ internal sealed partial class Relay(
     {
         if (session.Envelope is not { } envelope)
         {
-            _listener.SendTo(packet, SocketFlags.None, session.ClientAddress);
+            Send(packet, session.ClientAddress);
             return;
         }
         var buffer = ArrayPool<byte>.Shared.Rent(packet.Length + envelope.Overhead);
         var length = envelope.Wrap(packet, buffer);
-        if (length > 0) _listener.SendTo(buffer.AsSpan(0, length), SocketFlags.None, session.ClientAddress);
+        if (length > 0) Send(buffer.AsSpan(0, length), session.ClientAddress);
         ArrayPool<byte>.Shared.Return(buffer);
+    }
+
+    private void Send(ReadOnlySpan<byte> packet, SocketAddress to)
+    {
+        try { _listener.SendTo(packet, SocketFlags.None, to); }
+        // A forged address may be one that nothing can be sent to. That must not stop the proxy.
+        catch (SocketException) { }
     }
 
     /// <summary>
@@ -215,7 +246,7 @@ internal sealed partial class Relay(
         if (session.Identified) return true;
 
         // Their router gave them a new port mid-game. Same person, same id.
-        var earlier = _sessions.Values.FirstOrDefault(s =>
+        var earlier = Known.FirstOrDefault(s =>
             s != session && s.Identified && s.ConnectionId == connection && s.Client.Address.Equals(session.Client.Address));
         if (earlier is { Paused: true }) return false; // mid-switch: decide on the next packet
         // Unless that one is still talking. Then this is someone else at the same address.
@@ -226,7 +257,7 @@ internal sealed partial class Relay(
             // They may have logged in with one id and be using another. The list of who is on
             // can be a second old, so look at who is talking as well.
             if (session.Server.Occupants?.Any(o => o.ConnectionId == connection && !o.Matches(session.Client, connection) && o.Address is not null) == true) return false;
-            if (_sessions.Values.Any(s => s != session && s.Identified && s.ConnectionId == connection && s.Server == session.Server && s.InGameIdle < Quiet)) return false;
+            if (Known.Any(s => s != session && s.Identified && s.ConnectionId == connection && s.Server == session.Server && s.InGameIdle < Quiet)) return false;
         }
         else if (earlier is not null)
         {
@@ -274,7 +305,8 @@ internal sealed partial class Relay(
         var choice = new ChoosingServer(((IPEndPoint)new IPEndPoint(IPAddress.Any, 0).Create(client)).Address) { Server = servers.Entry };
         if (isNew) await events.PublishAsync(choice, ct);
         var server = choice.Server is GameServer { TakesPlayers: true, FreeSlots: > 0 } chosen ? chosen : servers.Entry;
-        var session = new Session(++_nextId, client, CreateSocket(new IPEndPoint(IPAddress.Any, 0)), server, game.FollowProgress(), envelope);
+        var session = new Session(++_nextId, client, CreateSocket(new IPEndPoint(IPAddress.Any, 0)), server, game.FollowProgress(), envelope, BecameKnown);
+        _strangers.Admit(session);
         _sessions[client] = session;
         remembered.Forget(client);
         _ = PumpAsync(session, ct); // ends when the session is closed
@@ -310,7 +342,16 @@ internal sealed partial class Relay(
 
     private void Close(Session session)
     {
-        if (_sessions.TryRemove(session.ClientAddress, out _)) session.Dispose();
+        if (!_sessions.TryRemove(new(session.ClientAddress, session))) return;
+        session.Dispose();
+        _known.TryRemove(session, out _);
+    }
+
+    private void BecameKnown(Session session)
+    {
+        if (!session.IsKnown) return;
+        _known[session] = true;
+        if (session.IsClosed) _known.TryRemove(session, out _); // meanwhile, by another thread
     }
 
     private async Task SweepAsync(CancellationToken ct)
@@ -324,6 +365,7 @@ internal sealed partial class Relay(
                 if (session.IsPlayer) LogClosed(session);
                 Close(session);
             }
+            _strangers.ForgetKnown();
         }
     }
 
@@ -355,6 +397,8 @@ internal sealed partial class Relay(
     private partial void LogContinues(int session, int earlier, GameServer server);
     [LoggerMessage(LogLevel.Information, "#{Session} has gone, someone new is at their address")]
     private partial void LogReplaced(int session);
+    [LoggerMessage(LogLevel.Warning, "far more strangers than usual, so newcomers have to ask twice. This may be an attack")]
+    private partial void LogCrowded();
     [LoggerMessage(LogLevel.Information, "closed {Session}")]
     private partial void LogClosed(Session session);
     [LoggerMessage(LogLevel.Warning, "receive failed: {Error}")]

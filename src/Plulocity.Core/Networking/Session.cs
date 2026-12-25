@@ -4,7 +4,8 @@ using System.Net.Sockets;
 namespace Plulocity.Core.Networking;
 
 /// <summary>One client address, and the backend its traffic goes to.</summary>
-internal sealed class Session(int id, SocketAddress client, Socket upstream, GameServer server, IProgress progress, IEnvelope? envelope) : IDisposable
+/// <param name="becameKnown">Called when <see cref="IsKnown"/> may have become true. May be called again.</param>
+internal sealed class Session(int id, SocketAddress client, Socket upstream, GameServer server, IProgress progress, IEnvelope? envelope, Action<Session> becameKnown) : IDisposable
 {
     private static readonly IPEndPoint AnyAddress = new(IPAddress.Any, 0);
 
@@ -30,10 +31,18 @@ internal sealed class Session(int id, SocketAddress client, Socket upstream, Gam
     public long? ConnectionId { get; set; }
 
     /// <summary>True if the server accepted a login on this session, so it is a fresh join.</summary>
-    public bool LoggedIn { get; private set; }
+    public bool LoggedIn { get; private set { field = value; becameKnown(this); } }
 
     /// <summary>Set once it is certain who this is. Until then no in-game traffic is passed on.</summary>
-    public bool Identified { get; set; }
+    public bool Identified { get; set { field = value; becameKnown(this); } }
+
+    /// <summary>True once a server knows them, so that they are not just anyone sending packets.</summary>
+    public bool IsKnown => Identified || LoggedIn || Player is not null;
+
+    /// <summary>True once the client has sent something after hearing from a server, so their address is not forged.</summary>
+    public bool HasAnswered { get; private set; }
+
+    public bool IsClosed { get; private set; }
 
     /// <summary>True if the player was already in the game when the proxy started.</summary>
     public bool Restored { get; set; }
@@ -47,7 +56,7 @@ internal sealed class Session(int id, SocketAddress client, Socket upstream, Gam
     public byte[]? LastCopy { get; set; }
 
     /// <summary>Who this is, once a server has said.</summary>
-    public Player? Player { get; set; }
+    public Player? Player { get; set { field = value; becameKnown(this); } }
 
     /// <summary>Their connection to the front door, if the game has such a thing.</summary>
     public IEnvelope? Envelope { get; set; } = envelope;
@@ -91,6 +100,7 @@ internal sealed class Session(int id, SocketAddress client, Socket upstream, Gam
         // Only the client keeps a session alive; a server may keep sending to a dead one.
         Volatile.Write(ref _lastActivity, Environment.TickCount64);
         Interlocked.Increment(ref _clientPackets);
+        if (Interlocked.Read(ref _serverPackets) > 0) HasAnswered = true;
         if (kind != ClientPacketKind.Play) return;
         Volatile.Write(ref _lastInGame, Environment.TickCount64);
         progress.FromClient(packet);
@@ -109,5 +119,9 @@ internal sealed class Session(int id, SocketAddress client, Socket upstream, Gam
     public override string ToString() =>
         $"#{id} {(IsPlayer ? "player" : "query")} {Client} on {Server}, {Interlocked.Read(ref _clientPackets)} packets in, {Interlocked.Read(ref _serverPackets)} out";
 
-    public void Dispose() => upstream.Dispose();
+    public void Dispose()
+    {
+        IsClosed = true;
+        upstream.Dispose();
+    }
 }

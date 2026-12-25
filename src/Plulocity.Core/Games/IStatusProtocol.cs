@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Plulocity.Core.Games;
 
 /// <summary>What a server said about itself to a query.</summary>
@@ -13,6 +15,17 @@ public interface IStatusProtocol
 
     /// <summary>Reads the answer. Null if it is something else.</summary>
     ServerStatus? Read(ReadOnlySpan<byte> reply);
+
+    /// <summary>The queries that anyone may ask, and that get everyone the same answer apart from a text of their own in it.</summary>
+    IReadOnlyList<string> PublicQueries { get; }
+
+    /// <summary>Writes one of <see cref="PublicQueries"/>.</summary>
+    /// <param name="text">What the answer repeats.</param>
+    byte[] Ask(string query, string text);
+
+    /// <summary>Reads one of <see cref="PublicQueries"/>. False if the packet is anything else.</summary>
+    /// <param name="text">What the answer has to repeat. Empty if there is nothing that could safely be.</param>
+    bool TryReadPublic(ReadOnlySpan<byte> packet, [NotNullWhen(true)] out string? query, out ReadOnlySpan<byte> text);
 
     /// <summary>Puts other numbers into a server's answer to someone. Returns anything else unchanged.</summary>
     ReadOnlyMemory<byte> Replace(ReadOnlyMemory<byte> packet, ServerStatus status);

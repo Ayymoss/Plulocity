@@ -44,6 +44,7 @@ Needs the .NET 11 SDK, and a Linux host with Docker, the game files and the comp
 - [Writing a plugin](docs/plugins.md)
 - [Using IW4MAdmin](docs/iw4madmin.md)
 - [Setting up each game](docs/games.md)
+- [Attacks on the proxy](docs/attacks.md)
 - [Adding a game](docs/adding-a-game.md)
 - [Zombies and co-op](docs/co-op.md)
 - [Several networks in one proxy](docs/design/networks.md), a proposal

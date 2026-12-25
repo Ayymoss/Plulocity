@@ -6,14 +6,14 @@ using Plulocity.Games.Quake3;
 namespace Plulocity.Games.T6;
 
 /// <summary>The <c>getstatus</c> and <c>getinfo</c> queries. Slots are in them under two names.</summary>
-internal sealed class T6Status : IStatusProtocol
+internal sealed class T6Status() : OutOfBandStatus("getinfo", "getstatus")
 {
     private readonly Quake3Status _status = new();
 
-    public ReadOnlyMemory<byte> Query => _status.Query;
-    public ServerStatus? Read(ReadOnlySpan<byte> reply) => _status.Read(reply);
+    public override ReadOnlyMemory<byte> Query => _status.Query;
+    public override ServerStatus? Read(ReadOnlySpan<byte> reply) => _status.Read(reply);
 
-    public ReadOnlyMemory<byte> Replace(ReadOnlyMemory<byte> packet, ServerStatus status)
+    public override ReadOnlyMemory<byte> Replace(ReadOnlyMemory<byte> packet, ServerStatus status)
     {
         if (!OutOfBand.Is(packet.Span, out var body)) return packet;
         var info = body.StartsWith("infoResponse\n"u8);

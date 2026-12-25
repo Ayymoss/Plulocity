@@ -14,9 +14,11 @@ def enter(server, i, name):
     ask(AGENT[server], "import", payload=blob(base + i, 7, GATEWAY, name=name)); b = Bot(name, base + i, ("127.0.0.1", O + 28950), server_id=7); crowd.add(b); crowd.run(0.03); return b
 def there(server, who): now = slots(AGENT[server]); return [b for b in who if now.get(b.qport, 0) > 1]
 def together(server, who): crowd.run(6); return len(there(server, who)) == len(who) and all(b.map == MAP[server] and not b.dead for b in who)
-def hostname():
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-        s.settimeout(2); s.sendto(b"\xff" * 4 + b"getinfo x", ("127.0.0.1", O + 28950)); return re.search(rb"hostname\\([^\\]*)", s.recv(4000))[1].decode()
+def newcomer():
+    """Which server someone logging in now is sent to, from the proxy's list of sessions."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s, socket.create_connection(("127.0.0.1", O + 28951), 5) as admin:
+        s.connect(("127.0.0.1", O + 28950)); s.send(b"\xff" * 4 + b"getchallenge 0"); time.sleep(0.3); admin.sendall(b"sessions\n"); admin.shutdown(socket.SHUT_WR)
+        return re.search(rf" 127.0.0.1:{s.getsockname()[1]} on (\w+)", b"".join(iter(lambda: admin.recv(65535), b"")).decode())[1]
 
 party = []
 try:
@@ -41,7 +43,7 @@ try:
     r = probe(p[6], "reserve charlie 10 3"), probe(p[6], "free charlie"); crowd.run(3.5); r += (probe(p[6], "free charlie"),); check("a reservation runs out", "free=19" in r[1] and "free=29" in r[2], r)
     r = probe(p[6], "reserve charlie 10 60"), probe(p[6], "dispose"), probe(p[6], "free charlie"); check("or can be given up", "free=29" in r[2], r)
 
-    host = hostname().split()[-1]; f = int(re.search(r"free=(\d+)", probe(p[6], f"free {host}"))[1]); r = probe(p[6], f"reserve {host} {f} 30"); other = hostname().split()[-1]; check("new players are sent past a server that is all reserved", f > 0 and other != host, f"{host} -> {other}, {r}"); probe(p[6], "dispose")
+    host = newcomer(); f = int(re.search(r"free=(\d+)", probe(p[6], f"free {host}"))[1]); r = probe(p[6], f"reserve {host} {f} 30"); other = newcomer(); check("new players are sent past a server that is all reserved", f > 0 and other != host, f"{host} -> {other}, {r}"); probe(p[6], "dispose")
     check("nobody was dropped", all(not b.dead for b in crowd.bots), [b.name for b in crowd.bots if b.dead])
 finally:
     if party: probe(party[6], "dispose", 3)

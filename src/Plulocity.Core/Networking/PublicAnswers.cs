@@ -1,0 +1,72 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using Microsoft.Extensions.Hosting;
+
+namespace Plulocity.Core.Networking;
+
+/// <summary>
+/// Answers server browsers from memory. They need no session, and however many ask, the servers
+/// are only asked once a second.
+/// </summary>
+internal sealed class PublicAnswers(IGame game, FrontDoor door, ServerRegistry servers, NetworkStatus status) : BackgroundService
+{
+    private static readonly TimeSpan Lifetime = TimeSpan.FromSeconds(5);
+
+    /// <param name="Before">The answer up to the asker's own text.</param>
+    /// <param name="After">The rest of it. Null if their text is not in it.</param>
+    private sealed record Answer(byte[] Before, byte[]? After, long At);
+
+    private readonly string _text = Guid.NewGuid().ToString("N");
+    private volatile Dictionary<string, Answer> _answers = [];
+
+    // The answer is several times as long as the question, whose sender may be forged.
+    private readonly AddressLimit _limit = new(perSecond: 30);
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        do
+        {
+            var target = door.IsUsed ? (IPEndPoint)new IPEndPoint(IPAddress.Any, 0).Create(door.Address) : servers.Entry.EndPoint;
+            var news = await Task.WhenAll(game.Status.PublicQueries.Select(async q => (Query: q, Answer: await AskAsync(q, target, stoppingToken))));
+            var answers = _answers.Where(a => !IsOld(a.Value)).ToDictionary();
+            foreach (var (query, answer) in news) if (answer is not null) answers[query] = answer;
+            _answers = answers;
+        }
+        while (await timer.WaitForNextTickAsync(stoppingToken));
+    }
+
+    private static bool IsOld(Answer answer) => Environment.TickCount64 - answer.At > Lifetime.TotalMilliseconds;
+
+    private async Task<Answer?> AskAsync(string query, IPEndPoint target, CancellationToken ct)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(TimeSpan.FromMilliseconds(800));
+        try
+        {
+            using var udp = new UdpClient(AddressFamily.InterNetwork);
+            udp.Connect(target);
+            await udp.SendAsync(game.Status.Ask(query, _text), limit.Token);
+            ReadOnlyMemory<byte> reply = (await udp.ReceiveAsync(limit.Token)).Buffer;
+            reply = door.IsUsed ? status.RewriteForFrontDoor(reply) : status.Rewrite(reply);
+            var at = reply.Span.IndexOf(Encoding.ASCII.GetBytes(_text));
+            return at < 0 ? new(reply.ToArray(), null, Environment.TickCount64) : new(reply[..at].ToArray(), reply[(at + _text.Length)..].ToArray(), Environment.TickCount64);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return null; }
+        catch (SocketException) { return null; }
+    }
+
+    /// <summary>
+    /// True if the packet is a query that needs nothing more done. The answer is empty if they ask
+    /// too often. False for anything else, and while there is no answer to give. For one thread.
+    /// </summary>
+    public bool TryAnswer(ReadOnlySpan<byte> packet, SocketAddress from, out byte[] answer)
+    {
+        answer = [];
+        if (!game.Status.TryReadPublic(packet, out var query, out var text) || !_answers.TryGetValue(query, out var known) || IsOld(known)) return false;
+        if (!_limit.Allows(from)) return true;
+        answer = known.After is null ? known.Before : [.. known.Before, .. text, .. known.After];
+        return true;
+    }
+}

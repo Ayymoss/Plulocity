@@ -9,7 +9,7 @@ namespace Plulocity.Games.T5;
 /// The <c>getinfo</c> query, which is the only one T5 answers. It gives a number of players and
 /// not who they are, and in Plutonium's version the first key has no backslash before it.
 /// </summary>
-internal sealed class T5Status : IStatusProtocol
+internal sealed class T5Status() : OutOfBandStatus("getinfo")
 {
     private const string Header = "infoResponse\n";
 
@@ -17,12 +17,12 @@ internal sealed class T5Status : IStatusProtocol
     private const byte BrowserAnswer = 3;
     private const int BrowserHeader = 1 + 8;
 
-    public ReadOnlyMemory<byte> Query { get; } = OutOfBand.Create("getinfo x");
+    public override ReadOnlyMemory<byte> Query { get; } = OutOfBand.Create("getinfo x");
 
     /// <summary>Always null, because the players are not in it.</summary>
-    public ServerStatus? Read(ReadOnlySpan<byte> reply) => null;
+    public override ServerStatus? Read(ReadOnlySpan<byte> reply) => null;
 
-    public ReadOnlyMemory<byte> Replace(ReadOnlyMemory<byte> packet, ServerStatus status)
+    public override ReadOnlyMemory<byte> Replace(ReadOnlyMemory<byte> packet, ServerStatus status)
     {
         if (!OutOfBand.Is(packet.Span, out var body)) return packet;
         if (body.Length > BrowserHeader && body[0] == BrowserAnswer) return ReplaceSlots(body, status);

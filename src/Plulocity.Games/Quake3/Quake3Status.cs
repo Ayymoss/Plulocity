@@ -5,15 +5,15 @@ using Plulocity.Core.Games;
 namespace Plulocity.Games.Quake3;
 
 /// <summary>The <c>getstatus</c> and <c>getinfo</c> queries.</summary>
-internal sealed class Quake3Status : IStatusProtocol
+internal sealed class Quake3Status() : OutOfBandStatus("getinfo", "getstatus")
 {
-    public ReadOnlyMemory<byte> Query { get; } = OutOfBand.Create("getstatus");
+    public override ReadOnlyMemory<byte> Query { get; } = OutOfBand.Create("getstatus");
 
-    public ServerStatus? Read(ReadOnlySpan<byte> reply) =>
+    public override ServerStatus? Read(ReadOnlySpan<byte> reply) =>
         OutOfBand.Is(reply, out var body) && Encoding.Latin1.GetString(body).Split('\n', StringSplitOptions.RemoveEmptyEntries) is ["statusResponse", var info, .. var players]
         && int.TryParse(InfoString.Get(info, "sv_maxclients"), CultureInfo.InvariantCulture, out var slots) ? new ServerStatus(slots, players) : null;
 
-    public ReadOnlyMemory<byte> Replace(ReadOnlyMemory<byte> packet, ServerStatus status)
+    public override ReadOnlyMemory<byte> Replace(ReadOnlyMemory<byte> packet, ServerStatus status)
     {
         if (!OutOfBand.Is(packet.Span, out var body)) return packet;
         var info = body.StartsWith("infoResponse\n"u8);
