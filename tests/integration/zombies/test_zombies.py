@@ -68,6 +68,10 @@ try:
         crowd.run(3)  # a game may have started over under them, and nobody is let go while loading that
         if late := [b for b in everyone if server_of(b) != last]: move(late, last)
         report("six more moves", everyone, last)
+        crowd.run(20)  # so that no game starts over during this
+        first.say_command("server nacht"); crowd.run(5, lambda: first.feed is None); first.longest_gap = 0
+        crowd.selector.unregister(first.sock); crowd.bots.remove(first); crowd.run(9)  # a real client says nothing while loading
+        crowd.add(first); crowd.run(3); report("one takes 9 seconds to load", [first], "nacht")
         leave(); crowd.bots.clear(); base += 100; time.sleep(3)
     if "full" in cases:
         there = join(4); move(there, "nacht"); extra = join(1)

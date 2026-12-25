@@ -45,6 +45,16 @@ class Crowd(list):
         q = random.randrange(1000, 30000); ok, text, _ = ask(server[1], "import", payload=t.blob(q, 7, name, emulated=emulated))
         p = t.Player(q, PROXY[1], 7); p.seen, p.name = 0, name; self.append(p); return p
 
+    def freeze(self, seconds):
+        """A real client stops dead once told to load a map: not a packet until it has."""
+        end = time.time() + 5
+        while time.time() < end and not all(any(b"loadingnewmap" in l for l in p.log) for p in self):
+            for p in self:
+                p.read()
+                if not any(b"loadingnewmap" in l for l in p.log): p.tick()
+            time.sleep(.005)
+        time.sleep(seconds)
+
     def settle(self, server, who=None):
         """Loads the map as a client does, again if it restarts meanwhile, as in zombies once a server is empty. True if all are playing there."""
         for attempt in range(3):
@@ -61,10 +71,10 @@ class Crowd(list):
             self.run(.6)
         self.run(1.5); return loaded and all((m := t.me(server, p.qport)) and m["state"] == "5" for p in who)
 
-    def type(self, p, text):
+    def type(self, p, text, times=5):
         numbers[p.qport] = numbers.get(p.qport, 0) + 1
-        for _ in range(5): p.sock.send(struct.pack("<IHBii", p.sequence, p.qport & 0xFFFF, p.server_id & 255, p.ack, p.reliable) + b"\0\x1a" + struct.pack("<i", numbers[p.qport]) + text.encode() + b"\0"); p.sequence += 1; time.sleep(.02)
-        self.run(.6)
+        for _ in range(times): p.sock.send(struct.pack("<IHBii", p.sequence, p.qport & 0xFFFF, p.server_id & 255, p.ack, p.reliable) + b"\0\x1a" + struct.pack("<i", numbers[p.qport]) + text.encode() + b"\0"); p.sequence += 1; time.sleep(.02)
+        if times > 1: self.run(.6)
 
     def told(self, map_name, who=None): return lambda: all(any(b"loadingnewmap\n" + map_name.encode() == x for x in p.log) for p in who or self)
 
@@ -102,8 +112,9 @@ def main():
         crowd.run(12); servers = json.load(urllib.request.urlopen(f"http://127.0.0.1:{1628 + t.ZOMBIES}/api/server", timeout=5)); seen = sorted(sorted(p["name"] for p in s["players"]) for s in servers); check(seen == [[], ["Tool0", "Tool1"], ["Tool0", "Tool1"]], f"IW4MAdmin shows them on their server and on the network {seen}")
 
     lines = log().count("\n")
-    for p in crowd: p.log.clear(); crowd.type(p, "server bravo")
-    crowd.run(4, crowd.told(MAPS["bravo"])); check(crowd.told(MAPS["bravo"])(), "/server has the client load the new map"); check(crowd.settle(BRAVO), "both in the game on bravo"); check(t.me(ALPHA, a.qport) is None, "alpha has let go")
+    for p in crowd: p.log.clear(); crowd.type(p, "server bravo", times=1)  # then not another word
+    crowd.freeze(9); check(crowd.told(MAPS["bravo"])(), "/server has the client load the new map")
+    here = [t.me(BRAVO, p.qport) for p in crowd]; check(all(m and int(m["state"]) >= 3 for m in here), "taking 9 seconds to load does not lose them their slot"); check(crowd.settle(BRAVO), "both in the game on bravo"); check(t.me(ALPHA, a.qport) is None, "alpha has let go")
     check(not [l for l in log().split("\n")[lines:] if re.search(r" [JQ];", l)], "moving is not logged as leaving or joining")
 
     for what, commands in ("restarted", [["restart", "-t", "10"]]), ("killed", [["kill"], ["start"]]):

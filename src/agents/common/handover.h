@@ -29,7 +29,8 @@ arrival arrivals[64];
 
 // The proxy may have given up on an import that ran late, leaving the player elsewhere.
 // Or it has died, and the next one will want to finish the move.
-constexpr int arrival_grace_ms = 6000;
+// Long, because a client says nothing at all while it loads a map: 7 seconds in Black Ops II on a good computer.
+constexpr int arrival_grace_ms = 45000;
 
 bool never_showed_up(int slot) {
     return arrivals[slot].pending &&
