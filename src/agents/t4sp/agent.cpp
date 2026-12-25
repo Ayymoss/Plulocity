@@ -1,5 +1,6 @@
 // Plulocity agent for World at War zombies servers.
 #include "console.h"
+#include "listing.h"
 #include "scripts.h"
 #include "startup.h"
 
@@ -10,6 +11,7 @@ struct agent final : agent_base {
         if (!start(i)) return;
         offer_console();
         offer_scripts();
+        if (!env("PLULOCITY_LISTING").empty()) offer_listing();
     }
 } instance;
 

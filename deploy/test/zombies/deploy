@@ -6,6 +6,7 @@ cd "$(dirname "$0")/.."
 . new/settings
 docker run --rm -u "$(id -u):$(id -g)" -v "$PWD/new/agents:/work" plulocity-re sh common/build.sh "$STACK_GAME" </dev/null
 cp new/{docker-compose.yml,settings,proxy.json,setup,start-server,query.py,iw4madmin-config} .
+for f in start-listing proxy-listed.json; do [ ! -f new/$f ] || cp new/$f .; done
 rm -rf tests proxy; mv new/integration tests; mv new/proxy proxy
 [ "${1:-}" != --probe ] || cp -r new/ApiProbe proxy/plugins/ApiProbe
 ./setup
