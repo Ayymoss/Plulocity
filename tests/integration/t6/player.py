@@ -15,5 +15,5 @@ def blob(qport, server_id, name, out=500, inc=900, emulated=True):
     identity = bytearray(LOGIN - NAME); identity[:len(name)] = name.encode(); struct.pack_into("<Q", identity, 0x55C0 - NAME, 10_000_000 + qport)
     stats = bytearray(SIZE - STATS); struct.pack_into("<iI", stats, 0x4E050 - STATS, -1, 0x1FF)  # all arrived
     for at in (0x4E070, 0x4E118): struct.pack_into("<Q", stats, at - STATS, 10_000_000 + qport)
-    body = struct.pack("<7i", out, inc, 0, qport, server_id, 10_000_000 + qport, 0) + struct.pack("<4sHxxiii", socket.inet_aton(GATEWAY), 9, 4, 4, 0) + bytes(connection) + bytes(identity) + bytes(stats)
+    body = struct.pack("<6i", out, inc, 0, qport, server_id, 0) + struct.pack("<4sHxxiii", socket.inet_aton(GATEWAY), 9, 4, 4, 0) + bytes(connection) + bytes(identity) + bytes(stats)
     body += bytes(-len(body) % 4); return struct.pack("<3i24s", 0x31433654, len(body) + 36, emulated, b"" if emulated else b"127.0.0.1:1") + body

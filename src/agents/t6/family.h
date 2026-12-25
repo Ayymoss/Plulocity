@@ -34,7 +34,8 @@ constexpr std::uint32_t entity = 0x558C;  // end of that block
 constexpr std::uint32_t name = 0x5590, clan = 0x55B0;
 constexpr std::uint32_t local_login = 0x55E0, last_packet_time = 0x55E4, last_connect_time = 0x55E8, next_snapshot_time = 0x55EC, last_snapshot = 0x55F0;
 constexpr std::uint32_t ping = 0x2F9F8, unsent_buffer = 0x2FA80, fragment_buffer = 0x3FA80;
-constexpr std::uint32_t guid = 0x40280, script_id = 0x40284, is_bot = 0x4028C, server_id = 0x40290;
+constexpr std::uint32_t guid = 0x55C0;  // the lower half of the account's id. The engine's own guid, at 0x40280, stays 0
+constexpr std::uint32_t script_id = 0x40284, is_bot = 0x4028C, server_id = 0x40290;
 constexpr std::uint32_t stats = 0x40298;  // with which parts have arrived, then the player's identity
 constexpr std::uint32_t voice_flag = 0x4E120;
 }  // namespace cl
@@ -127,7 +128,7 @@ constexpr std::uint32_t carried_magic = 0x31433654;  // "T6C1"
 
 // Everything the next server needs of this one.
 struct carried {
-    std::int32_t outgoing_sequence, incoming_sequence, dropped, qport, server_id, guid;
+    std::int32_t outgoing_sequence, incoming_sequence, dropped, qport, server_id;
     std::uint32_t old_client;  // where it was, as the commands in it point into it
     netadr remote;
     std::uint8_t connection[cl::entity - cl::userinfo];
@@ -143,7 +144,6 @@ inline void save(std::uint8_t* c, carried& p) {
     p.dropped = n.dropped;
     p.qport = n.qport;
     p.server_id = field<int>(c, cl::server_id);
-    p.guid = field<int>(c, cl::guid);
     p.old_client = reinterpret_cast<std::uint32_t>(c);
     p.remote = n.remote;
     std::memcpy(p.connection, c + cl::userinfo, sizeof p.connection);
@@ -169,7 +169,6 @@ inline const char* restore(int slot, const carried& p, const char* progress) {
         if (text) text += reinterpret_cast<std::uint32_t>(c) - p.old_client;
     }
     field<std::uint32_t>(c, cl::entity) = at<std::uint32_t>(where::entities) + slot * at<std::uint32_t>(where::entity_size);
-    field<int>(c, cl::guid) = p.guid;
 
     if (rescue)
         for (const auto offset : {cl::reliable_sequence, cl::reliable_acknowledge, cl::reliable_sent}) field<int>(c, offset) = last_command;
