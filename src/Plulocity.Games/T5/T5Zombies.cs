@@ -8,8 +8,8 @@ public sealed class T5Zombies : T5Game
     public override string Id => "t5sp";
     public override string Name => "Black Ops zombies";
 
-    // More than the 4 one server can have, as for World at War. The server browser has shown 8.
-    public override int ListedSlots => 16;
+    // Far more than one server can have, but Plutonium lists a whole network at up to this many.
+    public override int ListedSlots => 64;
 
     // Only multiplayer servers open a session with the online service for clients to greet.
     public override IEnvelope? NewEnvelope() => null;
