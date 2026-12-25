@@ -1,0 +1,44 @@
+// Plulocity agent for Call of Duty 4 with the CoD4x server, as a plugin of that.
+#define NOT_PLUTONIUM
+#include "console.h"
+#include "own_host.h"
+#include "scripts.h"
+#include "startup.h"
+
+namespace {
+
+struct logging final : pluto::logging {
+    void info(const char* message) override { Plugin_Printf("%s\n", message); }
+    void warn(const char* message) override { Plugin_PrintWarning("%s\n", message); }
+    void error(const char* message) override { Plugin_PrintError("%s\n", message); }
+};
+
+struct scripts final : pluto::gsc {
+    void add_method(const char* name, void (*callback)(pluto::entref)) override { Plugin_ScrAddMethod(name, reinterpret_cast<void (*)(int)>(reinterpret_cast<void*>(callback))); }  // the same four bytes
+    void add_function(const char* name, void (*callback)()) override { Plugin_ScrAddFunction(name, callback); }
+};
+
+own_host<logging, scripts> server;
+
+void on_typed(int slot) { if (!take_typed(slot)) ClientCommand(slot); }
+
+}  // namespace
+
+#define FROM_SERVER extern "C" __attribute__((visibility("default")))
+
+FROM_SERVER void OnInfoRequest(plugin_info* info) {
+    *info = {4, 0, 1, 0, "Plulocity agent", "Lets a Plulocity proxy move players between servers", ""};
+}
+
+FROM_SERVER int OnInit() {
+    if (!start(&server)) return -1;
+    not_now = engine::busy;
+    offer_console();
+    offer_scripts();
+    if (!engine::hook_commands(on_typed)) server.logging.warn("plulocity: players cannot type proxy commands");
+    return 0;
+}
+
+FROM_SERVER void OnFrame() { if (each_frame) each_frame(); }
+FROM_SERVER void OnSpawnServer() { engine::mark_map(); }
+FROM_SERVER void OnMessageSent(char* message, int slot, int*, int mode) { if (engine::say_listener) engine::say_listener(message, &slot, mode == 1); }

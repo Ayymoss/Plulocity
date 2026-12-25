@@ -51,7 +51,7 @@ bool start(pluto::iinterface* i) {
 
 }  // namespace
 
-#ifdef _WIN32  // on Plutonium
+#ifndef NOT_PLUTONIUM
 // The game's agent.cpp derives from this.
 struct agent_base : pluto::plugin {
     void destroy(unsigned) override {}

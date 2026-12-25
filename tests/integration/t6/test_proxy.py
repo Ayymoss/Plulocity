@@ -122,7 +122,7 @@ def main():
     check(crowd.settle(ALPHA), "back to a server they had left"); crowd.run(4)
 
     for p in crowd: p.log.clear()
-    docker("kill", f"{STACK}-alpha"); started = time.time(); crowd.run(8, crowd.told(MAPS["bravo"])); took = time.time() - started
+    docker("kill", f"{STACK}-alpha"); started = time.time(); crowd.run(t.NOTICED_WITHIN + 4, crowd.told(MAPS["bravo"])); took = time.time() - started
     check(crowd.told(MAPS["bravo"])(), f"alpha dies: told to load bravo after {took:.1f}s"); check(crowd.settle(BRAVO), "and in the game there"); docker("start", f"{STACK}-alpha")
     rows = [l for l in rcon(VIEW, "status").split("\n") if "Tool" in l]; slot = {r.split()[5].removesuffix("^7"): r.split()[0] for r in rows}
     # A server starting a new game cannot do it just then, and zombies may be, so ask again as an admin would.

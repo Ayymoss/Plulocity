@@ -16,6 +16,8 @@ MAPS = {"alpha": "mp_dome\nwar", "bravo": "mp_hardhat\nwar"}
 # From engine.h: where the blocks that move with a player begin and end, and what in them says that all statistics have arrived.
 USERINFO, CHALLENGE, ENTITY, NAME, TYPING, LOGIN, SCRIPT_ID, STATS, ARRIVED, XUID, STATS_END = 0x670, 0x20E88, 0x21428, 0x2142C, 0x21468, 0x41CA0, 0x41CB2, 0x41CBC, 0x452BE, 0x452C8, 0x452D0
 PIECE = 0x4DE
+COMMAND, LONG_COMMAND, MAP = 2, 3, 0  # what the parts of a server's message start with
+HOSTS = {}  # for servers that have their own address, by port
 OOB = b"\xff" * 4
 
 
@@ -54,7 +56,7 @@ class Player:
         s.reliable, s.commands, s.sent, s.server_ack = 0, {0: b""}, {0: b""}, 0  # what it has of the server's text commands, and has sent
         s.parts, s.states, s.log, s.packets, s.unreadable = {}, 0, [], 0, 0
 
-    def go(s, port): s.sock.connect(("127.0.0.1", port)); s.sock.setblocking(False)
+    def go(s, port): s.sock.connect(HOSTS.get(port, ("127.0.0.1", port))); s.sock.setblocking(False)
 
     def tick(s):
         w = Writer()
@@ -91,14 +93,14 @@ class Player:
         body = zlib.decompressobj().decompress(body) if first >> 31 else inflate(body)  # large ones are compressed the ordinary way
         while at < len(body):
             kind = body[at]; at += 1
-            if kind in (2, 3):  # a text command, or a long one with its length
+            if kind in (COMMAND, LONG_COMMAND):  # a text command, or a long one with its length
                 if at + 6 > len(body): return
                 number, = struct.unpack_from("<i", body, at); at += 4
-                if kind == 3: length, = struct.unpack_from("<H", body, at); text = b"Z"; at += 2 + length
+                if kind == LONG_COMMAND: length, = struct.unpack_from("<H", body, at); text = b"Z"; at += 2 + length
                 else: end = body.find(b"\0", at); text = body[at:end]; at = end + 1
                 if number == s.reliable + 1: s.reliable = number; s.commands[number] = text; s.commands.pop(number - 200, None)
                 elif number > s.reliable: s.unreadable += 1; s.log.append(b"missed a command")
-            elif kind == 0:  # everything about the map
+            elif kind == MAP:  # everything about the map
                 s.reliable, = struct.unpack_from("<i", body, at); s.commands.setdefault(s.reliable, b""); s.states += 1; s.log.append(f"map state of {len(message)} bytes".encode()); return
             else: return
 

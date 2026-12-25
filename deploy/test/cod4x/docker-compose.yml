@@ -1,0 +1,40 @@
+# Two Call of Duty 4 (CoD4x) servers for trying its agent. CoD4x cannot be told not to announce itself,
+# so their network has no way out. This machine reaches them at the addresses below, and nobody else can.
+# The first start needs the internet, to fetch CoD4x: comment out "internal" for that.
+name: plulocity-cod4
+
+x-cod4: &cod4
+  image: ghcr.io/ayymoss/plutainer:latest
+  restart: "no"
+  # Looking these up would only hold the server up.
+  extra_hosts: ["cod4master.cod4x.ovh:127.0.0.1", "cod4master.ax-servers.hu:127.0.0.1", "cod4master.activision.com:127.0.0.1"]
+
+services:
+  alpha:
+    <<: *cod4
+    container_name: plucod4-alpha
+    networks: { default: { ipv4_address: 172.16.253.11 } }
+    volumes: ["/opt/game-files/IW3ServerFiles:/home/plutainer/gamefiles:ro", "./alpha:/home/plutainer/app"]
+    environment: { PLUTAINER_GAME: cod4x, PLUTAINER_CONFIG_FILE: server.cfg, PLUTAINER_PORT: "28960", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLULOCITY_AGENT_PORT: "28970", PLULOCITY_SERVER_NUMBER: "1", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
+
+  bravo:
+    <<: *cod4
+    container_name: plucod4-bravo
+    networks: { default: { ipv4_address: 172.16.253.12 } }
+    volumes: ["/opt/game-files/IW3ServerFiles:/home/plutainer/gamefiles:ro", "./bravo:/home/plutainer/app"]
+    environment: { PLUTAINER_GAME: cod4x, PLUTAINER_CONFIG_FILE: server.cfg, PLUTAINER_PORT: "28960", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLULOCITY_AGENT_PORT: "28970", PLULOCITY_SERVER_NUMBER: "2", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
+
+  # Give it a build of the proxy in ./proxy.
+  proxy:
+    image: mcr.microsoft.com/dotnet/runtime:11.0
+    container_name: plucod4-proxy
+    user: "1000:1000"
+    restart: "no"
+    network_mode: host
+    working_dir: /proxy
+    environment: { PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}", PLULOCITY_ADMIN_PASSWORD: "${RCON_PASSWORD:?}" }
+    command: ["dotnet", "Plulocity.Proxy.dll", "/config/${PROXY_CONFIG:-proxy.json}"]
+    volumes: ["./proxy:/proxy:ro", "./config:/config", "./admin:/admin"]
+
+networks:
+  default: { internal: true, ipam: { config: [{ subnet: 172.16.253.0/24, gateway: 172.16.253.1 }] } }

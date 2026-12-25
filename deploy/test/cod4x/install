@@ -1,0 +1,31 @@
+#!/bin/bash
+# Puts a build on the CoD4x test stack and starts it, run on the test machine in the stack's folder:
+#   install FOLDER_WITH_agents,_proxy,_ApiProbe_AND_api_probe.gsc
+set -euo pipefail
+from=$1
+change() { sudo sed -i -E "/^set $2 /Id" "$1/configs/server.cfg"; echo "set $2 $3" | sudo tee -a "$1/configs/server.cfg" >/dev/null; }
+docker compose stop -t 1 proxy alpha bravo 2>/dev/null
+sudo test -d bravo/runtime || sudo cp -a alpha bravo
+for s in alpha bravo; do
+  game=$s/runtime/gamefiles
+  sudo install -D -o 1000 -g 1000 "$from/agents/cod4x/plulocity-agent.so" $game/plugins/plulocity-agent.so
+  sudo sed -i -E '/^loadPlugin plulocity/Id' $s/configs/server.cfg; echo 'loadPlugin plulocity-agent' | sudo tee -a $s/configs/server.cfg >/dev/null
+  change $s sv_hostname "\"Plulocity test $s\""
+  # Emulated players never pick a class, for which the game kicks people.
+  change $s scr_kick_time 100000; change $s scr_kick_mintime 100000
+  # The game has no folder of scripts that always run, so its first script is replaced by itself plus a line.
+  sudo python3 - $game/main "$from/api_probe.gsc" <<'P'
+import os, re, sys, zlib
+main, probe = sys.argv[1:]; folder = main + "/maps/mp/gametypes"; os.makedirs(folder, exist_ok=True)
+data = zlib.decompressobj().decompress(open("/opt/game-files/IW3ServerFiles/zone/english/common_mp.ff", "rb").read()[12:])
+at = data.index(b"maps/mp/gametypes/_callbacksetup.gsc\0"); start = data.index(b"\0", at) + 1; text = data[start:data.index(b"\0", start)].decode("latin-1")
+text, n = re.subn(r"(CodeCallback_StartGameType\(\)\s*\{)", r"\1\n\tthread maps\\mp\\gametypes\\api_probe::init();\n", text, count=1); assert n == 1
+open(folder + "/_callbacksetup.gsx", "w").write(text); open(folder + "/api_probe.gsx", "w").write(open(probe).read())
+P
+  sudo chown -R 1000:1000 $game/main
+done
+change alpha sv_mapRotation '"gametype war map mp_crash"'; change bravo sv_mapRotation '"gametype war map mp_strike"'
+sudo install -d -o 1000 -g 1000 config config/state admin; sudo install -o 1000 -g 1000 "$from/proxy.json" config/
+rm -rf ./proxy; cp -r "$from/proxy" proxy; cp -r "$from/ApiProbe" proxy/plugins/
+docker compose up -d --force-recreate alpha bravo proxy 2>&1 | grep -iE error || true
+for i in $(seq 40); do n=0; for s in alpha bravo; do docker logs plucod4-$s 2>&1 | grep -q "usage conditions" && n=$((n+1)); done; [ $n = 2 ] && break; sleep 1; done; sleep 4

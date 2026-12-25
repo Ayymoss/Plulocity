@@ -1,0 +1,11 @@
+{
+  "game": "cod4x",
+  "listen": "0.0.0.0:30250",
+  "admin": "127.0.0.1:30251",
+  "default": "alpha",
+  "adminView": { "listen": "172.16.253.1:30252", "name": "Call of Duty 4 Test Network", "log": "/admin/games_mp.log" },
+  "servers": {
+    "alpha": { "game": "172.16.253.11:28960", "agent": "172.16.253.11:28970" },
+    "bravo": { "game": "172.16.253.12:28960", "agent": "172.16.253.12:28970" }
+  }
+}
