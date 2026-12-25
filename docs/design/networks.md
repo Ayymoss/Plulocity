@@ -101,5 +101,6 @@ All of it is within one network. What a hub leads to shares that network's listi
 ## Not decided
 
 - **Lists of CoD4x, IW4x and Black Ops III.** If a list remembers where an announcement came from, the proxy may have to announce the network itself. For CoD4x it would then need the token, by the name of an environment variable.
+- **Where players go when their server dies.** Today that is the default server, then any other that takes them, unless a plugin answers `ChoosingRescue`. That is an assumption, and which server is right depends on the game mode: someone from a Search and Destroy server may not want to end up in Gun Game. It could be said per network, such as `"rescue": ["hub", "nuke1"]` tried in that order, perhaps with a way to spread people over several. Or per server, or left to a plugin.
 - **Passwords.** The agents' secret and the password of the admin view are one each for the whole proxy today. The view's should probably be per network.
 - **Adding and removing networks while the proxy runs.** Not at first.
