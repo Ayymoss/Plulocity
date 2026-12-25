@@ -52,7 +52,7 @@ It is an early prototype, but the hard part, moving a live player between server
 | World at War multiplayer | The most complete. Moving, crash rescue, updates without dropping players, the plugin API and IW4MAdmin all work |
 | Black Ops multiplayer | A real player has joined, moved between servers, stayed on through proxy restarts, been moved off a server that went down, and seen the network in the public list. Script messages and admin tools work with emulated players |
 | World at War zombies | Moving mid-round and crash rescue work with emulated players. Real players are next |
-| Black Ops II multiplayer and zombies | Everything but the public listing works with emulated players. No real player has tried it yet |
+| Black Ops II multiplayer and zombies | Everything works with emulated players, and the public listing in a test without a way out. No real player has tried it yet |
 | Black Ops zombies, Modern Warfare 3 | Planned. We do not know their limits yet |
 
 CoD4x, IW4x and BOIII are on the list after that.
