@@ -96,7 +96,8 @@ inline std::string player_id(std::uint8_t* c) {
     return id && *id ? id : "0";
 }
 
-constexpr const char* home_path_dvar = "fs_homepath";  // where it keeps its logs
+constexpr const char* home_path_dvar = "fs_homepath";
+constexpr const char* log_folder = "main";  // where it keeps its logs without a mod
 
 inline int argc() { return SV_Cmd_Argc(); }
 inline const char* argv(int n) { return n < argc() ? SV_Cmd_Argv(n) : ""; }

@@ -7,7 +7,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 set -a; . ./.env; set +a
 admin() { exec 3<>/dev/tcp/127.0.0.1/$((28951 + ${STACK_OFFSET:-0})); echo "$1" >&3; head -1 <&3; exec 3<&-; }
-docker run --rm -u "$(id -u):$(id -g)" -v "$PWD/agent:/work" plulocity-re sh common/build.sh t4 </dev/null >/dev/null
+docker run --rm -u "$(id -u):$(id -g)" -v "$PWD/agent:/work" plulocity-build sh /work/common/build.sh t4 </dev/null >/dev/null
 update() { sudo install -o 1000 -g 1000 agent/t4/plulocity-agent.dll "$1/runtime/plutonium/plugins/"; ./start-server "$1" </dev/null; }
 if [ "${1:-}" = --all-at-once ]; then
   for s in alpha bravo charlie; do update $s & done; wait; exit

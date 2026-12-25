@@ -1,0 +1,3 @@
+LIBRARY powrprof
+EXPORTS
+  CallNtPowerInformation = agent_power_information

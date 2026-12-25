@@ -8,14 +8,17 @@ All in `namespace engine`, for one exact game binary. T4 passes some arguments i
 | `cs_free`, `cs_zombie`, `cs_connected`, `cs_loading`, `cs_active` | Client states, ascending |
 | `client(n)`, `slot_of(c)`, `field<T>(c, offset)`, `chan(c)` | A player's structure and its connection: `qport`, `remote`, `unsent_fragments`, the sequences |
 | `cl::` | Offsets the shared code reads: `state`, `name`, `ping`, `server_id`, the `reliable_`, `_acknowledge`, `gamestate_message` and `_time` ones |
-| `max_clients()`, `running()`, `is_bot(c)`, `is_person(c)`, `player_id(c)`, `time()`, `server_id()`, `map_name()`, `gametype()`, `score(n)`, `in_intermission(n)` | The server |
+| `max_clients()`, `running()`, `maps_played()`, `is_bot(c)`, `is_person(c)`, `player_id(c)`, `time()`, `server_id()`, `map_name()`, `gametype()`, `score(n)`, `in_intermission(n)` | The server |
 | `drop_client`, `userinfo_changed`, `send_map_state`, `execute_client_message`, `print` | Engine functions |
 | `carried`, `carried_magic`, `save(c, p)`, `restore(slot, p, progress)` | What moves with a player. `restore` follows the engine's own connect path from where the login has been accepted. Change the magic with the layout |
+| `use_number(n)` | Marks the ids of this server's maps, so that no two servers share one |
 | `hook_messages`, `hook_status_addresses`, `netadr`, `address_text` | Where to step in |
 
 Two builds of one engine, such as multiplayer and zombies, can share most of this: `t4/family.h` and `t5/family.h` have everything but the addresses, offsets and a few steps.
 
-Then an `agent.cpp` derived from `agent_base` calls `start` and adds what the game has: `offer_console` (needs `hook_chat`, `argc`, `argv`, `dvar_text`, `home_path_dvar`), `offer_scripts` (needs `script_argument`, `script_return`).
+Then an `agent.cpp` derived from `agent_base` calls `start` and adds what the game has: `offer_console` (needs `hook_chat`, `argc`, `argv`, `dvar_text`, `home_path_dvar`, `log_folder`), `offer_scripts` (needs `script_argument`, `script_return`).
+
+An agent can set `not_now` to say why a player cannot be handed over at the moment, if the game has reasons of its own.
 
 ## Finding things
 

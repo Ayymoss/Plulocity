@@ -51,9 +51,8 @@ It is an early prototype, but the hard part, moving a live player between server
 |---|---|
 | World at War multiplayer | The most complete. Moving, crash rescue, updates without dropping players, the plugin API and IW4MAdmin all work |
 | World at War zombies, Black Ops and Black Ops II, multiplayer and zombies | A real player has joined each from the public server list, moved between servers, stayed on through proxy restarts and been moved off a server that crashed. The list showed the whole network as one entry. Script messages and admin tools have only been tried with emulated players |
-| Modern Warfare 3 | Planned. We do not know its limits yet |
-
-CoD4x, IW4x and BOIII are on the list after that.
+| Modern Warfare 3 | Works with emulated players on real servers. No real player has tried it |
+| Call of Duty 4 with CoD4x, Modern Warfare 2 with IW4x | The same. These are not Plutonium's, and their servers are open source |
 
 - A move pauses the player for about 50 milliseconds. The rest is their own loading screen.
 - We have run 90 emulated players through one proxy, and moved them between servers in bulk, without losing one or adding a delay we could measure.
@@ -67,7 +66,7 @@ CoD4x, IW4x and BOIII are on the list after that.
 2. To move them, a small plugin in their server hands over their connection and what the server knows about them, and the same plugin in the next server takes them in.
 3. The proxy sends their game the ordinary "loading new map" message, and passes their traffic to the new server from then on.
 
-The server plugin is built on Plutonium's plugin SDK. The SDK does not cover handing a connection over, so it also calls and hooks functions in the game, and a few of Plutonium's. It is tied to exact versions.
+On Plutonium, the server plugin is built on its plugin SDK. The SDK does not cover handing a connection over, so it also calls and hooks functions in the game, and a few of Plutonium's. It is tied to exact versions.
 
 ## What touches Plutonium's rules
 

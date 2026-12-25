@@ -80,7 +80,7 @@ reply roster(const request&) {
         // No ping has been measured until the first exchanges are done.
         const int ping = engine::field<int>(c, engine::cl::ping);
         char numbers[160];
-        std::snprintf(numbers, sizeof numbers, "%.40s %d %d %d %d %d %s ", engine::player_id(c).c_str(), ping < 0 || ping > 999 ? 0 : ping, engine::chan(c).qport, synthetic[i], engine::score(i),
+        std::snprintf(numbers, sizeof numbers, "%.40s %d %d %d %d %d %.31s ", engine::player_id(c).c_str(), ping < 0 || ping > 999 ? 0 : ping, engine::chan(c).qport, synthetic[i], engine::score(i),
                       arrivals[i].pending, real_address[i][0] ? real_address[i] : "-");
         const auto line = std::string(numbers) + reinterpret_cast<const char*>(c + engine::cl::name) + "\n";
         r.payload.insert(r.payload.end(), line.begin(), line.end());

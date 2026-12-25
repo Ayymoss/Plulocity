@@ -57,7 +57,8 @@ inline bool is_bot(std::uint8_t* c) { return field<int>(c, cl::is_bot) != 0; }
 inline bool is_person(std::uint8_t* c) { return !is_bot(c); }
 inline std::string player_id(std::uint8_t* c) { return std::to_string(field<int>(c, cl::guid)); }
 
-constexpr const char* home_path_dvar = "fs_localAppData";  // where it keeps its logs
+constexpr const char* home_path_dvar = "fs_localAppData";
+constexpr const char* log_folder = "main";  // where it keeps its logs without a mod
 
 inline int max_clients() { return at<dvar*>(address::sv_maxclients)->current.integer; }
 inline bool running() { return at<dvar*>(address::sv_running) && at<dvar*>(address::sv_running)->current.enabled; }

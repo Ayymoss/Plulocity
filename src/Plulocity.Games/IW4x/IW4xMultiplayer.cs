@@ -1,0 +1,18 @@
+using Plulocity.Core.Games;
+using Plulocity.Games.IW5;
+using Plulocity.Games.Quake3;
+
+namespace Plulocity.Games.IW4x;
+
+/// <summary>Modern Warfare 2 multiplayer with IW4x. Its agent is in <c>src/agents/iw4x</c>.</summary>
+public sealed class IW4xMultiplayer : InfinityWardGame
+{
+    public override string Id => "iw4x";
+    public override string Name => "Modern Warfare 2 (IW4x)";
+
+    // How its server list takes a network has not been tried.
+    public override int ListedSlots => 64;
+
+    public override IAdminProtocol Admin { get; } = new IW4xAdmin();
+    public override IStatusProtocol Status { get; } = new Quake3Status();
+}

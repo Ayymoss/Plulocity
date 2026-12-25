@@ -59,7 +59,8 @@ inline bool is_bot(std::uint8_t* c) { return field<int>(c, cl::is_bot) != 0; }
 inline bool is_person(std::uint8_t* c) { return !is_bot(c) && chan(c).remote.bytes[0] != 0; }
 inline std::string player_id(std::uint8_t* c) { return std::to_string(field<int>(c, cl::guid)); }
 
-constexpr const char* home_path_dvar = "fs_homepath";  // where it keeps its logs
+constexpr const char* home_path_dvar = "fs_homepath";
+constexpr const char* log_folder = "main";  // where it keeps its logs without a mod
 
 inline int argc() { return at<std::int32_t>(address::command_argc + at<std::int32_t>(address::command_nesting) * 4); }
 inline const char* argv(int n) { return n < argc() ? at<const char**>(address::command_argv + at<std::int32_t>(address::command_nesting) * 4)[n] : ""; }

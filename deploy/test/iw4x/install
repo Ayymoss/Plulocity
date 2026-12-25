@@ -1,0 +1,22 @@
+#!/bin/bash
+# Puts a build on the IW4x test stack and starts it, run on the test machine in the stack's folder:
+#   install FOLDER_WITH_agents,_proxy,_ApiProbe_AND_api_probe.gsc
+set -euo pipefail
+from=$1
+change() { sudo sed -i -E "/^(set|seta) $2 /Id" "$1/configs/server.cfg"; echo "set $2 $3" | sudo tee -a "$1/configs/server.cfg" >/dev/null; }
+docker compose stop -t 1 proxy alpha bravo 2>/dev/null
+sudo test -d bravo/runtime || sudo cp -a alpha bravo
+for s in alpha bravo; do
+  game=$s/runtime/gamefiles
+  sudo install -o 1000 -g 1000 "$from/agents/iw4x/powrprof.dll" $game/powrprof.dll
+  sudo install -d -o 1000 -g 1000 $game/userraw/scripts; sudo install -o 1000 -g 1000 "$from/api_probe.gsc" $game/userraw/scripts/api_probe.gsc
+  change $s sv_hostname "\"Plulocity test $s\""
+  # Emulated players never pick a class, for which the game kicks people.
+  change $s scr_kick_time 100000; change $s scr_kick_mintime 100000
+  sudo sed -i -E 's#^addMap #// addMap #' $s/configs/server.cfg  # these come before sv_mapRotation
+done
+change alpha sv_mapRotation '"gametype war map mp_rust"'; change bravo sv_mapRotation '"gametype war map mp_terminal"'
+sudo install -d -o 1000 -g 1000 config config/state admin; sudo install -o 1000 -g 1000 "$from/proxy.json" config/
+rm -rf ./proxy; cp -r "$from/proxy" proxy; cp -r "$from/ApiProbe" proxy/plugins/
+docker compose up -d --force-recreate alpha bravo proxy 2>&1 | grep -iE error || true
+for i in $(seq 60); do n=0; for s in alpha bravo; do docker logs pluiw4-$s 2>&1 | grep -q "agent ready" && n=$((n+1)); done; [ $n = 2 ] && break; sleep 1; done; sleep 9

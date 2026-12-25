@@ -33,9 +33,9 @@ reply read_log(const request& r) {
     const std::string& from = r.arg;
     constexpr long long max_read = 256 * 1024;
     const std::string mod = engine::dvar_text("fs_game");
-    const std::string home = engine::dvar_text(engine::home_path_dvar), name = engine::dvar_text("g_log"), path = home + separator + (mod.empty() ? "main" : mod) + separator + name;
-    std::FILE* file = std::fopen(path.c_str(), "rb");
-    if (!file) file = std::fopen((home + separator + name).c_str(), "rb");  // Modern Warfare 3 has no folder in between
+    const std::string home = engine::dvar_text(engine::home_path_dvar), name = separator + std::string(engine::dvar_text("g_log")), path = home + separator + engine::log_folder + name;
+    std::FILE* file = mod.empty() ? nullptr : std::fopen((home + separator + mod + name).c_str(), "rb");
+    if (!file) file = std::fopen(path.c_str(), "rb");
     if (!file) return fail("no game log at " + path);
     std::fseek(file, 0, SEEK_END);
     const long long size = std::ftell(file);

@@ -1,0 +1,39 @@
+# Setting up each game
+
+Every server behind the proxy runs the agent, with these in its environment:
+
+| | |
+|---|---|
+| `PLULOCITY_AGENT_PORT` | Where the agent listens. Only the proxy may reach it |
+| `PLULOCITY_SECRET` | The same for the proxy and all its servers |
+| `PLULOCITY_SERVER_NUMBER` | 0 to 15, different for each server |
+
+`game` in `proxy.json` says which game it is. Build an agent with `src/agents/common/build.sh`, in the image from `tools/agent-builder`.
+
+| Game | `game` | Agent | Goes in |
+|---|---|---|---|
+| World at War | `t4mp`, `t4sp` | `t4`, `t4sp` | `plugins` of Plutonium |
+| Black Ops | `t5mp`, `t5sp` | `t5`, `t5sp` | the same |
+| Black Ops II | `t6mp`, `t6zm` | `t6`, `t6zm` | the same |
+| Modern Warfare 3 | `iw5mp` | `iw5` | the same |
+| CoD4x | `cod4x` | `cod4x` | `plugins` next to the server. Add `loadPlugin plulocity-agent` to its settings |
+| IW4x | `iw4x` | `iw4x` | next to `iw4x.exe`, as `powrprof.dll` |
+
+`deploy/test` has a complete example for each.
+
+## CoD4x
+
+- For the server's version 1154 on Linux, 32-bit.
+- The agent is a CoD4x plugin, and calls many functions of the server that its plugin interface does not offer. CoD4x is under the AGPL, so look at what that asks of you before handing the agent out.
+- Its own bans go by address too. See [Using IW4MAdmin](iw4madmin.md).
+
+## IW4x
+
+- For the 64-bit `iw4x.exe` with revision r5562. Another `iw4x.dll` should do, as long as the program is the same; the agent checks that.
+- On Wine, also set `WINEDLLOVERRIDES=powrprof=n,b`.
+- `powrprof.dll` is a Windows library the game only asks for the processor's speed. The agent does nothing without the environment above, so it does no harm in a player's own game.
+- Its own bans go by address too.
+
+## Servers with their own address
+
+If a server and its address disappear together, as a container on its own network does, the proxy only notices when it has heard nothing for 8 seconds. On an address that stays, it takes about one.

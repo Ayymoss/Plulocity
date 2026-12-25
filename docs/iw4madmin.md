@@ -19,6 +19,10 @@ Set it up as if there were no proxy. Each server needs an RCON password, and IW4
 
 **Black Ops and Black Ops II** servers only answer admin tools at addresses they are told of. Give IW4MAdmin a fixed address and name it in each server's `PLUTAINER_RCON_WHITELIST`, as `deploy/test/t5/docker-compose.yml` does.
 
+**CoD4x and IW4x** servers have their own bans, which also ban the address a player comes from. Behind the proxy that is the proxy's, so one such ban keeps everybody out. Ban with IW4MAdmin instead, which goes by the player's id.
+
+For Modern Warfare 3, CoD4x and IW4x this has only been tried with emulated players: who is on, on which server, and chat. Not bans.
+
 ## Watching the network
 
 Add this to `proxy.json` and set `PLULOCITY_ADMIN_PASSWORD`:
@@ -27,7 +31,7 @@ Add this to `proxy.json` and set `PLULOCITY_ADMIN_PASSWORD`:
 "adminView": { "listen": "172.31.0.1:28952", "name": "My Network", "log": "/admin/games_mp.log" }
 ```
 
-Then add one server in IW4MAdmin with that address and password, `ManualLogPath` set to that log, and the parser for your game: `Plutonium T4 MP Parser`, `Plutonium T5 Parser (2025)` or `Plutonium T6 Parser (2024)`. No RCON or log access to the servers behind the proxy is needed.
+Then add one server in IW4MAdmin with that address and password, `ManualLogPath` set to that log, and the parser for your game: `Plutonium T4 MP Parser`, `Plutonium T5 Parser (2025)`, `Plutonium T6 Parser (2024)`, `Plutonium IW5 Parser`, `CoD4x Parser` or `IW4x Parser`. No RCON or log access to the servers behind the proxy is needed.
 
 - Anyone with the password can kick players and message the whole network. Keep the address private.
 - The proxy only appends to the log. Rotate it as you would a game server's, by emptying it in place.
