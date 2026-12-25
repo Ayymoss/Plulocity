@@ -258,6 +258,17 @@ internal sealed partial class Switcher(IGame game, Relay relay, EventBus events,
         relay.Inject(session, game.ChangeMap(level));
     }
 
+    /// <summary>For someone whose server started its next game before they were in. It holds that back until told.</summary>
+    public async Task AnnounceMapAsync(Session session, string level, CancellationToken ct)
+    {
+        var server = session.Server;
+        relay.Inject(session, game.ChangeMap(level));
+        LogMapStarted(session.Id, server);
+        await server.Agent.SendAsync("announced", ct, session.ConnectionId!.Value.ToString(CultureInfo.InvariantCulture));
+    }
+
+    [LoggerMessage(LogLevel.Information, "{Server} started its next game while #{Session} was on their way in")]
+    private partial void LogMapStarted(int session, GameServer server);
     [LoggerMessage(LogLevel.Information, "#{Session} was being moved {Source} -> {Target}, and now has been")]
     private partial void LogFinished(int session, GameServer source, GameServer target);
     [LoggerMessage(LogLevel.Information, "#{Session} rescued from {Source} to {Target}")]

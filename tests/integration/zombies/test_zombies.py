@@ -1,9 +1,10 @@
-"""World at War zombies through the proxy, on the deploy/test/t4zm stack: test_zombies.py [move] [full] [chat] [restart] [over] [crash]
+"""World at War zombies through the proxy, on the deploy/test/t4zm stack: test_zombies.py [move] [full] [chat] [restart] [over] [starting] [crash]
 
 "chat" needs ApiProbe in the proxy. "crash" kills the nacht container and starts it again afterwards.
 """
-import random, re, subprocess, sys, threading, time
-from stack import AGENT, GATEWAY, PREFIX, PROXY
+import os, random, re, subprocess, sys, threading, time
+from rcon import rcon
+from stack import AGENT, GAME, GATEWAY, PREFIX, PROXY
 from bot_player import Bot, Crowd, ask, blob, slots
 
 MAP = {"derriese": "nazi_zombie_factory", "nacht": "nazi_zombie_prototype"}
@@ -16,6 +17,8 @@ def people(server):
     """id -> (player id, name), as the server knows them."""
     ok, _, lines = ask(AGENT[server], "roster")
     return {int(f[2]): (int(f[0]), f[7]) for f in (l.split(" ", 7) for l in lines.decode("latin-1").splitlines())} if ok else {}
+
+def server_of(b): return next((s for s in AGENT if slots(AGENT[s]).get(b.qport, 0) > 1), None)
 
 def said(b): return [c[2:].decode('latin-1').strip('" ') for c in b.commands.values() if c[:2] == b"e " and len(c) > 4]
 
@@ -51,7 +54,7 @@ def leave():
             try: ask(a, "release", str(b.qport))
             except OSError: pass
 
-cases = sys.argv[1:] or ["move", "full", "chat", "restart", "over", "crash"]
+cases = sys.argv[1:] or ["move", "full", "chat", "restart", "over", "starting", "crash"]
 try:
     if "move" in cases:
         first, second, third = everyone = join(3)
@@ -62,6 +65,8 @@ try:
         took = move([second, third], "nacht"); report("friends follow into a game under way", everyone, "nacht", took=took)
         took = move(everyone, "derriese"); report("everyone back at once", everyone, "derriese", took=took)
         for i in range(6): last = "nacht" if i % 2 == 0 else "derriese"; move(everyone, last)
+        crowd.run(3)  # a game may have started over under them, and nobody is let go while loading that
+        if late := [b for b in everyone if server_of(b) != last]: move(late, last)
         report("six more moves", everyone, last)
         leave(); crowd.bots.clear(); base += 100; time.sleep(3)
     if "full" in cases:
@@ -99,6 +104,16 @@ try:
         report("they are in it", [second], "derriese")
         report("the one who left is unaffected", [first], "nacht")
         leave(); crowd.bots.clear(); base += 100; time.sleep(3)
+    if "starting" in cases:
+        # A new game can start at any point of someone's way in: before they have any of the old one, part of it, or all.
+        for late in map(int, os.environ.get("LATE_MS", "0 10 30 60 100 200 400 800").split()):
+            [one] = join(1); one.surprises, one.before, one.longest_gap = 0, one.maps, 0; one.say_command("server nacht")
+            crowd.run(5, lambda: slots(AGENT["nacht"]).get(one.qport, 0) > 1); crowd.run(late / 1000)
+            job = threading.Thread(target=lambda: rcon(GAME["nacht"], "map_rotate")); job.start()
+            crowd.run(7); job.join()
+            report(f"a new game starts {late} ms after they arrive", [one], "nacht", maps=one.maps - one.before, unexpected=one.surprises)
+            check("and they were told of every map", not one.surprises)
+            leave(); crowd.bots.clear(); base += 100; time.sleep(1)
     if "crash" in cases:
         everyone = join(4); move(everyone, "nacht"); report("four players on nacht", everyone, "nacht")
         for b in everyone: b.before = b.maps; b.longest_gap = 0

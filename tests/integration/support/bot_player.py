@@ -107,6 +107,7 @@ class Bot:
         self.server_ack = 0
         self.feed = None               # set while in a map
         self.map, self.maps, self.dead = None, 0, None
+        self.surprises = 0             # maps it was not told to expect, which a real client does not survive
         self.parts, self.last_packet, self.longest_gap, self.errors = {}, time.time(), 0, []
 
     def say_command(self, text):
@@ -194,7 +195,8 @@ class Bot:
                     if line[:1] == b"w": self.dead = "kicked: " + line.decode("latin-1")
                 elif number > self.reliable: self.errors.append("missed a command")
             elif op == 1:
-                if not whole: return self.message(seq, message, whole=True)  # a game starting over is not always announced
+                if not whole: return self.message(seq, message, whole=True)
+                self.surprises += self.feed is not None
                 rest = bytes(stream)
                 found = WIRE.mapstate_tail.search(rest, max(0, len(rest) - 90))
                 ident = re.search(rb"sv_serverId\\+(\d+)", rest, re.I)

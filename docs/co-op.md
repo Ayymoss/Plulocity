@@ -10,7 +10,7 @@ What is different from multiplayer when moving players between co-op servers. Fo
 | **Arriving in a game under way** | You spectate until the round ends, then spawn. That is the game's own rule. Emulated players have only been seen spectating |
 | **Points, weapons, perks** | Do not come along. Each game starts you at 500 points |
 | **Leaving** | If nobody left behind is alive, only spectators or players who are down, the game ends for them. They stay connected and a new game starts about 20 seconds later |
-| **Going back** | An emptied server also resets after about 20 seconds. Return sooner and you see the end of the old game first |
+| **Going back** | An emptied server also resets after about 20 seconds. Return sooner and you see the end of the old game first. Arriving in the very moment it resets works too: the agent holds the new game back until the proxy has announced it |
 | **Pausing** | Never happens on a dedicated server: the engine pauses only if every player is on the server's own machine |
 | **A server dies** | Its players are moved like anywhere else, but into whatever game the other server is running |
 

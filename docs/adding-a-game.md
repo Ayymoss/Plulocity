@@ -35,11 +35,12 @@ It listens on a TCP port, for one request per connection:
 | Command | Argument | Answer |
 |---|---|---|
 | `roster` | | Text: `<slots> <start stamp> <map> <mode> <match number> <1 if over> <free slots> <bots>`. Payload, a line per player: `<player id> <ping> <id> <1 if emulated> <score> <1 if not here yet> <real address or -> <name>` |
-| `events` | | What happened since the last time, a line each: `<id> <command> <arguments>` for a typed command, `! <id> all\|team <text>` for chat, `@ <id or -> <channel> <text>` from a script |
+| `events` | | What happened since the last time, a line each: `<id> <command> <arguments>` for a typed command, `! <id> all\|team <text>` for chat, `@ <id or -> <channel> <text>` from a script, `> <id> <level>` for someone on their way in when the next game started |
 | `export` | `<id>` | Payload: everything the next server needs. Only read by the same game's agent. Refused while the player loads |
 | `import` | `-`, or for a rescue what `IProgress.Describe` gave | Takes the payload in. Text: passed to `IGame.ChangeMap` |
 | `release` | `<id>` | Forgets a player who has moved on |
 | `arrival` | `<id>` | Text: what `import` answered, for someone still on their way in. Refused for anyone else |
+| `announced` | `<id>` | They have been told to expect the map in the `>` event. The agent holds it back until then, or for 1.5 seconds |
 | `kick` | `<id>` | Removes a player. Payload: the reason |
 | `tell` | `<id>` | Shows a player the payload. Refused while they load |
 | `address` | `<id>,<address>:<port>` | Where a player really connects from |

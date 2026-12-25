@@ -9,7 +9,7 @@ using Plulocity.Api;
 namespace Plulocity.Core.Plugins;
 
 /// <summary>Watches each server's health, and runs the commands its players type.</summary>
-internal sealed partial class Commands(Relay relay, ServerRegistry servers, EventBus events, ILogger<Commands> log) : BackgroundService
+internal sealed partial class Commands(Relay relay, ServerRegistry servers, Switcher switcher, EventBus events, ILogger<Commands> log) : BackgroundService
 {
     private sealed record Command(string Plugin, string Description, string? Permission, Func<CommandCall, CancellationToken, ValueTask> Run);
     private readonly ConcurrentDictionary<string, Command> _commands = new(StringComparer.OrdinalIgnoreCase);
@@ -49,6 +49,12 @@ internal sealed partial class Commands(Relay relay, ServerRegistry servers, Even
             // Not awaited: one player's slow command must not hold up everyone else's.
             foreach (var line in Encoding.Latin1.GetString(typed).Split('\n', StringSplitOptions.RemoveEmptyEntries))
             {
+                // "> connection-id level": the server started another game while they were on their way in
+                if (line.Split(' ', 3) is [">", var arriving, var level])
+                {
+                    if (long.TryParse(arriving, CultureInfo.InvariantCulture, out var id) && relay.Find(server, id) is { } session) await switcher.AnnounceMapAsync(session, level, ct);
+                    continue;
+                }
                 // "@ connection-id-or-dash channel text" is from a script, "! connection-id all-or-team text" is chat
                 if (line.Split(' ', 4) is [("@" or "!") and var mark, var about, var kind, var text])
                     messages[about] = PublishAsync(messages.GetValueOrDefault(about, Task.CompletedTask), server, about,
