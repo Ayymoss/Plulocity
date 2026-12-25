@@ -40,7 +40,7 @@ class Player:
         s.reliable, s.commands, s.sent, s.server_ack = 0, {0: b""}, {0: b""}, 0  # what it has of the server's text commands, and has sent
         s.parts, s.states, s.log, s.packets, s.unreadable = {}, 0, [], 0, 0
         s.feed, s.told, s.surprises, s.map_id, s.config = None, None, 0, None, 0; s.clock, s.clock_at = 0, time.time()  # the server's, from what it sends
-        s.next_piece, s.pieces, s.stream, s.to_send, s.confirmed = 0, {}, b"", [], 0  # the second channel
+        s.steam, s.next_piece, s.pieces, s.stream, s.to_send, s.confirmed = [], 0, {}, b"", [], 0  # the second channel
 
     def go(s, port): s.sock.connect((SERVERS[port + 10], 28960) if port + 10 in SERVERS else ("127.0.0.1", port)); s.sock.setblocking(False)
 
@@ -93,6 +93,7 @@ class Player:
     def large(s, body):
         kind, = struct.unpack_from("<i", body)
         if kind == 9: s.to_send.append(struct.pack("<iiB", 5, 9, 0))  # statistics: it has none
+        if kind == 8 and body[12:16] == bytes(4): s.steam.append(body[16:].split(b"\0")[0])  # what to do about Steam. It has none, so the servers must not either
         if kind != 1: return
         s.reliable, = struct.unpack_from("<i", body, 5); s.commands.setdefault(s.reliable, b""); s.config, _, s.feed, _ = struct.unpack("<4i", body[-16:])
         s.map_id = int(re.search(rb"\\sv_serverid\\(-?\d+)", body)[1]); s.states += 1; s.surprises += not s.told; s.told = None; s.clock, s.clock_at = 0, time.time(); s.log.append(f"map state of {len(body)} bytes".encode())

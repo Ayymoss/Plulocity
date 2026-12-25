@@ -44,6 +44,7 @@ void SV_UserinfoChanged(void* client);
 void SV_DropClient(void* client, const char* reason);
 void SV_FreeClientScriptId(void* client);
 int SV_SetupReliableMessageProtocol(void* client);
+void SV_SendReliableServerCommand(void* client, void* message);
 void SV_DisconnectReliableMessageProtocol(void* client);
 void SV_SaveSystemInfo();
 unsigned Scr_AllocArray();

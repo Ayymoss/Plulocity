@@ -87,6 +87,7 @@ class Crowd(list):
 def main():
     crowd = Crowd(); info = query(b"getinfo x"); check(b"infoResponse" in info and b"\0" not in info.rstrip(b"\0"), "server browsers get an answer they can read to the end"); check(not query(b"rcon x status"), "remote control is closed to the public")
     a, b = crowd.join("Tool0"), crowd.join("Tool1"); check(crowd.settle(ALPHA), "both in the game on alpha"); crowd.run(2)
+    if steam := getattr(a, "steam", None): check(steam[0] == b"reset", f"told to get a new Steam ticket first {steam[:3]}")
     roster = ask(ALPHA[1], "roster")[2]; check(roster.count(b"\n") == 2, "the roster has people only")
 
     a.sock.send(a.header(50)); crowd.run(1); check(t.me(ALPHA, a.qport) is not None, "a packet that could crash the server is refused")

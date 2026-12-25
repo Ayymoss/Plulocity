@@ -149,6 +149,24 @@ inline void drop_client(std::uint8_t* c, const char* reason) { SV_DropClient(c, 
 inline void userinfo_changed(std::uint8_t* c) { SV_UserinfoChanged(c); }
 inline void print(std::uint8_t* c, const std::string& text) { if (!text.empty()) Plugin_ChatPrintf(slot_of(c), "%s", text.c_str()); }
 
+// ---- Steam ----
+
+// Every server has Steam confirm who someone is before it sends them the map, for which clients send a ticket.
+// They keep sending the same one, and Steam takes each only once. This has them make a new one when asked.
+// Servers without Steam do not ask, and then it does nothing.
+inline void renew_ticket(std::uint8_t* c) {
+    std::uint8_t data[64] = {};  // its length, which is filled in on the way, what it is, this server's Steam id, a text command
+    constexpr std::int32_t steam = 8;
+    constexpr char text[] = "reset";
+    std::memcpy(data + 4, &steam, sizeof steam);
+    std::memcpy(data + 20, text, sizeof text);
+    message m{};
+    m.data = data;
+    m.capacity = sizeof data;
+    m.size = 20 + sizeof text;
+    SV_SendReliableServerCommand(c, &m);
+}
+
 // ---- the map ----
 
 // What someone arriving has been told to load, and the number of the command that said so.
@@ -311,6 +329,7 @@ inline const char* restore(int slot, const carried& p, const char* progress) {
     }
 
     field<int>(c, cl::state) = cs_connected;
+    renew_ticket(c);
     tell_to_load(c);
     return nullptr;
 }

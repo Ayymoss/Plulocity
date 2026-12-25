@@ -9,6 +9,9 @@ sudo test -d bravo/runtime || sudo cp -a alpha bravo
 for s in alpha bravo; do
   game=$s/runtime/gamefiles
   sudo install -D -o 1000 -g 1000 "$from/agents/cod4x/plulocity-agent.so" $game/plugins/plulocity-agent.so
+  # Emulated players have no Steam to prove who they are with. An empty file keeps the image from putting it back.
+  # For real players, delete it and start the servers again.
+  sudo install -o 1000 -g 1000 /dev/null $game/steam_api.so
   sudo sed -i -E '/^loadPlugin plulocity/Id' $s/configs/server.cfg; echo 'loadPlugin plulocity-agent' | sudo tee -a $s/configs/server.cfg >/dev/null
   change $s sv_hostname "\"Plulocity test $s\""
   # Emulated players never pick a class, for which the game kicks people.

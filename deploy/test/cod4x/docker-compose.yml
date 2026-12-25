@@ -1,13 +1,13 @@
-# Two Call of Duty 4 (CoD4x) servers for trying its agent. CoD4x cannot be told not to announce itself,
-# so their network has no way out. This machine reaches them at the addresses below, and nobody else can.
-# The first start needs the internet, to fetch CoD4x: comment out "internal" for that.
+# Two Call of Duty 4 (CoD4x) servers for trying its agent. They have a way out, because Steam has to say who
+# players are, but not to CoD4x's server lists, which cannot be told to leave them out, nor to where they
+# would fetch a newer version of themselves from: the agent is for this one. This machine reaches them at
+# the addresses below.
 name: plulocity-cod4
 
 x-cod4: &cod4
   image: ghcr.io/ayymoss/plutainer:latest
   restart: "no"
-  # Looking these up would only hold the server up.
-  extra_hosts: ["cod4master.cod4x.ovh:127.0.0.1", "cod4master.ax-servers.hu:127.0.0.1", "cod4master.activision.com:127.0.0.1"]
+  extra_hosts: ["cod4master.cod4x.ovh:127.0.0.1", "cod4master.ax-servers.hu:127.0.0.1", "cod4master.activision.com:127.0.0.1", "cod4update.cod4x.ovh:127.0.0.1"]
 
 services:
   alpha:
@@ -26,14 +26,14 @@ services:
 
   # Stands for the network in CoD4x's list: it announces its port, which is the proxy's, and the list
   # takes the address from where that comes from. Nobody plays on it, and its port is not published.
-  # Started by start-listing. The only one with a way out.
+  # Started by start-listing. The only one those lists hear from.
   online:
     image: ghcr.io/ayymoss/plutainer:latest
     restart: "no"
     profiles: [online]
     container_name: plucod4-online
     networks: [outside]
-    extra_hosts: ["cod4master.activision.com:127.0.0.1"]  # cannot be told the port
+    extra_hosts: ["cod4master.activision.com:127.0.0.1", "cod4update.cod4x.ovh:127.0.0.1"]  # the first cannot be told the port
     volumes: ["/opt/game-files/IW3ServerFiles:/home/plutainer/gamefiles:ro", "./online:/home/plutainer/app"]
     environment: { PLUTAINER_GAME: cod4x, PLUTAINER_CONFIG_FILE: server.cfg, PLUTAINER_PORT: "28953", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}" }
 
@@ -60,5 +60,5 @@ services:
     volumes: ["./iw4m/Configuration:/app/Configuration", "./iw4m/Database:/app/Database", "./iw4m/Log:/app/Log", "./alpha/logs:/gamelogs/alpha:ro", "./bravo/logs:/gamelogs/bravo:ro", "./admin:/gamelogs/network:ro"]
 
 networks:
-  default: { internal: true, ipam: { config: [{ subnet: 172.16.253.0/24, gateway: 172.16.253.1 }] } }
+  default: { ipam: { config: [{ subnet: 172.16.253.0/24, gateway: 172.16.253.1 }] } }
   outside: {}
