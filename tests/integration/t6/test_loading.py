@@ -17,6 +17,8 @@ def leave_for_bravo(crowd, silent):
 
 
 def main():
+    end = time.time() + 60
+    while time.time() < end and not (up(ALPHA) and up(BRAVO)): time.sleep(1)  # the last test may have restarted one
     crowd = p.Crowd(); crowd.join("Slow0"); crowd.run(.2); crowd.join("Slow1"); check(crowd.settle(ALPHA), "both in the game on alpha"); crowd.run(4)
     leave_for_bravo(crowd, 6.5)
     for c in crowd: c.log.clear()
@@ -25,8 +27,8 @@ def main():
     check(all(p.t.me(ALPHA, c.qport) for c in crowd), "bravo dies meanwhile: alpha takes them over while they are still silent")
     crowd.run(8, crowd.told(MAPS["alpha"])); check(crowd.told(MAPS["alpha"])(), "they are told to load alpha"); check(crowd.settle(ALPHA), "and in the game there")
     docker("start", f"{STACK}-bravo"); end = time.time() + 60
-    while time.time() < end and not up(): crowd.run(1)
-    crowd.run(6)
+    while time.time() < end and not up(BRAVO): crowd.run(1)
+    crowd.run(6); crowd.playing(ALPHA) or crowd.settle(ALPHA)  # in zombies, the game may be over meanwhile
 
     leave_for_bravo(crowd, 4); said = []
     closing = threading.Thread(target=lambda: said.append(admin("drain bravo"))); closing.start(); time.sleep(2)
@@ -35,7 +37,7 @@ def main():
     crowd.run(20, crowd.told(MAPS["alpha"]))
     for c in crowd:
         if c.states > 0 and p.t.me(ALPHA, c.qport): c.server_id = p.t.ident(ALPHA)  # they may have loaded it already
-    crowd.run(1); check(all((m := p.t.me(ALPHA, c.qport)) and m["state"] == "5" for c in crowd) or crowd.settle(ALPHA), "once they have loaded, they are moved to alpha"); closing.join(40); check(said == ["ok"], f"and only then is it empty: {said}")
+    crowd.run(1); check(crowd.playing(ALPHA) or crowd.settle(ALPHA), "once they have loaded, they are moved to alpha"); closing.join(40); check(said == ["ok"], f"and only then is it empty: {said}")
     admin("resume bravo")
 
     # Engines ignore commands that come too soon after each other, by a time that is on the server's own clock. Bravo's is a minute behind.
@@ -47,8 +49,8 @@ def main():
     print("PASS" if not p.failures else f"FAIL {len(p.failures)}")
 
 
-def up():
-    try: return p.ask(BRAVO[1], "status")[0]
+def up(server):
+    try: return p.ask(server[1], "status")[0]
     except (OSError, ValueError): return False
 
 

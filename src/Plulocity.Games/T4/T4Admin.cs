@@ -21,14 +21,14 @@ internal class T4Admin(string version, string gameName) : IAdminProtocol
         return text.Split(' ', 3) is [_, var password, var command] ? new AdminRequest(password.Trim('"'), command.Trim()) : new AdminRequest("", "");
     }
 
-    public AdminCommand Parse(string command, AdminNetwork network)
+    public virtual AdminCommand Parse(string command, AdminNetwork network)
     {
         var words = command.Split(' ', 3);
         switch (words[0].ToLowerInvariant())
         {
             case "status": return new ShowStatus();
-            case "say" when words.Length > 1: return new SayToAll(command[4..].Trim('"'));
-            case "tell" when words.Length > 2: return new SayTo(words[1], words[2].Trim('"'));
+            case "say" or "sayraw" when words.Length > 1: return new SayToAll(command[(words[0].Length + 1)..].Trim('"'));
+            case "tell" or "tellraw" when words.Length > 2: return new SayTo(words[1], words[2].Trim('"'));
             case "clientkick" or "clientkick_for_reason" or "tempbanclient" or "banclient" when words.Length > 1: return new Kick(words[1], words.ElementAtOrDefault(2)?.Trim('"'));
             case "map" or "map_rotate" or "map_restart" or "fast_restart" or "quit": return new OneServerOnly();
         }
@@ -48,8 +48,11 @@ internal class T4Admin(string version, string gameName) : IAdminProtocol
             "fs_basepath" or "fs_basegame" or "fs_homepath" or "fs_localappdata" or "fs_game" or "g_password" => "",
             _ => null,
         };
-        return new AnswerWith(value is null ? $"Unknown command \"{words[0]}\"\n" : $"\"{words[0]}\" is: \"{value}^7\" default: \"^7\"\n");
+        return new AnswerWith(value is null ? $"Unknown command \"{words[0]}\"\n" : Setting(words[0], value));
     }
+
+    /// <summary>How the console shows a setting.</summary>
+    protected virtual string Setting(string name, string value) => $"\"{name}\" is: \"{value}^7\" default: \"^7\"\n";
 
     public virtual string Status(AdminNetwork network)
     {

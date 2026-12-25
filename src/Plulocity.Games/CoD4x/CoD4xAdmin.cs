@@ -9,6 +9,8 @@ namespace Plulocity.Games.CoD4x;
 /// <summary>What IW4MAdmin and similar tools expect of a CoD4x server.</summary>
 internal sealed class CoD4xAdmin() : T4Admin("CoD4 X - linux-i386-custom build 1154 May  1 2022", "Call of Duty 4")
 {
+    protected override string Setting(string name, string value) => $"\"{name}\" is: \"{value}^7\" default: \"^7\" info: \"^7\"\n";
+
     public override string Status(AdminNetwork network)
     {
         var text = new StringBuilder($"hostname: {network.Name}\nmap     : {network.Map}\n\nnum score ping playerid            steamid           name                             lastmsg address                                              qport rate\n--- ----- ---- ------------------- ----------------- -------------------------------- ------- ---------------------------------------------------- ----- -----\n");

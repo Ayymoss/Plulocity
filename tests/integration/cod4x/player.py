@@ -7,7 +7,7 @@ import re, socket, struct, time
 from bot_player import Writer, command_hash, deflate, inflate, scramble
 from fake_player import ask as _ask
 
-O, ZOMBIES, STACK, GATEWAY, IW4MADMIN = 400, False, "plucod4", "172.16.253.1", 1631
+O, ZOMBIES, STACK, GATEWAY, IW4MADMIN = 400, False, "plucod4", "172.16.253.1", "172.16.253.110:1624"
 SERVERS = {30271: "172.16.253.11", 30272: "172.16.253.12"}  # agents, by the number the tests know them by
 ALPHA, BRAVO = (30261, 30271), (30262, 30272)
 MAPS = {"alpha": "mp_crash\nwar", "bravo": "mp_strike\nwar"}
@@ -20,6 +20,7 @@ def ask(port, command, arg="-", payload=b""): return _ask(28970, command, arg, p
 
 
 SPECTATORS_ARE_A_TEAM = False  # for chat, which the game sends to everyone
+NAME_AT = 5  # which column of a status
 NOTICED_WITHIN = 11  # seconds until the proxy is sure that a server is gone. Here the whole address goes silent, where elsewhere this machine turns connections away
 def game_address(server): return SERVERS[server[1]], 28960
 

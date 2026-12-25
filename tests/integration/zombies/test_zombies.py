@@ -84,7 +84,7 @@ try:
         since = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()); [one, two] = join(2); move([two], "nacht")
         one.say_command('say "hello ; there  %s"'); two.say_command("say several plain words"); crowd.run(2)
         log = subprocess.run(["docker", "logs", "--since", since, f"{PREFIX}-proxy"], capture_output=True, text=True); chat = re.findall("EVENT PlayerChat (.*)", log.stdout + log.stderr)
-        check("plugins see chat on both servers", [c.split(" ", 2)[2] for c in chat] == ["hello ; there  %s", "several plain words"], chat=chat)
+        check("plugins see chat on both servers", sorted(c.split(" ", 2)[2] for c in chat) == ["hello ; there  %s", "several plain words"], chat=chat)
         check("and so do players", any(b"hello" in c for c in one.commands.values()), told=list(one.commands.values())[-3:])
         leave(); crowd.bots.clear(); base += 100; time.sleep(3)
     if "restart" in cases:

@@ -36,5 +36,15 @@ services:
     command: ["dotnet", "Plulocity.Proxy.dll", "/config/${PROXY_CONFIG:-proxy.json}"]
     volumes: ["./proxy:/proxy:ro", "./config:/config", "./admin:/admin"]
 
+  # IW4MAdmin watching each server, and the network as one. Run iw4madmin-config cod4x first.
+  iw4madmin:
+    image: ghcr.io/raidmax/iw4madmin:feature-zombie-stats
+    profiles: [admin]
+    container_name: plucod4-iw4m
+    restart: "no"
+    environment: { PUID: "1000", PGID: "1000", TZ: Europe/London }
+    networks: { default: { ipv4_address: 172.16.253.110 } }
+    volumes: ["./iw4m/Configuration:/app/Configuration", "./iw4m/Database:/app/Database", "./iw4m/Log:/app/Log", "./alpha/logs:/gamelogs/alpha:ro", "./bravo/logs:/gamelogs/bravo:ro", "./admin:/gamelogs/network:ro"]
+
 networks:
   default: { internal: true, ipam: { config: [{ subnet: 172.16.253.0/24, gateway: 172.16.253.1 }] } }

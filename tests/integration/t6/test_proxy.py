@@ -53,15 +53,23 @@ class Crowd(list):
             time.sleep(.005)
         time.sleep(seconds)
 
+    def playing(self, server): return all((m := t.me(server, p.qport)) and m["state"] == "5" for p in self)
+
     def settle(self, server, who=None):
         """Loads the map as a client does, again if it restarts meanwhile, as in zombies once a server is empty. True if all are playing there."""
-        for attempt in range(3):
+        for attempt in range(5):
             if self.load(server, who or list(self)): return True
+            if not any(t.me(server, p.qport) for p in who or self): return False  # moved elsewhere meanwhile
             print("   not yet, try", attempt + 1, [(t.me(server, p.qport), p.states, p.log[-1:]) for p in who or self])
         return False
 
     def load(self, server, who):
         self.run(15, lambda: all(p.states > p.seen for p in who)); loaded = all(p.states > p.seen for p in who)
+        # Black Ops II's messages cannot be read here, and a large one is not always the map. In state 3 the
+        # server has yet to send it, which it does to whoever names another.
+        without = [p for p in who if (engine := t.me(server, p.qport)) and engine["state"] == "3"]
+        for p in without: p.seen = p.states; p.server_id = t.ident(server) ^ 0x10
+        if without: self.run(2); return False
         for p in who: p.seen = p.states; p.server_id = t.ident(server); p.synchronise(t.me(server, p.qport))
         self.run(1)
         for _ in range(2):
@@ -101,12 +109,12 @@ def main():
     own = next((l for l in rcon(t.game_address(ALPHA), "status").split("\n") if "Tool0" in l), "?"); mine = next((l for l in rows if "Tool0" in l), "!"); check(len(own.rstrip().rpartition(" ")[0]) == len(mine.rstrip().rpartition(" ")[0]) and own.split()[4] == mine.split()[4], "laid out as the game does, with the same id")
     check("Invalid password" in rcon(VIEW, "status", "wrong"), "not without the password"); time.sleep(5.2); crowd.run(1)
     log = lambda: subprocess.run(["sudo", "cat", "admin/games_mp.log"], capture_output=True).stdout.decode("latin-1")
-    slot = {r.split()[5].removesuffix("^7"): r.split()[0] for r in rows}; check(re.search(rf"say;\w+;{slot['Tool1']};Tool1;.?hello everyone", log()), "chat reaches the network's log, with the network's slot")
+    slot = {r.split()[t.NAME_AT].removesuffix("^7"): r.split()[0] for r in rows}; check(re.search(rf"say;\w+;{slot['Tool1']};Tool1;.?hello everyone", log()), "chat reaches the network's log, with the network's slot")
 
-    try: servers = json.load(urllib.request.urlopen(f"http://127.0.0.1:{t.IW4MADMIN}/api/server", timeout=5))
+    try: servers = json.load(urllib.request.urlopen(f"http://{t.IW4MADMIN}/api/server", timeout=5))
     except OSError: servers = None; print("SKIP no IW4MAdmin")
     if servers is not None:
-        crowd.run(12); servers = json.load(urllib.request.urlopen(f"http://127.0.0.1:{t.IW4MADMIN}/api/server", timeout=5)); seen = sorted(sorted(p["name"] for p in s["players"]) for s in servers); check(seen == [[], ["Tool0", "Tool1"], ["Tool0", "Tool1"]], f"IW4MAdmin shows them on their server and on the network {seen}")
+        crowd.run(12); servers = json.load(urllib.request.urlopen(f"http://{t.IW4MADMIN}/api/server", timeout=5)); seen = sorted(sorted(p["name"] for p in s["players"]) for s in servers); check(seen == [[], ["Tool0", "Tool1"], ["Tool0", "Tool1"]], f"IW4MAdmin shows them on their server and on the network {seen}")
 
     lines = log().count("\n")
     for p in crowd: p.log.clear(); crowd.type(p, "server bravo", times=1)  # then not another word
@@ -124,7 +132,7 @@ def main():
     for p in crowd: p.log.clear()
     docker("kill", f"{STACK}-alpha"); started = time.time(); crowd.run(t.NOTICED_WITHIN + 4, crowd.told(MAPS["bravo"])); took = time.time() - started
     check(crowd.told(MAPS["bravo"])(), f"alpha dies: told to load bravo after {took:.1f}s"); check(crowd.settle(BRAVO), "and in the game there"); docker("start", f"{STACK}-alpha")
-    rows = [l for l in rcon(VIEW, "status").split("\n") if "Tool" in l]; slot = {r.split()[5].removesuffix("^7"): r.split()[0] for r in rows}
+    rows = [l for l in rcon(VIEW, "status").split("\n") if "Tool" in l]; slot = {r.split()[t.NAME_AT].removesuffix("^7"): r.split()[0] for r in rows}
     # A server starting a new game cannot do it just then, and zombies may be, so ask again as an admin would.
     for _ in range(5):
         rcon(VIEW, f"clientkick_for_reason {slot.get('Tool1')} \"testing\""); crowd.run(3, lambda: not (m := t.me(BRAVO, b.qport)) or m["state"] == "1"); m = t.me(BRAVO, b.qport)

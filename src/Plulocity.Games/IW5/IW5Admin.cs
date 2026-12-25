@@ -10,6 +10,12 @@ namespace Plulocity.Games.IW5;
 /// <remarks>The version is the game's own, because tools know it by exactly that.</remarks>
 internal sealed class IW5Admin() : T4Admin("IW5 MP 1.9 build 388110 Fri Sep 14 00:04:28 2012 win-x86", "IW5")
 {
+    // Settings are asked for by "get".
+    public override AdminCommand Parse(string command, AdminNetwork network) =>
+        base.Parse(command.StartsWith("get ", StringComparison.OrdinalIgnoreCase) ? command[4..] : command, network);
+
+    protected override string Setting(string name, string value) => $"{name} is \"{value}\"\n";
+
     public override string Status(AdminNetwork network)
     {
         var text = new StringBuilder($"map: {network.Map}\nnum score bot ping             guid             name               address qport\n--- ----- --- ---- ---------------- ---------------- --------------------- -----\n");

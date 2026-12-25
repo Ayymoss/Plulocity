@@ -11,7 +11,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CODES = {int(k): v for k, v in json.load(open(os.path.join(HERE, "huffman.json"))).items()}
 SYMBOLS = {v: k for k, v in CODES.items()}
 O, ZOMBIES, STACK, GATEWAY = 300, False, "pluiw5", "172.16.252.1"
-ALPHA, BRAVO = (30161, 30171), (30162, 30172); IW4MADMIN = 1630
+ALPHA, BRAVO = (30161, 30171), (30162, 30172); IW4MADMIN = "127.0.0.1:1630"
 MAPS = {"alpha": "mp_dome\nwar", "bravo": "mp_hardhat\nwar"}
 # From engine.h: where the blocks that move with a player begin and end, and what in them says that all statistics have arrived.
 USERINFO, CHALLENGE, ENTITY, NAME, TYPING, LOGIN, SCRIPT_ID, STATS, ARRIVED, XUID, STATS_END = 0x670, 0x20E88, 0x21428, 0x2142C, 0x21468, 0x41CA0, 0x41CB2, 0x41CBC, 0x452BE, 0x452C8, 0x452D0
@@ -23,6 +23,7 @@ OOB = b"\xff" * 4
 
 def account(number): return f"{0x110000100000000 + number:016x}"  # as the agent reports whose it is
 SPECTATORS_ARE_A_TEAM = True  # for chat
+NAME_AT = 5  # which column of a status
 NOTICED_WITHIN = 4  # seconds until the proxy is sure that a server is gone
 def game_address(server): return "127.0.0.1", server[0]
 

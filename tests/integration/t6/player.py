@@ -6,7 +6,7 @@ from fake_player import ask
 _spec = importlib.util.spec_from_file_location("t5_player", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "t5", "player.py")); _t5 = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(_t5)
 me, ident = _t5.me, _t5.ident
 ZOMBIES = os.environ.get("ZOMBIES") == "1"; O = 200 * ZOMBIES  # which of the two stacks
-ALPHA, BRAVO = (O + 29861, O + 29871), (O + 29862, O + 29872); GATEWAY = f"172.16.{249 + 2 * ZOMBIES}.1"; STACK = "plut6zm" if ZOMBIES else "plut6"; IW4MADMIN = 1628 + ZOMBIES
+ALPHA, BRAVO = (O + 29861, O + 29871), (O + 29862, O + 29872); GATEWAY = f"172.16.{249 + 2 * ZOMBIES}.1"; STACK = "plut6zm" if ZOMBIES else "plut6"; IW4MADMIN = f"127.0.0.1:{1628 + ZOMBIES}"
 # As the game itself says it when it changes maps. Zombies adds the kind of game and the part of the map.
 MAPS = {"alpha": "zm_nuked\nzstandard\n1\nnuked", "bravo": "zm_transit\nzstandard\n1\ntown"} if ZOMBIES else {"alpha": "mp_nuketown_2020\ntdm", "bravo": "mp_hijacked\ntdm"}
 USERINFO, ENTITY, NAME, TYPING, STATS, SIZE = 0x730, 0x558C, 0x5590, 0x55D8, 0x40298, 0x4E180
@@ -23,6 +23,7 @@ class Player(_t5.Player):
 
 def account(number): return number  # as the agent reports whose it is
 SPECTATORS_ARE_A_TEAM = True  # for chat
+NAME_AT = 5  # which column of a status
 NOTICED_WITHIN = 4  # seconds until the proxy is sure that a server is gone
 def game_address(server): return "127.0.0.1", server[0]
 
