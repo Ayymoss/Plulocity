@@ -1,7 +1,8 @@
 """Black Ops II through the proxy, multiplayer or with ZOMBIES=1 zombies: joining, /server, impostors, restarts, a server dying, scripts, chat and admin tools.
 
 Emulated players. Run in the stack's folder with its .env loaded and tests/integration/support on PYTHONPATH. Needs
-ApiProbe in the proxy and api_probe.gsc in scripts/mp of both servers.
+ApiProbe in the proxy and api_probe.gsc in scripts/mp of both servers. Also checks IW4MAdmin if it runs, which it must
+have done for a few minutes: it shows nobody just after it starts.
 """
 import json, os, random, re, socket, struct, subprocess, time, urllib.request
 import player as t
@@ -95,6 +96,11 @@ def main():
     log = lambda: subprocess.run(["sudo", "cat", "admin/games_mp.log"], capture_output=True).stdout.decode("latin-1")
     slot = {r.split()[5]: r.split()[0] for r in rows}; check(re.search(rf"say;\d+;{slot['Tool1']};Tool1;.?hello everyone", log()), "chat reaches the network's log, with the network's slot")
 
+    try: servers = json.load(urllib.request.urlopen(f"http://127.0.0.1:{1628 + t.ZOMBIES}/api/server", timeout=5))
+    except OSError: servers = None; print("SKIP no IW4MAdmin")
+    if servers is not None:
+        crowd.run(12); servers = json.load(urllib.request.urlopen(f"http://127.0.0.1:{1628 + t.ZOMBIES}/api/server", timeout=5)); seen = sorted(sorted(p["name"] for p in s["players"]) for s in servers); check(seen == [[], ["Tool0", "Tool1"], ["Tool0", "Tool1"]], f"IW4MAdmin shows them on their server and on the network {seen}")
+
     lines = log().count("\n")
     for p in crowd: p.log.clear(); crowd.type(p, "server bravo")
     crowd.run(4, crowd.told(MAPS["bravo"])); check(crowd.told(MAPS["bravo"])(), "/server has the client load the new map"); check(crowd.settle(BRAVO), "both in the game on bravo"); check(t.me(ALPHA, a.qport) is None, "alpha has let go")
@@ -113,7 +119,7 @@ def main():
     rows = [l for l in rcon(VIEW, "status").split("\n") if "Tool" in l]; slot = {r.split()[5]: r.split()[0] for r in rows}
     # A server starting a new game cannot do it just then, and zombies may be, so ask again as an admin would.
     for _ in range(5):
-        rcon(VIEW, f"clientkick {slot.get('Tool1')} \"testing\""); crowd.run(3, lambda: not (m := t.me(BRAVO, b.qport)) or m["state"] == "1"); m = t.me(BRAVO, b.qport)
+        rcon(VIEW, f"clientkick_for_reason {slot.get('Tool1')} \"testing\""); crowd.run(3, lambda: not (m := t.me(BRAVO, b.qport)) or m["state"] == "1"); m = t.me(BRAVO, b.qport)
         if not m or m["state"] == "1": break
     crowd.remove(b); check(not m or m["state"] == "1", "kicking works wherever they are")
     m = t.me(BRAVO, a.qport); check(m and int(m["state"]) >= 3, "and only them")  # a zombies game may be starting over

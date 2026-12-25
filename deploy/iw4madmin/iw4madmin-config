@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Writes settings for the IW4MAdmin test instances, taking the RCON password from .env: iw4madmin-config [t4|t5]"""
+"""Writes settings for the IW4MAdmin test instances, taking the RCON password from .env: iw4madmin-config [t4|t5|t6]"""
 import json, os, sys
-black_ops = sys.argv[1:] == ["t5"]; PARSER = "Plutonium T5 Parser (2025)" if black_ops else "Plutonium T4 MP Parser"
+GAME = sys.argv[1] if sys.argv[1:] else "t4"; PARSER = {"t4": "Plutonium T4 MP Parser", "t5": "Plutonium T5 Parser (2025)", "t6": "Plutonium T6 Parser (2024)"}[GAME]
+# One instance watching both ways, on the stacks in deploy/test: servers' ports, network view.
+BOTH_WAYS = {"t5": (29561, 29562, "172.16.245.1", 28958), "t6": (29861, 29862, "172.16.249.1", 29852)}
 here = os.path.dirname(os.path.abspath(__file__)); os.chdir(here)
 env = dict(l.strip().split("=", 1) for l in open(".env") if "=" in l)
 def server(host, port, log):
@@ -16,7 +18,8 @@ def write(name, servers):
                 "MasterUrl": "http://127.0.0.1:9"}
     path = f"{name}/Configuration/IW4MAdminSettings.json"
     with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f: json.dump(settings, f, indent=2)
-if black_ops:  # one instance watching both ways, on the stack of deploy/test/t5
-    write("iw4m", [server(n, p, f"/gamelogs/{n}/games_mp.log") for n, p in (("alpha", 29561), ("bravo", 29562))] + [server("172.16.245.1", 28958, "/gamelogs/network/games_mp.log")]); sys.exit()
+if GAME in BOTH_WAYS:
+    alpha, bravo, gateway, view = BOTH_WAYS[GAME]
+    write("iw4m", [server("alpha", alpha, "/gamelogs/alpha/games_mp.log"), server("bravo", bravo, "/gamelogs/bravo/games_mp.log"), server(gateway, view, "/gamelogs/network/games_mp.log")]); sys.exit()
 write("iw4m-servers", [server(n, p, f"/gamelogs/{n}/games_mp.log") for n, p in (("alpha", 28961), ("bravo", 28962), ("charlie", 28963))])
 write("iw4m-network", [server("172.31.0.1", 28952, "/gamelogs/network/games_mp.log")])
