@@ -3,18 +3,25 @@
 #include <windows.h>
 
 #include <cstdint>
+#include <cstring>
 
 template <typename T> T& memory(std::uint32_t address) { return *reinterpret_cast<T*>(address); }
+
+inline bool write_code(std::uint32_t address, const void* bytes, std::size_t size) {
+    DWORD old;
+    auto* const to = reinterpret_cast<void*>(address);
+    if (!VirtualProtect(to, size, PAGE_EXECUTE_READWRITE, &old)) return false;
+    std::memcpy(to, bytes, size);
+    VirtualProtect(to, size, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), to, size);
+    return true;
+}
 
 // Points an existing call instruction somewhere else, if it is the one expected.
 inline bool redirect_call(std::uint32_t call, std::uint32_t expected, const void* replacement) {
     const auto operand = call + 1;
     if (memory<std::uint8_t>(call) != 0xE8 || memory<std::uint32_t>(operand) != expected - (operand + 4)) return false;
-    DWORD old;
-    if (!VirtualProtect(reinterpret_cast<void*>(operand), 4, PAGE_EXECUTE_READWRITE, &old)) return false;
-    memory<std::uint32_t>(operand) = reinterpret_cast<std::uint32_t>(replacement) - (operand + 4);
-    VirtualProtect(reinterpret_cast<void*>(operand), 4, old, &old);
-    FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(operand), 4);
-    return true;
+    const auto distance = reinterpret_cast<std::uint32_t>(replacement) - (operand + 4);
+    return write_code(operand, &distance, sizeof distance);
 }
 

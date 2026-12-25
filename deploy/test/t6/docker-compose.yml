@@ -1,0 +1,25 @@
+# Two Black Ops II servers for trying the T6 agent. Placeholder keys, and only reachable from
+# this machine unless LAN_ADDRESS is set, so they are never listed.
+name: plulocity-t6
+
+x-t6: &t6
+  image: ghcr.io/ayymoss/plutainer:latest
+  restart: "no"
+
+services:
+  alpha:
+    <<: *t6
+    container_name: plut6-alpha
+    ports: ["${LAN_ADDRESS:-127.0.0.1}:29861:29861/udp", "127.0.0.1:29871:29871/tcp"]
+    volumes: ["/opt/game-files/T6ServerFiles:/home/plutainer/gamefiles:ro", "./alpha:/home/plutainer/app"]
+    environment: { PLUTAINER_GAME: t6mp, PLUTAINER_CONFIG_FILE: dedicated.cfg, PLUTAINER_EXTRA_ARGS: "${T6_ARGS:-}", PLUTAINER_PORT: "29861", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "29871", PLULOCITY_SERVER_NUMBER: "1", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
+
+  bravo:
+    <<: *t6
+    container_name: plut6-bravo
+    ports: ["${LAN_ADDRESS:-127.0.0.1}:29862:29862/udp", "127.0.0.1:29872:29872/tcp"]
+    volumes: ["/opt/game-files/T6ServerFiles:/home/plutainer/gamefiles:ro", "./bravo:/home/plutainer/app"]
+    environment: { PLUTAINER_GAME: t6mp, PLUTAINER_CONFIG_FILE: dedicated.cfg, PLUTAINER_EXTRA_ARGS: "${T6_ARGS:-}", PLUTAINER_PORT: "29862", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "29872", PLULOCITY_SERVER_NUMBER: "2", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
+
+networks:
+  default: { ipam: { config: [{ subnet: 172.16.249.0/24, gateway: 172.16.249.1 }] } }
