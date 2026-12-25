@@ -67,6 +67,11 @@ reply export_client(const request& r) {
     return out;
 }
 
+// What a client has to be told to load this server's map, for the adapter's ChangeMap. A game that
+// says more than the map and mode when it changes maps itself adds that here, each after a space.
+std::string (*more_about_level)() = [] { return std::string(); };
+std::string level() { return std::string(engine::map_name()) + " " + engine::gametype() + more_about_level(); }
+
 // The engine then sees a client on an old map and sends it the current one.
 reply import_client(const request& r) {
     if (r.payload.size() != sizeof(blob)) return fail("wrong payload size");
@@ -106,8 +111,7 @@ reply import_client(const request& r) {
     std::memcpy(real_address[slot], b.real_address, sizeof b.real_address);
     real_address[slot][sizeof b.real_address - 1] = 0;
 
-    // What the adapter's ChangeMap gets.
-    return {true, std::string(map_name()) + " " + gametype(), {}};
+    return {true, level(), {}};
 }
 
 reply release_client(const request& r) {
@@ -122,7 +126,7 @@ reply release_client(const request& r) {
 reply about_arrival(const request& r) {
     auto* c = find_client(r.arg, engine::cs_connected);
     if (!c || !arrivals[engine::slot_of(c)].pending) return fail("not on their way in");
-    return {true, std::string(engine::map_name()) + " " + engine::gametype(), {}};
+    return {true, level(), {}};
 }
 
 void drop_no_shows() {

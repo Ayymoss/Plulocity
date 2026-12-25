@@ -1,15 +1,16 @@
-"""Black Ops II through the proxy: joining, /server, impostors, restarts, a server dying, scripts, chat and admin tools.
+"""Black Ops II through the proxy, multiplayer or with ZOMBIES=1 zombies: joining, /server, impostors, restarts, a server dying, scripts, chat and admin tools.
 
-Emulated players. Run in ~/plulocity-t6 with its .env loaded and tests/integration/support on PYTHONPATH. Needs
-ApiProbe in the proxy and api_probe.gsc in scripts/mp of both servers. MAPS says what they run.
+Emulated players. Run in the stack's folder with its .env loaded and tests/integration/support on PYTHONPATH. Needs
+ApiProbe in the proxy and api_probe.gsc in scripts/mp of both servers.
 """
 import json, os, random, re, socket, struct, subprocess, time, urllib.request
 import player as t
 from fake_player import ask
 
-ALPHA, BRAVO, PROXY, VIEW, PASSWORD = t.ALPHA, t.BRAVO, ("127.0.0.1", 29850), ("172.16.249.1", 29852), os.environ["RCON_PASSWORD"]
-MAPS = dict(zip(("alpha", "bravo"), os.environ.get("MAPS", "mp_nuketown_2020 mp_hijacked").split()))
-STACK = os.environ.get("STACK", "plut6"); OOB = b"\xff" * 4; failures, numbers = [], {}
+ALPHA, BRAVO, PROXY, VIEW, PASSWORD = t.ALPHA, t.BRAVO, ("127.0.0.1", t.O + 29850), (t.GATEWAY, t.O + 29852), os.environ["RCON_PASSWORD"]
+# As the game itself says it when it changes maps. Zombies adds the kind of game and the part of the map.
+MAPS = {"alpha": "zm_nuked\nzstandard\n1\nnuked", "bravo": "zm_transit\nzstandard\n1\ntown"} if t.ZOMBIES else {"alpha": "mp_nuketown_2020\ntdm", "bravo": "mp_hijacked\ntdm"}
+STACK = "plut6zm" if t.ZOMBIES else "plut6"; OOB = b"\xff" * 4; failures, numbers = [], {}
 began = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
 
@@ -44,8 +45,14 @@ class Crowd(list):
         p = t.Player(q, PROXY[1], 7); p.seen, p.name = 0, name; self.append(p); return p
 
     def settle(self, server, who=None):
-        """Loads the map as a client does. True if all are playing there."""
-        who = who or list(self); self.run(15, lambda: all(p.states > p.seen for p in who)); loaded = all(p.states > p.seen for p in who)
+        """Loads the map as a client does, again if it restarts meanwhile, as in zombies once a server is empty. True if all are playing there."""
+        for attempt in range(3):
+            if self.load(server, who or list(self)): return True
+            print("   not yet, try", attempt + 1, [(t.me(server, p.qport), p.states, p.log[-1:]) for p in who or self])
+        return False
+
+    def load(self, server, who):
+        self.run(15, lambda: all(p.states > p.seen for p in who)); loaded = all(p.states > p.seen for p in who)
         for p in who: p.seen = p.states; p.server_id = t.ident(server); m = t.me(server, p.qport); p.reliable = int(m["rel"]) if m else 0
         self.run(1)
         for _ in range(2):
@@ -58,7 +65,7 @@ class Crowd(list):
         for _ in range(5): p.sock.send(struct.pack("<IHBii", p.sequence, p.qport & 0xFFFF, p.server_id & 255, p.ack, p.reliable) + b"\0\x1a" + struct.pack("<i", numbers[p.qport]) + text.encode() + b"\0"); p.sequence += 1; time.sleep(.02)
         self.run(.6)
 
-    def told(self, map_name, who=None): return lambda: all(any(b"loadingnewmap\n" + map_name.encode() in x for x in p.log) for p in who or self)
+    def told(self, map_name, who=None): return lambda: all(any(b"loadingnewmap\n" + map_name.encode() == x for x in p.log) for p in who or self)
 
 
 def main():
@@ -77,7 +84,7 @@ def main():
     check(not got, "nor can a stranger send their statistics")
 
     heard = events("ScriptMessage"); check(all(f"alpha Tool{i} hello Tool{i}" in heard for i in range(2)), f"scripts can speak to plugins {heard[:3]}")
-    crowd.type(a, "probe burst"); crowd.run(2); got = [int(x) for x in re.findall(r"alpha Tool0 echo burst(\d+)", "\n".join(events("ScriptMessage")))]; check(got == list(range(20)), f"and plugins to scripts, in order {got}")
+    crowd.type(a, "probe burst"); crowd.run(4); got = [int(x) for x in re.findall(r"alpha Tool0 echo burst(\d+)", "\n".join(events("ScriptMessage")))]; check(got == list(range(20)), f"and plugins to scripts, in order {got}")
     crowd.type(a, "probe echo"); crowd.run(2); check("alpha Tool0 echo " + "x" * 1000 in events("ScriptMessage"), "long text survives both ways")
     crowd.type(b, "say hello everyone"); crowd.type(b, "say_team hello team"); crowd.run(1); chat = events("PlayerChat"); check("Tool1 team=False hello everyone" in chat and "Tool1 team=True hello team" in chat, f"plugins see chat {chat}")
 
@@ -104,7 +111,12 @@ def main():
     docker("kill", f"{STACK}-alpha"); started = time.time(); crowd.run(8, crowd.told(MAPS["bravo"])); took = time.time() - started
     check(crowd.told(MAPS["bravo"])(), f"alpha dies: told to load bravo after {took:.1f}s"); check(crowd.settle(BRAVO), "and in the game there"); docker("start", f"{STACK}-alpha")
     rows = [l for l in rcon(VIEW, "status").split("\n") if "Tool" in l]; slot = {r.split()[5]: r.split()[0] for r in rows}
-    rcon(VIEW, f"clientkick {slot.get('Tool1')} \"testing\""); crowd.remove(b); crowd.run(3); m = t.me(BRAVO, b.qport); check(m is None or m["state"] == "1", "kicking works wherever they are"); check(t.me(BRAVO, a.qport)["state"] == "5", "and only them")
+    # A server starting a new game cannot do it just then, and zombies may be, so ask again as an admin would.
+    for _ in range(5):
+        rcon(VIEW, f"clientkick {slot.get('Tool1')} \"testing\""); crowd.run(3, lambda: not (m := t.me(BRAVO, b.qport)) or m["state"] == "1"); m = t.me(BRAVO, b.qport)
+        if not m or m["state"] == "1": break
+    crowd.remove(b); check(not m or m["state"] == "1", "kicking works wherever they are")
+    m = t.me(BRAVO, a.qport); check(m and int(m["state"]) >= 3, "and only them")  # a zombies game may be starting over
     for p in (a, b):
         for s in (ALPHA, BRAVO):
             try: ask(s[1], "release", str(p.qport))

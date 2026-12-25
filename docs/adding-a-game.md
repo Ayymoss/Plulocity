@@ -7,6 +7,8 @@ A game has two halves. The core knows neither, only the interface to each.
 | Adapter | `src/Plulocity.Games/<Game>`, implements `IGame` | Reads the game's packets, and tells clients to change maps |
 | Agent | `src/agents/<game>` | Runs inside each server. Hands players over and takes them in. Mostly shared code: a game supplies `engine.h` |
 
+Emulated players accept things a real game would not. Before asking someone to try a game, compare what the proxy sends with what a server sends itself: put an emulated player on, change the map by rcon, and look at the `loadingnewmap` they get. Black Ops II zombies turned out to say which part of the map, too (`more_about_level`).
+
 Then add the adapter to `src/Plulocity.Proxy/Program.cs`. If something in `Plulocity.Core` has to change for a game, the interface is wrong: fix that, not the core.
 
 ## The adapter

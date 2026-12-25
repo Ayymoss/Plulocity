@@ -5,7 +5,8 @@ import importlib.util
 from fake_player import ask
 _spec = importlib.util.spec_from_file_location("t5_player", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "t5", "player.py")); _t5 = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(_t5)
 Player, me, ident = _t5.Player, _t5.me, _t5.ident
-ALPHA, BRAVO = (29861, 29871), (29862, 29872); GATEWAY = "172.16.249.1"
+ZOMBIES = os.environ.get("ZOMBIES") == "1"; O = 200 * ZOMBIES  # which of the two stacks
+ALPHA, BRAVO = (O + 29861, O + 29871), (O + 29862, O + 29872); GATEWAY = f"172.16.{249 + 2 * ZOMBIES}.1"
 USERINFO, ENTITY, NAME, LOGIN, STATS, SIZE = 0x730, 0x558C, 0x5590, 0x55E0, 0x40298, 0x4E180
 
 
