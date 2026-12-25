@@ -17,7 +17,7 @@ Either way, bans apply everywhere that instance watches, and players' real addre
 
 Set it up as if there were no proxy. Each server needs an RCON password, and IW4MAdmin needs its game log. Reach them over a private network: the proxy's public port ignores RCON unless `forwardRcon` is on.
 
-**Black Ops** servers only answer admin tools at addresses they are told of. Give IW4MAdmin a fixed address and name it in each server's `PLUTAINER_RCON_WHITELIST`, as `deploy/test/t5/docker-compose.yml` does.
+**Black Ops and Black Ops II** servers only answer admin tools at addresses they are told of. Give IW4MAdmin a fixed address and name it in each server's `PLUTAINER_RCON_WHITELIST`, as `deploy/test/t5/docker-compose.yml` does.
 
 ## Watching the network
 
@@ -27,10 +27,11 @@ Add this to `proxy.json` and set `PLULOCITY_ADMIN_PASSWORD`:
 "adminView": { "listen": "172.31.0.1:28952", "name": "My Network", "log": "/admin/games_mp.log" }
 ```
 
-Then add one server in IW4MAdmin with that address and password, `ManualLogPath` set to that log, and the parser for your game: `Plutonium T4 MP Parser` or `Plutonium T5 Parser (2025)`. No RCON or log access to the servers behind the proxy is needed.
+Then add one server in IW4MAdmin with that address and password, `ManualLogPath` set to that log, and the parser for your game: `Plutonium T4 MP Parser`, `Plutonium T5 Parser (2025)` or `Plutonium T6 Parser (2024)`. No RCON or log access to the servers behind the proxy is needed.
 
 - Anyone with the password can kick players and message the whole network. Keep the address private.
 - The proxy only appends to the log. Rotate it as you would a game server's, by emptying it in place.
+- After IW4MAdmin itself restarts, it can take about two minutes to show who is on. That is the same for servers it watches directly (seen with Black Ops II).
 - Score is the player's score on their current server, so it starts again when they move.
 - The map and mode come from the listing text, in lower case with underscores.
 - Only tested with three players so far. With more than 64 on at once, slot numbers go past what a World at War server can have, and IW4MAdmin may not accept that.

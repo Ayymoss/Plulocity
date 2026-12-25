@@ -1,0 +1,9 @@
+#!/bin/bash
+# Creates ../plulocity-t6zm, the same stack for zombies on other ports. Run in the folder of the original.
+set -euo pipefail
+there=../plulocity-t6zm; mkdir -p $there/config $there/admin $there/proxy $there/alpha $there/bravo
+change() { sed 's/plut6-/plut6zm-/g; s/plulocity-t6$/plulocity-t6zm/; s/t6mp/t6zm/g; s/dedicated\.cfg/dedicated_zm.cfg/g; s/172\.16\.249/172.16.251/g; s/\b298\([567]\)/300\1/g; s/:1628:/:1629:/; s/Black Ops II Test/Black Ops II Zombies Test/' "$1"; }
+change docker-compose.yml > $there/docker-compose.yml
+change proxy.json | sudo tee $there/config/proxy.json >/dev/null
+sudo chown 1000:1000 $there/alpha $there/bravo; sudo chown -R 1000:1000 $there/config $there/admin
+[ -f $there/.env ] || (umask 077; for name in PLULOCITY_SECRET RCON_PASSWORD; do echo "$name=$(openssl rand -hex 24)"; done > $there/.env)

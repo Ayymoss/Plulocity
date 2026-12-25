@@ -29,7 +29,7 @@ internal class T4Admin(string version, string gameName) : IAdminProtocol
             case "status": return new ShowStatus();
             case "say" when words.Length > 1: return new SayToAll(command[4..].Trim('"'));
             case "tell" when words.Length > 2: return new SayTo(words[1], words[2].Trim('"'));
-            case "clientkick" or "tempbanclient" or "banclient" when words.Length > 1: return new Kick(words[1], words.ElementAtOrDefault(2)?.Trim('"'));
+            case "clientkick" or "clientkick_for_reason" or "tempbanclient" or "banclient" when words.Length > 1: return new Kick(words[1], words.ElementAtOrDefault(2)?.Trim('"'));
             case "map" or "map_rotate" or "map_restart" or "fast_restart" or "quit": return new OneServerOnly();
         }
         var value = words[0].ToLowerInvariant() switch

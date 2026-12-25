@@ -1,0 +1,133 @@
+"""Black Ops II through the proxy, multiplayer or with ZOMBIES=1 zombies: joining, /server, impostors, restarts, a server dying, scripts, chat and admin tools.
+
+Emulated players. Run in the stack's folder with its .env loaded and tests/integration/support on PYTHONPATH. Needs
+ApiProbe in the proxy and api_probe.gsc in scripts/mp of both servers. Also checks IW4MAdmin if it runs, which it must
+have done for a few minutes: it shows nobody just after it starts.
+"""
+import json, os, random, re, socket, struct, subprocess, time, urllib.request
+import player as t
+from fake_player import ask
+
+ALPHA, BRAVO, PROXY, VIEW, PASSWORD = t.ALPHA, t.BRAVO, ("127.0.0.1", t.O + 29850), (t.GATEWAY, t.O + 29852), os.environ["RCON_PASSWORD"]
+# As the game itself says it when it changes maps. Zombies adds the kind of game and the part of the map.
+MAPS = {"alpha": "zm_nuked\nzstandard\n1\nnuked", "bravo": "zm_transit\nzstandard\n1\ntown"} if t.ZOMBIES else {"alpha": "mp_nuketown_2020\ntdm", "bravo": "mp_hijacked\ntdm"}
+STACK = "plut6zm" if t.ZOMBIES else "plut6"; OOB = b"\xff" * 4; failures, numbers = [], {}
+began = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def check(ok, what): print("PASS" if ok else "FAIL", what, flush=True); ok or failures.append(what)
+def docker(*command): return subprocess.run(["docker", *command], capture_output=True)
+
+
+def events(kind):
+    r = docker("logs", "--since", began, f"{STACK}-proxy"); return re.findall(rf"EVENT {kind} (.*)", (r.stdout + r.stderr).decode("utf-8", "replace"))
+
+
+def query(data, address=PROXY, wait=1.0):
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.settimeout(wait); s.sendto(OOB + data, address); out = b""
+        try:
+            while True: out += s.recv(8192)
+        except TimeoutError: return out
+
+
+def rcon(address, command, password=PASSWORD): return query(f"rcon {password} {command}".encode(), address).replace(OOB + b"print\n", b"").decode("latin-1")
+
+
+class Crowd(list):
+    def run(self, seconds, until=lambda: False):
+        end = time.time() + seconds
+        while time.time() < end and not until():
+            for p in self: p.tick(); p.read()
+            time.sleep(.02)
+
+    def join(self, name, server=ALPHA, emulated=True):
+        q = random.randrange(1000, 30000); ok, text, _ = ask(server[1], "import", payload=t.blob(q, 7, name, emulated=emulated))
+        p = t.Player(q, PROXY[1], 7); p.seen, p.name = 0, name; self.append(p); return p
+
+    def settle(self, server, who=None):
+        """Loads the map as a client does, again if it restarts meanwhile, as in zombies once a server is empty. True if all are playing there."""
+        for attempt in range(3):
+            if self.load(server, who or list(self)): return True
+            print("   not yet, try", attempt + 1, [(t.me(server, p.qport), p.states, p.log[-1:]) for p in who or self])
+        return False
+
+    def load(self, server, who):
+        self.run(15, lambda: all(p.states > p.seen for p in who)); loaded = all(p.states > p.seen for p in who)
+        for p in who: p.seen = p.states; p.server_id = t.ident(server); m = t.me(server, p.qport); p.reliable = int(m["rel"]) if m else 0
+        self.run(1)
+        for _ in range(2):
+            for p in who: p.server_id ^= 8
+            self.run(.6)
+        self.run(1.5); return loaded and all((m := t.me(server, p.qport)) and m["state"] == "5" for p in who)
+
+    def type(self, p, text):
+        numbers[p.qport] = numbers.get(p.qport, 0) + 1
+        for _ in range(5): p.sock.send(struct.pack("<IHBii", p.sequence, p.qport & 0xFFFF, p.server_id & 255, p.ack, p.reliable) + b"\0\x1a" + struct.pack("<i", numbers[p.qport]) + text.encode() + b"\0"); p.sequence += 1; time.sleep(.02)
+        self.run(.6)
+
+    def told(self, map_name, who=None): return lambda: all(any(b"loadingnewmap\n" + map_name.encode() == x for x in p.log) for p in who or self)
+
+
+def main():
+    crowd = Crowd(); check(b"infoResponse" in query(b"getinfo x"), "server browsers get an answer"); check(not query(b"rcon x status"), "remote control is closed to the public")
+    a, b = crowd.join("Tool0"), crowd.join("Tool1"); check(crowd.settle(ALPHA), "both in the game on alpha"); crowd.run(2)
+    roster = ask(ALPHA[1], "roster")[2]; check(roster.count(b"\n") == 2, "the roster has people only")
+
+    a.sock.send(struct.pack("<IHBii", a.sequence + 50, a.qport & 0xFFFF, a.server_id, a.ack, a.reliable)); crowd.run(1); check(t.me(ALPHA, a.qport) is not None, "a packet that could crash the server is refused")
+    before = t.me(ALPHA, a.qport); thief = t.Player(a.qport, PROXY[1], a.server_id); thief.sequence = a.sequence + 1000
+    for _ in range(20): thief.tick(); crowd.run(.05)
+    thief.read(); check(thief.packets == 0 and t.me(ALPHA, a.qport)["state"] == "5", "a stranger with someone's number gets nothing")
+    stats = OOB + b"stats\0" + struct.pack("<H", a.qport); near = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); near.settimeout(1)
+    near.sendto(stats + b"\0" * 40, PROXY)
+    try: got = near.recv(500)
+    except TimeoutError: got = b""
+    check(not got, "nor can a stranger send their statistics")
+
+    heard = events("ScriptMessage"); check(all(f"alpha Tool{i} hello Tool{i}" in heard for i in range(2)), f"scripts can speak to plugins {heard[:3]}")
+    crowd.type(a, "probe burst"); crowd.run(4); got = [int(x) for x in re.findall(r"alpha Tool0 echo burst(\d+)", "\n".join(events("ScriptMessage")))]; check(got == list(range(20)), f"and plugins to scripts, in order {got}")
+    crowd.type(a, "probe echo"); crowd.run(2); check("alpha Tool0 echo " + "x" * 1000 in events("ScriptMessage"), "long text survives both ways")
+    crowd.type(b, "say hello everyone"); crowd.type(b, "say_team hello team"); crowd.run(1); chat = events("PlayerChat"); check("Tool1 team=False hello everyone" in chat and "Tool1 team=True hello team" in chat, f"plugins see chat {chat}")
+
+    port = b.sock.getsockname()[1]; row = next((l for l in rcon(("127.0.0.1", ALPHA[0]), "status").split("\n") if "Tool1" in l), ""); check(f"127.0.0.1:{port}" in row, f"a server's own status shows where a player really is: {row.strip()}")
+    text = rcon(VIEW, "status"); rows = [l for l in text.split("\n") if "Tool" in l]; check(len(rows) == 2 and f"127.0.0.1:{port}" in text, "the network's status shows both")
+    own = next((l for l in rcon(("127.0.0.1", ALPHA[0]), "status").split("\n") if "Tool0" in l), "?"); mine = next((l for l in rows if "Tool0" in l), "!"); check([len(x) for x in (own, mine)] == [len(own)] * 2 and own.split()[4] == mine.split()[4], "laid out as the game does, with the same id")
+    check("Invalid password" in rcon(VIEW, "status", "wrong"), "not without the password"); time.sleep(5.2); crowd.run(1)
+    log = lambda: subprocess.run(["sudo", "cat", "admin/games_mp.log"], capture_output=True).stdout.decode("latin-1")
+    slot = {r.split()[5]: r.split()[0] for r in rows}; check(re.search(rf"say;\d+;{slot['Tool1']};Tool1;.?hello everyone", log()), "chat reaches the network's log, with the network's slot")
+
+    try: servers = json.load(urllib.request.urlopen(f"http://127.0.0.1:{1628 + t.ZOMBIES}/api/server", timeout=5))
+    except OSError: servers = None; print("SKIP no IW4MAdmin")
+    if servers is not None:
+        crowd.run(12); servers = json.load(urllib.request.urlopen(f"http://127.0.0.1:{1628 + t.ZOMBIES}/api/server", timeout=5)); seen = sorted(sorted(p["name"] for p in s["players"]) for s in servers); check(seen == [[], ["Tool0", "Tool1"], ["Tool0", "Tool1"]], f"IW4MAdmin shows them on their server and on the network {seen}")
+
+    lines = log().count("\n")
+    for p in crowd: p.log.clear(); crowd.type(p, "server bravo")
+    crowd.run(4, crowd.told(MAPS["bravo"])); check(crowd.told(MAPS["bravo"])(), "/server has the client load the new map"); check(crowd.settle(BRAVO), "both in the game on bravo"); check(t.me(ALPHA, a.qport) is None, "alpha has let go")
+    check(not [l for l in log().split("\n")[lines:] if re.search(r" [JQ];", l)], "moving is not logged as leaving or joining")
+
+    for what, commands in ("restarted", [["restart", "-t", "10"]]), ("killed", [["kill"], ["start"]]):
+        before = t.me(BRAVO, a.qport)
+        for c in commands: docker(*c, f"{STACK}-proxy")
+        crowd.run(6); after = t.me(BRAVO, a.qport); check(after and after["state"] == "5" and after["slot"] == before["slot"] and int(after["in"]) > int(before["in"]) + 100, f"proxy {what}: still playing")
+    for p in crowd: p.log.clear(); crowd.type(p, "server alpha")
+    check(crowd.settle(ALPHA), "back to a server they had left"); crowd.run(4)
+
+    for p in crowd: p.log.clear()
+    docker("kill", f"{STACK}-alpha"); started = time.time(); crowd.run(8, crowd.told(MAPS["bravo"])); took = time.time() - started
+    check(crowd.told(MAPS["bravo"])(), f"alpha dies: told to load bravo after {took:.1f}s"); check(crowd.settle(BRAVO), "and in the game there"); docker("start", f"{STACK}-alpha")
+    rows = [l for l in rcon(VIEW, "status").split("\n") if "Tool" in l]; slot = {r.split()[5]: r.split()[0] for r in rows}
+    # A server starting a new game cannot do it just then, and zombies may be, so ask again as an admin would.
+    for _ in range(5):
+        rcon(VIEW, f"clientkick_for_reason {slot.get('Tool1')} \"testing\""); crowd.run(3, lambda: not (m := t.me(BRAVO, b.qport)) or m["state"] == "1"); m = t.me(BRAVO, b.qport)
+        if not m or m["state"] == "1": break
+    crowd.remove(b); check(not m or m["state"] == "1", "kicking works wherever they are")
+    m = t.me(BRAVO, a.qport); check(m and int(m["state"]) >= 3, "and only them")  # a zombies game may be starting over
+    for p in (a, b):
+        for s in (ALPHA, BRAVO):
+            try: ask(s[1], "release", str(p.qport))
+            except OSError: pass
+    print("PASS" if not failures else f"FAIL {len(failures)}")
+
+
+main()

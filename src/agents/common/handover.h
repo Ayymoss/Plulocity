@@ -24,7 +24,8 @@ struct arrival { bool pending; int gamestate_reliable, imported_at, old_id; };
 arrival arrivals[64];
 
 // The proxy may have given up on an import that ran late, leaving the player elsewhere.
-constexpr int arrival_grace_ms = 2500;
+// Or it has died, and the next one will want to finish the move.
+constexpr int arrival_grace_ms = 6000;
 
 bool never_showed_up(int slot) {
     return arrivals[slot].pending &&
@@ -83,6 +84,11 @@ reply export_client(const request& r) {
     return out;
 }
 
+// What a client has to be told to load this server's map, for the adapter's ChangeMap. A game that
+// says more than the map and mode when it changes maps itself adds that here, each after a space.
+std::string (*more_about_level)() = [] { return std::string(); };
+std::string level() { return std::string(engine::map_name()) + " " + engine::gametype() + more_about_level(); }
+
 // The engine then sees a client on an old map and sends it the current one.
 reply import_client(const request& r) {
     if (r.payload.size() != sizeof(blob)) return fail("wrong payload size");
@@ -125,8 +131,7 @@ reply import_client(const request& r) {
     std::memcpy(real_address[slot], b.real_address, sizeof b.real_address);
     real_address[slot][sizeof b.real_address - 1] = 0;
 
-    // What the adapter's ChangeMap gets.
-    return {true, std::string(map_name()) + " " + gametype(), {}};
+    return {true, level(), {}};
 }
 
 reply release_client(const request& r) {
@@ -134,6 +139,14 @@ reply release_client(const request& r) {
     if (!c) return fail("no such client");
     let_go(c);
     return {true, "", {}};
+}
+
+// For a proxy that finds someone on two servers, because the last one died in the middle of
+// moving them: what import answered, if they are still on their way in here.
+reply about_arrival(const request& r) {
+    auto* c = find_client(r.arg, engine::cs_connected);
+    if (!c || !arrivals[engine::slot_of(c)].pending) return fail("not on their way in");
+    return {true, level(), {}};
 }
 
 void drop_no_shows() {
@@ -146,7 +159,8 @@ bool offer_handover() {
     requests["export"] = export_client;
     requests["import"] = import_client;
     requests["release"] = release_client;
-    on_vacant.push_back([](int slot) { 
+    requests["arrival"] = about_arrival;
+    on_vacant.push_back([](int slot) {
         arrivals[slot] = {}; synthetic[slot] = false; real_address[slot][0] = 0;
         if (engine::field<int>(engine::client(slot), engine::cl::state) == engine::cs_free) moved_on[slot] = false;
     });

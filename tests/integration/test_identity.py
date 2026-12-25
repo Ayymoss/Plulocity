@@ -47,6 +47,12 @@ try:
     if own: check("voice as the player is not passed on", not other.voice)
     else: print("SKIP voice: these servers do not pass on even the player's own")
 
+    # Their packets are refused, and must not get in the way of the player's own commands either.
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as claimant:
+        claimant.bind(("127.0.0.2", 0)); claimant.connect(PROXY)
+        for n in range(5): claimant.send(struct.pack("<IHBii", victim.sequence + 1000 + n, base & 0xFFFF, victim.server_id, victim.acknowledge, victim.reliable) + b"\0" * 20); crowd.run(0.05)
+        mark = victim.reliable; victim.say_command("server list"); crowd.run(2); check("commands work while someone claims to be the player", any(n > mark and b"bravo" in c for n, c in victim.commands.items()))
+
     password = os.environ["RCON_PASSWORD"].encode()
     for how, start in (("plainly", b"rcon "), ("other case", b"RCON "), ("leading space", b" rcon "), ("quoted", b'"rcon" ')):
         got = stranger(start + password + b" status"); check(f"remote control is closed to the public, {how}", not any("map:" in g for g in got), f"{len(got)} replies")

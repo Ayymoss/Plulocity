@@ -1,0 +1,49 @@
+// Black Ops II multiplayer (t6mp.exe, as shipped with Plutonium r5417): where things are.
+#pragma once
+#include <cstdint>
+
+namespace engine {
+
+constexpr const char* game_name = "Black Ops II multiplayer";
+
+namespace where {
+constexpr std::uint32_t
+    clients = 0x291C0C0,
+    time = 0x291C0B0,
+    server_id = 0x28E5F48,
+    game_clients = 0x2366B80,
+    command_nesting = 0x255DD48,
+    command_argc = 0x255DDCC,
+    command_argv = 0x255DDEC,
+    is_running = 0x2562BC8,
+    slots = 0x25E456C,
+    entities = 0x28EFD98,
+    entity_size = 0x28EFD9C,
+    expected = 0x29287B0,
+    dvar_integer = 0x44DFC0,
+    dvar_enabled = 0x6226F0,
+    dvar_find = 0x563A70,
+    dvar_text = 0x6EAC80,
+    script_string = 0x67C6A0,
+    script_add_string = 0x4F1650,
+    script_add_integer = 0x57AFF0,
+    drop = 0x658610,
+    userinfo_changed = 0x401600,
+    map_state = 0x694A90,
+    send_command = 0x594050,
+    execute_call = 0x406811,
+    fresh_slot = 0x695F70,
+    new_script_id = 0x5B98F0,
+    netchan_setup = 0x48C0F0,
+    connect_call = 0x67107F,
+    address_text = 0x5287D0,
+    say = 0x6A7A40,
+    say_call = 0x47E618,
+    say_team_call = 0x47E65F,
+    text_new_map = 0xC47030,
+    text_qport = 0xC408C0;
+}  // namespace where
+
+}  // namespace engine
+
+#include "family.h"

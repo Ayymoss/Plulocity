@@ -4,7 +4,7 @@ A proxy for Call of Duty servers, in the spirit of Velocity for Minecraft. Playe
 
 The proxy itself stays small. Lobbies, matchmaking, balancing and the like are plugins, written in C#.
 
-Works with Plutonium World at War (T4): multiplayer, and zombies, which has only been tried with emulated players so far. Black Ops multiplayer (T5) is under way, and other games are planned.
+Works with Plutonium World at War (T4) multiplayer. World at War zombies, Black Ops (T5) and Black Ops II (T6), each with multiplayer and zombies, are under way, and other games are planned.
 
 ## Layout
 

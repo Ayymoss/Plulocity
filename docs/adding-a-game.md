@@ -7,6 +7,8 @@ A game has two halves. The core knows neither, only the interface to each.
 | Adapter | `src/Plulocity.Games/<Game>`, implements `IGame` | Reads the game's packets, and tells clients to change maps |
 | Agent | `src/agents/<game>` | Runs inside each server. Hands players over and takes them in. Mostly shared code: a game supplies `engine.h` |
 
+Emulated players accept things a real game would not. Before asking someone to try a game, compare what the proxy sends with what a server sends itself: put an emulated player on, change the map by rcon, and look at the `loadingnewmap` they get. Black Ops II zombies turned out to say which part of the map, too (`more_about_level`).
+
 Then add the adapter to `src/Plulocity.Proxy/Program.cs`. If something in `Plulocity.Core` has to change for a game, the interface is wrong: fix that, not the core.
 
 ## The adapter
@@ -37,6 +39,7 @@ It listens on a TCP port, for one request per connection:
 | `export` | `<id>` | Payload: everything the next server needs. Only read by the same game's agent. Refused while the player loads |
 | `import` | `-`, or for a rescue what `IProgress.Describe` gave | Takes the payload in. Text: passed to `IGame.ChangeMap` |
 | `release` | `<id>` | Forgets a player who has moved on |
+| `arrival` | `<id>` | Text: what `import` answered, for someone still on their way in. Refused for anyone else |
 | `kick` | `<id>` | Removes a player. Payload: the reason |
 | `tell` | `<id>` | Shows a player the payload. Refused while they load |
 | `address` | `<id>,<address>:<port>` | Where a player really connects from |
