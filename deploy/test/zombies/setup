@@ -20,5 +20,8 @@ for server in $STACK_SERVERS; do
   fi
   sudo sed -i -E "s/^(set|seta) sv_mapRotation .*/\1 sv_mapRotation \"$rotation\"/I" "$config"
 done
+# The listed server, for games that need one. Not started here.
+door=${STACK_FRONT_DOOR:-}
+[ -z "$door" ] || sudo test -d "$door/runtime" || { sudo rmdir "$door" 2>/dev/null || true; sudo cp -a "${STACK_SERVERS%% *}" "$door"; sudo rm -f "$door/$STACK_SCRIPTS/api_probe.gsc" "$door"/logs/*; }
 sudo chown -R 1000:1000 config admin
 echo "ready: $PWD"
