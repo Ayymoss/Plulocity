@@ -13,8 +13,8 @@ LAYOUTS = {"t4mp": (0x34433454, 0x21334 - 0x6EC, 0xBA0B8 - 0xBA05A, {}, 0),
 LAYOUTS |= dict.fromkeys(("t5mp", "t5sp"), LAYOUTS["t4mp"])  # not used: see t5/player.py
 BLOB_MAGIC, CONNECTION, IDENTITY, IDENTITY_BYTES, ADDRESS_HANDLE = LAYOUTS[os.environ.get("STACK_GAME", "t4mp")]
 
-def ask(port, command, arg="-", payload=b""):
-    with socket.create_connection(("127.0.0.1", port), 6) as s:
+def ask(port, command, arg="-", payload=b"", host="127.0.0.1"):
+    with socket.create_connection((host, port), 6) as s:
         s.settimeout(6)
         s.sendall(f"{os.environ['PLULOCITY_SECRET']} {command} {arg} {len(payload)}\n".encode() + payload)
         data = b""

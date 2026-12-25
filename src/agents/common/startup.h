@@ -28,7 +28,7 @@ void __cdecl on_frame() {
     if (!job) return;
     job_reply = handle(*job);
     job = nullptr;
-    SetEvent(job_done);
+    job_done.notify_one();
 }
 
 // Returns false, having said why, if the agent cannot work here.
@@ -39,18 +39,19 @@ bool start(pluto::iinterface* i) {
     if (secret.empty() || !port) return i->log()->error("plulocity: PLULOCITY_SECRET and PLULOCITY_AGENT_PORT are required"), false;
     if (!engine::is_supported()) return i->log()->error("plulocity: unsupported game binary"), false;
 
-    // The engine counts maps in the top half and leaves this alone.
-    engine::server_id() = std::atoi(env("PLULOCITY_SERVER_NUMBER").c_str()) & 15;
+    engine::use_number(std::atoi(env("PLULOCITY_SERVER_NUMBER").c_str()) & 15);
     if (!offer_handover()) return i->log()->error("plulocity: could not hook client messages"), false;
     offer_players();
-    job_done = CreateEventA(nullptr, TRUE, FALSE, nullptr);
-    started_at = GetTickCount();
+    started_at = milliseconds();
     i->schedule()->on_frame(on_frame, 0);
-    CloseHandle(CreateThread(nullptr, 0, listen_thread, reinterpret_cast<void*>(static_cast<std::uintptr_t>(port)), 0, nullptr));
+    std::thread(listen_for_proxy, port).detach();
     i->log()->info((std::string("plulocity: agent ready for ") + engine::game_name).c_str());
     return true;
 }
 
+}  // namespace
+
+#ifdef _WIN32  // on Plutonium
 // The game's agent.cpp derives from this.
 struct agent_base : pluto::plugin {
     void destroy(unsigned) override {}
@@ -60,8 +61,7 @@ struct agent_base : pluto::plugin {
     void on_shutdown() override {}
 };
 
-}  // namespace
-
 pluto::plugin& plulocity_agent();
 extern "C" __declspec(dllexport) pluto::plugin* __cdecl on_initialize() { return &plulocity_agent(); }
 BOOL APIENTRY DllMain(HMODULE, DWORD, LPVOID) { return TRUE; }
+#endif

@@ -2,6 +2,9 @@
 // A request is "<secret> <command> <arg> <length>\n" plus <length> payload bytes; the reply is
 // "ok|err <length> <text>\n" plus payload.
 #pragma once
+#include <condition_variable>
+#include <thread>
+
 #include "common.h"
 
 namespace {
@@ -11,23 +14,21 @@ constexpr std::uint32_t max_payload = 1 << 20;
 // ---- main thread handoff ----
 
 std::mutex job_lock;
+std::condition_variable job_done;
 const request* job;
 reply job_reply;
-HANDLE job_done;
 
 reply run_on_main_thread(const request& r) {
-    ResetEvent(job_done);
-    { std::lock_guard guard(job_lock); job = &r; }
-    if (WaitForSingleObject(job_done, 5000) == WAIT_OBJECT_0) return std::move(job_reply);
-    std::lock_guard guard(job_lock);
-    if (!job) return std::move(job_reply);  // finished while we were timing out
+    std::unique_lock guard(job_lock);
+    job = &r;
+    if (job_done.wait_for(guard, std::chrono::seconds(5), [] { return !job; })) return std::move(job_reply);
     job = nullptr;
     return fail("server did not respond");
 }
 
 // ---- network thread ----
 
-bool read_exact(SOCKET s, char* out, int length) {
+bool read_exact(socket_t s, char* out, int length) {
     while (length > 0) {
         const int n = recv(s, out, length, 0);
         if (n <= 0) return false;
@@ -36,29 +37,27 @@ bool read_exact(SOCKET s, char* out, int length) {
     return true;
 }
 
-void send_all(SOCKET s, const char* data, int length) {
+void send_all(socket_t s, const char* data, int length) {
     while (length > 0) {
-        const int n = send(s, data, length, 0);
+        const int n = send(s, data, length, no_signal);
         if (n <= 0) return;
         data += n; length -= n;
     }
 }
 
 // Senders keep their side open until they have the reply, so a closed one has left.
-bool abandoned(SOCKET s) {
+bool abandoned(socket_t s) {
     fd_set readable;
     FD_ZERO(&readable);
     FD_SET(s, &readable);
     timeval none{};
     char byte;
-    return select(0, &readable, nullptr, nullptr, &none) == 1 && recv(s, &byte, 1, MSG_PEEK) <= 0;
+    return select(static_cast<int>(s) + 1, &readable, nullptr, nullptr, &none) == 1 && recv(s, &byte, 1, MSG_PEEK) <= 0;
 }
 
-void serve(SOCKET s) {
+void serve(socket_t s) {
     // Both ways: this thread serves everyone, and a peer that has gone would hold it forever.
-    DWORD timeout = 2000;
-    setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<char*>(&timeout), sizeof timeout);
-    setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<char*>(&timeout), sizeof timeout);
+    limit_waiting(s, 2);
     std::string line;
     for (char ch; line.size() < 512 && read_exact(s, &ch, 1) && ch != '\n';) line += ch;
 
@@ -77,20 +76,22 @@ void serve(SOCKET s) {
     send_all(s, reinterpret_cast<const char*>(out.payload.data()), static_cast<int>(out.payload.size()));
 }
 
-DWORD WINAPI listen_thread(void* parameter) {
-    WSADATA data;
-    WSAStartup(MAKEWORD(2, 2), &data);
-    const SOCKET listener = socket(AF_INET, SOCK_STREAM, 0);
+void listen_for_proxy(int port) {
+    start_sockets();
+    const socket_t listener = socket(AF_INET, SOCK_STREAM, 0);
     sockaddr_in address{};
     address.sin_family = AF_INET;
-    address.sin_port = htons(static_cast<u_short>(reinterpret_cast<std::uintptr_t>(parameter)));
-    if (bind(listener, reinterpret_cast<sockaddr*>(&address), sizeof address) || listen(listener, 128)) return 1;
+    address.sin_port = htons(static_cast<std::uint16_t>(port));
+#ifndef _WIN32  // where a server that was just restarted could not have its port back at once
+    const int yes = 1;
+    setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof yes);
+#endif
+    if (bind(listener, reinterpret_cast<sockaddr*>(&address), sizeof address) || listen(listener, 128)) return;
     for (;;) {
-        const SOCKET s = accept(listener, nullptr, nullptr);
-        if (s == INVALID_SOCKET) { Sleep(100); continue; }
+        const socket_t s = accept(listener, nullptr, nullptr);
+        if (s == no_socket) { std::this_thread::sleep_for(std::chrono::milliseconds(100)); continue; }
         serve(s);
-        shutdown(s, SD_SEND);
-        closesocket(s);
+        close_socket(s);
     }
 }
 

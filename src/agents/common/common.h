@@ -1,7 +1,6 @@
 // What the parts of the agent share. They are all compiled as one, from the game's agent.cpp.
 #pragma once
-#include <winsock2.h>
-#include <windows.h>
+#include "platform.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -26,7 +25,7 @@ reply fail(std::string why) { return {false, std::move(why), {}}; }
 
 pluto::iinterface* host;
 std::string secret;
-DWORD started_at;  // tells the proxy when this is a new process
+std::uint32_t started_at;  // tells the proxy when this is a new process
 
 // Everything below is only touched from the main thread.
 
@@ -53,12 +52,6 @@ std::uint8_t* find_client(const std::string& qport, int min_state) {
         if (engine::field<int>(c, engine::cl::state) >= min_state && engine::chan(c).qport == wanted) return c;
     }
     return nullptr;
-}
-
-std::string env(const char* name) {
-    char value[256];
-    const DWORD n = GetEnvironmentVariableA(name, value, sizeof value);
-    return n && n < sizeof value ? std::string(value, n) : std::string();
 }
 
 constexpr std::size_t max_line = 1000;

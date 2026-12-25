@@ -33,22 +33,20 @@ reply read_log(const request& r) {
     const std::string& from = r.arg;
     constexpr long long max_read = 256 * 1024;
     const std::string mod = engine::dvar_text("fs_game");
-    const auto path = std::string(engine::dvar_text(engine::home_path_dvar)) + "\\" + (mod.empty() ? "main" : mod) + "\\" + engine::dvar_text("g_log");
-    const HANDLE file = CreateFileA(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
-    if (file == INVALID_HANDLE_VALUE) return fail("no game log at " + path);
-    LARGE_INTEGER size{};
-    GetFileSizeEx(file, &size);
+    const std::string home = engine::dvar_text(engine::home_path_dvar), name = engine::dvar_text("g_log"), path = home + separator + (mod.empty() ? "main" : mod) + separator + name;
+    std::FILE* file = std::fopen(path.c_str(), "rb");
+    if (!file) file = std::fopen((home + separator + name).c_str(), "rb");  // Modern Warfare 3 has no folder in between
+    if (!file) return fail("no game log at " + path);
+    std::fseek(file, 0, SEEK_END);
+    const long long size = std::ftell(file);
     long long at = std::atoll(from.c_str());
-    if (at < 0) at = size.QuadPart;
-    if (at > size.QuadPart) at = 0;  // it was emptied
-    reply out{true, "", std::vector<std::uint8_t>(static_cast<std::size_t>(std::min(size.QuadPart - at, max_read)))};
-    LARGE_INTEGER start;
-    start.QuadPart = at;
-    DWORD read = 0;
-    if (!out.payload.empty() && (!SetFilePointerEx(file, start, nullptr, FILE_BEGIN) || !ReadFile(file, out.payload.data(), out.payload.size(), &read, nullptr))) read = 0;
-    CloseHandle(file);
-    out.payload.resize(read);
-    out.text = std::to_string(at + read);
+    if (at < 0) at = size;
+    if (at > size) at = 0;  // it was emptied
+    reply out{true, "", std::vector<std::uint8_t>(static_cast<std::size_t>(std::min(size - at, max_read)))};
+    std::fseek(file, static_cast<long>(at), SEEK_SET);
+    out.payload.resize(std::fread(out.payload.data(), 1, out.payload.size(), file));
+    std::fclose(file);
+    out.text = std::to_string(at + static_cast<long long>(out.payload.size()));
     return out;
 }
 

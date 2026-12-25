@@ -41,12 +41,12 @@ reply status(const request&) {
 int match_number;
 bool match_over;
 
-// Notices matches starting and ending. The engine counts maps in the top half of its map id;
-// rounds only change the bottom half.
+// Notices matches starting and ending. The engine's map id counts maps in one part and
+// rounds in another.
 void watch_match() {
     static int last_map = -1;
     if (!engine::running()) return;
-    if (const int map = engine::server_id() >> 4; map != last_map) {
+    if (const int map = engine::maps_played(); map != last_map) {
         last_map = map;
         ++match_number;
         match_over = false;
@@ -71,7 +71,7 @@ reply roster(const request&) {
     for (int i = 0; i < engine::max_clients(); ++i) {
         const int state = engine::field<int>(engine::client(i), engine::cl::state);
         free += is_open(i);
-        bots += state >= engine::cs_connected && engine::field<int>(engine::client(i), engine::cl::is_bot);
+        bots += state >= engine::cs_connected && engine::is_bot(engine::client(i));
     }
     reply r{true, std::to_string(engine::max_clients()) + " " + std::to_string(started_at) + " " + engine::map_name() + " " + engine::gametype() + " " + std::to_string(match_number) + " " + (match_over ? "1" : "0") + " " + std::to_string(free) + " " + std::to_string(bots), {}};
     for (int i = 0; i < engine::max_clients(); ++i) {
@@ -80,7 +80,7 @@ reply roster(const request&) {
         // No ping has been measured until the first exchanges are done.
         const int ping = engine::field<int>(c, engine::cl::ping);
         char numbers[120];
-        std::snprintf(numbers, sizeof numbers, "%d %d %d %d %d %d %s ", engine::field<int>(c, engine::cl::guid), ping < 0 || ping > 999 ? 0 : ping, engine::chan(c).qport, synthetic[i], engine::score(i),
+        std::snprintf(numbers, sizeof numbers, "%.40s %d %d %d %d %d %s ", engine::player_id(c).c_str(), ping < 0 || ping > 999 ? 0 : ping, engine::chan(c).qport, synthetic[i], engine::score(i),
                       arrivals[i].pending, real_address[i][0] ? real_address[i] : "-");
         const auto line = std::string(numbers) + reinterpret_cast<const char*>(c + engine::cl::name) + "\n";
         r.payload.insert(r.payload.end(), line.begin(), line.end());

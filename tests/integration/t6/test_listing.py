@@ -1,12 +1,13 @@
 """What the listed server puts into its server list request, read back from its memory.
 
-Starts alpha of either stack (ZOMBIES=1 for zombies) without a valid key and takes away its way out before giving it any players, so nothing
+Starts alpha of either stack (ZOMBIES=1 for zombies), or of the Modern Warfare 3 one by iw5/run.py, without a valid key and takes away its way out before giving it any players, so nothing
 made up can reach Plutonium. Run in the stack's folder like test_proxy, but not at the same time.
 """
 import os, subprocess, time
+import player as t
 from fake_player import ask
 
-ZOMBIES = os.environ.get("ZOMBIES") == "1"; AGENT, NAME, failures = 29871 + 200 * ZOMBIES, "plut6zm-alpha" if ZOMBIES else "plut6-alpha", []
+AGENT, NAME, failures = t.ALPHA[1], f"{t.STACK}-alpha", []
 
 
 def check(ok, what): print("PASS" if ok else "FAIL", what, flush=True); ok or failures.append(what)
@@ -24,7 +25,7 @@ def main():
         if failures: return
         print(ask(AGENT, "listing", "18", b"\n\n")[1])
         names = {101: ("Someone", 20), 102: ("A name longer than fifteen", 35), 103: ("^1Colour", 50)}
-        listing = "\n\n" + "".join(f"{i} {ping} {name}\n" for i, (name, ping) in names.items()); path = None; end = time.time() + 75; text = ""
+        listing = "\n\n" + "".join(f"{t.account(i)} {ping} {name}\n" for i, (name, ping) in names.items()); path = None; end = time.time() + 75; text = ""
         while time.time() < end and not all(str(i) in text for i in names):
             ok, reports, _ = ask(AGENT, "listing", "18", listing.encode("latin-1")); time.sleep(3)
             path = path or sh("docker", "exec", NAME, "find", "/home/plutainer/app", "-name", "heartbeat.txt").stdout.strip().split("\n")[0]

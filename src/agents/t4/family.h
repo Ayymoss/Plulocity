@@ -53,7 +53,9 @@ inline int score(int n) { return field<std::int32_t>(game_client(n), gc::score);
 inline bool in_intermission(int n) { return field<std::int32_t>(game_client(n), gc::session_state) == 3; }
 
 // Someone who came through a login, as opposed to a bot.
-inline bool is_person(std::uint8_t* c) { return !field<int>(c, cl::is_bot); }
+inline bool is_bot(std::uint8_t* c) { return field<int>(c, cl::is_bot) != 0; }
+inline bool is_person(std::uint8_t* c) { return !is_bot(c); }
+inline std::string player_id(std::uint8_t* c) { return std::to_string(field<int>(c, cl::guid)); }
 
 constexpr const char* home_path_dvar = "fs_localAppData";  // where it keeps its logs
 
@@ -61,6 +63,9 @@ inline int max_clients() { return at<dvar*>(address::sv_maxclients)->current.int
 inline bool running() { return at<dvar*>(address::sv_running) && at<dvar*>(address::sv_running)->current.enabled; }
 inline std::int32_t& time() { return at<std::int32_t>(address::time); }
 inline std::int32_t& server_id() { return at<std::int32_t>(address::server_id); }
+inline int maps_played() { return server_id() >> 4; }
+// Tells this server's map ids from others'. The engine counts maps in the top half and leaves this alone.
+inline void use_number(int n) { server_id() = n; }
 inline const char* gametype() { return at<dvar*>(address::g_gametype)->current.string; }
 
 inline const char* dvar_text(const char* name) {

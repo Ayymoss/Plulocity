@@ -20,7 +20,7 @@ def main():
     crowd = p.Crowd(); crowd.join("Slow0"); crowd.run(.2); crowd.join("Slow1"); check(crowd.settle(ALPHA), "both in the game on alpha"); crowd.run(4)
     leave_for_bravo(crowd, 6.5)
     for c in crowd: c.log.clear()
-    docker("kill", f"{STACK}-bravo"); time.sleep(4)
+    docker("kill", f"{STACK}-bravo"); time.sleep(p.t.NOTICED_WITHIN)
     # Not only once they speak again: the server could be back by then, and not know them.
     check(all(p.t.me(ALPHA, c.qport) for c in crowd), "bravo dies meanwhile: alpha takes them over while they are still silent")
     crowd.run(8, crowd.told(MAPS["alpha"])); check(crowd.told(MAPS["alpha"])(), "they are told to load alpha"); check(crowd.settle(ALPHA), "and in the game there")
@@ -34,6 +34,11 @@ def main():
     crowd.settle(BRAVO)  # they may be moved on as soon as they are in
     crowd.run(20, crowd.told(MAPS["alpha"])); check(crowd.settle(ALPHA), "once they have loaded, they are moved to alpha"); closing.join(40); check(said == ["ok"], f"and only then is it empty: {said}")
     admin("resume bravo")
+
+    # Engines ignore commands that come too soon after each other, by a time that is on the server's own clock. Bravo's is a minute behind.
+    leave_for_bravo(crowd, 1); crowd.settle(BRAVO); crowd.run(1)
+    for c in crowd: c.log.clear(); crowd.type(c, "server alpha", times=1)
+    crowd.run(6, crowd.told(MAPS["alpha"])); check(crowd.told(MAPS["alpha"])(), "they can still type commands on a server that has not run for as long"); crowd.settle(ALPHA)
     for c in crowd:
         for server in (ALPHA, BRAVO): p.ask(server[1], "release", str(c.qport))
     print("PASS" if not p.failures else f"FAIL {len(p.failures)}")
@@ -41,7 +46,7 @@ def main():
 
 def up():
     try: return p.ask(BRAVO[1], "status")[0]
-    except OSError: return False
+    except (OSError, ValueError): return False
 
 
 main()

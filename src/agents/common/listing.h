@@ -183,8 +183,11 @@ reply set_listing(const request& r) {
     std::vector<listing::player> players;
     for (std::size_t i = 2; i < lines.size(); ++i) {
         listing::player p{};
+        char id[17];
         int name = 0;
-        if (std::sscanf(lines[i].c_str(), "%d %d %n", &p.id, &p.ping, &name) != 2 || !name) return fail("malformed player");
+        if (std::sscanf(lines[i].c_str(), "%16s %d %n", id, &p.ping, &name) != 2 || !name) return fail("malformed player");
+        // Where a game has long ids, the account's number is the lower half of them.
+        p.id = std::strlen(id) == 16 ? static_cast<int>(std::strtoull(id, nullptr, 16)) : std::atoi(id);
         p.name = lines[i].substr(name);
         players.push_back(std::move(p));
     }

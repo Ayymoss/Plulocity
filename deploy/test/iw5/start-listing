@@ -1,0 +1,13 @@
+#!/bin/bash
+# Puts the network in Plutonium's server list, open to anyone on port 28957: start-listing FILE_WITH_PLUTONIUM_IW5_MP
+# Undo with: docker stop pluiw5-proxy pluiw5-online
+set -euo pipefail
+cd "$(dirname "$0")"
+[ ! -d proxy/plugins/ApiProbe ] || { echo "the test tools are installed: take ApiProbe out of proxy/plugins first"; exit 1; }
+sudo test -d online/runtime || { sudo rm -rf online; sudo cp -a alpha online; sudo rm -rf online/logs/*; }
+sudo rm -f {alpha,bravo,online}/scripts/api_probe.gsc
+sudo sed -i -E '/^(set[a]? )?sv_hostname /Id' online/configs/server.cfg; echo 'set sv_hostname "Plulocity Modern Warfare 3"' | sudo tee -a online/configs/server.cfg >/dev/null
+sudo install -o 1000 -g 1000 proxy-listed.json config/
+docker compose --env-file "$1" --env-file .env --profile online up -d alpha bravo online
+docker compose restart alpha bravo
+PROXY_CONFIG=proxy-listed.json docker compose up -d proxy

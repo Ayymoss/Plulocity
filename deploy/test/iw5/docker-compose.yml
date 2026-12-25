@@ -1,0 +1,47 @@
+# Two Modern Warfare 3 servers for trying the IW5 agent. Placeholder keys, and only reachable from
+# this machine, so they are never listed. start-listing puts the two behind a listed proxy.
+name: plulocity-iw5
+
+x-iw5: &iw5
+  image: ghcr.io/ayymoss/plutainer:latest
+  restart: "no"
+
+services:
+  alpha:
+    <<: *iw5
+    container_name: pluiw5-alpha
+    ports: ["127.0.0.1:30161:30161/udp", "127.0.0.1:30171:30171/tcp"]
+    volumes: ["/opt/game-files/IW5ServerFiles:/home/plutainer/gamefiles:ro", "./alpha:/home/plutainer/app"]
+    environment: { PLUTAINER_GAME: iw5mp, PLUTAINER_CONFIG_FILE: server.cfg, PLUTAINER_PORT: "30161", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "30171", PLULOCITY_SERVER_NUMBER: "1", PLULOCITY_LISTING: "${LISTING:-}", PLULOCITY_LISTING_DEBUG_FILE: "${LISTING_DEBUG_FILE:-}", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
+
+  bravo:
+    <<: *iw5
+    container_name: pluiw5-bravo
+    ports: ["127.0.0.1:30162:30162/udp", "127.0.0.1:30172:30172/tcp"]
+    volumes: ["/opt/game-files/IW5ServerFiles:/home/plutainer/gamefiles:ro", "./bravo:/home/plutainer/app"]
+    environment: { PLUTAINER_GAME: iw5mp, PLUTAINER_CONFIG_FILE: server.cfg, PLUTAINER_PORT: "30162", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "30172", PLULOCITY_SERVER_NUMBER: "2", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
+
+  # Stands for the whole network in Plutonium's list, at the proxy's port. Nobody plays on it, and it
+  # is only reachable from this machine. Started by start-listing, with a real key.
+  online:
+    <<: *iw5
+    profiles: [online]
+    container_name: pluiw5-online
+    ports: ["127.0.0.1:30173:30173/tcp"]
+    volumes: ["/opt/game-files/IW5ServerFiles:/home/plutainer/gamefiles:ro", "./online:/home/plutainer/app"]
+    environment: { PLUTAINER_GAME: iw5mp, PLUTAINER_CONFIG_FILE: server.cfg, PLUTAINER_PORT: "28957", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: "${PLUTONIUM_IW5_MP:-missing}", PLULOCITY_AGENT_PORT: "30173", PLULOCITY_SERVER_NUMBER: "5", PLULOCITY_LISTING: "1", PLULOCITY_LISTING_DEBUG_FILE: "${LISTING_DEBUG_FILE:-}", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
+
+  # Give it a build of the proxy in ./proxy.
+  proxy:
+    image: mcr.microsoft.com/dotnet/runtime:11.0
+    container_name: pluiw5-proxy
+    user: "1000:1000"
+    restart: "no"
+    network_mode: host
+    working_dir: /proxy
+    environment: { PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}", PLULOCITY_ADMIN_PASSWORD: "${RCON_PASSWORD:?}" }
+    command: ["dotnet", "Plulocity.Proxy.dll", "/config/${PROXY_CONFIG:-proxy.json}"]
+    volumes: ["./proxy:/proxy:ro", "./config:/config", "./admin:/admin"]
+
+networks:
+  default: { ipam: { config: [{ subnet: 172.16.252.0/24, gateway: 172.16.252.1 }] } }

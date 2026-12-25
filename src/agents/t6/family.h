@@ -31,7 +31,7 @@ constexpr std::uint32_t userinfo = 0x730;  // start of the block that moves with
 constexpr std::uint32_t command_text = 0xB30, commands = 0x4B34;  // commands: pointer into the text, time, type
 constexpr std::uint32_t reliable_sequence = 0x5134, reliable_acknowledge = 0x5138, reliable_sent = 0x513C, message_acknowledge = 0x5140, gamestate_message = 0x5144;
 constexpr std::uint32_t entity = 0x558C;  // end of that block
-constexpr std::uint32_t name = 0x5590, clan = 0x55B0;
+constexpr std::uint32_t name = 0x5590, clan = 0x55B0, commands_from = 0x55D8;  // the last: when, by this server's clock, they may type again
 constexpr std::uint32_t local_login = 0x55E0, last_packet_time = 0x55E4, last_connect_time = 0x55E8, next_snapshot_time = 0x55EC, last_snapshot = 0x55F0;
 constexpr std::uint32_t ping = 0x2F9F8, unsent_buffer = 0x2FA80, fragment_buffer = 0x3FA80;
 constexpr std::uint32_t guid = 0x55C0;  // the lower half of the account's id. The engine's own guid, at 0x40280, stays 0
@@ -75,7 +75,9 @@ inline int score(int n) { return field<std::int32_t>(game_client(n), 0x55C8); }
 inline bool in_intermission(int n) { return field<std::int32_t>(game_client(n), 0x5410) == 3; }
 
 // Someone who came through a login. Not bots, nor a "democlient", which only shows by having no address.
-inline bool is_person(std::uint8_t* c) { return !field<int>(c, cl::is_bot) && chan(c).remote.type == 4; }
+inline bool is_bot(std::uint8_t* c) { return field<int>(c, cl::is_bot) != 0; }
+inline bool is_person(std::uint8_t* c) { return !is_bot(c) && chan(c).remote.type == 4; }
+inline std::string player_id(std::uint8_t* c) { return std::to_string(field<int>(c, cl::guid)); }
 
 constexpr const char* home_path_dvar = "fs_homepath";  // where it keeps its logs
 
@@ -102,6 +104,9 @@ inline int max_clients() { return dvar_integer(where::slots); }
 inline bool running() { return at<std::uint8_t*>(where::clients) && dvar_enabled(where::is_running); }
 inline std::int32_t& time() { return at<std::int32_t>(where::time); }
 inline std::int32_t& server_id() { return at<std::int32_t>(where::server_id); }
+inline int maps_played() { return server_id() >> 4; }
+// Tells this server's map ids from others'. The engine counts maps in the top half and leaves this alone.
+inline void use_number(int n) { server_id() = n; }
 inline const char* map_name() { return dvar_text("mapname"); }
 inline const char* gametype() { return dvar_text("g_gametype"); }
 
@@ -124,7 +129,7 @@ inline bool is_supported() {
 
 // ---- moving a player ----
 
-constexpr std::uint32_t carried_magic = 0x31433654;  // "T6C1"
+constexpr std::uint32_t carried_magic = 0x32433654;  // "T6C2"
 
 // Everything the next server needs of this one.
 struct carried {
@@ -132,7 +137,7 @@ struct carried {
     std::uint32_t old_client;  // where it was, as the commands in it point into it
     netadr remote;
     std::uint8_t connection[cl::entity - cl::userinfo];
-    std::uint8_t identity[cl::local_login - cl::name];  // name, clan and account
+    std::uint8_t identity[cl::commands_from - cl::name];  // name, clan and account
     // Stats are asked for once, before the first map, so they come along.
     std::uint8_t stats[client_size - cl::stats];
 };

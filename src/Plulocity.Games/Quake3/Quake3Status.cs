@@ -18,7 +18,8 @@ internal sealed class Quake3Status : IStatusProtocol
         if (!OutOfBand.Is(packet.Span, out var body)) return packet;
         var info = body.StartsWith("infoResponse\n"u8);
         if (!info && !body.StartsWith("statusResponse\n"u8)) return packet;
-        if (Encoding.Latin1.GetString(body).Split('\n') is not [var header, var fields, ..]) return packet;
+        // Some end theirs with a zero, after which nothing would be read.
+        if (Encoding.Latin1.GetString(body).TrimEnd('\0').Split('\n') is not [var header, var fields, ..]) return packet;
 
         var slots = status.Slots.ToString(CultureInfo.InvariantCulture);
         fields = InfoString.Set(fields, "sv_maxclients", slots);

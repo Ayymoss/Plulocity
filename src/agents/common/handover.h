@@ -24,7 +24,7 @@ struct blob {
 // A server may also start its next game while someone is on their way in, perhaps with half of
 // the last one sent. A client that gets a map it was not told to expect goes silent for good, so
 // what is left of the old one is dropped, and the new one waits until the proxy has announced it.
-struct arrival { bool pending; int gamestate_reliable, imported_at, old_id, new_id; bool unannounced; DWORD restarted_at; };
+struct arrival { bool pending; int gamestate_reliable, imported_at, old_id, new_id; bool unannounced; std::uint32_t restarted_at; };
 arrival arrivals[64];
 
 // The proxy may have given up on an import that ran late, leaving the player elsewhere.
@@ -51,13 +51,16 @@ bool is_open(int slot) {
     return state == engine::cs_free || (state == engine::cs_zombie && moved_on[slot]);
 }
 
+// Why someone cannot be handed on just now, in games that have more to it than whether they are playing.
+const char* (*not_now)(std::uint8_t* c) = [](std::uint8_t*) -> const char* { return nullptr; };
+
 // What a client has to be told to load this server's map, for the adapter's ChangeMap. A game that
 // says more than the map and mode when it changes maps itself adds that here, each after a space.
 std::string (*more_about_level)() = [] { return std::string(); };
 std::string level() { return std::string(engine::map_name()) + " " + engine::gametype() + more_about_level(); }
 
 // Without a proxy to announce it, sending the map anyway is the better bet.
-constexpr DWORD announce_within_ms = 1500;
+constexpr std::uint32_t announce_within_ms = 1500;
 
 void watch_arrival(int slot) {
     using namespace engine;
@@ -68,7 +71,7 @@ void watch_arrival(int slot) {
     field<int>(c, cl::gamestate_message) = -1;
     a.new_id = server_id();
     a.unannounced = true;
-    a.restarted_at = GetTickCount();
+    a.restarted_at = milliseconds();
     if (events.size() < max_events) events.push_back("> " + std::to_string(chan(c).qport) + " " + level());
 }
 
@@ -79,7 +82,7 @@ void on_client_message(void* message, std::uint8_t* c) {
 
     watch_arrival(static_cast<int>(slot));
     auto& a = arrivals[slot];
-    if (a.unannounced && GetTickCount() - a.restarted_at < announce_within_ms) return;
+    if (a.unannounced && milliseconds() - a.restarted_at < announce_within_ms) return;
     a.unannounced = false;
     const bool has_map_state = a.old_id != server_id() ? field<int>(c, cl::server_id) == server_id()
                                                        : field<int>(c, cl::reliable_acknowledge) >= a.gamestate_reliable;
@@ -98,6 +101,7 @@ reply export_client(const request& r) {
     auto* c = find_client(r.arg, engine::cs_connected);
     if (!c) return fail("no such client");
     if (engine::field<int>(c, engine::cl::state) != engine::cs_active) return fail("client is still loading");
+    if (const char* why = not_now(c)) return fail(why);
 
     reply out{true, "", std::vector<std::uint8_t>(sizeof(blob))};
     auto& b = *reinterpret_cast<blob*>(out.payload.data());
