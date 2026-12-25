@@ -68,6 +68,8 @@ inline std::uint8_t* client(int n) { return at<std::uint8_t*>(where::clients) + 
 inline int slot_of(const std::uint8_t* c) { return static_cast<int>((c - client(0)) / static_cast<std::ptrdiff_t>(client_size)); }
 template <typename T> T& field(std::uint8_t* c, std::uint32_t offset) { return *reinterpret_cast<T*>(c + offset); }
 inline netchan& chan(std::uint8_t* c) { return field<netchan>(c, cl::netchan); }
+// What the proxy knows them by, from their packets.
+inline std::int64_t connection_id(std::uint8_t* c) { return chan(c).qport; }
 
 inline std::uint8_t* game_client(int n) { return at<std::uint8_t*>(where::game_clients) + n * 0x57F8; }
 inline int score(int n) { return field<std::int32_t>(game_client(n), 0x55C8); }
@@ -142,6 +144,8 @@ struct carried {
     // Stats are asked for once, before the first map, so they come along.
     std::uint8_t stats[client_size - cl::stats];
 };
+
+inline std::int64_t connection_id(const carried& p) { return p.qport; }
 
 inline void save(std::uint8_t* c, carried& p) {
     const auto& n = chan(c);

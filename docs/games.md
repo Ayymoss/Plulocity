@@ -18,6 +18,7 @@ Every server behind the proxy runs the agent, with these in its environment:
 | Modern Warfare 3 | `iw5mp` | `iw5` | the same |
 | CoD4x | `cod4x` | `cod4x` | `plugins` next to the server. Add `loadPlugin plulocity-agent` to its settings |
 | IW4x | `iw4x` | `iw4x` | next to `iw4x.exe`, as `powrprof.dll` |
+| Black Ops III (Ezz BOIII) | `boiii` | `boiii` | `boiii/plugins` next to the game |
 
 `deploy/test` has a complete example for each.
 
@@ -34,6 +35,14 @@ Every server behind the proxy runs the agent, with these in its environment:
 - On Wine, also set `WINEDLLOVERRIDES=powrprof=n,b`.
 - `powrprof.dll` is a Windows library the game only asks for the processor's speed. The agent does nothing without the environment above, so it does no harm in a player's own game.
 - Its own bans go by address too.
+
+## Black Ops III
+
+- For Ezz BOIII 3.1.0 on Windows or Wine, multiplayer.
+- Start each server with `-noratelimit`. BOIII otherwise turns away the sixth player to join within ten seconds, because they all come from the proxy.
+- Players keep the login of the first server they join, and all servers get the same name towards clients, which is what lets them move. It is not the name in the server list.
+- BOIII also has lobbies, where friends join each other. The proxy passes them on, but they do not move along. How real clients take that is not known yet.
+- `-master-servers` says where a server announces itself. Give the servers behind the proxy an address that does not exist, or they are listed themselves.
 
 ## Servers with their own address
 

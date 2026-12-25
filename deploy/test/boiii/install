@@ -1,0 +1,24 @@
+#!/bin/bash
+# Puts a build on the BOIII test stack and starts it, run on the test machine in the stack's folder:
+#   install FOLDER_WITH_agents,_proxy,_ApiProbe_AND_api_probe.gsc
+set -euo pipefail
+from=$1; image=ghcr.io/ayymoss/plutainer:latest
+change() { sudo sed -i -E "/^set $2 /Id" "$1/configs/server.cfg"; echo "set $2 $3" | sudo tee -a "$1/configs/server.cfg" >/dev/null; }
+docker compose stop -t 1 proxy alpha bravo 2>/dev/null || true
+if ! sudo test -f alpha/runtime/gamefiles/boiii.exe; then  # Plutainer's own updater, without starting a server
+  sudo install -d -o 1000 -g 1000 alpha alpha/runtime{,/gamefiles,/boiii}
+  docker run --rm -u 1000:1000 -v "$PWD/alpha:/home/plutainer/app" -w /tmp --entrypoint python3 $image /home/plutainer/.plutainer/sync-boiii.py /home/plutainer/app/runtime/boiii --channel stable --exe-dir /home/plutainer/app/runtime/gamefiles
+fi
+sudo test -d bravo/runtime || sudo cp -a alpha bravo
+for s in alpha bravo; do
+  sudo install -D -o 1000 -g 1000 "$from/agents/boiii/plulocity-agent.dll" $s/runtime/gamefiles/boiii/plugins/plulocity-agent.dll
+  # Their scripts cannot add bots, and have to say what starts by itself.
+  [ ! -f "$from/api_probe.gsc" ] || { sed -E '/"bot_(add|kick)"/d' "$from/api_probe.gsc"; echo 'autoexec function start() { level thread init(); }'; } | sudo install -D -o 1000 -g 1000 /dev/stdin $s/runtime/gamefiles/boiii/custom_scripts/mp/api_probe.gsc
+  sudo test -f $s/configs/server.cfg || { docker compose up -d $s; sleep 15; docker compose stop -t 1 $s; }  # writes the settings
+  change $s live_steam_server_name "\"Plulocity test $s\""
+  change $s scr_kick_time 100000; change $s scr_kick_mintime 100000  # emulated players never pick a class
+done
+change alpha sv_maprotation '"gametype tdm map mp_biodome"'; change bravo sv_maprotation '"gametype tdm map mp_sector"'
+[ ! -d "$from/proxy" ] || { sudo install -d -o 1000 -g 1000 config config/state admin; sudo install -o 1000 -g 1000 "$from/proxy.json" config/; rm -rf ./proxy; cp -r "$from/proxy" proxy; cp -r "$from/ApiProbe" proxy/plugins/; }
+docker compose up -d --force-recreate alpha bravo $([ ! -d "$from/proxy" ] || echo proxy) 2>&1 | grep -iE error || true
+for i in $(seq 70); do n=0; for s in 11 12; do timeout 1 bash -c "echo > /dev/tcp/172.16.244.$s/28970" 2>/dev/null && n=$((n+1)); done; [ $n = 2 ] && break; sleep 1; done; sleep 6

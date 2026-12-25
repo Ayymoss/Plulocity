@@ -63,7 +63,7 @@ internal class T4Admin(string version, string gameName) : IAdminProtocol
     }
 
     // Longer replies go out in pieces, each with the header, as the game does.
-    public IEnumerable<byte[]> Reply(string text) =>
+    public virtual IEnumerable<byte[]> Reply(string text) =>
         text.Chunk(1200).DefaultIfEmpty([]).Select(piece => OutOfBand.Create("print\n" + new string(piece)));
 
     public virtual byte[] Info(InfoRequest request, AdminNetwork network) => OutOfBand.Create(
@@ -75,7 +75,7 @@ internal class T4Admin(string version, string gameName) : IAdminProtocol
     public string LogJoined(int slot, string id, string name) => $"J;{id};{slot};{name}";
     public string LogLeft(int slot, string id, string name) => $"Q;{id};{slot};{name}";
 
-    public string? Translate(string line, Func<string, int?> slotOf)
+    public virtual string? Translate(string line, Func<string, int?> slotOf)
     {
         // World at War multiplayer starts its lines with a clock, the others with minutes and seconds, padded.
         line = line.TrimStart();

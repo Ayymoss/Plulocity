@@ -54,7 +54,3 @@ It listens on a TCP port, for one request per connection:
 | `status` | | For people |
 
 Moving a player goes: `export` from the old server, `import` on the new one, `ChangeMap` to the client, `release` on the old. If `import` fails, the player has noticed nothing.
-
-## Looked at, not done
-
-**Black Ops III (Ezz BOIII).** Its servers have a folder for plugins, and players connect much as in the older games: a challenge, a signed `connect`, then map and game by number. But the server program is encrypted on disk and only decrypts itself in memory. BOIII's source gives the players' structure in part, and names the functions for logging in, dropping and commands. It does not have those for setting up a connection, letting someone into the game or sending the map. Without them an agent would need the decrypted program taken from memory, which we have not done. BOIII's developers may be able to help instead: a function in BOIII that hands a player over would be better than an agent.

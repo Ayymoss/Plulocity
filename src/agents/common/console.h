@@ -12,7 +12,7 @@ void __cdecl on_say(const char* text, const std::int32_t* entity, int to_team) {
     if (!engine::is_person(engine::client(slot))) return;
     auto line = one_line(text);
     line.erase(0, line.find_first_not_of(' '));
-    if (!line.empty()) events.push_back("! " + std::to_string(engine::chan(engine::client(slot)).qport) + (to_team ? " team " : " all ") + line);
+    if (!line.empty()) events.push_back("! " + std::to_string(engine::connection_id(engine::client(slot))) + (to_team ? " team " : " all ") + line);
 }
 
 // ---- commands ----
@@ -22,7 +22,7 @@ std::deque<std::string> commands;
 
 void __cdecl on_player_command(int client_num) {
     if (client_num < 0 || client_num >= engine::max_clients() || events.size() >= max_events) return;
-    std::string text = std::to_string(engine::chan(engine::client(client_num)).qport);
+    std::string text = std::to_string(engine::connection_id(engine::client(client_num)));
     for (int i = 0; i < engine::argc() && i < 10; ++i) text += std::string(" ") + engine::argv(i);
     for (auto& ch : text) if (static_cast<unsigned char>(ch) < ' ') ch = ' ';
     events.push_back(text.substr(0, 200));

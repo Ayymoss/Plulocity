@@ -45,11 +45,11 @@ bool synthetic[64];
 // Players' own addresses, by slot. The engine only knows the proxy's.
 char real_address[64][24];  // "1.2.3.4:28960", empty if not known
 
-std::uint8_t* find_client(const std::string& qport, int min_state) {
-    const int wanted = std::atoi(qport.c_str());
+std::uint8_t* find_client(const std::string& id, int min_state) {
+    const auto wanted = std::atoll(id.c_str());
     for (int i = 0; i < engine::max_clients(); ++i) {
         auto* c = engine::client(i);
-        if (engine::field<int>(c, engine::cl::state) >= min_state && engine::chan(c).qport == wanted) return c;
+        if (engine::field<int>(c, engine::cl::state) >= min_state && engine::connection_id(c) == wanted) return c;
     }
     return nullptr;
 }

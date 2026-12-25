@@ -72,7 +72,7 @@ void watch_arrival(int slot) {
     a.new_id = server_id();
     a.unannounced = true;
     a.restarted_at = milliseconds();
-    if (events.size() < max_events) events.push_back("> " + std::to_string(chan(c).qport) + " " + level());
+    if (events.size() < max_events) events.push_back("> " + std::to_string(connection_id(c)) + " " + level());
 }
 
 void on_client_message(void* message, std::uint8_t* c) {
@@ -127,7 +127,7 @@ reply import_client(const request& r) {
     for (int i = 0; i < engine::max_clients(); ++i) {
         auto* c = engine::client(i);
         const int state = engine::field<int>(c, engine::cl::state);
-        if (state != engine::cs_free && engine::chan(c).qport == b.player.qport) {
+        if (state != engine::cs_free && engine::connection_id(c) == engine::connection_id(b.player)) {
             if (state >= engine::cs_connected) {
                 if (!never_showed_up(i)) return fail("client is already here");
                 let_go(c);

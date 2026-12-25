@@ -93,7 +93,7 @@ def main():
     before = t.me(ALPHA, a.qport); thief = t.Player(a.qport, PROXY[1], a.server_id); thief.sequence = a.sequence + 1000
     for _ in range(20): thief.tick(); crowd.run(.05)
     thief.read(); check(thief.packets == 0 and t.me(ALPHA, a.qport)["state"] == "5", "a stranger with someone's number gets nothing")
-    stats = OOB + b"stats\0" + struct.pack("<H", a.qport); near = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); near.settimeout(1)
+    stats = OOB + b"stats\0" + struct.pack("<H", getattr(a, "login_number", a.qport)); near = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); near.settimeout(1)
     near.sendto(stats + b"\0" * 40, PROXY)
     try: got = near.recv(500)
     except TimeoutError: got = b""
@@ -106,10 +106,10 @@ def main():
 
     port = b.sock.getsockname()[1]; row = next((l for l in rcon(t.game_address(ALPHA), "status").split("\n") if "Tool1" in l), ""); check(f"127.0.0.1:{port}" in row, f"a server's own status shows where a player really is: {row.strip()}")
     text = rcon(VIEW, "status"); rows = [l for l in text.split("\n") if "Tool" in l]; check(len(rows) == 2 and f"127.0.0.1:{port}" in text, "the network's status shows both")
-    own = next((l for l in rcon(t.game_address(ALPHA), "status").split("\n") if "Tool0" in l), "?"); mine = next((l for l in rows if "Tool0" in l), "!"); check(len(own.rstrip().rpartition(" ")[0]) == len(mine.rstrip().rpartition(" ")[0]) and own.split()[4] == mine.split()[4], "laid out as the game does, with the same id")
+    own = next((l for l in rcon(t.game_address(ALPHA), "status").split("\n") if "Tool0" in l), "?"); mine = next((l for l in rows if "Tool0" in l), "!"); check(any(len(f(own.rstrip())) == len(f(mine.rstrip())) for f in (str, lambda row: row.rpartition(" ")[0])) and own.split()[4] == mine.split()[4], "laid out as the game does, with the same id")
     check("Invalid password" in rcon(VIEW, "status", "wrong"), "not without the password"); time.sleep(5.2); crowd.run(1)
     log = lambda: subprocess.run(["sudo", "cat", "admin/games_mp.log"], capture_output=True).stdout.decode("latin-1")
-    slot = {r.split()[t.NAME_AT].removesuffix("^7"): r.split()[0] for r in rows}; check(re.search(rf"say;\w+;{slot['Tool1']};Tool1;.?hello everyone", log()), "chat reaches the network's log, with the network's slot")
+    slot = {r.split()[t.NAME_AT].removesuffix("^7"): r.split()[0] for r in rows}; check(re.search(rf"{getattr(t, 'CHAT_LINE', 'say')};\w+;{slot['Tool1']};Tool1;.?hello everyone", log()), "chat reaches the network's log, with the network's slot")
 
     try: servers = json.load(urllib.request.urlopen(f"http://{t.IW4MADMIN}/api/server", timeout=5))
     except OSError: servers = None; print("SKIP no IW4MAdmin")

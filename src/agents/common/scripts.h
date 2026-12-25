@@ -22,7 +22,7 @@ void script_send(int slot) {
     const char* channel = engine::script_argument(0);
     const char* text = engine::script_argument(1);
     const bool sent = valid_channel(channel) && events.size() < max_events;
-    if (sent) events.push_back("@ " + (slot == whole_server ? "-" : std::to_string(engine::chan(engine::client(slot)).qport)) + " " + channel + " " + one_line(text));
+    if (sent) events.push_back("@ " + (slot == whole_server ? "-" : std::to_string(engine::connection_id(engine::client(slot)))) + " " + channel + " " + one_line(text));
     engine::script_return(sent ? 1 : 0);
 }
 

@@ -7,7 +7,7 @@ The proxy itself stays small. Lobbies, matchmaking, balancing and the like are p
 | | Tried with |
 |---|---|
 | Plutonium World at War (T4), Black Ops (T5) and Black Ops II (T6), multiplayer and zombies | Real players |
-| Plutonium Modern Warfare 3 (IW5), CoD4x and IW4x, multiplayer | Emulated players only, on real servers |
+| Plutonium Modern Warfare 3 (IW5), CoD4x, IW4x and Ezz BOIII (Black Ops III), multiplayer | Emulated players only, on real servers |
 
 ## Layout
 

@@ -28,8 +28,8 @@ reply status(const request&) {
         const int state = engine::field<int>(c, engine::cl::state);
         if (!state) continue;
         const auto& n = engine::chan(c);
-        std::snprintf(line, sizeof line, " | slot=%d state=%d qport=%d out=%d in=%d client_server_id=%02x reliable=%d/%d fragments=%d arriving=%d",
-                      i, state, n.qport, n.outgoing_sequence, n.incoming_sequence, engine::field<int>(c, engine::cl::server_id),
+        std::snprintf(line, sizeof line, " | slot=%d state=%d qport=%lld out=%d in=%d client_server_id=%02x reliable=%d/%d fragments=%d arriving=%d",
+                      i, state, static_cast<long long>(engine::connection_id(c)), n.outgoing_sequence, n.incoming_sequence, engine::field<int>(c, engine::cl::server_id),
                       engine::field<int>(c, engine::cl::reliable_sequence), engine::field<int>(c, engine::cl::reliable_acknowledge), n.unsent_fragments, arrivals[i].pending);
         text += line;
     }
@@ -80,7 +80,7 @@ reply roster(const request&) {
         // No ping has been measured until the first exchanges are done.
         const int ping = engine::field<int>(c, engine::cl::ping);
         char numbers[160];
-        std::snprintf(numbers, sizeof numbers, "%.40s %d %d %d %d %d %.31s ", engine::player_id(c).c_str(), ping < 0 || ping > 999 ? 0 : ping, engine::chan(c).qport, synthetic[i], engine::score(i),
+        std::snprintf(numbers, sizeof numbers, "%.40s %d %lld %d %d %d %.31s ", engine::player_id(c).c_str(), ping < 0 || ping > 999 ? 0 : ping, static_cast<long long>(engine::connection_id(c)), synthetic[i], engine::score(i),
                       arrivals[i].pending, real_address[i][0] ? real_address[i] : "-");
         const auto line = std::string(numbers) + reinterpret_cast<const char*>(c + engine::cl::name) + "\n";
         r.payload.insert(r.payload.end(), line.begin(), line.end());

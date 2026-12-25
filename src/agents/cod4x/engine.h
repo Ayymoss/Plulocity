@@ -80,6 +80,8 @@ template <typename T> T& field(std::uint8_t* c, std::uint32_t offset) { return *
 inline std::uint8_t* client(int n) { return svs + 0x463810 + n * client_size; }
 inline int slot_of(const std::uint8_t* c) { return static_cast<int>((c - client(0)) / static_cast<std::ptrdiff_t>(client_size)); }
 inline netchan& chan(std::uint8_t* c) { return field<netchan>(c, cl::netchan); }
+// What the proxy knows them by, from their packets.
+inline std::int64_t connection_id(std::uint8_t* c) { return chan(c).qport; }
 inline transport*& second_channel(std::uint8_t* c) { return field<transport*>(c, cl::transport); }
 template <typename F> std::uint32_t address_of(F* function) { return reinterpret_cast<std::uint32_t>(function); }
 
@@ -216,6 +218,8 @@ inline const char* busy(std::uint8_t* c) {
     if (t->out.next - t->out.confirmed > max_pieces || field<message>(c, cl::received).size > 0 || t->in.rest.position < t->in.rest.size) return "something is still being sent";
     return nullptr;
 }
+
+inline std::int64_t connection_id(const carried& p) { return p.qport; }
 
 inline void save(std::uint8_t* c, carried& p) {
     const auto& n = chan(c);

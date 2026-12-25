@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Writes settings for the IW4MAdmin test instances, taking the RCON password from .env: iw4madmin-config [t4|t5|t6|t4zm|t5zm|iw5|cod4x|iw4x]"""
+"""Writes settings for the IW4MAdmin test instances, taking the RCON password from .env: iw4madmin-config [t4|t5|t6|t4zm|t5zm|iw5|cod4x|iw4x|boiii]"""
 import json, os, sys
 stack = (sys.argv[1:] or ["t4"])[0]
 PARSER = {"t4": "Plutonium T4 MP Parser", "t6": "Plutonium T6 Parser (2024)", "t4zm": "Plutonium T4 CO-OP/Zombies Parser",
-          "iw5": "Plutonium IW5 Parser", "cod4x": "CoD4x Parser", "iw4x": "IW4x Parser"}.get(stack, "Plutonium T5 Parser (2025)")
+          "iw5": "Plutonium IW5 Parser", "cod4x": "CoD4x Parser", "iw4x": "IW4x Parser", "boiii": "BOIII Parser"}.get(stack, "Plutonium T5 Parser (2025)")
 # Those of deploy/test have one instance watching both ways. Servers, their log, and the network's address.
 BOTH = {"t5": ({"alpha": 29561, "bravo": 29562}, "games_mp.log", ("172.16.245.1", 28958)),
         "t6": ({"alpha": 29861, "bravo": 29862}, "games_mp.log", ("172.16.249.1", 29852)),
@@ -11,7 +11,8 @@ BOTH = {"t5": ({"alpha": 29561, "bravo": 29562}, "games_mp.log", ("172.16.245.1"
         "t5zm": ({"kino": 29961, "five": 29962}, "games_sp.log", ("172.16.247.1", 29952)),
         "iw5": ({"alpha": 30161, "bravo": 30162}, "games_mp.log", ("172.16.252.1", 30152)),
         "cod4x": ({"alpha": 28960, "bravo": 28960}, "games_mp.log", ("172.16.253.1", 30252)),
-        "iw4x": ({"alpha": 28960, "bravo": 28960}, "games_mp.log", ("172.16.254.1", 30352))}
+        "iw4x": ({"alpha": 28960, "bravo": 28960}, "games_mp.log", ("172.16.254.1", 30352)),
+        "boiii": ({"alpha": 28960, "bravo": 28960}, "games_mp.log", ("172.16.244.1", 30452))}
 here = os.path.dirname(os.path.abspath(__file__)); os.chdir(here)
 env = dict(l.strip().split("=", 1) for l in open(".env") if "=" in l)
 def server(host, port, log):

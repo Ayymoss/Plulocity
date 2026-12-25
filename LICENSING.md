@@ -36,4 +36,5 @@ None of their files are in this repository. The agents call them, and restate th
 |---|---|
 | [CoD4x server](https://github.com/callofduty4x/CoD4x_Server) | GNU Affero General Public License, version 3 or later. It also has [conditions for hosts](https://github.com/callofduty4x/CoD4x_Server#usage-conditions-for-server-hosters) |
 | [IW4x](https://github.com/iw4x/iw4x-client) | GNU General Public License, version 3 |
+| [Ezz BOIII](https://github.com/Ezz-lol/boiii-free) | GNU General Public License, version 3 |
 | [Plutonium plugin SDK](https://github.com/plutoniummod/plutonium-sdk) | None stated. `src/agents/common/plutonium.h` describes the same interface in our own words |
