@@ -1,0 +1,11 @@
+STACK_GAME=t5sp
+STACK_PREFIX=plut5zm
+STACK_OFFSET=1000
+STACK_GATEWAY=172.16.247.1
+STACK_PROXY=10.10.1.22
+STACK_SERVERS="kino five"
+STACK_ROTATIONS="map zombie_theater|map zombie_pentagon"
+STACK_CONFIG=dedicated_sp.cfg
+STACK_QUERY=getinfo
+IW4MADMIN=http://127.0.0.1:1629
+STACK_SCRIPTS=scripts/sp

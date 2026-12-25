@@ -7,7 +7,7 @@ using Plulocity.Games.T4;
 namespace Plulocity.Games.T5;
 
 /// <summary>What IW4MAdmin and similar tools expect of a Plutonium Black Ops server: nearly the same as of World at War.</summary>
-internal sealed class T5Admin() : T4Admin("Plutonium T5 Multiplayer (Plulocity)", "PT5MP")
+internal sealed class T5Admin(string version, string gameName) : T4Admin(version, gameName)
 {
     public override string Status(AdminNetwork network)
     {

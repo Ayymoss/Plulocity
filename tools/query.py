@@ -18,7 +18,8 @@ for command in sys.argv[2:] or ["getinfo x", "getstatus", "getchallenge 0"]:
         if name.startswith("challengeResponse"):
             print(address, command, "->", "challengeResponse", len(text), "bytes")
             continue
-        fields = body.split("\n")[0].split("\\")[1:]
+        line = body.split("\n")[0]
+        fields = line.split("\\")[line.startswith("\\"):]  # Plutonium leaves the first one out for Black Ops
         info = dict(zip(fields[::2], fields[1::2]))
         keep = {k: info[k] for k in ("hostname", "sv_hostname", "mapname", "protocol", "clients", "sv_maxclients") if k in info}
         print(address, command, "->", name, len(text), "bytes", keep)

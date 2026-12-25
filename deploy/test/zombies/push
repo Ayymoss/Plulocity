@@ -12,8 +12,8 @@ for test in "$@"; do
   sleep 30  # servers the last test left start their game over
   echo "== $test"
   # With an IW4MAdmin for the one that looks at it.
-  [[ $test != test_admin_view* ]] || ssh -o BatchMode=yes "$host" "cd ~/plulocity-$stack && python3 iw4madmin-config $stack && docker compose --profile admin up -d iw4madmin && sleep 25" 2>&1 | tail -1
-  ssh -o BatchMode=yes "$host" "cd ~/plulocity-$stack && set -a && . ./.env && PYTHONPATH=tests/support python3 -u tests/$test" || failed=1
-  [[ $test != test_admin_view* ]] || ssh -o BatchMode=yes "$host" "docker stop $(sed -n s/STACK_PREFIX=//p "deploy/test/$stack/settings")-iw4m"
+  [[ $test != *test_admin_view* && $test != *t5/test_tools* ]] || ssh -o BatchMode=yes "$host" "cd ~/plulocity-$stack && sudo python3 iw4madmin-config $stack && docker compose --profile admin up -d iw4madmin && sleep 25" 2>&1 | tail -1
+  ssh -o BatchMode=yes "$host" "cd ~/plulocity-$stack && set -a && . ./.env && PYTHONPATH=tests/support:tests/t5 python3 -u tests/$test" || failed=1
+  [[ $test != *test_admin_view* && $test != *t5/test_tools* ]] || ssh -o BatchMode=yes "$host" "docker stop $(sed -n s/STACK_PREFIX=//p "deploy/test/$stack/settings")-iw4m"
 done
 [ -z "${failed:-}" ]

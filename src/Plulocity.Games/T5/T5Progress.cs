@@ -9,6 +9,8 @@ internal sealed class T5Progress : IProgress
 {
     // The top bits mark pieces of a message, and that they have arrived.
     private const uint Marks = 0xE0000000;
+    // Zombies clients put how far they have loaded in the top four.
+    private const int Command = 0x0FFFFFFF;
     private uint _serverSequence;
     private int _lastCommand;
 
@@ -16,7 +18,7 @@ internal sealed class T5Progress : IProgress
     public void FromClient(ReadOnlySpan<byte> packet)
     {
         if (packet.Length >= 15 && (BinaryPrimitives.ReadUInt32LittleEndian(packet) & Marks) == 0)
-            Volatile.Write(ref _lastCommand, BinaryPrimitives.ReadInt32LittleEndian(packet[11..]));
+            Volatile.Write(ref _lastCommand, BinaryPrimitives.ReadInt32LittleEndian(packet[11..]) & Command);
     }
 
     public void FromServer(ReadOnlySpan<byte> packet)

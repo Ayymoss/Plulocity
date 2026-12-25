@@ -1,0 +1,59 @@
+# Two Black Ops zombies servers behind a proxy. Placeholder keys, -lan, and only the proxy is
+# reachable from the LAN, so they are never listed. deploy/test/zombies/push makes the folder this runs in.
+name: plulocity-t5zm
+
+x-t5sp: &t5sp
+  image: ghcr.io/ayymoss/plutainer:latest
+  restart: "no"
+
+services:
+  kino:
+    <<: *t5sp
+    container_name: plut5zm-kino
+    ports: ["127.0.0.1:29961:29961/udp", "127.0.0.1:29971:29971/tcp"]
+    volumes: ["/opt/game-files/T5ServerFiles:/home/plutainer/gamefiles:ro", "./kino:/home/plutainer/app"]
+    environment: { PLUTAINER_GAME: t5sp, PLUTAINER_CONFIG_FILE: dedicated_sp.cfg, PLUTAINER_EXTRA_ARGS: "-lan", PLUTAINER_PORT: "29961", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "29971", PLULOCITY_SERVER_NUMBER: "1", PLUTAINER_RCON_WHITELIST: "172.16.247.110", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
+
+  five:
+    <<: *t5sp
+    container_name: plut5zm-five
+    ports: ["127.0.0.1:29962:29962/udp", "127.0.0.1:29972:29972/tcp"]
+    volumes: ["/opt/game-files/T5ServerFiles:/home/plutainer/gamefiles:ro", "./five:/home/plutainer/app"]
+    environment: { PLUTAINER_GAME: t5sp, PLUTAINER_CONFIG_FILE: dedicated_sp.cfg, PLUTAINER_EXTRA_ARGS: "-lan", PLUTAINER_PORT: "29962", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "29972", PLULOCITY_SERVER_NUMBER: "2", PLUTAINER_RCON_WHITELIST: "172.16.247.110", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
+
+  # The listed server, for real clients: they can only connect to servers Plutonium knows. Needs a
+  # real key, so it only starts when asked for by name, with ./start-front-door. Tests stand in for it.
+  online:
+    <<: *t5sp
+    profiles: [online]
+    container_name: plut5zm-online
+    # Its own address, so that nothing else's traffic can take its port.
+    networks: { default: { ipv4_address: 172.16.247.100 } }
+    ports: ["127.0.0.1:29950:29950/udp", "127.0.0.1:29973:29973/tcp"]
+    volumes: ["/opt/game-files/T5ServerFiles:/home/plutainer/gamefiles:ro", "./online:/home/plutainer/app"]
+    environment: { PLUTAINER_GAME: t5sp, PLUTAINER_CONFIG_FILE: dedicated_sp.cfg, PLUTAINER_PORT: "29950", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: "${PLUTONIUM_T5_ZM:-missing}", PLULOCITY_AGENT_PORT: "29973", PLULOCITY_SERVER_NUMBER: "3", PLULOCITY_LISTING: "1", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
+
+  proxy:
+    image: mcr.microsoft.com/dotnet/runtime:11.0
+    container_name: plut5zm-proxy
+    user: "1000:1000"
+    restart: "no"
+    network_mode: host
+    working_dir: /proxy
+    environment: { PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}", PLULOCITY_ADMIN_PASSWORD: "${RCON_PASSWORD:?}" }
+    command: ["dotnet", "Plulocity.Proxy.dll", "/config/proxy.json"]
+    volumes: ["./proxy:/proxy:ro", "./config:/config", "./admin:/admin"]
+
+  # IW4MAdmin watching each server, and the network as one. Run iw4madmin-config t5zm first.
+  iw4madmin:
+    image: ghcr.io/raidmax/iw4madmin:feature-zombie-stats
+    profiles: [admin]
+    container_name: plut5zm-iw4m
+    restart: "no"
+    environment: { PUID: "1000", PGID: "1000", TZ: Europe/London }
+    networks: { default: { ipv4_address: 172.16.247.110 } }  # the servers only answer addresses they are told of
+    ports: ["127.0.0.1:1629:1624"]
+    volumes: ["./iw4m/Configuration:/app/Configuration", "./iw4m/Database:/app/Database", "./iw4m/Log:/app/Log", "./kino/logs:/gamelogs/kino:ro", "./five/logs:/gamelogs/five:ro", "./admin:/gamelogs/network:ro"]
+
+networks:
+  default: { ipam: { config: [{ subnet: 172.16.247.0/24, gateway: 172.16.247.1 }] } }

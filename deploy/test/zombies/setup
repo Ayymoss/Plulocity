@@ -18,7 +18,7 @@ for server in $STACK_SERVERS; do
     for _ in $(seq 1 240); do sudo test -f "$config" && break; sleep 1; done
     sleep 2; docker compose stop -t 1 "$server"
   fi
-  sudo sed -i -E "s/^(set|seta) sv_mapRotation .*/\1 sv_mapRotation \"$rotation\"/" "$config"
+  sudo sed -i -E "s/^(set|seta) sv_mapRotation .*/\1 sv_mapRotation \"$rotation\"/I" "$config"
 done
 sudo chown -R 1000:1000 config admin
 echo "ready: $PWD"

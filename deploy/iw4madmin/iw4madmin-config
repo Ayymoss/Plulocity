@@ -5,7 +5,8 @@ stack = (sys.argv[1:] or ["t4"])[0]
 PARSER = {"t4": "Plutonium T4 MP Parser", "t4zm": "Plutonium T4 CO-OP/Zombies Parser"}.get(stack, "Plutonium T5 Parser (2025)")
 # Those of deploy/test have one instance watching both ways. Servers, their log, and the network's address.
 BOTH = {"t5": ({"alpha": 29561, "bravo": 29562}, "games_mp.log", ("172.16.245.1", 28958)),
-        "t4zm": ({"derriese": 29661, "nacht": 29662}, "games_zm.log", ("172.16.246.1", 29652))}
+        "t4zm": ({"derriese": 29661, "nacht": 29662}, "games_zm.log", ("172.16.246.1", 29652)),
+        "t5zm": ({"kino": 29961, "five": 29962}, "games_sp.log", ("172.16.247.1", 29952))}
 here = os.path.dirname(os.path.abspath(__file__)); os.chdir(here)
 env = dict(l.strip().split("=", 1) for l in open(".env") if "=" in l)
 def server(host, port, log):

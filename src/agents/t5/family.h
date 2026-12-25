@@ -1,0 +1,203 @@
+// What Black Ops multiplayer and zombies share. They are separate programs built from one
+// engine: the same functions and layouts at other addresses. Each has an engine.h that
+// defines the addresses and offsets, then includes this.
+//
+// Servers people play on must run with -lan. Otherwise T5 receives through DemonWare's socket
+// router, which only takes packets from clients that have greeted that one server.
+#pragma once
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <string>
+
+#include "../common/patch.h"
+#include "../common/plutonium.h"
+
+namespace engine {
+
+constexpr auto game = pluto::game::t5;
+
+struct netadr { std::uint8_t bytes[16]; };
+
+struct netchan {
+    std::int32_t outgoing_sequence;
+    std::int32_t socket;
+    std::int32_t dropped;
+    std::int32_t incoming_sequence;
+    netadr remote;
+    std::int32_t qport;
+    std::int32_t fragment_sequence, fragment_length;
+    std::uint8_t* fragment_buffer;
+    std::int32_t fragment_buffer_size;
+    std::int32_t unsent_fragments, unsent_start, unsent_length;
+    std::uint8_t* unsent_buffer;
+    std::int32_t unsent_buffer_size;
+};
+static_assert(sizeof(netchan) == 0x48);
+
+struct dvar {
+    std::uint8_t header[0x18];
+    union { std::int32_t integer; const char* string; bool enabled; } current;
+};
+
+template <typename T> T& at(std::uint32_t address) { return memory<T>(address); }
+template <typename R, typename... A> R call(std::uint32_t address, A... arguments) { return reinterpret_cast<R(__cdecl*)(A...)>(address)(arguments...); }
+
+inline std::uint8_t* client(int n) { return at<std::uint8_t*>(address::clients) + n * client_size; }
+inline int slot_of(const std::uint8_t* c) { return static_cast<int>((c - client(0)) / static_cast<std::ptrdiff_t>(client_size)); }
+template <typename T> T& field(std::uint8_t* c, std::uint32_t offset) { return *reinterpret_cast<T*>(c + offset); }
+inline netchan& chan(std::uint8_t* c) { return field<netchan>(c, cl::netchan); }
+
+inline std::uint8_t* game_client(int n) { return at<std::uint8_t*>(address::game_clients) + n * gc::size; }
+inline int score(int n) { return field<std::int32_t>(game_client(n), gc::score); }
+// As the game scripts set it. 3 is intermission: the final scoreboard.
+inline bool in_intermission(int n) { return field<std::int32_t>(game_client(n), gc::session_state) == 3; }
+
+// Someone who came through a login. Not bots, nor the "democlient" that records matches,
+// which only shows by having no address.
+inline bool is_person(std::uint8_t* c) { return !field<int>(c, cl::is_bot) && chan(c).remote.bytes[0] != 0; }
+
+constexpr const char* home_path_dvar = "fs_homepath";  // where it keeps its logs
+
+inline int argc() { return at<std::int32_t>(address::command_argc + at<std::int32_t>(address::command_nesting) * 4); }
+inline const char* argv(int n) { return n < argc() ? at<const char**>(address::command_argv + at<std::int32_t>(address::command_nesting) * 4)[n] : ""; }
+inline const char* dvar_text(const char* name) {
+    auto* d = call<dvar*>(address::find_dvar, name);
+    return d && d->current.string ? d->current.string : "";
+}
+
+// Script function arguments and results, for the server's scripts. A missing or unsuitable argument
+// ends the calling script with an error, by a long jump: have no C++ objects alive when asking for one.
+inline const char* script_argument(int n) {
+    const char* text = call<const char*>(address::script_get_string, n, 0);
+    return text ? text : "";
+}
+inline void script_return(const char* text) { call<void>(address::script_add_string, text, 0); }
+inline void script_return(int value) { call<void>(address::script_add_int, value, 0); }
+
+inline int max_clients() { return at<dvar*>(address::com_maxclients)->current.integer; }
+inline bool running() { return at<dvar*>(address::sv_running) && at<dvar*>(address::sv_running)->current.enabled && at<std::uint8_t*>(address::clients); }
+inline std::int32_t& time() { return at<std::int32_t>(address::time); }
+inline std::int32_t& server_id() { return at<std::int32_t>(address::server_id); }
+inline const char* map_name() { return at<dvar*>(address::mapname)->current.string; }
+inline const char* gametype() { return at<dvar*>(address::g_gametype)->current.string; }
+
+// Client, reason, whether to tell them, whether to save their stats, which only multiplayer has.
+inline void drop_client(std::uint8_t* c, const char* reason) { call<void>(address::drop_client, c, reason, 1, 0); }
+inline void userinfo_changed(std::uint8_t* c) { call<void>(address::userinfo_changed, c); }
+inline void send_map_state(std::uint8_t* c) { call<void>(address::send_map_state, c); }
+inline void print(std::uint8_t* c, const std::string& text) { call<void>(address::send_command, c, 0, "%s", ("e \"" + text + "\"").c_str()); }
+
+// The only place SV_ExecuteClientMessage is called from. Plutonium has its own function
+// called there, so whatever is found is what gets called.
+inline std::uint32_t execute_message;
+inline std::uint32_t called_at(std::uint32_t address) { return address + 5 + at<std::int32_t>(address + 1); }
+inline void execute_client_message(void* message, std::uint8_t* c) { call<void>(execute_message, c, message); }
+
+inline bool is_supported() {
+    return at<std::uint8_t>(address::client_connect_call) == 0xE8 && !std::strcmp(reinterpret_cast<const char*>(address::change_map_text), "loadingnewmap\n%s\n%s")
+        && !std::strcmp(reinterpret_cast<const char*>(address::connected_text), "Going from CS_FREE to CS_CONNECTED for %s (num %i guid %i)\n");
+}
+
+// ---- moving a player ----
+//
+// The game's own: prepare_slot(slot) readies an emptied one, and moved_from(c, old) corrects
+// what points into the player's structure.
+inline void prepare_slot(int slot);
+inline void moved_from(std::uint8_t* c, std::uint32_t old);
+
+// Everything the next server needs of this one.
+struct carried {
+    std::int32_t outgoing_sequence, incoming_sequence, dropped, qport, server_id, guid;
+    std::uint32_t old_client;  // where it was, as the commands in it point into it
+    netadr remote;
+    std::uint8_t connection[cl::entity - cl::userinfo];
+    // T5 asks for stats once, before the first map, so they come along.
+    std::uint8_t stats[cl::stats_end - cl::stats];
+};
+
+inline void save(std::uint8_t* c, carried& p) {
+    const auto& n = chan(c);
+    p.outgoing_sequence = n.outgoing_sequence;
+    p.incoming_sequence = n.incoming_sequence;
+    p.dropped = n.dropped;
+    p.qport = n.qport;
+    p.server_id = field<int>(c, cl::server_id);
+    p.guid = field<int>(c, cl::guid);
+    p.old_client = reinterpret_cast<std::uint32_t>(c);
+    p.remote = n.remote;
+    std::memcpy(p.connection, c + cl::userinfo, sizeof p.connection);
+    std::memcpy(p.stats, c + cl::stats, sizeof p.stats);
+}
+
+// Mirrors the engine's connect path from the point where the login has been accepted.
+// Returns why the game refused, or null. For a rescue, progress is
+// "<next message number>,<last command received>".
+inline const char* restore(int slot, const carried& p, const char* progress) {
+    int next_message = 0, last_command = 0;
+    const bool rescue = std::sscanf(progress, "%d,%d", &next_message, &last_command) == 2;
+    auto* c = client(slot);
+    std::memset(c, 0, client_size);
+    prepare_slot(slot);
+    std::memcpy(c + cl::userinfo, p.connection, sizeof p.connection);
+    std::memcpy(c + cl::stats, p.stats, sizeof p.stats);
+    moved_from(c, p.old_client);
+    field<std::uint32_t>(c, cl::entity) = at<std::uint32_t>(address::entities) + slot * at<std::uint32_t>(address::entity_size);
+    field<int>(c, cl::guid) = p.guid;
+
+    if (rescue)
+        for (const auto offset : {cl::reliable_sequence, cl::reliable_acknowledge, cl::reliable_sent}) field<int>(c, offset) = last_command;
+
+    const auto script_id = call<cl::script_id_type>(address::alloc_script_id, 0);
+    field<cl::script_id_type>(c, cl::script_id) = script_id;
+
+    call<void>(address::netchan_setup, 1, &chan(c), p.remote, p.qport, c + cl::unsent_buffer, 0x10000, c + cl::fragment_buffer, 0x800);  // Netchan_Setup
+    auto& n = chan(c);
+    n.outgoing_sequence = rescue ? next_message : p.outgoing_sequence;
+    n.incoming_sequence = p.incoming_sequence;
+    n.dropped = p.dropped;
+    field<std::uint8_t>(c, cl::voice_flag) = 1;
+    field<int>(c, cl::server_id) = p.server_id;
+    for (const auto offset : cl::none_yet) field<int>(c, offset) = -1;
+
+    // Whatever the engine's own connect path calls, which Plutonium wraps.
+    const char* refusal = call<const char*>(called_at(address::client_connect_call), slot, static_cast<int>(script_id));
+    if (refusal) std::memset(c, 0, client_size);
+    else if (auto& id = field<int>(c, cl::logged_id); !id) id = p.guid;
+    return refusal;
+}
+
+// ---- hooks ----
+
+inline void (*message_target)(void* message, std::uint8_t* c);
+inline void __cdecl message_hook(std::uint8_t* c, void* message) { message_target(message, c); }
+inline bool hook_messages(void (*target)(void*, std::uint8_t*)) {
+    message_target = target;
+    execute_message = called_at(address::execute_message_call);
+    return redirect_call(address::execute_message_call, execute_message, reinterpret_cast<const void*>(&message_hook));
+}
+
+// NET_AdrToString, where the status command calls it for each player. There is another status
+// command nearby, with teams, which is not the one admin tools use.
+inline const char* address_text(netadr a) { return call<const char*>(address::address_text, a); }
+inline bool hook_status_addresses(const char*(__cdecl* target)(netadr)) { return redirect_call(address::status_address_call, address::address_text, reinterpret_cast<const void*>(target)); }
+
+// G_Say(entity, target, 0 all or 1 team, text), wherever the say commands call it.
+inline void(__cdecl* say_listener)(const char* text, const std::int32_t* entity, int to_team);
+inline void __cdecl say_hook(const std::int32_t* entity, void* target, int mode, const char* text) {
+    say_listener(text, entity, mode == 1);
+    call<void>(address::say, entity, target, mode, text);
+}
+inline bool hook_chat(void(__cdecl* listener)(const char*, const std::int32_t*, int)) {
+    say_listener = listener;
+    bool all = true;
+    for (const auto call_site : address::say_calls) all &= redirect_call(call_site, address::say, reinterpret_cast<const void*>(&say_hook));
+    return all;
+}
+
+// ---- the front door ----
+
+// What clients wrap their packets with, once this server has greeted them.
+inline const std::uint8_t* session_id() { return &at<std::uint8_t>(address::session_id); }
+
+}  // namespace engine
