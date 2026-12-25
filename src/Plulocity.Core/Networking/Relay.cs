@@ -33,7 +33,8 @@ internal sealed partial class Relay(
 
     public IEnumerable<Session> Sessions => _sessions.Values.OrderBy(s => s.Id);
 
-    public Session? Find(GameServer server, long connection) => _sessions.Values.Where(s => s.ConnectionId == connection && s.Server == server).MaxBy(s => s.Id);
+    /// <summary>The player a server knows by this id. Not someone who only claims to be.</summary>
+    public Session? Find(GameServer server, long connection) => _sessions.Values.Where(s => s.Identified && s.ConnectionId == connection && s.Server == server).MaxBy(s => s.Id);
 
     /// <summary>
     /// How many slots people take up on a server: those known to be on it, and those on their
