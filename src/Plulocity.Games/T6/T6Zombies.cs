@@ -8,8 +8,8 @@ public sealed class T6Zombies : T6Game
     public override string Id => "t6zm";
     public override string Name => "Black Ops II zombies";
 
-    // The most one server can have. Nobody has tried listing more.
-    public override int ListedSlots => 8;
+    // One server can have 8. Nobody has tried listing more than this.
+    public override int ListedSlots => 32;
 
     public override IAdminProtocol Admin { get; } = new T6Admin("Plutonium T6 Zombies (Plulocity)", "PT6ZM");
 }
