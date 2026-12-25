@@ -17,7 +17,7 @@ Everyone reaches a network through one address, so that is what gets attacked. W
 - **A packet that makes no sense is dropped**, and one that trips the proxy up is logged as `could not be handled`. The next one is handled as usual.
 - **If a part of the proxy stops, all of it does**, so that whatever runs it can start it again. Players stay connected through that. See to it that something does restart it.
 - **Nobody counts as a player for saying so.** A stranger who uses a player's number gets nothing passed on, and is not moved along when a server dies.
-- **Someone in the game may send 1000 packets a second**, several times what a game does. Without that, one player could freeze everyone else on World at War.
+- **Someone in the game may send 2000 packets a second**, more than any game does: on a local network they send one for each frame. Without that, one player could freeze everyone else on World at War.
 - **Names, chat and commands are players' own words.** Line breaks and the like are taken out before the proxy reads them.
 
 `tests/integration/test_malformed.py` tries these on a test stack, and `dotnet run -c Release --project tests/Fuzz` feeds damaged packets to what reads each game's.

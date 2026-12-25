@@ -52,6 +52,7 @@ It is an early prototype, but the hard part, moving a live player between server
 | World at War multiplayer | The most complete. Moving, crash rescue, updates without dropping players, the plugin API and IW4MAdmin all work |
 | World at War zombies, Black Ops and Black Ops II, multiplayer and zombies | A real player has joined each from the public server list, moved between servers, stayed on through proxy restarts and been moved off a server that crashed. The list showed the whole network as one entry. Script messages and admin tools have only been tried with emulated players |
 | Modern Warfare 3 | A real player has joined from the public server list and directly, moved between servers, stayed on through a proxy restart and been moved off a server that crashed. The list showed four servers as one entry of 64 slots. Script messages and admin tools have only been tried with emulated players |
+| CoD4x | A real player has joined from the public server list and directly, moved between servers, stayed on through a proxy restart and been moved off a server that crashed. The list took two servers as one entry of 32 slots. Its servers only know who real players are with Steam's library installed, which has not been tried |
 | Call of Duty 4 with CoD4x, Modern Warfare 2 with IW4x, Black Ops III with Ezz BOIII | The same. These are not Plutonium's, and their servers are open source |
 
 - A move pauses the player for about 50 milliseconds. The rest is their own loading screen.

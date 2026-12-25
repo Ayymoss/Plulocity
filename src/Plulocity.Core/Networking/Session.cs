@@ -92,8 +92,9 @@ internal sealed class Session(int id, SocketAddress client, Socket upstream, Gam
         return true;
     }
 
-    // Several times what a game sends. For one thread.
-    private const int MostPerSecond = 1000;
+    // Games send at most 100 or so, but one for each frame to a server on the same local network: 660 has been
+    // seen from a real CoD4x client. Their frame rates stop at 1000. For one thread.
+    private const int MostPerSecond = 2000;
     private long _second;
     private int _thisSecond;
 
