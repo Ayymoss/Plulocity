@@ -18,7 +18,7 @@ Works with Plutonium World at War (T4) multiplayer. World at War zombies, Black 
 | `plugins` | Plugins that come with the proxy |
 | `deploy/stack` | Game servers and proxy as containers |
 | `deploy/iw4madmin` | IW4MAdmin, watching each server or the network as one |
-| `deploy/test` | Separate stacks for tests. `t4zm` is for zombies, see its `push` |
+| `deploy/test` | Separate stacks for tests. `t4zm` and `t5zm` are for zombies, see `zombies/push` |
 | `tests/integration` | Tests with emulated players on real game servers |
 | `tests/ApiProbe` | A plugin and game script that let those tests use the plugin API |
 | `tools` | Looking at servers and traffic; `tools/reverse` is for the game itself |
