@@ -1,0 +1,15 @@
+#!/bin/bash
+# Puts the network in Plutonium's server list, open to anyone on port 28958: start-listing FILE_WITH_PLUTONIUM_T6_MP
+# Undo with: docker stop plut6-online plut6-charlie plut6-delta; docker compose up -d proxy
+set -euo pipefail
+cd "$(dirname "$0")"
+[ ! -d proxy/plugins/ApiProbe ] || { echo "the test tools are installed: take ApiProbe out of proxy/plugins first"; exit 1; }
+change() { sudo sed -i -E "/^(\/\/)?(seta? )?$2 /Id" "$1/configs/dedicated.cfg"; echo "$2 $3" | sudo tee -a "$1/configs/dedicated.cfg" >/dev/null; }
+for s in charlie delta online; do sudo test -d $s/runtime || { sudo rm -rf $s; sudo cp -a alpha $s; sudo rm -rf $s/logs/*; }; done
+for s in alpha bravo charlie delta; do change $s sv_maxclients 18; done
+change charlie sv_maprotation '"gametype tdm map mp_raid"'; change delta sv_maprotation '"gametype tdm map mp_dockside"'
+change online sv_hostname '"Plulocity Black Ops II"'
+sudo install -o 1000 -g 1000 proxy-listed.json config/
+docker compose --env-file "$1" --env-file .env --profile online up -d alpha bravo charlie delta online
+docker compose restart alpha bravo
+PROXY_CONFIG=proxy-listed.json docker compose up -d proxy
