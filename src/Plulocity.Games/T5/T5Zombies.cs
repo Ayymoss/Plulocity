@@ -8,8 +8,12 @@ public sealed class T5Zombies : T5Game
     public override string Id => "t5sp";
     public override string Name => "Black Ops zombies";
 
-    // What one server can have. Nobody has tried listing more, and multiplayer has a limit.
-    public override int ListedSlots => 4;
+    // More than the 4 one server can have, as for World at War. The server browser has shown 8.
+    public override int ListedSlots => 16;
+
+    // Only multiplayer servers open a session with the online service for clients to greet.
+    public override IEnvelope? NewEnvelope() => null;
+    public override IEnvelope? RestoreEnvelope(ReadOnlySpan<byte> state) => null;
 
     public override IAdminProtocol Admin { get; } = new T5Admin("Plutonium T5 Co-Op (Plulocity)", "PT5SP");
 }

@@ -5,5 +5,5 @@ set -euo pipefail
 cd "$(dirname "$0")"
 [ ! -d proxy/plugins/ApiProbe ] || { echo "the test tools are installed: push without tests first"; exit 1; }
 sudo install -o 1000 -g 1000 proxy-listed.json config/
-./start-front-door "$1"
 PROXY_CONFIG=proxy-listed.json docker compose up -d proxy
+docker compose --env-file "$1" --env-file .env --profile online up -d online

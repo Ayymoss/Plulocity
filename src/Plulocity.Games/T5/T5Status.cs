@@ -13,6 +13,10 @@ internal sealed class T5Status : IStatusProtocol
 {
     private const string Header = "infoResponse\n";
 
+    // What the listed server tells the game's own browser: this, its session id, then its settings. No players.
+    private const byte BrowserAnswer = 3;
+    private const int BrowserHeader = 1 + 8;
+
     public ReadOnlyMemory<byte> Query { get; } = OutOfBand.Create("getinfo x");
 
     /// <summary>Always null, because the players are not in it.</summary>
@@ -20,10 +24,18 @@ internal sealed class T5Status : IStatusProtocol
 
     public ReadOnlyMemory<byte> Replace(ReadOnlyMemory<byte> packet, ServerStatus status)
     {
-        if (!OutOfBand.Is(packet.Span, out var body) || !body.StartsWith("infoResponse\n"u8)) return packet;
+        if (!OutOfBand.Is(packet.Span, out var body)) return packet;
+        if (body.Length > BrowserHeader && body[0] == BrowserAnswer) return ReplaceSlots(body, status);
+        if (!body.StartsWith("infoResponse\n"u8)) return packet;
         var info = '\\' + Encoding.Latin1.GetString(body)[Header.Length..];
         info = InfoString.Set(info, "clients", status.Players.Count.ToString(CultureInfo.InvariantCulture));
         info = InfoString.Set(info, "com_maxclients", status.Slots.ToString(CultureInfo.InvariantCulture));
         return OutOfBand.Create(Header + info[1..]);
+    }
+
+    private static byte[] ReplaceSlots(ReadOnlySpan<byte> body, ServerStatus status)
+    {
+        var info = InfoString.Set(Encoding.Latin1.GetString(body[BrowserHeader..]), "sv_maxclients", status.Slots.ToString(CultureInfo.InvariantCulture));
+        return OutOfBand.Create(Encoding.Latin1.GetString(body[..BrowserHeader]) + info);
     }
 }

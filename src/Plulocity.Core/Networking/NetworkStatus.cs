@@ -45,5 +45,6 @@ internal sealed class NetworkStatus(IGame game, ProxyConfig config, ServerRegist
     public ReadOnlyMemory<byte> RewriteForFrontDoor(ReadOnlyMemory<byte> packet) => Listed is { } listed ? game.Status.Replace(packet, listed) : packet;
 
     /// <summary>Puts network totals into a server's query reply, or what the server list says if there is an entry. Returns anything else unchanged.</summary>
-    public ReadOnlyMemory<byte> Rewrite(ReadOnlyMemory<byte> packet) => _total is { } total ? game.Status.Replace(packet, Listed ?? total) : packet;
+    public ReadOnlyMemory<byte> Rewrite(ReadOnlyMemory<byte> packet) =>
+        config.NetworkTotals && (Listed ?? _total) is { } total ? game.Status.Replace(packet, total) : packet;
 }
