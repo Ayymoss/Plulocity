@@ -12,14 +12,26 @@ services:
     container_name: plut6-alpha
     ports: ["${LAN_ADDRESS:-127.0.0.1}:29861:29861/udp", "127.0.0.1:29871:29871/tcp"]
     volumes: ["/opt/game-files/T6ServerFiles:/home/plutainer/gamefiles:ro", "./alpha:/home/plutainer/app"]
-    environment: { PLUTAINER_GAME: t6mp, PLUTAINER_CONFIG_FILE: dedicated.cfg, PLUTAINER_EXTRA_ARGS: "${T6_ARGS:-}", PLUTAINER_PORT: "29861", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "29871", PLULOCITY_SERVER_NUMBER: "1", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
+    environment: { PLUTAINER_GAME: t6mp, PLUTAINER_CONFIG_FILE: dedicated.cfg, PLUTAINER_EXTRA_ARGS: "${T6_ARGS:-}", PLUTAINER_PORT: "29861", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "29871", PLULOCITY_SERVER_NUMBER: "1", PLUTAINER_RCON_WHITELIST: "172.16.249.110", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
 
   bravo:
     <<: *t6
     container_name: plut6-bravo
     ports: ["${LAN_ADDRESS:-127.0.0.1}:29862:29862/udp", "127.0.0.1:29872:29872/tcp"]
     volumes: ["/opt/game-files/T6ServerFiles:/home/plutainer/gamefiles:ro", "./bravo:/home/plutainer/app"]
-    environment: { PLUTAINER_GAME: t6mp, PLUTAINER_CONFIG_FILE: dedicated.cfg, PLUTAINER_EXTRA_ARGS: "${T6_ARGS:-}", PLUTAINER_PORT: "29862", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "29872", PLULOCITY_SERVER_NUMBER: "2", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
+    environment: { PLUTAINER_GAME: t6mp, PLUTAINER_CONFIG_FILE: dedicated.cfg, PLUTAINER_EXTRA_ARGS: "${T6_ARGS:-}", PLUTAINER_PORT: "29862", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "29872", PLULOCITY_SERVER_NUMBER: "2", PLUTAINER_RCON_WHITELIST: "172.16.249.110", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
+
+  # Give it a build of the proxy in ./proxy.
+  proxy:
+    image: mcr.microsoft.com/dotnet/runtime:11.0
+    container_name: plut6-proxy
+    user: "1000:1000"
+    restart: "no"
+    network_mode: host
+    working_dir: /proxy
+    environment: { PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}", PLULOCITY_ADMIN_PASSWORD: "${RCON_PASSWORD:?}" }
+    command: ["dotnet", "Plulocity.Proxy.dll", "/config/proxy.json"]
+    volumes: ["./proxy:/proxy:ro", "./config:/config", "./admin:/admin"]
 
 networks:
   default: { ipam: { config: [{ subnet: 172.16.249.0/24, gateway: 172.16.249.1 }] } }

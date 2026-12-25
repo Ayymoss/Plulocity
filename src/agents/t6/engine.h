@@ -91,11 +91,11 @@ inline const char* dvar_text(const char* name) {
 // Script function arguments and results, for the server's scripts. A missing or unsuitable argument
 // ends the calling script with an error, by a long jump: have no C++ objects alive when asking for one.
 inline const char* script_argument(int n) {
-    const char* text = call<const char*>(0x67C6A0, n, 0);
+    const char* text = call<const char*>(0x67C6A0, 0, n);
     return text ? text : "";
 }
-inline void script_return(const char* text) { call<void>(0x4F1650, text, 0); }
-inline void script_return(int value) { call<void>(0x57AFF0, value, 0); }
+inline void script_return(const char* text) { call<void>(0x4F1650, 0, text); }
+inline void script_return(int value) { call<void>(0x57AFF0, 0, value); }
 
 inline int max_clients() { return dvar_integer(0x25E456C); }
 inline bool running() { return at<std::uint8_t*>(0x291C0C0) && dvar_enabled(0x2562BC8); }
