@@ -1,0 +1,13 @@
+{
+  "game": "t5sp",
+  "listen": "10.10.1.22:28954",
+  "admin": "127.0.0.1:29951",
+  "default": "kino",
+  "frontDoor": { "game": "127.0.0.1:28954", "agent": "127.0.0.1:29973" },
+  "adminView": { "listen": "172.16.247.1:29952", "name": "Black Ops Zombies Test Network", "log": "/admin/games_mp.log" },
+  "listing": { "beacon": "127.0.0.1:29973", "slotLimit": 8 },
+  "servers": {
+    "kino": { "game": "127.0.0.1:29961", "agent": "127.0.0.1:29971" },
+    "five": { "game": "127.0.0.1:29962", "agent": "127.0.0.1:29972" }
+  }
+}

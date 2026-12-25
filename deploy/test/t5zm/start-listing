@@ -1,0 +1,9 @@
+#!/bin/bash
+# Puts the network in Plutonium's server list, open to anyone on port 28954: start-listing FILE_WITH_PLUTONIUM_T5_ZM
+# Undo with: docker stop plut5zm-online; docker compose up -d proxy
+set -euo pipefail
+cd "$(dirname "$0")"
+[ ! -d proxy/plugins/ApiProbe ] || { echo "the test tools are installed: push without tests first"; exit 1; }
+sudo install -o 1000 -g 1000 proxy-listed.json config/
+./start-front-door "$1"
+PROXY_CONFIG=proxy-listed.json docker compose up -d proxy

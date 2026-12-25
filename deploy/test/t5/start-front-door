@@ -5,7 +5,7 @@
 # connect to, but the kernel picks another while an earlier start still holds it, for up to two minutes.
 set -euo pipefail
 cd "$(dirname "$0")"; keys=$1; port=28955; server=plut5-online
-if [ -f settings ]; then . ./settings; server=$STACK_PREFIX-online; port=$((28950 + STACK_OFFSET)); fi
+if [ -f settings ]; then . ./settings; server=$STACK_PREFIX-online; port=$STACK_DOOR_PORT; fi
 flows() { sudo cat /proc/net/nf_conntrack | grep -E "udp .* src=172\.[0-9.]+ .* sport=$port dport=(3074|3075) " || true; }
 docker stop -t 2 "$server" >/dev/null 2>&1 || true
 for i in $(seq 1 75); do [ -z "$(flows)" ] && break; [ "$i" = 1 ] && echo "waiting for the port to be free, up to two minutes"; sleep 2; done

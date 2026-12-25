@@ -22,16 +22,16 @@ services:
     environment: { PLUTAINER_GAME: t5sp, PLUTAINER_CONFIG_FILE: dedicated_sp.cfg, PLUTAINER_EXTRA_ARGS: "-lan", PLUTAINER_PORT: "29962", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "29972", PLULOCITY_SERVER_NUMBER: "2", PLUTAINER_RCON_WHITELIST: "172.16.247.110", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
 
   # The listed server, for real clients: they can only connect to servers Plutonium knows. Needs a
-  # real key, so it only starts when asked for by name, with ./start-front-door. Tests stand in for it.
+  # real key, so it only starts when asked for by name, with ./start-listing. Tests stand in for it.
   online:
     <<: *t5sp
     profiles: [online]
     container_name: plut5zm-online
     # Its own address, so that nothing else's traffic can take its port.
     networks: { default: { ipv4_address: 172.16.247.100 } }
-    ports: ["127.0.0.1:29950:29950/udp", "127.0.0.1:29973:29973/tcp"]
+    ports: ["127.0.0.1:28954:28954/udp", "127.0.0.1:29973:29973/tcp"]
     volumes: ["/opt/game-files/T5ServerFiles:/home/plutainer/gamefiles:ro", "./online:/home/plutainer/app"]
-    environment: { PLUTAINER_GAME: t5sp, PLUTAINER_CONFIG_FILE: dedicated_sp.cfg, PLUTAINER_PORT: "29950", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: "${PLUTONIUM_T5_ZM:-missing}", PLULOCITY_AGENT_PORT: "29973", PLULOCITY_SERVER_NUMBER: "3", PLULOCITY_LISTING: "1", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
+    environment: { PLUTAINER_GAME: t5sp, PLUTAINER_CONFIG_FILE: dedicated_sp.cfg, PLUTAINER_PORT: "28954", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: "${PLUTONIUM_T5_ZM:-missing}", PLULOCITY_AGENT_PORT: "29973", PLULOCITY_SERVER_NUMBER: "3", PLULOCITY_LISTING: "1", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
 
   proxy:
     image: mcr.microsoft.com/dotnet/runtime:11.0
@@ -41,7 +41,7 @@ services:
     network_mode: host
     working_dir: /proxy
     environment: { PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}", PLULOCITY_ADMIN_PASSWORD: "${RCON_PASSWORD:?}" }
-    command: ["dotnet", "Plulocity.Proxy.dll", "/config/proxy.json"]
+    command: ["dotnet", "Plulocity.Proxy.dll", "/config/${PROXY_CONFIG:-proxy.json}"]
     volumes: ["./proxy:/proxy:ro", "./config:/config", "./admin:/admin"]
 
   # IW4MAdmin watching each server, and the network as one. Run iw4madmin-config t5zm first.
