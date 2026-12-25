@@ -52,7 +52,7 @@ public abstract class InfinityWardGame : IGame
     public IProgress FollowProgress() => new T4Progress();
 
     /// <param name="level">The map and game type.</param>
-    public byte[] ChangeMap(string level) => OutOfBand.Create($"loadingnewmap\n{level.Replace(' ', '\n')}");
+    public virtual byte[] ChangeMap(string level) => OutOfBand.Create($"loadingnewmap\n{level.Replace(' ', '\n')}");
 
     public byte[] Disconnect() => OutOfBand.Create("disconnect");
 }

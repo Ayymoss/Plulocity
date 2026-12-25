@@ -1,4 +1,5 @@
 using Plulocity.Core.Games;
+using Plulocity.Games.Quake3;
 
 namespace Plulocity.Games.IW5;
 
@@ -13,4 +14,9 @@ public sealed class IW5Multiplayer : InfinityWardGame
 
     public override IAdminProtocol Admin { get; } = new IW5Admin();
     public override IStatusProtocol Status { get; } = new IW5Status();
+
+    // Plutonium's own form. Clients ignore the older games', and stand still until the map itself arrives.
+    // What the last two are is not known: servers without a mod send these.
+    public override byte[] ChangeMap(string level) =>
+        OutOfBand.Create($"loadingnewmap {string.Join(' ', level.Split(' ').Select(word => $"\"{word}\""))} \"\" 0\0");
 }

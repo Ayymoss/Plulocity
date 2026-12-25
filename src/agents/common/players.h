@@ -40,6 +40,7 @@ reply status(const request&) {
 
 int match_number;
 bool match_over;
+bool took_part[64];  // some games also show the final scoreboard's view to those who have yet to pick a team
 
 // Notices matches starting and ending. The engine's map id counts maps in one part and
 // rounds in another.
@@ -50,13 +51,16 @@ void watch_match() {
         last_map = map;
         ++match_number;
         match_over = false;
+        std::fill(std::begin(took_part), std::end(took_part), false);
     }
     if (match_over) return;
     int playing = 0, finished = 0;
     for (int i = 0; i < engine::max_clients(); ++i) {
         if (engine::field<int>(engine::client(i), engine::cl::state) != engine::cs_active) continue;
-        ++playing;
-        finished += engine::in_intermission(i);
+        const bool watching = engine::in_intermission(i);
+        took_part[i] |= !watching;
+        playing += took_part[i];
+        finished += took_part[i] && watching;
     }
     match_over = finished * 2 > playing;
 }
@@ -121,6 +125,7 @@ reply set_address(const request& r) {
 }
 
 void offer_players() {
+    on_vacant.push_back([](int slot) { took_part[slot] = false; });
     requests["status"] = status;
     requests["roster"] = roster;
     requests["kick"] = kick;

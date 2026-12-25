@@ -5,6 +5,7 @@ from fake_player import ask as _ask
 HERE = os.path.dirname(os.path.abspath(__file__))
 _spec = importlib.util.spec_from_file_location("iw5_player", os.path.join(HERE, "..", "iw5", "player.py")); _iw5 = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(_iw5)
 _iw5.COMMAND, _iw5.LONG_COMMAND, _iw5.MAP, _iw5.PIECE = 3, None, 1, 1300
+_iw5.understood = lambda text: text.removesuffix(b"\n0\0") if text.startswith(b"loadingnewmap") and text.endswith(b"\n0\0") else b"ignored " + text if text.startswith(b"loadingnewmap") else text
 Player, OOB = _iw5.Player, _iw5.OOB
 
 O, ZOMBIES, STACK, GATEWAY, IW4MADMIN = 500, False, "pluiw4", "172.16.254.1", "172.16.254.110:1624"
