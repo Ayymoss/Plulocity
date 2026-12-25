@@ -91,6 +91,7 @@ try:
     if "over" in cases:
         # The game ends once only spectators are left, and the server then loads the map again.
         # Whoever is there when a game starts plays, and later arrivals spectate.
+        time.sleep(20)  # so that it is this game that ends, not one that others left
         [first] = join(1); crowd.run(4); [second] = join(1); move([first], "nacht")
         for b in (first, second): b.before = b.maps; b.longest_gap = 0
         took = crowd.run(40, lambda: second.maps > second.before and second.feed is not None); crowd.run(3)
