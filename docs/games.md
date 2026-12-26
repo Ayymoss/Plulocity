@@ -44,7 +44,8 @@ Every server behind the proxy runs the agent, with these in its environment:
 
 ## Black Ops III
 
-- For Ezz BOIII 3.1.0 on Windows or Wine, multiplayer.
+- For Ezz BOIII 3.1.0 on Windows or Wine, multiplayer and zombies. Both are the game `boiii` to the proxy. Keep them in separate networks: moving between the two has not been tried.
+- Players need the DLC of every map in the network. Their game checks that before they join, but not when they are moved. Shadows of Evil is the only zombies map that comes with the game.
 - Start each server with `-noratelimit`. BOIII otherwise turns away the sixth player to join within ten seconds, because they all come from the proxy.
 - Players keep the login of the first server they join, and all servers get the same name towards clients, which is what lets them move. It is not the name in the server list.
 - Its console keeps commands it does not know to itself, so players type them in the chat: `/server bravo`. Nobody else sees that. Only the proxy's own commands are taken, and `/!` for IW4MAdmin works as usual.
