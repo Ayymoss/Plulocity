@@ -78,9 +78,8 @@ When IW4MAdmin watches the servers themselves, as a group or not:
 - **Black Ops and Black Ops II** only answer admin tools at addresses they are told of. Give IW4MAdmin a fixed address and name it in each server's `PLUTAINER_RCON_WHITELIST`, as `deploy/test/t5/docker-compose.yml` does.
 - **CoD4x and IW4x** have their own bans, which also ban the address a player comes from. Behind the proxy that is the proxy's, so one such ban keeps everybody out. Ban with IW4MAdmin instead, which goes by the player's id.
 - **Do not ban by address** in IW4MAdmin without looking at it. If it ever shows the proxy's address for a player, such a ban would keep everybody out.
-- **Temporary bans on CoD4x** are recorded, but the player stays until something else removes them, as CoD4x does not know the command IW4MAdmin sends. That is the same without the proxy. On the other games they work as usual.
 
-Bans have not been tried on Modern Warfare 3, CoD4x, IW4x and Black Ops III.
+Bans have been tried with a real player on Modern Warfare 3, CoD4x, IW4x and Black Ops III.
 
 ## For tools that know Plulocity
 
