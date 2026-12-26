@@ -81,7 +81,7 @@ And:
 | `Network.AddServerAsync(name, game, agent)`, `Network.RemoveServerAsync(server)` | Add and remove servers while the network runs. Removing moves the players first |
 | `server.IsOpen` | Set to false to stop new players going there, such as before an update |
 | `player.SendToScriptsAsync(channel, text)`, `server.SendToScriptsAsync(channel, text)` | Talk to game scripts, see below |
-| `Network.RegisterCommand(name, description, handler, permission)` | Add a console command on every server. `/commands` lists those a player may use |
+| `Network.RegisterCommand(name, description, handler, permission)` | Add a command on every server, for the chat (`/hello`) and the console. `/commands` lists those a player may use |
 | `player.HasPermission(name)`, `Network.AddPermissionSource(...)` | Ask what a player may do, or help decide it |
 | `Network.Listing.Map`, `.Mode` | Set the text of the server list entry, for games with a listed server. Counts are always real |
 | `Network.Subscribe<T>(handler)` | React to `ChoosingServer`, `ChoosingRescue`, `PlayerJoined`, `PlayerChat`, `PlayerMoving`, `PlayerMoved`, `PlayerLeft`, `PlayerRestored`, `MatchEnded`, `MatchStarted`, `ScriptMessage`, `ServerAdded`, `ServerRemoved`, `ServerDown`, `ServerUp` |

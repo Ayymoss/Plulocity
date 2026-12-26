@@ -44,6 +44,9 @@ def main():
 
     type_(b, "say hello everyone"); type_(b, "say_team hello team"); run(1); chat = events("PlayerChat"); check("Tool1 team=False hello everyone" in chat and ("Tool1 team=True hello team" in chat) != t.ZOMBIES, f"plugins see chat {chat}")
 
+    type_(b, "say /server list"); type_(b, "say /nothing"); run(1); typed = subprocess.run(["docker", "logs", "--since", began, f"{PREFIX}-proxy"], capture_output=True); chat = events("PlayerChat")
+    check("typed /server list" in (typed.stdout + typed.stderr).decode("utf-8", "replace") and not any("/server" in c for c in chat) and any("/nothing" in c for c in chat), "a command can be typed in the chat, and what is none stays chat")
+
     voice = OOB + b"v\0" + struct.pack("<HBB", b.qport, 1, 20) + b"\x11" * 20; heard = lambda: any(x[:2] == b"v\0" for x in a.log)
     a.log.clear(); b.sock.send(voice); run(1); own = heard(); thief = Wrapped(); thief.greet(); a.log.clear(); thief.send(voice); run(1)
     if own: check(not heard(), "a player's own voice is heard, and a stranger's in their name is not")

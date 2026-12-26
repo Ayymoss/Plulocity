@@ -97,7 +97,7 @@ Open UDP port 28960 to your players, and nothing else. In the game's console:
 connect <the machine's address>:28960
 ```
 
-You are on `alpha`. Now, in the console again:
+You are on `alpha`. Now, in the chat or the console:
 
 | | |
 |---|---|
@@ -190,7 +190,7 @@ Set `PLUTAINER_GAME`, `PLUTAINER_CONFIG_FILE` and the files' path to what [Pluta
 | Black Ops multiplayer | `-lan` as well, but not on the listed server. Step 4 is not optional: its players cannot join without a listed server |
 | CoD4x | No `PLUTO_SERVER_KEY`. Without a token it is not listed |
 | IW4x | `set sv_lanOnly 1` in each server's settings, and no `PLUTO_SERVER_KEY` |
-| Black Ops III | `PLUTAINER_EXTRA_ARGS: "-noratelimit -master-servers 127.0.0.1:9"`, and no `PLUTO_SERVER_KEY`. Players type `/server` in the chat, not the console |
+| Black Ops III | `PLUTAINER_EXTRA_ARGS: "-noratelimit -master-servers 127.0.0.1:9"`, and no `PLUTO_SERVER_KEY`. `/server` only works in the chat |
 
 ### Keys for other games
 

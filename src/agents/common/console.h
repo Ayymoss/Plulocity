@@ -4,17 +4,6 @@
 
 namespace {
 
-// ---- chat ----
-
-void __cdecl on_say(const char* text, const std::int32_t* entity, int to_team) {
-    const int slot = *entity;  // an entity starts with its number, which for players is the slot
-    if (slot < 0 || slot >= engine::max_clients() || events.size() >= max_events) return;
-    if (!engine::is_person(engine::client(slot))) return;
-    auto line = one_line(text);
-    line.erase(0, line.find_first_not_of(' '));
-    if (!line.empty()) events.push_back("! " + std::to_string(engine::connection_id(engine::client(slot))) + (to_team ? " team " : " all ") + line);
-}
-
 // ---- commands ----
 
 // Those passed to the proxy. A deque, so their text stays put.
@@ -33,14 +22,26 @@ void __cdecl on_player_command(int client_num) {
     pass_command(client_num, line);
 }
 
-// For games whose console keeps a command it does not know to itself: "/server bravo" in the chat.
-// True if it was one, which nobody else needs to see.
-[[maybe_unused]] bool take_command_from_chat(int slot, const std::string& text) {
+// "/server bravo" in the chat does the same as in the console. True if it was a command. Plutonium shows nobody what
+// starts with a slash, and logs it without. Black Ops III is the only one whose console keeps such commands to itself.
+bool take_command_from_chat(int slot, const std::string& text) {
     if (text.empty() || text[0] != '/') return false;
     const auto line = text.substr(1);
     if (std::find(commands.begin(), commands.end(), line.substr(0, line.find(' '))) == commands.end()) return false;
     pass_command(slot, line);
     return true;
+}
+
+// ---- chat ----
+
+void __cdecl on_say(const char* text, const std::int32_t* entity, int to_team) {
+    const int slot = *entity;  // an entity starts with its number, which for players is the slot
+    if (slot < 0 || slot >= engine::max_clients() || events.size() >= max_events) return;
+    if (!engine::is_person(engine::client(slot))) return;
+    auto line = one_line(text);
+    line.erase(0, line.find_first_not_of(' '));
+    if (take_command_from_chat(slot, line)) return;
+    if (!line.empty()) events.push_back("! " + std::to_string(engine::connection_id(engine::client(slot))) + (to_team ? " team " : " all ") + line);
 }
 
 // Game log from a position on; -1 for wherever it ends now. Text: the position to ask for next.
