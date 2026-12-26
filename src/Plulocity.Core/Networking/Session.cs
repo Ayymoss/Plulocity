@@ -53,7 +53,7 @@ internal sealed class Session(int id, SocketAddress client, Socket upstream, Gam
     public void Resume() => Volatile.Write(ref _paused, 0);
 
     /// <summary>A recent copy of the connection, for when the server dies without handing it over.</summary>
-    public byte[]? LastCopy { get; set; }
+    public PlayerCopy? LastCopy { get; set; }
 
     /// <summary>Who this is, once a server has said.</summary>
     public Player? Player { get; set { field = value; becameKnown(this); } }
@@ -139,3 +139,7 @@ internal sealed class Session(int id, SocketAddress client, Socket upstream, Gam
         upstream.Dispose();
     }
 }
+
+/// <param name="Player">For the agent.</param>
+/// <param name="Server">Which start of their server knew them then: see <see cref="GameServer.CurrentStart"/>.</param>
+internal sealed record PlayerCopy(byte[] Player, string? Server);

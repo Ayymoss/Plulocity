@@ -27,8 +27,13 @@ internal sealed class GameServer(string name, ServerConfig config, string secret
     /// <summary>Differs each time the server process starts. Null until it is first heard from.</summary>
     public string? StartStamp { get; private set; }
 
-    /// <summary>Which start, and how many commands, the server was last given commands for.</summary>
-    public (string Stamp, int Count) CommandsKnownTo { get; set; }
+    /// <summary>The same, but null from when it goes down until it says, as it may have started again.</summary>
+    public string? CurrentStart => _wasDown ? null : StartStamp;
+    private volatile bool _wasDown;
+    public void MarkDown() => _wasDown = true;
+
+    /// <summary>Which start, and which version of the commands, the server was last told.</summary>
+    public (string Stamp, int Version) CommandsKnownTo { get; set; }
 
     /// <summary>Who the server last said it has. Null until it is first heard from.</summary>
     public IReadOnlyList<Occupant>? Occupants { get; set; }
@@ -37,7 +42,16 @@ internal sealed class GameServer(string name, ServerConfig config, string secret
     public bool IsOnline => !Health.IsDown;
 
     /// <summary>Whether anyone new may be sent here.</summary>
-    public bool TakesPlayers => IsOnline && IsOpen && !Removed.IsCancellationRequested;
+    public bool TakesPlayers => IsOnline && IsOpen && !Removed.IsCancellationRequested && SameNumberAs is null;
+
+    /// <summary>
+    /// What marks its maps, so that it can tell a player who has loaded its map from one still on another server's.
+    /// Null if it does not say.
+    /// </summary>
+    public int? Number { get; set; }
+
+    /// <summary>Another server, listed before this one, with the same number. Players would get stuck between the two.</summary>
+    public GameServer? SameNumberAs => Number is null ? null : registry.All.TakeWhile(s => s != this).FirstOrDefault(s => s.Number == Number);
 
     public int Slots { get; private set; }
     public string Map { get; private set; } = "";
@@ -103,6 +117,7 @@ internal sealed class GameServer(string name, ServerConfig config, string secret
         var started = known && (stamp, map, mode, match) != (StartStamp, Map, Mode, _match);
         var ended = known && over && (started || !IsMatchOver);
         (Slots, StartStamp, Map, Mode, _match, IsMatchOver, _unused) = (slots, stamp, map, mode, match, over, unused);
+        _wasDown = false;
         return (started, ended);
     }
 

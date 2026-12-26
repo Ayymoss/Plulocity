@@ -1,12 +1,1 @@
-{
-  "game": "t4mp",
-  "listen": "0.0.0.0:28950",
-  "admin": "127.0.0.1:28951",
-  "default": "alpha",
-  "capture": null,
-  "networkTotals": false,
-  "servers": {
-    "alpha": { "game": "127.0.0.1:28961", "agent": "127.0.0.1:28971" },
-    "bravo": { "game": "127.0.0.1:28962", "agent": "127.0.0.1:28972" }
-  }
-}
+{ "admin": "127.0.0.1:28951" }

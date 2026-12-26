@@ -10,28 +10,29 @@ internal sealed partial class EventBus(ILogger<EventBus> log)
 {
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(5);
 
-    private readonly record struct Handler(string Plugin, Type Type, Func<ProxyEvent, CancellationToken, ValueTask> Run);
+    private readonly record struct Handler(string Plugin, Type Type, Func<NetworkEvent, CancellationToken, ValueTask> Run);
     private ImmutableList<Handler> _handlers = [];
 
-    public IDisposable Subscribe<T>(string plugin, Func<T, CancellationToken, ValueTask> run) where T : ProxyEvent
+    /// <summary>In the order of the plugins' names, which is how they start, so that reloading one changes nothing.</summary>
+    public IDisposable Subscribe<T>(string plugin, Func<T, CancellationToken, ValueTask> run) where T : NetworkEvent
     {
         var handler = new Handler(plugin, typeof(T), (e, ct) => run((T)e, ct));
-        ImmutableInterlocked.Update(ref _handlers, h => h.Add(handler));
+        ImmutableInterlocked.Update(ref _handlers, h => h.Insert(h.FindLastIndex(o => string.Compare(o.Plugin, plugin, StringComparison.OrdinalIgnoreCase) <= 0) + 1, handler));
         return new Subscription(() => ImmutableInterlocked.Update(ref _handlers, h => h.Remove(handler)));
     }
 
-    public async ValueTask PublishAsync(ProxyEvent proxyEvent, CancellationToken ct)
+    public async ValueTask PublishAsync(NetworkEvent networkEvent, CancellationToken ct)
     {
         foreach (var handler in _handlers)
         {
-            if (!handler.Type.IsInstanceOfType(proxyEvent)) continue;
+            if (!handler.Type.IsInstanceOfType(networkEvent)) continue;
             try
             {
-                var running = handler.Run(proxyEvent, ct);
+                var running = handler.Run(networkEvent, ct);
                 if (!running.IsCompletedSuccessfully) await running.AsTask().WaitAsync(Patience, ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-            catch (Exception e) { LogFailed(e, handler.Plugin, proxyEvent.GetType().Name); }
+            catch (Exception e) { LogFailed(e, handler.Plugin, networkEvent.GetType().Name); }
         }
     }
 

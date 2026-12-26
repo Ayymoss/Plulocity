@@ -6,7 +6,7 @@ namespace Plulocity.Api.Events;
 /// A match finished and the final scoreboard is up. The next map starts some seconds later.
 /// Not raised if nobody is on, or if the map is changed by hand.
 /// </summary>
-public sealed record MatchEnded(IGameServer Server) : ProxyEvent;
+public sealed record MatchEnded(IGameServer Server) : NetworkEvent;
 
 /// <summary>A server started a new map, or the same one again. Rounds within a match do not count.</summary>
-public sealed record MatchStarted(IGameServer Server) : ProxyEvent;
+public sealed record MatchStarted(IGameServer Server) : NetworkEvent;

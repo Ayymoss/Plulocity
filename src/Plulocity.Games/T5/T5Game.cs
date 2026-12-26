@@ -17,6 +17,7 @@ public abstract class T5Game : IGame
     public abstract string Id { get; }
     public abstract string Name { get; }
     public abstract int ListedSlots { get; }
+    public virtual ListedServerUse ListedServer => ListedServerUse.Greets;
     public abstract IAdminProtocol Admin { get; }
     public IStatusProtocol Status { get; } = new T5Status();
 

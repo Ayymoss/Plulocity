@@ -31,8 +31,6 @@ void __cdecl on_frame() {
     job_done.notify_one();
 }
 
-int own_number() { return std::atoi(env("PLULOCITY_SERVER_NUMBER").c_str()) & 15; }
-
 // Returns false, having said why, if the agent cannot work here.
 bool start(pluto::iinterface* i) {
     host = i;

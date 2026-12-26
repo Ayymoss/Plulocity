@@ -15,13 +15,18 @@ internal sealed partial class Commands(Relay relay, ServerRegistry servers, Swit
 {
     private sealed record Command(string Plugin, string Description, string? Permission, Func<CommandCall, CancellationToken, ValueTask> Run);
     private readonly ConcurrentDictionary<string, Command> _commands = new(StringComparer.OrdinalIgnoreCase);
+    private int _version; // servers are told again when it changes
 
     public IReadOnlyCollection<CommandInfo> All => [.. _commands.OrderBy(c => c.Key).Select(c => new CommandInfo(c.Key, c.Value.Description, c.Value.Plugin, c.Value.Permission))];
 
-    public void Register(string plugin, string name, string description, string? permission, Func<CommandCall, CancellationToken, ValueTask> run)
+    /// <summary>Adds a command. Dispose the result to remove it.</summary>
+    public IDisposable Register(string plugin, string name, string description, string? permission, Func<CommandCall, CancellationToken, ValueTask> run)
     {
         if (!ValidName.IsMatch(name)) throw new ArgumentException("use 1 to 32 lower case letters, digits and underscores", nameof(name));
-        if (!_commands.TryAdd(name, new Command(plugin, description, permission, run))) throw new InvalidOperationException($"the command {name} is taken by {_commands[name].Plugin}");
+        var command = new Command(plugin, description, permission, run);
+        if (!_commands.TryAdd(name, command)) throw new InvalidOperationException($"the command {name} is taken by {_commands.GetValueOrDefault(name)?.Plugin}");
+        Interlocked.Increment(ref _version);
+        return new Subscription(() => _commands.TryRemove(new(name, command)));
     }
 
     protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
@@ -39,7 +44,8 @@ internal sealed partial class Commands(Relay relay, ServerRegistry servers, Swit
             if (server.Health.Update(reply))
             {
                 var down = server.Health.IsDown;
-                if (down) LogDown(server); else LogUp(server);
+                if (down) { server.MarkDown(); LogDown(server); }
+                else LogUp(server);
                 await events.PublishAsync(down ? new ServerDown(server) : new ServerUp(server), ct);
             }
             if (reply is not AgentOk { Payload: var typed }) continue;
@@ -67,7 +73,7 @@ internal sealed partial class Commands(Relay relay, ServerRegistry servers, Swit
         }
     }
 
-    private async Task PublishAsync(Task previous, GameServer server, string about, Func<Player?, ProxyEvent> create, CancellationToken ct)
+    private async Task PublishAsync(Task previous, GameServer server, string about, Func<Player?, NetworkEvent> create, CancellationToken ct)
     {
         await previous.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         Player? player = null;
@@ -83,18 +89,23 @@ internal sealed partial class Commands(Relay relay, ServerRegistry servers, Swit
     /// <summary>A server forgets the commands when it restarts.</summary>
     private async Task RegisterWithAsync(GameServer server, CancellationToken ct)
     {
-        if (server.StartStamp is not { } stamp || server.CommandsKnownTo == (stamp, _commands.Count)) return;
-        var (count, complete) = (_commands.Count, true);
+        if (server.StartStamp is not { } stamp || server.CommandsKnownTo == (stamp, _version)) return;
+        var (version, complete) = (_version, true);
         foreach (var name in _commands.Keys)
             if (await server.Agent.SendAsync("register", ct, name.ToLowerInvariant()) is AgentError error) { complete = false; LogNotRegistered(name, server, error.Reason); }
-        if (complete) server.CommandsKnownTo = (stamp, count);
+        if (complete) server.CommandsKnownTo = (stamp, version);
     }
 
     private async Task RunAsync(GameServer server, string[] words, CancellationToken ct)
     {
         if (words is not [var connection, var name, .. var arguments]
-            || !long.TryParse(connection, CultureInfo.InvariantCulture, out var id)
-            || !_commands.TryGetValue(name, out var command)) return;
+            || !long.TryParse(connection, CultureInfo.InvariantCulture, out var id)) return;
+        if (!_commands.TryGetValue(name, out var command))
+        {
+            // Servers only forget a command when they restart.
+            await server.Agent.SendAsync("tell", ct, connection, "There is no such command any more."u8.ToArray());
+            return;
+        }
         if (relay.Find(server, id)?.Player is not { } player)
         {
             // Better than to leave them wondering. Such as while a game's own login service takes its time.

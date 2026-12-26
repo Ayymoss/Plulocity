@@ -12,7 +12,7 @@ internal sealed class PacketCapture : IDisposable
     private readonly FileStream? _file;
     private readonly Lock _lock = new();
 
-    public PacketCapture(ProxyConfig config)
+    public PacketCapture(NetworkConfig config)
     {
         if (string.IsNullOrEmpty(config.Capture)) return;
         var options = new FileStreamOptions { Mode = FileMode.Create, Access = FileAccess.Write, Share = FileShare.Read };

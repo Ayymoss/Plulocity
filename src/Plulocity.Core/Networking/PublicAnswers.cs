@@ -28,7 +28,8 @@ internal sealed class PublicAnswers(IGame game, FrontDoor door, ServerRegistry s
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
         do
         {
-            var target = door.IsUsed ? (IPEndPoint)new IPEndPoint(IPAddress.Any, 0).Create(door.Address) : servers.Entry.EndPoint;
+            // Always the same server, or the map in the list would change whenever one fills up.
+            var target = door.IsUsed ? (IPEndPoint)new IPEndPoint(IPAddress.Any, 0).Create(door.Address) : (servers.Default.IsOnline ? servers.Default : servers.Entry).EndPoint;
             var news = await Task.WhenAll(game.Status.PublicQueries.Select(async q => (Query: q, Answer: await AskAsync(q, target, stoppingToken))));
             var answers = _answers.Where(a => !IsOld(a.Value)).ToDictionary();
             foreach (var (query, answer) in news) if (answer is not null) answers[query] = answer;
@@ -49,7 +50,7 @@ internal sealed class PublicAnswers(IGame game, FrontDoor door, ServerRegistry s
             udp.Connect(target);
             await udp.SendAsync(game.Status.Ask(query, _text), limit.Token);
             ReadOnlyMemory<byte> reply = (await udp.ReceiveAsync(limit.Token)).Buffer;
-            reply = door.IsUsed ? status.RewriteForFrontDoor(reply) : status.Rewrite(reply);
+            reply = status.Rewrite(reply);
             var at = reply.Span.IndexOf(Encoding.ASCII.GetBytes(_text));
             return at < 0 ? new(reply.ToArray(), null, Environment.TickCount64) : new(reply[..at].ToArray(), reply[(at + _text.Length)..].ToArray(), Environment.TickCount64);
         }

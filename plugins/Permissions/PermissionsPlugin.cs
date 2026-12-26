@@ -20,7 +20,7 @@ public sealed class PermissionsPlugin : Plugin
             Groups: new Dictionary<string, IReadOnlyList<string>> { ["everyone"] = [], ["admin"] = ["*"] },
             Players: new Dictionary<string, IReadOnlyList<string>>()));
 
-        context.Proxy.AddPermissionSource((player, permission) =>
+        context.Network.AddPermissionSource((player, permission) =>
             config.Players.GetValueOrDefault(player.Id, []).Append("everyone")
                 .SelectMany(group => config.Groups.GetValueOrDefault(group, []))
                 .Any(granted => Covers(granted, permission)) ? true : null); // not no, as another plugin may say yes

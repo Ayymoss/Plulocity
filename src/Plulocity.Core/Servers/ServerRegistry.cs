@@ -18,12 +18,12 @@ internal sealed partial class ServerRegistry
     private readonly List<ChannelWriter<GameServer>> _followers = [];
     private ImmutableArray<GameServer> _all;
 
-    public ServerRegistry(ProxyConfig config, string secret)
+    public ServerRegistry(NetworkConfig config, string secret)
     {
-        (_secret, _file) = (secret, Path.Combine(config.Directory, "state", "servers.json"));
+        (_secret, _file) = (secret, config.StatePath("servers.json"));
         _configured = [.. config.Servers.Keys];
         _all = [.. config.Servers.Select(s => Create(s.Key, s.Value, starting: false))];
-        Default = _all.First(s => s.Name == config.Default);
+        Default = _all.First(s => s.Name == config.DefaultServer);
 
         // Added before the last restart. There may be players on them.
         foreach (var (name, address) in StateFile.Load<Dictionary<string, Address>>(_file) ?? [])
@@ -50,7 +50,7 @@ internal sealed partial class ServerRegistry
 
     public GameServer Add(string name, IPEndPoint game, IPEndPoint agent)
     {
-        if (!ValidName.IsMatch(name)) throw new ArgumentException("use 1 to 32 letters, digits, dashes and underscores", nameof(name));
+        if (!IsValidName(name)) throw new ArgumentException("use 1 to 32 letters, digits, dashes and underscores", nameof(name));
         lock (_lock)
         {
             if (Conflict(name, game, agent) is { } problem) throw new InvalidOperationException(problem);
@@ -132,6 +132,8 @@ internal sealed partial class ServerRegistry
 
     private void Save() => StateFile.Save(_file, _all.Where(s => !_configured.Contains(s.Name))
         .ToDictionary(s => s.Name, s => new Address(s.EndPoint.ToString(), s.AgentEndPoint.ToString())));
+
+    public static bool IsValidName(string name) => ValidName.IsMatch(name);
 
     [GeneratedRegex("^[A-Za-z0-9_-]{1,32}$")]
     private static partial Regex ValidName { get; }

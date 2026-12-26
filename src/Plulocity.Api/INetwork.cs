@@ -5,9 +5,18 @@ using Plulocity.Api.Servers;
 
 namespace Plulocity.Api;
 
-/// <summary>The running proxy. Safe to use from any thread.</summary>
-public interface IProxy
+/// <summary>
+/// The network a plugin runs in: the servers players can move between. One proxy can have several, and each
+/// has its own copy of the plugin, which knows nothing of the others. Safe to use from any thread.
+/// </summary>
+public interface INetwork
 {
+    /// <summary>What people see it called.</summary>
+    string Name { get; }
+
+    /// <summary>The game its servers run, as in <c>network.json</c>, such as <c>t4mp</c>.</summary>
+    string Game { get; }
+
     /// <summary>Every server, whether or not it is up.</summary>
     IReadOnlyCollection<IGameServer> Servers { get; }
 
@@ -41,7 +50,7 @@ public interface IProxy
     /// <summary>
     /// Closes a server, moves everyone on it elsewhere, and forgets it. Returns false if someone
     /// could not be moved; the server is then kept, but stays closed. This does not stop the
-    /// server itself. One from the proxy's configuration is back when the proxy restarts.
+    /// server itself. One from <c>network.json</c> is back when the network restarts.
     /// </summary>
     /// <exception cref="InvalidOperationException">It is the default server.</exception>
     Task<bool> RemoveServerAsync(IGameServer server, CancellationToken cancellationToken = default);
@@ -62,7 +71,7 @@ public interface IProxy
     /// Dispose the result to unsubscribe.
     /// </summary>
     /// <typeparam name="TEvent">One of the event types in this namespace.</typeparam>
-    IDisposable Subscribe<TEvent>(Func<TEvent, CancellationToken, ValueTask> handler) where TEvent : ProxyEvent;
+    IDisposable Subscribe<TEvent>(Func<TEvent, CancellationToken, ValueTask> handler) where TEvent : NetworkEvent;
 
     /// <summary>
     /// Adds a command players can type in their console, on every server. Names are lower case

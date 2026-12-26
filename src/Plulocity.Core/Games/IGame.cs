@@ -17,10 +17,11 @@ public interface IGame
     /// <summary>The most slots its server list takes for one entry.</summary>
     int ListedSlots { get; }
 
-    /// <summary>
-    /// How to get a network onto its server list, if the proxy can do that. Null if it takes a listed server.
-    /// </summary>
+    /// <summary>How to get a network onto its server list, if the proxy can do that. Null if not.</summary>
     IAnnouncement? Announcement => null;
+
+    /// <summary>What a network of this game needs a listed server for.</summary>
+    ListedServerUse ListedServer => Announcement is null ? ListedServerUse.Reports : ListedServerUse.None;
 
     /// <summary>
     /// True for a question from clients that the proxy answers itself, or ignores if the answer is empty, because a
@@ -59,6 +60,19 @@ public interface IGame
 
     /// <summary>How admin tools expect this game's servers to talk.</summary>
     IAdminProtocol Admin { get; }
+}
+
+/// <summary>What the server is for that carries a network's entry in the server list.</summary>
+public enum ListedServerUse
+{
+    /// <summary>Nothing, or nothing the proxy has a part in.</summary>
+    None,
+
+    /// <summary>It reports the network in place of itself. A network can do without, and is then not listed.</summary>
+    Reports,
+
+    /// <summary>The same, and clients also greet it before they play, so there has to be one: see <see cref="IGame.NewEnvelope"/>.</summary>
+    Greets,
 }
 
 /// <summary>What a client's packet is for.</summary>

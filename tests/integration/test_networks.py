@@ -1,0 +1,110 @@
+"""Several networks in one proxy, with simulated servers and players: test_networks.py [FOLDER_OF_THE_PROXY [files|isolation|listing|rescue|alone]]
+
+Each part can run at the same time as the others.
+"""
+import json, os, re, socket, sys, time
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "support"))
+from simulation import *
+
+PARTS = ["files", "isolation", "listing", "rescue", "alone"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
+SOURCE = sys.argv[1] if len(sys.argv) > 1 else "artifacts/proxy"
+def port(part): return 47100 + 100 * PARTS.index(part)
+
+
+def files(proxy, P):
+    """Mistakes are named, and only cost the network they are in."""
+    s = [Server(P + 10 + 2 * i, i % 16) for i in range(8)]; good = {"a": s[0], "b": s[1]}
+    proxy.network("good", P + 3, good, default="a")
+    def bad(folder, expected, servers=None, /, **settings):
+        proxy.network(folder, settings.pop("port", P + 4), servers or {"a": s[2]}, **settings); wrong[folder] = expected
+    wrong = {}
+    bad("nodefault", "'default' has to say", {"a": s[2], "b": s[3]}); bad("typo", "there is no setting 'defualt'", defualt="a"); bad("nogame", "there is no game 't9'", game="t9"); bad("elsewhere", "default server 'x' is not", default="x")
+    bad("rescuer", "rescue server 'x' is not", rescue=["x"]); bad("noserver", "it has no servers", {}); bad("Upper", "small letters"); bad("twice", "two of its servers", {"a": s[2], "b": s[2]}, default="a")
+    bad("cod", "(CoD4x) has no use for a listedServer", game="cod4x", listedServer=s[3].config); bad("announcer", "is not announced by the proxy", announce=True); bad("bo", "needs a listedServer", {"a": s[2], "b": s[3]}, game="t5mp", default="a"); bad("longname", "'name' is 1 to 64", name="x" * 65)
+    wrong["noserver"] = "it has no servers"; proxy.write("networks/half/network.json", {"game": "t4mp", "listen": f"127.0.0.1:{P + 4}"}); wrong["half"] = "it has to have 'servers'"; proxy.write("networks/noserver/network.json", {"game": "t4mp", "listen": f"127.0.0.1:{P + 4}", "servers": {}}); os.makedirs(proxy.path("networks/empty")); wrong["empty"] = "there is no network.json"
+    bad("twin1", "twin2 also has port", {"a": s[4]}, port=P + 5); bad("twin2", "twin1 also has port", {"a": s[5]}, port=P + 5); bad("same1", "same2 also has the server at", {"a": s[6]}, port=P + 6); bad("same2", "same1 also has the server at", {"a": s[6]}, port=P + 7)
+    proxy.start(); time.sleep(.5)
+    for name, expected in wrong.items(): line = next((l for l in proxy.news.split("\n") if f"network {name} does not run" in l), "nothing"); check(expected in line, f"{name}: {line[-160:]}")
+    check("good on" not in proxy.news and "networks" and re.search(r"good t4mp on .*, 2 of 2 servers up, 0 players", proxy.control("networks")), "the good one runs"); check("typo is not running" in proxy.control("typo sessions"), "the control port says who does not")
+    proxy.network("typo", P + 4, {"a": s[2]}); check(proxy.control("typo restart") == "ok" and query(P + 4)[0]["sv_maxclients"] == "4", "a corrected one starts without a restart of the proxy")
+    proxy.network("typo", P + 3, {"a": s[2]}); check("good also has port" in proxy.control("typo restart") and query(P + 4)[0] is not None, "not if that takes what another has; it goes on as it was")
+    proxy.write("networks/typo/network.json", "{ nonsense"); check("network.json" in proxy.control("typo restart") and query(P + 4)[0] is not None, "nor with a broken file")
+    check("commands" in proxy.control("nobody sessions") and "commands" in proxy.control("good nonsense"), "the control port explains itself")
+
+
+def isolation(proxy, P):
+    """Each has its own players, plugins, state and view, and what happens to one does not matter to the other."""
+    red, blue = [Server(P + 10, 1), Server(P + 12, 2)], [Server(P + 14, 1), Server(P + 16, 2)]
+    proxy.environment = {"PLULOCITY_ADMIN_PASSWORD_BLUE_1": "secret"}
+    proxy.network("red", P + 3, {"one": red[0], "two": red[1]}, default="one", adminView=f"127.0.0.1:{P + 5}"); proxy.network("blue-1", P + 4, {"one": blue[0], "two": blue[1]}, default="one", adminView=f"127.0.0.1:{P + 6}", name="Blue")
+    probe = plugin("Probe", '''context.Network.RegisterCommand("who", "test", async (call, ct) => await call.ReplyAsync($"{context.Network.Name} {context.Network.Game} {++_count} {context.Network.Players.Count} {_text}", ct));
+        _text = context.LoadConfig(new Config("default")).Text; context.Network.RegisterCommand("crash", "test", async (call, ct) => { await Task.Yield(); context.SaveState(new Config(context.Network.Name)); });''', more='public sealed record Config(string Text);', members="private static int _count; private string _text = \"\";")
+    proxy.write("plugins/Probe.cs", probe); proxy.write("shared/plugins/Probe.json", '{ "text": "shared" }'); proxy.write("networks/blue-1/plugins/Probe.json", '{ "text": "own" }'); proxy.write("shared/plugins/ServerCommand.json", "{}")
+    proxy.write("plugins/Zombies.cs", plugin("Zombies", say('"zombies"'), members='public override IReadOnlyCollection<string> Games => ["t4sp"];')); proxy.write("shared/plugins/Zombies.json", "{}"); proxy.write("networks/red/plugins/Zombies.json", "{}")
+    a, b = Player("Ann", 5, red[0], P + 3), Player("Bob", 5, blue[0], P + 4); proxy.start(); check(until(lambda: "red t4mp on" in proxy.control("networks") and proxy.control("networks").count(" 1 players") == 2), "a player in each, with the same id: " + proxy.control("networks").replace("\n", " | "))
+    def types(server, what): server.told.clear(); server.typed.append(f"5 {what}"); until(lambda: server.told, 3); return server.told[-1][1] if server.told else None
+    until(lambda: types(red[0], "who"), 4); first = types(red[0], "who"); types(red[0], "who"); second = types(blue[0], "who"); check(first.startswith("red t4mp") and first.endswith("1 shared") and second and second.startswith("Blue t4mp 1 1 own"), f"each has its own copy of a plugin, with its own settings and nothing shared, not even static fields: {first} / {second}")
+    check("Zombies is for t4sp, and not for t4mp" in proxy.said and proxy.said.count("is for t4sp") == 1 and "zombies" not in proxy.said, "a plugin for another game is left out, which is only a mistake in a network's own folder")
+    types(red[0], "crash"); check(until(lambda: os.path.exists(proxy.path("networks/red/state/plugins/Probe.json"))) and not os.path.exists(proxy.path("networks/blue-1/state/plugins/Probe.json")), "state is kept for each")
+    check("two" in (types(red[0], "server list") or "") and red[0].typed == [], "the bundled plugins are there"); red[0].typed.append("5 server two"); check(until(lambda: 5 in red[1].players) and until(lambda: a.maps) and not b.maps, "a move in one"); check(5 in blue[0].players and 5 not in blue[1].players, "the other's player with the same id stays")
+    check("there is no admin view, because PLULOCITY_ADMIN_PASSWORD_RED is not set" in proxy.said, "a view without a password is not opened, and that is said")
+    def rcon(password):
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s: s.settimeout(1.5); s.sendto(OOB + f"rcon {password} status".encode(), ("127.0.0.1", P + 6)); return s.recv(65535).decode("latin-1")
+    check("Bob" in rcon("secret") and "Ann" not in rcon("secret"), "the other's shows its own players"); log = open(proxy.path("networks/blue-1/admin/games_mp.log")).read(); check("Bob" in log and "Ann" not in log, "and so does its log")
+
+    b.longest = 0; red[1].slots = 5; check(proxy.control("red restart") == "ok", "one restarts"); check(until(lambda: "1 players" in proxy.control("networks").split("\n")[1]) and a.gone is None and len(a.maps) == 1 and 5 in red[1].players, "its player stays on"); check(b.longest < .5, f"the other's notices nothing: {b.longest:.2f} s")
+    # What it listens on taken away, it cannot start.
+    b.longest = 0; proxy.listen(); taken = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); taken.bind(("127.0.0.1", P + 7)); proxy.network("red", P + 7, {"one": red[0], "two": red[1]}, default="one"); said = proxy.control("red restart"); check("ok" not in said and len(said) > 10, f"one that cannot start says why: {said}")
+    check(proxy.wait(r"red has stopped. Starting it again in 1 s", 6) and proxy.wait(r"red has stopped. Starting it again in 2 s", 8), "and is tried again, less and less often"); check(b.longest < .5 and "red is not running" in proxy.control("networks"), f"which the other does not notice: {b.longest:.2f} s"); taken.close(); check(until(lambda: "red t4mp on" in proxy.control("networks"), 12), "until it works")
+    a.to = ("127.0.0.1", P + 7); check(until(lambda: "red t4mp on" in proxy.control("networks") and proxy.control("networks").count(" 1 players") == 2, 10) and a.gone is None, "and its player is back")
+    a.leave(); b.leave()
+
+
+def listing(proxy, P):
+    """What browsers and lists are told."""
+    s = [Server(P + 10, 1, 40), Server(P + 12, 2, 40, map="mp_makin", mode="war")]; listed = Server(P + 14, 9); lone = Server(P + 16, 1, 30); same = [Server(P + 20 + 2 * i, n) for i, n in enumerate((3, 3, 4))]
+    proxy.network("big", P + 3, {"one": s[0], "two": s[1]}, default="two", listedServer=listed.config, name="The Big One"); proxy.network("lone", P + 4, {"it": lone}); proxy.network("same", P + 5, dict(zip("abc", same)), default="a"); proxy.start(); time.sleep(1.5)
+    info, who = query(P + 3); check(info["sv_hostname"] == "The Big One" and info["sv_maxclients"] == "64" and not who and info["mapname"] == "mp_makin", f"name, slots up to the most, and the default server's map: {info}")
+    info, _ = query(P + 4); check(info["sv_hostname"] == "Server 1" and info["sv_maxclients"] == "30" and info["mapname"] == "mp_castle", "a server on its own speaks for itself")
+    check(until(lambda: listed.reported, 7) and listed.reported[0] == 64 and listed.reported[1][:2] == ["mp_makin", "war"], f"the listed server gets the same: {listed.reported}")
+    everyone = [Player(f"P{i}", 100 + i, s[i % 2], P + 3) for i in range(72)]
+    check(until(lambda: len(query(P + 3)[1]) == 63, 6), f"72 on 80 slots: {len(query(P + 3)[1])} shown, so that people can still join"); reported = until(lambda: len([l for l in listed.reported[1][2:] if l]) == 63, 12); check(reported, f"in the list too: {len(listed.reported[1]) - 3}")
+    everyone += [Player(f"P{i}", 100 + i, s[i % 2], P + 3) for i in range(72, 80)]; check(until(lambda: len(query(P + 3)[1]) == 64, 6), "80 on: full"); check(until(lambda: len([l for l in listed.reported[1][2:] if l]) == 64, 12), f"in the list too: {len(listed.reported[1]) - 3}")
+    check(re.search(r"same .* b takes no players, because it has the same PLULOCITY_SERVER_NUMBER as a, 3", proxy.said) and query(P + 5)[0]["sv_maxclients"] == "8", "two servers with the same number: the second is left out, and that is said")
+    for p in everyone: p.leave()
+
+
+def rescue(proxy, P):
+    """Where players go when their server dies."""
+    modes = {"hub": "lobby", "sd1": "sd", "sd2": "sd", "sd3": "sd", "gun": "gun"}; s = {n: Server(P + 10 + 2 * i, i, 8, mode=m) for i, (n, m) in enumerate(modes.items())}; t = {n: Server(P + 30 + 2 * i, i, 8, mode=m) for i, (n, m) in enumerate(modes.items())}
+    proxy.network("modes", P + 3, s, default="hub"); proxy.network("order", P + 4, t, default="hub", rescue=["gun", "sd2"])
+    for i in range(3): s["sd3"].players[900 + i] = {"id": str(900 + i), "name": f"Sitting{i}", "address": "-"}
+    players = [Player(f"M{i}", 10 + i, s["sd1"], P + 3) for i in range(6)]; ordered = [Player(f"O{i}", 10 + i, t["sd1"], P + 4) for i in range(2)]
+    proxy.start(); check(until(lambda: "6 players" in proxy.control("networks") and "2 players" in proxy.control("networks")), "everyone is on"); time.sleep(4.5)
+    s["sd1"].stop(); t["sd1"].stop(); here = lambda server, group: [p.name for p in group if p.number in server.players]
+    check(until(lambda: sum(len(here(x, players)) for x in s.values() if x.up) == 6, 10), "all six are saved"); check(not here(s["hub"], players) and not here(s["gun"], players), f"on servers with the same mode: {({n: here(x, players) for n, x in s.items() if x.up})}")
+    check(len(here(s["sd2"], players)) >= len(here(s["sd3"], players)) > 0, "spread out by where there is room"); check(until(lambda: len(here(t["gun"], ordered)) == 2), "or in the order the owner gave"); check(until(lambda: any("went down, so you were moved to gun" in text for _, text in t["gun"].told), 5), "and told so")
+    # The rest of that mode dies too, with one place left elsewhere and the owner's choice gone.
+    time.sleep(4); t["gun"].stop(); check(until(lambda: len(here(t["sd2"], ordered)) == 2, 10), "the next in that order"); s["sd2"].stop(); check(until(lambda: len(here(s["sd3"], players)) == 5 and len(here(s["hub"], players)) == 1, 12), f"when the same mode is full, the default server: {({n: here(x, players) for n, x in s.items() if x.up})}")
+    check(all(p.gone is None for p in players + ordered), "nobody was dropped")
+    for p in players + ordered: p.leave()
+
+
+def alone(proxy, P):
+    """A server that is on its own dies and comes back."""
+    it = Server(P + 10, 1, 8); proxy.network("lone", P + 3, {"it": it}); pair = [Server(P + 12, 1), Server(P + 14, 2)]; proxy.network("pair", P + 4, {"x": pair[0], "y": pair[1]}, default="x")
+    a, b, c = Player("Ann", 5, it, P + 3), Player("Bob", 6, it, P + 3), Player("Cat", 7, pair[0], P + 4); proxy.start(); check(until(lambda: "2 players" in proxy.control("networks")), "two are on"); time.sleep(4.5)
+    it.stop(); check(proxy.wait("lone .* it is down"), "it dies"); time.sleep(6); began = time.time(); it.start(); check(until(lambda: set(it.players) == {5, 6}, 10) and until(lambda: a.maps and b.maps), f"both are back in it {time.time() - began:.1f} s after it is"); check(len(a.maps) == len(b.maps) == 1 and a.gone is None, "with one loading screen"); time.sleep(5); check(len(a.maps) == 1 and it.asked.count("import") == 2, "and only taken in once")
+    check(until(lambda: any("restarted, and you are back on it" in text for _, text in it.told), 5), "and told so")
+    # So quick that the proxy never thinks of it as down.
+    pair[0].stop(); pair[0].start(); check(until(lambda: 7 in pair[0].players or 7 in pair[1].players, 8) and until(lambda: c.maps, 3) and c.gone is None, "a restart too quick to notice does not lose anyone either")
+    for p in (a, b, c): p.leave()
+
+
+for part in (files, isolation, listing, rescue, alone):
+    if PART not in (None, part.__name__): continue
+    print("==", part.__name__); base = port(part.__name__); proxy = Proxy(SOURCE, base + 2)
+    try: part(proxy, base)
+    except Exception: print(proxy.said[-4000:]); raise
+    finally: proxy.close()
+finish()

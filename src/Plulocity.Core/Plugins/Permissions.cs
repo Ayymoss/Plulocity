@@ -14,7 +14,7 @@ internal sealed partial class Permissions(ILogger<Permissions> log)
     public IDisposable Add(string plugin, Func<IPlayer, string, bool?> ask)
     {
         var source = new Source(plugin, ask);
-        ImmutableInterlocked.Update(ref _sources, s => s.Add(source));
+        ImmutableInterlocked.Update(ref _sources, s => s.Insert(s.FindLastIndex(o => string.Compare(o.Plugin, plugin, StringComparison.OrdinalIgnoreCase) <= 0) + 1, source));
         return new Subscription(() => ImmutableInterlocked.Update(ref _sources, s => s.Remove(source)));
     }
 

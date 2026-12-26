@@ -4,29 +4,38 @@ using Microsoft.Extensions.Hosting;
 namespace Plulocity.Core.Networking;
 
 /// <summary>
-/// Network-wide player and slot totals, taken from what each server reports about itself.
-/// A server that stops answering contributes neither players nor slots.
+/// What server browsers are told: the players and slots of all servers together, taken from what each reports
+/// about itself. A server that stops answering contributes neither.
 /// </summary>
-internal sealed class NetworkStatus(IGame game, ProxyConfig config, ServerRegistry servers) : BackgroundService
+internal sealed class NetworkStatus(IGame game, NetworkConfig config, ServerRegistry servers) : BackgroundService
 {
     private volatile ServerStatus? _total;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (!config.NetworkTotals) return;
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
         do
         {
-            ServerStatus[] all = [.. (await Task.WhenAll(servers.All.Select(s => PollAsync(s, stoppingToken)))).OfType<ServerStatus>()];
-            _total = all.Length > 0 ? Fit(new ServerStatus(all.Sum(s => s.Slots), [.. all.SelectMany(s => s.Players)])) : null;
+            ServerStatus[] all = [.. (await Task.WhenAll(servers.All.Where(s => s.SameNumberAs is null).Select(s => PollAsync(s, stoppingToken)))).OfType<ServerStatus>()];
+            var total = all.Length > 0 ? new ServerStatus(all.Sum(s => s.Slots), [.. all.SelectMany(s => s.Players)]) : FromAgents();
+            _total = total is null ? null : total with { Slots = Math.Min(total.Slots, game.ListedSlots), Players = [.. total.Players.Take(CountToList(total.Players.Count, total.Slots, game.ListedSlots))], Name = config.Name };
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));
     }
 
-    // A server list may leave out an entry that says more than it takes. So it says fewer than there are, never more.
-    // And full only if it is, because clients do not even try to join then.
-    private ServerStatus Fit(ServerStatus all) =>
-        all.Slots <= game.ListedSlots ? all : new(game.ListedSlots, [.. all.Players.Take(all.Players.Count < all.Slots ? game.ListedSlots - 1 : game.ListedSlots)]);
+    /// <summary>
+    /// How many players an entry shows. A server list may leave out one that says more than it takes, so it says fewer
+    /// than there are, never more. And full only if it is, because games do not even try to join then.
+    /// </summary>
+    public static int CountToList(int players, int slots, int listed) =>
+        slots <= listed ? players : Math.Min(players, players < slots ? listed - 1 : listed);
+
+    // For games whose servers do not say how many of theirs are people.
+    private ServerStatus? FromAgents()
+    {
+        GameServer[] online = [.. servers.All.Where(s => s is { IsOnline: true, Slots: > 0, SameNumberAs: null })];
+        return online.Length == 0 ? null : new(online.Sum(s => s.Slots), [.. online.SelectMany(s => s.Players).Cast<Player>().Where(p => !p.IsEmulated).DistinctBy(p => p.Id).Select(p => p.Name)]);
+    }
 
     private async Task<ServerStatus?> PollAsync(GameServer server, CancellationToken ct)
     {
@@ -43,13 +52,8 @@ internal sealed class NetworkStatus(IGame game, ProxyConfig config, ServerRegist
         catch (SocketException) { return null; }
     }
 
-    /// <summary>What the server list entry says, once it says anything.</summary>
-    public ServerStatus? Listed { get; set; }
-
-    /// <summary>Has the front door answer queries with what the server list says. Returns anything else unchanged.</summary>
-    public ReadOnlyMemory<byte> RewriteForFrontDoor(ReadOnlyMemory<byte> packet) => Listed is { } listed ? game.Status.Replace(packet, listed) : packet;
-
-    /// <summary>Puts network totals into a server's query reply, or what the server list says if there is an entry. Returns anything else unchanged.</summary>
+    /// <summary>Puts the network's numbers and name into a server's answer to a query. Returns anything else unchanged.</summary>
     public ReadOnlyMemory<byte> Rewrite(ReadOnlyMemory<byte> packet) =>
-        config.NetworkTotals && (Listed ?? _total) is { } total ? game.Status.Replace(packet, total) : packet;
+        // A server on its own speaks for itself, unless the list would not take what it says.
+        _total is not { } total || servers.All is [{ } only] && config is { Name: null, ListedServer: null } && only.Slots <= game.ListedSlots ? packet : game.Status.Replace(packet, total);
 }

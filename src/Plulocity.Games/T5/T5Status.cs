@@ -28,6 +28,7 @@ internal sealed class T5Status() : OutOfBandStatus("getinfo")
         if (body.Length > BrowserHeader && body[0] == BrowserAnswer) return ReplaceSlots(body, status);
         if (!body.StartsWith("infoResponse\n"u8)) return packet;
         var info = '\\' + Encoding.Latin1.GetString(body)[Header.Length..];
+        info = InfoString.Replace(info, "hostname", status.Name);
         info = InfoString.Set(info, "clients", status.Players.Count.ToString(CultureInfo.InvariantCulture));
         info = InfoString.Set(info, "com_maxclients", status.Slots.ToString(CultureInfo.InvariantCulture));
         return OutOfBand.Create(Header + info[1..]);

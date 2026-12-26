@@ -1,193 +1,216 @@
-using System.Net;
-using System.Reflection;
-using System.Runtime.Loader;
-using System.Text.Json;
+using System.Globalization;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Plulocity.Api;
-using Plulocity.Api.Events;
-using Plulocity.Api.Players;
 using Plulocity.Api.Plugins;
-using Plulocity.Api.Servers;
 
 namespace Plulocity.Core.Plugins;
 
 /// <summary>
-/// Loads plugins and starts them before players can join: <c>plugins/Name/Name.dll</c>, or in source as
-/// <c>plugins/Name.cs</c> or the <c>.cs</c> files in <c>plugins/Name</c>.
+/// Runs the network's plugins: those with a settings file. They start before players can join. Those in source are
+/// watched, and start over when they or their settings change, and come and go with their files.
 /// </summary>
-internal sealed partial class PluginHost(
-    ProxyConfig config, ServerRegistry servers, Switcher switcher, Roster roster, Listing listing, EventBus events, Permissions permissions, Commands commands, ILoggerFactory loggers, ILogger<PluginHost> log) : IHostedService, IDisposable
+internal sealed partial class PluginHost(NetworkServices services, PluginLibrary library, ILoggerFactory loggers, ILogger<PluginHost> log) : IHostedService, IDisposable
 {
-    private readonly List<Plugin> _plugins = [];
+    // Asking beats being told: file events do not reach into containers from every kind of drive.
+    private static readonly TimeSpan LookInterval = TimeSpan.FromMilliseconds(500), StopTime = TimeSpan.FromSeconds(5);
+
+    /// <param name="Version">Differs when any of its files does. Null for one that is not watched.</param>
+    private sealed record Wanted(InstalledPlugin Installed, PluginSettings.Entry Settings, string? Version);
+    private sealed record Running(Wanted From, LoadedPlugin Code, Plugin Plugin, PluginContext Context, CancellationTokenSource Stopping);
+
+    private readonly PluginSettings _settings = new(library.SharedSettings, PluginSettings.FolderOf(services.Config.Directory));
+    private readonly Dictionary<string, Running> _running = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> _tried = new(StringComparer.OrdinalIgnoreCase); // which version of each
     private readonly CancellationTokenSource _stopping = new();
+    private HashSet<string> _mistakes = [];
+    private Dictionary<string, string> _lastLook = [];
+    private Task _watching = Task.CompletedTask;
 
     public async Task StartAsync(CancellationToken cancellationToken)
     {
-        var root = Path.Combine(AppContext.BaseDirectory, "plugins");
-        if (!Directory.Exists(root)) return;
-        var compiler = new PluginCompiler(Path.Combine(config.Directory, "state", "compiled"));
-        foreach (var path in Directory.EnumerateDirectories(root).Concat(Directory.EnumerateFiles(root, "*.cs")).Order(StringComparer.Ordinal))
+        foreach (var wanted in Look(out _)) await StartAsync(wanted);
+        _watching = WatchAsync(_stopping.Token);
+    }
+
+    // ---- what there should be ----
+
+    /// <param name="unclear">Gets those whose settings cannot be read right now, perhaps because they are being written.</param>
+    private List<Wanted> Look(out HashSet<string> unclear)
+    {
+        var mistakes = new HashSet<string>();
+        unclear = new(StringComparer.OrdinalIgnoreCase);
+        var installed = library.Find(mistakes);
+        var wanted = new List<Wanted>();
+        foreach (var entry in _settings.Read())
         {
-            // One bad plugin should not keep the network down.
-            try
+            if (!installed.TryGetValue(entry.Name, out var plugin)) mistakes.Add($"{entry.File} is there, but no plugin called {entry.Name}");
+            else if (entry.Mistake is { } mistake)
             {
-                if (path.EndsWith(".cs", StringComparison.Ordinal) && Directory.Exists(path[..^3])) LogTwice(path);
-                else if (Load(path, compiler) is { } assembly) await StartAsync(assembly, Directory.Exists(path) ? path : root);
-                else LogNothing(path);
+                mistakes.Add($"{entry.File}: {mistake}");
+                unclear.Add(entry.Name);
             }
-            catch (PluginSourceException e) { LogMistakes(path, e.Message); }
-            catch (Exception e) { LogLoadFailed(e, path); }
+            else wanted.Add(new(plugin, entry, plugin.Assembly is null ? VersionOf([.. plugin.Sources, .. plugin.Libraries, entry.File]) : null));
+        }
+        foreach (var mistake in mistakes.Except(_mistakes)) LogMistake(mistake);
+        _mistakes = mistakes;
+        return wanted;
+    }
+
+    private static string VersionOf(IEnumerable<string> files) => string.Join('|', files.Select(f =>
+        new FileInfo(f) is { Exists: true } file ? string.Create(CultureInfo.InvariantCulture, $"{f}:{file.Length}:{file.LastWriteTimeUtc.Ticks}") : f));
+
+    private async Task WatchAsync(CancellationToken ct)
+    {
+        using var timer = new PeriodicTimer(LookInterval);
+        while (await NextAsync())
+        {
+            try { await KeepUpAsync(); }
+            // Such as when a file goes away while looking. The next look will tell.
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            catch (Exception e) { LogWatchFailed(e); }
+        }
+
+        async ValueTask<bool> NextAsync()
+        {
+            try { return await timer.WaitForNextTickAsync(ct); }
+            catch (OperationCanceledException) { return false; }
         }
     }
 
-    private static Assembly? Load(string path, PluginCompiler compiler)
+    private async Task KeepUpAsync()
     {
-        if (File.Exists(path)) return Load(Path.GetFileNameWithoutExtension(path), [path], []);
-        var name = Path.GetFileName(path);
-        var file = Path.Combine(path, name + ".dll");
-        if (File.Exists(file))
+        var wanted = Look(out var unclear).Where(w => w.Version is not null).ToDictionary(w => w.Installed.Name, StringComparer.OrdinalIgnoreCase);
+        var now = wanted.ToDictionary(w => w.Key, w => w.Value.Version!, StringComparer.OrdinalIgnoreCase);
+        var before = _lastLook;
+        _lastLook = now;
+        foreach (var (name, plugin) in wanted)
         {
-            var needs = new AssemblyDependencyResolver(file);
-            return new PluginLoadContext(name, needs.ResolveAssemblyToPath, needs.ResolveUnmanagedDllToPath).LoadFromAssemblyPath(file);
+            // Not while its files are still changing: several may be on their way, or one half written.
+            if (_tried.GetValueOrDefault(name) == plugin.Version || before.GetValueOrDefault(name) != plugin.Version) continue;
+            if (_running.TryGetValue(name, out var running) && running.From.Version is null) continue; // a built one, which stays until the network restarts
+            await StartAsync(plugin);
         }
-        string[] sources = [.. Directory.EnumerateFiles(path, "*.cs").Order(StringComparer.Ordinal)];
-        return sources.Length > 0 ? Load(name, sources, [.. Directory.EnumerateFiles(path, "*.dll").Order(StringComparer.Ordinal)]) : null;
-
-        Assembly Load(string name, string[] sources, string[] libraries)
+        foreach (var (name, running) in _running.ToArray())
         {
-            var image = compiler.Compile(name, sources, libraries);
-            return new PluginLoadContext(name, wanted => libraries.FirstOrDefault(l => Path.GetFileNameWithoutExtension(l) == wanted.Name), _ => null).LoadFromStream(new MemoryStream(image));
+            if (running.From.Version is null || wanted.ContainsKey(name) || before.ContainsKey(name) || unclear.Contains(name)) continue;
+            await StopAsync(running);
+            running.Code.Unload();
+            _tried.Remove(name);
+            LogStopped(name);
         }
     }
 
-    private async Task StartAsync(Assembly assembly, string directory)
+    // ---- starting and stopping ----
+
+    /// <summary>Starts a plugin, in the place of one that runs. That one goes on if the new one cannot.</summary>
+    private async Task StartAsync(Wanted wanted)
     {
-        var types = assembly.GetExportedTypes().Where(t => t.IsSubclassOf(typeof(Plugin)) && !t.IsAbstract).ToArray();
-        if (types.Length == 0) LogNoPlugin(assembly.GetName().Name);
-        foreach (var type in types)
+        var name = wanted.Installed.Name;
+        if (wanted.Version is { } version) _tried[name] = version;
+        var before = _running.GetValueOrDefault(name);
+        LoadedPlugin? code = null;
+        Exception? failure = null;
+        try
         {
-            var plugin = (Plugin)Activator.CreateInstance(type)!;
-            await plugin.StartAsync(new Context(this, plugin.Name, directory), _stopping.Token);
-            _plugins.Add(plugin);
-            LogLoaded(plugin.Name);
+            code = LoadedPlugin.Load(wanted.Installed, library.Compiler);
+            // Plugins would get in each other's way if both ran, so the one before stops first.
+            var plugin = code.Create();
+            if (Check(plugin, wanted))
+            {
+                if (before is not null) await StopAsync(before);
+                await RunAsync(wanted, code, plugin);
+                before?.Code.Unload();
+                if (before is null) LogLoaded(name); else LogReloaded(name);
+                return;
+            }
+            if (before is not null) { await StopAsync(before); before.Code.Unload(); }
+            code.Unload();
+            return;
         }
+        // One bad plugin should not keep the network down.
+        catch (PluginSourceException e) { LogMistakes(wanted.Installed.Path, e.Message); }
+        catch (Exception e) { failure = e; }
+        code?.Unload();
+        if (failure is not null) LogLoadFailed(failure, wanted.Installed.Path);
+        if (before is null) return;
+        try
+        {
+            if (!_running.ContainsKey(name)) await RunAsync(before.From, before.Code, before.Code.Create());
+            LogKept(name);
+        }
+        catch (Exception e) { LogLoadFailed(e, wanted.Installed.Path); }
+    }
+
+    /// <summary>Whether it is for this network.</summary>
+    private bool Check(Plugin plugin, Wanted wanted)
+    {
+        if (!plugin.Name.Equals(wanted.Installed.Name, StringComparison.OrdinalIgnoreCase)) throw new PluginSourceException([$"calls itself {plugin.Name}. A plugin has the same name as its file or folder"]);
+        var game = services.Config.Adapter;
+        if (plugin.Games.Count == 0 || plugin.Games.Contains(game.Id, StringComparer.OrdinalIgnoreCase)) return true;
+        if (!wanted.Settings.IsShared) LogOtherGame(plugin.Name, string.Join(", ", plugin.Games), game.Id);
+        return false;
+    }
+
+    private async Task RunAsync(Wanted wanted, LoadedPlugin code, Plugin plugin)
+    {
+        var name = wanted.Installed.Name;
+        var context = new PluginContext(name, wanted.Settings.File, wanted.Installed.Directory, services, loggers.CreateLogger($"Plugin.{name}"));
+        var running = new Running(wanted, code, plugin, context, CancellationTokenSource.CreateLinkedTokenSource(_stopping.Token));
+        try
+        {
+            await plugin.StartAsync(context, running.Stopping.Token);
+            _running[name] = running;
+        }
+        catch
+        {
+            await running.Stopping.CancelAsync();
+            running.Stopping.Dispose();
+            context.Dispose();
+            throw;
+        }
+    }
+
+    private async Task StopAsync(Running running)
+    {
+        await running.Stopping.CancelAsync();
+        try { await running.Plugin.StopAsync().AsTask().WaitAsync(StopTime); }
+        catch (Exception e) { LogStopFailed(e, running.From.Installed.Name); }
+        running.Context.Dispose();
+        running.Stopping.Dispose();
+        _running.Remove(running.From.Installed.Name);
     }
 
     public async Task StopAsync(CancellationToken cancellationToken)
     {
         await _stopping.CancelAsync();
-        foreach (var plugin in Enumerable.Reverse(_plugins))
+        await _watching;
+        foreach (var running in _running.Values.OrderByDescending(r => r.From.Installed.Name, StringComparer.OrdinalIgnoreCase).ToArray())
         {
-            try { await plugin.StopAsync(); }
-            catch (Exception e) { LogStopFailed(e, plugin.Name); }
+            await StopAsync(running);
+            running.Code.Unload();
         }
     }
 
     public void Dispose() => _stopping.Dispose();
 
-    /// <summary>Each plugin gets its own dependencies, but shares the API and logging types with the proxy.</summary>
-    private sealed class PluginLoadContext(string name, Func<AssemblyName, string?> find, Func<string, string?> findUnmanaged) : AssemblyLoadContext(name)
-    {
-        protected override Assembly? Load(AssemblyName assemblyName) =>
-            assemblyName.Name is "Plulocity.Api" or "Microsoft.Extensions.Logging.Abstractions" or "Microsoft.Extensions.DependencyInjection.Abstractions" ? null
-            : find(assemblyName) is { } path ? LoadFromAssemblyPath(path) : null;
-
-        protected override IntPtr LoadUnmanagedDll(string unmanagedDllName) =>
-            findUnmanaged(unmanagedDllName) is { } path ? LoadUnmanagedDllFromPath(path) : IntPtr.Zero;
-    }
-
-    private sealed class Context(PluginHost host, string name, string directory) : IPluginContext, IProxy
-    {
-        private static readonly JsonSerializerOptions ConfigOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true, ReadCommentHandling = JsonCommentHandling.Skip };
-
-        public IProxy Proxy => this;
-        public ILogger Logger { get; } = host.CreateLogger(name);
-        public string Directory => directory;
-
-        public T LoadConfig<T>(T defaults) where T : class
-        {
-            var path = Path.Combine(host.ConfigDirectory, $"{name}.json");
-            if (File.Exists(path)) return JsonSerializer.Deserialize<T>(File.ReadAllText(path), ConfigOptions) ?? defaults;
-            try { System.IO.Directory.CreateDirectory(host.ConfigDirectory); File.WriteAllText(path, JsonSerializer.Serialize(defaults, ConfigOptions)); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { host.LogConfigNotWritten(path, e.Message); }
-            return defaults;
-        }
-
-        public T? LoadState<T>() where T : class => StateFile.Load<T>(host.StatePath(name));
-        public void SaveState<T>(T state) where T : class => StateFile.Save(host.StatePath(name), state);
-
-        public IReadOnlyCollection<IGameServer> Servers => host.Servers;
-        public IReadOnlyCollection<IPlayer> Players => host.Players;
-        public IGameServer DefaultServer => host.Default;
-        public IListing Listing => host.List;
-        public Task<IGameServer> AddServerAsync(string name, IPEndPoint game, IPEndPoint agent, CancellationToken cancellationToken) => host.AddServerAsync(name, game, agent, cancellationToken);
-        public Task<bool> RemoveServerAsync(IGameServer server, CancellationToken cancellationToken) => host.RemoveServerAsync(server, cancellationToken);
-        public Task<GroupMoveResult> MoveGroupAsync(IEnumerable<IPlayer> players, IGameServer target, CancellationToken cancellationToken) =>
-            target is GameServer server ? host.MoveGroupAsync(players, server, null, cancellationToken) : throw new ArgumentException("not a server of this proxy", nameof(target));
-        public Task<GroupMoveResult> MoveGroupAsync(IEnumerable<IPlayer> players, IReservation reservation, CancellationToken cancellationToken) =>
-            reservation is Reservation reserved ? host.MoveGroupAsync(players, reserved.Target, reserved, cancellationToken) : throw new ArgumentException("not a reservation of this proxy", nameof(reservation));
-        public IGameServer? FindServer(string name) => host.Find(name);
-        public IDisposable Subscribe<TEvent>(Func<TEvent, CancellationToken, ValueTask> handler) where TEvent : ProxyEvent => host.Events.Subscribe(name, handler);
-        public IReadOnlyCollection<CommandInfo> Commands => host.Commands.All;
-        public void RegisterCommand(string command, string description, Func<CommandCall, CancellationToken, ValueTask> handler, string? permission) => host.Commands.Register(name, command, description, permission, handler);
-        public IDisposable AddPermissionSource(Func<IPlayer, string, bool?> source) => host.Allowed.Add(name, source);
-    }
-
-    private string StatePath(string name) => Path.Combine(config.Directory, "state", $"{name}.json");
-    private string ConfigDirectory => Path.Combine(config.Directory, "plugins");
-    private IReadOnlyCollection<IGameServer> Servers => servers.All;
-    private IReadOnlyCollection<IPlayer> Players => roster.Players;
-    private GameServer Default => servers.Default;
-    private Listing List => listing;
-    private EventBus Events => events;
-    private Permissions Allowed => permissions;
-    private Commands Commands => commands;
-    private GameServer? Find(string name) => servers.TryGet(name, out var server) ? server : null;
-
-    private Task<GroupMoveResult> MoveGroupAsync(IEnumerable<IPlayer> players, GameServer target, Reservation? reservation, CancellationToken ct) =>
-        switcher.MoveGroupAsync([.. players.Cast<Player>()], target, reservation, ct);
-
-    private async Task<IGameServer> AddServerAsync(string name, IPEndPoint game, IPEndPoint agent, CancellationToken ct)
-    {
-        var server = servers.Add(name, game, agent);
-        LogAdded(server, game);
-        await events.PublishAsync(new ServerAdded(server), ct);
-        return server;
-    }
-
-    private async Task<bool> RemoveServerAsync(IGameServer target, CancellationToken ct)
-    {
-        if (target is not GameServer server) throw new ArgumentException("not a server of this proxy", nameof(target));
-        if (server == servers.Default) throw new InvalidOperationException("the default server cannot be removed");
-        if (server.Removed.IsCancellationRequested) return true;
-        if (await switcher.EmptyAsync(server, servers.All, ct) > 0) return false;
-        servers.Remove(server);
-        LogRemoved(server);
-        await events.PublishAsync(new ServerRemoved(server), ct);
-        return true;
-    }
-
-    private ILogger CreateLogger(string name) => loggers.CreateLogger($"Plugin.{name}");
-
-    [LoggerMessage(LogLevel.Information, "added {Server} at {Address}")]
-    private partial void LogAdded(GameServer server, IPEndPoint address);
-    [LoggerMessage(LogLevel.Information, "removed {Server}")]
-    private partial void LogRemoved(GameServer server);
     [LoggerMessage(LogLevel.Information, "loaded plugin {Plugin}")]
     private partial void LogLoaded(string plugin);
-    [LoggerMessage(LogLevel.Warning, "no plugin in {Folder}: it needs a .dll of the same name, or .cs files")]
-    private partial void LogNothing(string folder);
-    [LoggerMessage(LogLevel.Warning, "{Assembly} has no public class that derives from Plugin")]
-    private partial void LogNoPlugin(string? assembly);
-    [LoggerMessage(LogLevel.Warning, "ignoring {File}, as there is a folder of that name")]
-    private partial void LogTwice(string file);
-    [LoggerMessage(LogLevel.Error, "{File} does not compile:\n{Mistakes}")]
+    [LoggerMessage(LogLevel.Information, "reloaded plugin {Plugin}, which has changed")]
+    private partial void LogReloaded(string plugin);
+    [LoggerMessage(LogLevel.Information, "stopped plugin {Plugin}, which is gone or turned off")]
+    private partial void LogStopped(string plugin);
+    [LoggerMessage(LogLevel.Warning, "plugin {Plugin} goes on as it was before the change")]
+    private partial void LogKept(string plugin);
+    [LoggerMessage(LogLevel.Warning, "{Mistake}")]
+    private partial void LogMistake(string mistake);
+    [LoggerMessage(LogLevel.Warning, "plugin {Plugin} is for {Games}, and not for {Game}")]
+    private partial void LogOtherGame(string plugin, string games, string game);
+    [LoggerMessage(LogLevel.Error, "{File} cannot be used:\n{Mistakes}")]
     private partial void LogMistakes(string file, string mistakes);
     [LoggerMessage(LogLevel.Error, "could not load {File}")]
     private partial void LogLoadFailed(Exception exception, string file);
     [LoggerMessage(LogLevel.Error, "plugin {Plugin} failed to stop")]
     private partial void LogStopFailed(Exception exception, string plugin);
-    [LoggerMessage(LogLevel.Warning, "could not write {File}: {Reason}")]
-    private partial void LogConfigNotWritten(string file, string reason);
+    [LoggerMessage(LogLevel.Error, "could not look for changed plugins")]
+    private partial void LogWatchFailed(Exception exception);
 }

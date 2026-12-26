@@ -14,7 +14,7 @@ namespace Plulocity.Core.Networking;
 /// upstream socket, so a backend tells clients apart by source port.
 /// </summary>
 internal sealed partial class Relay(
-    IGame game, FrontDoor door, PublicAnswers answers, RememberedEnvelopes remembered, ProxyConfig config, ServerRegistry servers, NetworkStatus status, PacketCapture capture, EventBus events, ILogger<Relay> log) : BackgroundService
+    IGame game, FrontDoor door, PublicAnswers answers, RememberedEnvelopes remembered, NetworkConfig config, ServerRegistry servers, NetworkStatus status, PacketCapture capture, EventBus events, ILogger<Relay> log) : BackgroundService
 {
     private const int MaxDatagram = 65535;
     private static readonly TimeSpan QueryTimeout = TimeSpan.FromSeconds(15), PlayerTimeout = TimeSpan.FromSeconds(90);
@@ -119,7 +119,8 @@ internal sealed partial class Relay(
         }
 
         var (kind, connection, command) = game.ReadClient(packet.Span);
-        if (kind == ClientPacketKind.Refused || kind == ClientPacketKind.RemoteControl && !config.ForwardRcon) return;
+        // Admin tools reach the servers, or the admin view, privately.
+        if (kind is ClientPacketKind.Refused or ClientPacketKind.RemoteControl) return;
         if (!MayPass(session, from)) return;
         session ??= await OpenAsync(from, isNew: kind != ClientPacketKind.Play, ct, envelope);
 
@@ -205,7 +206,7 @@ internal sealed partial class Relay(
                 if (door.IsUsed && from.Equals(door.Address))
                 {
                     session.FromServer(ServerPacketKind.Other, buffer.AsSpan(0, length));
-                    if (session.Envelope?.FromFrontDoor(buffer.AsSpan(0, length)) == true) Send(status.RewriteForFrontDoor(buffer.AsMemory(0, length)).Span, session.ClientAddress);
+                    if (session.Envelope?.FromFrontDoor(buffer.AsSpan(0, length)) == true) Send(status.Rewrite(buffer.AsMemory(0, length)).Span, session.ClientAddress);
                     continue;
                 }
                 // Drop anything not from the current backend: strays from the previous

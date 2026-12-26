@@ -8,22 +8,23 @@ namespace Plulocity.Core.Networking;
 /// The listed server, for games whose clients greet it before playing. It never has players
 /// of its own. Without one, or with a game that needs none, this does nothing.
 /// </summary>
-internal sealed partial class FrontDoor(ProxyConfig config, string secret, ILogger<FrontDoor> log) : BackgroundService
+internal sealed partial class FrontDoor(IGame game, NetworkConfig config, string secret, ILogger<FrontDoor> log) : BackgroundService
 {
     // It starts a new session now and then, and clients may be halfway through greeting the last one.
     private const int Remembered = 4;
     private volatile IReadOnlyList<byte[]> _sessions = [];
 
-    public bool IsUsed => config.FrontDoor is not null;
+    private ServerConfig? Door => game.ListedServer == ListedServerUse.Greets ? config.ListedServer : null;
+    public bool IsUsed => Door is not null;
 
-    public SocketAddress Address { get; } = (config.FrontDoor?.Game ?? new IPEndPoint(IPAddress.None, 0)).Serialize();
+    public SocketAddress Address { get; } = ((game.ListedServer == ListedServerUse.Greets ? config.ListedServer : null)?.Game ?? new IPEndPoint(IPAddress.None, 0)).Serialize();
 
     /// <summary>The latest last.</summary>
     public IReadOnlyList<byte[]> Sessions => _sessions;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (config.FrontDoor is not { } door) return;
+        if (Door is not { } door) return;
         var agent = new AgentClient(door.Agent, secret);
         string? problem = null;
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));

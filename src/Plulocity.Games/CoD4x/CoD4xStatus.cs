@@ -38,7 +38,11 @@ internal sealed class CoD4xStatus() : OutOfBandStatus("getinfo", "getstatus", "T
         if (body.Length < at + 3) return packet;
         var changed = packet.ToArray();
         byte[] counts = [(byte)Math.Min(status.Players.Count, byte.MaxValue), (byte)Math.Min(status.Slots, byte.MaxValue), 0];
-        counts.CopyTo(changed, packet.Length - body.Length + at);
-        return changed;
+        var start = packet.Length - body.Length;
+        counts.CopyTo(changed, start + at);
+        if (status.Name is null) return changed;
+        // The name is the first of the texts.
+        var end = start + 2 + body[2..].IndexOf((byte)0);
+        return (byte[])[.. changed.AsSpan(0, start + 2), .. Encoding.Latin1.GetBytes(status.Name), .. changed.AsSpan(end)];
     }
 }

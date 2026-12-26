@@ -16,7 +16,7 @@ namespace Plulocity.Core.Admin;
 /// For networks where players think of it as one place. Otherwise point tools at each server.
 /// </summary>
 internal sealed partial class AdminView(
-    IGame game, ProxyConfig config, ServerRegistry servers, Roster roster, Listing listing, EventBus events, ILogger<AdminView> log) : BackgroundService
+    IGame game, NetworkConfig config, ServerRegistry servers, Roster roster, Listing listing, EventBus events, ILogger<AdminView> log) : BackgroundService
 {
     private static readonly TimeSpan LockOut = TimeSpan.FromSeconds(1);
     private const int LongestChallenge = 128;
@@ -28,41 +28,43 @@ internal sealed partial class AdminView(
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         if (config.AdminView is not { } view) return;
-        var password = Environment.GetEnvironmentVariable("PLULOCITY_ADMIN_PASSWORD") is { Length: > 0 } value
-            ? Encoding.UTF8.GetBytes(value) : throw new InvalidOperationException("adminView needs PLULOCITY_ADMIN_PASSWORD");
-
-        await using var file = new StreamWriter(new FileStream(view.Log, FileMode.Append, FileAccess.Write, FileShare.ReadWrite), Encoding.Latin1) { AutoFlush = true };
+        if (Environment.GetEnvironmentVariable(config.PasswordVariable) is not { Length: > 0 } password)
+        {
+            LogNoPassword(config.PasswordVariable);
+            return;
+        }
+        Directory.CreateDirectory(Path.GetDirectoryName(config.AdminLog)!);
+        await using var file = new StreamWriter(new FileStream(config.AdminLog, FileMode.Append, FileAccess.Write, FileShare.ReadWrite), Encoding.Latin1) { AutoFlush = true };
         // The first thing in the log says how big the network is, so give the servers a moment to answer.
         for (var i = 0; Slots == 0 && i < 50; i++) await Task.Delay(100, stoppingToken);
         _log = file;
         _remembered = StateFile.Load<Dictionary<string, Remembered>>(StatePath) ?? [];
         if (_remembered.Count == 0)
-            WriteLog(game.Admin.LogStart(Describe(view)));
+            WriteLog(game.Admin.LogStart(Describe()));
 
-        using var joined = events.Subscribe<PlayerJoined>(nameof(AdminView), (e, _) => { Join((Player)e.Player); return ValueTask.CompletedTask; });
-        using var restored = events.Subscribe<PlayerRestored>(nameof(AdminView), (e, _) => { Join((Player)e.Player); return ValueTask.CompletedTask; });
-        using var left = events.Subscribe<PlayerLeft>(nameof(AdminView), (e, _) => { Leave((Player)e.Player); return ValueTask.CompletedTask; });
+        // Before plugins, whose names sort after nothing.
+        using var joined = events.Subscribe<PlayerJoined>("", (e, _) => { Join((Player)e.Player); return ValueTask.CompletedTask; });
+        using var restored = events.Subscribe<PlayerRestored>("", (e, _) => { Join((Player)e.Player); return ValueTask.CompletedTask; });
+        using var left = events.Subscribe<PlayerLeft>("", (e, _) => { Leave((Player)e.Player); return ValueTask.CompletedTask; });
         foreach (var player in roster.Players) Join(player);
 
-        await Together.RunAsync(ListenAsync(view, password, stoppingToken), ForgetAbsentAsync(stoppingToken), servers.ForEachAsync(FollowLogAsync, stoppingToken));
+        await Together.RunAsync(ListenAsync(view, Encoding.UTF8.GetBytes(password), stoppingToken), ForgetAbsentAsync(stoppingToken), servers.ForEachAsync(FollowLogAsync, stoppingToken));
     }
 
-    private AdminNetwork Describe(AdminViewConfig view) => new(view.Name, Map, Mode, Slots, Path.GetFileName(view.Log),
+    private AdminNetwork Describe() => new(config.PublicName, Word(listing.Map), Word(listing.Mode), Slots, Path.GetFileName(config.AdminLog),
         [.. _bySlot.OrderBy(p => p.Key).Select(p => new AdminPlayer(p.Key, p.Value.Id, p.Value.Name, p.Value.Score, p.Value.Ping, p.Value.Session.Client, p.Value.Session.ConnectionId ?? 0))]);
 
     private int Slots => servers.All.Where(s => s.TakesPlayers).Sum(s => s.Slots);
-    private string Map => Word(listing.Map ?? config.Listing?.Map ?? "network");
-    private string Mode => Word(listing.Mode ?? config.Listing?.Mode ?? "network");
 
-    // Tools expect these to look like the game's own internal names.
-    private static string Word(string text) => string.Concat(text.ToLowerInvariant().Select(c => char.IsAsciiLetterOrDigit(c) ? c : '_'));
+    // Tools expect these to look like the game's own internal names. There is no one map, unless a plugin says so.
+    private static string Word(string? text) => string.Concat((text ?? "network").ToLowerInvariant().Select(c => char.IsAsciiLetterOrDigit(c) ? c : '_'));
 
     // ---- slots ----
 
     /// <summary>Slots from before the proxy restarted, so admin tools do not notice that it did.</summary>
     private sealed record Remembered(int Slot, string Name);
     private Dictionary<string, Remembered> _remembered = [];
-    private string StatePath => Path.Combine(config.Directory, "state", "admin-view.json");
+    private string StatePath => config.StatePath("admin-view.json");
 
     private void Join(Player player)
     {
@@ -138,10 +140,10 @@ internal sealed partial class AdminView(
 
     // ---- RCON ----
 
-    private async Task ListenAsync(AdminViewConfig view, byte[] password, CancellationToken ct)
+    private async Task ListenAsync(IPEndPoint view, byte[] password, CancellationToken ct)
     {
-        using var udp = new UdpClient(view.Listen);
-        LogListening(view.Listen);
+        using var udp = new UdpClient(view);
+        LogListening(view);
         var refused = new Dictionary<IPAddress, DateTimeOffset>();
         var warned = long.MinValue / 2;
         while (true)
@@ -152,13 +154,13 @@ internal sealed partial class AdminView(
             switch (game.Admin.Read(request.Buffer))
             {
                 case InfoRequest { Challenge.Length: <= LongestChallenge } info:
-                    Send(game.Admin.Info(info, Describe(view)), request.RemoteEndPoint);
+                    Send(game.Admin.Info(info, Describe()), request.RemoteEndPoint);
                     break;
                 case AdminRequest admin:
                     var from = request.RemoteEndPoint.Address;
                     if (refused.TryGetValue(from, out var since) && DateTimeOffset.UtcNow - since < LockOut) break;
                     string reply;
-                    if (CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(admin.Password), password)) reply = await RunAsync(admin.Command, view, ct);
+                    if (CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(admin.Password), password)) reply = await RunAsync(admin.Command, ct);
                     else
                     {
                         if (refused.Count > 1000) refused.Clear();
@@ -182,9 +184,9 @@ internal sealed partial class AdminView(
         }
     }
 
-    private async Task<string> RunAsync(string text, AdminViewConfig view, CancellationToken ct)
+    private async Task<string> RunAsync(string text, CancellationToken ct)
     {
-        var network = Describe(view);
+        var network = Describe();
         switch (game.Admin.Parse(text, network))
         {
             case ShowStatus: return game.Admin.Status(network);
@@ -207,6 +209,8 @@ internal sealed partial class AdminView(
 
     [LoggerMessage(LogLevel.Information, "admin view of the whole network on {Address}")]
     private partial void LogListening(IPEndPoint address);
+    [LoggerMessage(LogLevel.Error, "there is no admin view, because {Variable} is not set")]
+    private partial void LogNoPassword(string variable);
     [LoggerMessage(LogLevel.Warning, "admin view: wrong password from {Address}")]
     private partial void LogRefused(IPAddress address);
     [LoggerMessage(LogLevel.Information, "admin view: kicking {Player}")]

@@ -1,0 +1,4 @@
+{
+  "groups": { "everyone": [], "admin": ["*"] },
+  "players": {}
+}

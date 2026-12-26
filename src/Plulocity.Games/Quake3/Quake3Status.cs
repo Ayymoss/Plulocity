@@ -23,7 +23,7 @@ internal sealed class Quake3Status() : OutOfBandStatus("getinfo", "getstatus")
         if (Encoding.Latin1.GetString(body).TrimEnd('\0').Split('\n') is not [var header, var fields, ..]) return packet;
 
         var slots = status.Slots.ToString(CultureInfo.InvariantCulture);
-        fields = InfoString.Set(fields, "sv_maxclients", slots);
+        fields = InfoString.Set(InfoString.Replace(InfoString.Replace(fields, "hostname", status.Name), "sv_hostname", status.Name), "sv_maxclients", slots);
         return OutOfBand.Create(info
             ? $"{header}\n{InfoString.Set(fields, "clients", status.Players.Count.ToString(CultureInfo.InvariantCulture))}"
             : string.Join('\n', [header, InfoString.Set(fields, "ui_maxclients", slots), .. status.Players, ""]));

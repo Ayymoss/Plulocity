@@ -23,17 +23,17 @@ public sealed class QuickJoinPlugin : Plugin
     public override ValueTask StartAsync(IPluginContext context, CancellationToken stopping)
     {
         _config = context.LoadConfig(_config);
-        var proxy = context.Proxy;
+        var network = context.Network;
 
-        proxy.Subscribe<ChoosingServer>((choosing, _) =>
+        network.Subscribe<ChoosingServer>((choosing, _) =>
         {
-            choosing.Server = Busiest(proxy) ?? choosing.Server;
+            choosing.Server = Busiest(network) ?? choosing.Server;
             return ValueTask.CompletedTask;
         });
 
-        proxy.RegisterCommand("play", "join the busiest server with room", async (call, ct) =>
+        network.RegisterCommand("play", "join the busiest server with room", async (call, ct) =>
         {
-            var target = Busiest(proxy, call.Player);
+            var target = Busiest(network, call.Player);
             if (target is null || target == call.Player.Server) await call.ReplyAsync("you are already in the best place to play", ct);
             else if (await call.Player.MoveToAsync(target, ct) is NotMoved refusal) await call.ReplyAsync(refusal.Reason, ct);
         });
@@ -41,7 +41,7 @@ public sealed class QuickJoinPlugin : Plugin
     }
 
     /// <summary>Null if nobody is playing anywhere there is room.</summary>
-    private IGameServer? Busiest(IProxy proxy, IPlayer? except = null) => proxy.Servers
+    private IGameServer? Busiest(INetwork network, IPlayer? except = null) => network.Servers
         .Where(s => s is { IsOnline: true, IsOpen: true } && !_config.Exclude.Contains(s.Name, StringComparer.OrdinalIgnoreCase))
         .Select(s => (Server: s, Others: s.Players.Count(p => p != except)))
         .Where(s => s.Others > 0 && s.Server.FreeSlots + (except?.Server == s.Server ? 1 : 0) > _config.KeepFree)

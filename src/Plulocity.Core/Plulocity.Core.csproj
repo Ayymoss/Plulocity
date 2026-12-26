@@ -5,6 +5,7 @@
     <Using Include="Plulocity.Core.Configuration" />
     <Using Include="Plulocity.Core.Games" />
     <Using Include="Plulocity.Core.Networking" />
+    <Using Include="Plulocity.Core.Networks" />
     <Using Include="Plulocity.Core.Players" />
     <Using Include="Plulocity.Core.Plugins" />
     <Using Include="Plulocity.Core.Servers" />

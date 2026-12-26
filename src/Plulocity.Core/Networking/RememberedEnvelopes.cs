@@ -9,14 +9,14 @@ namespace Plulocity.Core.Networking;
 /// Remembers what clients agreed with the front door, so that they can play on when the proxy
 /// restarts. Everything else about them the new proxy learns from the servers.
 /// </summary>
-internal sealed partial class RememberedEnvelopes(IGame game, ProxyConfig config, ILogger<RememberedEnvelopes> log)
+internal sealed partial class RememberedEnvelopes(IGame game, NetworkConfig config, ILogger<RememberedEnvelopes> log)
 {
     /// <summary>Clients give up well before this.</summary>
     private static readonly TimeSpan Lifetime = TimeSpan.FromSeconds(90);
 
     private sealed record Saved(DateTimeOffset At, Dictionary<string, byte[]> Clients);
 
-    private readonly string _file = Path.Combine(config.Directory, "state", "connections.json");
+    private readonly string _file = config.StatePath("connections.json");
     // Those the last proxy knew who have not been heard from since. They may be loading a map.
     private readonly ConcurrentDictionary<SocketAddress, IEnvelope> _waiting = new();
     private readonly long _started = Stopwatch.GetTimestamp();

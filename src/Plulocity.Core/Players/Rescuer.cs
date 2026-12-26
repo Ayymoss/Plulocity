@@ -11,7 +11,7 @@ namespace Plulocity.Core.Players;
 /// a recent copy of each player's connection and brings it up to date from what the proxy
 /// saw go past.
 /// </summary>
-internal sealed partial class Rescuer(Relay relay, ServerRegistry servers, Switcher switcher, EventBus events, ILogger<Rescuer> log) : BackgroundService
+internal sealed partial class Rescuer(Relay relay, ServerRegistry servers, NetworkConfig config, Switcher switcher, EventBus events, ILogger<Rescuer> log) : BackgroundService
 {
     private static readonly TimeSpan CopyInterval = TimeSpan.FromSeconds(3), CheckInterval = TimeSpan.FromMilliseconds(250);
 
@@ -28,7 +28,7 @@ internal sealed partial class Rescuer(Relay relay, ServerRegistry servers, Switc
                 if (server.Health.IsDown) break;
                 // Refused while loading a map; the previous copy still serves then.
                 if (await server.Agent.SendAsync("export", ct, session.ConnectionId!.Value.ToString(CultureInfo.InvariantCulture)) is AgentOk copy && session.Server == server)
-                    session.LastCopy = copy.Payload;
+                    session.LastCopy = new(copy.Payload, server.CurrentStart);
             }
         }
     }
@@ -41,9 +41,25 @@ internal sealed partial class Rescuer(Relay relay, ServerRegistry servers, Switc
             // Bounded by each target's arrival limit. Those with nowhere to go are retried on
             // the next tick, which also covers a lone server coming back after a restart.
             await Task.WhenAll(relay.Sessions
-                .Where(s => s is { LastCopy: not null, Server.Health.IsDown: true } && s.IsThere(TimeSpan.FromSeconds(5)))
+                .Where(s => IsLost(s) && s.IsThere(TimeSpan.FromSeconds(5)))
                 .Select(s => RescueAsync(s, ct)));
         }
+    }
+
+    /// <summary>Their server is down, or has started again since and knows nothing of them.</summary>
+    private static bool IsLost(Session session) => session is { LastCopy: { } copy, Server: var server }
+        && (server.Health.IsDown || copy.Server is not null && server.CurrentStart is not null && copy.Server != server.CurrentStart);
+
+    /// <summary>
+    /// Where to take someone, best first: where a plugin says, back if their server is up again, where the owner says, then
+    /// the same game mode with the most room. Those without room last, as only reserved slots may be left.
+    /// </summary>
+    private GameServer[] Targets(GameServer from, GameServer? chosen)
+    {
+        GameServer[] running = [.. servers.Running], byRoom = [.. running.OrderByDescending(s => s.FreeSlots)];
+        IEnumerable<GameServer?> wanted = [chosen, from, .. config.Rescue.Select(name => running.FirstOrDefault(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase))),
+            .. byRoom.Where(s => s.Mode == from.Mode), servers.Default, .. byRoom];
+        return [.. wanted.OfType<GameServer>().Where(running.Contains).Distinct().OrderByDescending(s => s.FreeSlots > 0)];
     }
 
     private async Task RescueAsync(Session session, CancellationToken ct)
@@ -57,12 +73,13 @@ internal sealed partial class Rescuer(Relay relay, ServerRegistry servers, Switc
             await events.PublishAsync(choice, ct);
             chosen = choice.To as GameServer;
         }
-        foreach (var target in servers.Running.OrderByDescending(s => s == chosen))
+        foreach (var target in Targets(from, chosen))
         {
+            using var place = target.KeepOne(); // so that the next one sees it is taken, and they spread out
             if (await switcher.RescueAsync(session, target, ct) is not Switched) continue;
             var player = session.ConnectionId!.Value.ToString(CultureInfo.InvariantCulture);
-            _ = TellAsync(target, player, $"{from} went down, so you were moved to {target}", ct);
-            from.LeftBehind.Enqueue(player);
+            _ = TellAsync(target, player, target == from ? $"{from} restarted, and you are back on it" : $"{from} went down, so you were moved to {target}", ct);
+            if (target != from) from.LeftBehind.Enqueue(player);
             return;
         }
         LogNowhere(session.Id, from);

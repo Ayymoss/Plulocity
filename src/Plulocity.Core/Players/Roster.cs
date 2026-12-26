@@ -28,12 +28,18 @@ internal sealed partial class Roster(Relay relay, ServerRegistry servers, Switch
         do
         {
             if (server.Health is { IsDown: true, IsStarting: false } || await server.Agent.SendAsync("roster", ct) is not AgentOk roster) continue;
-            // "slots start-stamp map mode match over free bots", the rest missing from older agents
+            // "slots start-stamp map mode match over free bots number", the rest missing from older agents
             if (roster.Text.Split(' ') is not [var slots, var stamp, var map, var mode, .. var match]) continue;
             var first = server.StartStamp is null;
             var (started, ended) = server.Update(int.Parse(slots, CultureInfo.InvariantCulture), stamp, map, mode, match.ElementAtOrDefault(0) ?? "", match.ElementAtOrDefault(1) == "1",
                 match.ElementAtOrDefault(2) is { } free ? int.Parse(free, CultureInfo.InvariantCulture) : int.MaxValue);
             server.Bots = match.ElementAtOrDefault(3) is { } bots ? int.Parse(bots, CultureInfo.InvariantCulture) : 0;
+            var number = match.ElementAtOrDefault(4) is { } own ? int.Parse(own, CultureInfo.InvariantCulture) : (int?)null;
+            if (first || number != server.Number)
+            {
+                server.Number = number;
+                if (server.SameNumberAs is { } other) LogSameNumber(server, other, number);
+            }
             if (first || started) LogStarted(server, map, mode);
             if (ended) LogEnded(server);
             if (started) await events.PublishAsync(new MatchStarted(server), ct);
@@ -101,6 +107,8 @@ internal sealed partial class Roster(Relay relay, ServerRegistry servers, Switch
     private partial void LogLeft(Player player);
     [LoggerMessage(LogLevel.Information, "{Server} finished a match")]
     private partial void LogEnded(GameServer server);
+    [LoggerMessage(LogLevel.Error, "{Server} takes no players, because it has the same PLULOCITY_SERVER_NUMBER as {Other}, {Number}. Give each server its own, 0 to 15")]
+    private partial void LogSameNumber(GameServer server, GameServer other, int? number);
     [LoggerMessage(LogLevel.Information, "{Server} is running {Map} {Mode}")]
     private partial void LogStarted(GameServer server, string map, string mode);
 }

@@ -17,6 +17,12 @@ namespace Plulocity.Core.Plugins;
 /// <param name="cache">Where to keep them. It is fine if that is not possible.</param>
 internal sealed partial class PluginCompiler(string cache)
 {
+    // Several networks can want the same plugin at once. All but the first then find it done.
+    private readonly Lock _lock = new();
+    private readonly Dictionary<string, (string File, byte[] Image)> _latest = [];
+    private readonly Lazy<ISourceGenerator[]> _generators = new(() => [.. Generators()]);
+    private readonly Lazy<MetadataReference[]> _platform = new(() => [.. Platform().Select(f => MetadataReference.CreateFromFile(f))]);
+
     // What a class library starts with.
     private const string ImplicitUsings = """
         global using System; global using System.Collections.Generic; global using System.IO; global using System.Linq;
@@ -32,10 +38,15 @@ internal sealed partial class PluginCompiler(string cache)
     {
         var texts = sources.Select(File.ReadAllBytes).ToArray();
         var kept = Path.Combine(cache, $"{name}-{Fingerprint(sources, texts, libraries)}.dll");
-        if (File.Exists(kept)) return File.ReadAllBytes(kept);
-        var image = Compile(name, sources, texts, libraries);
-        Keep(name, kept, image);
-        return image;
+        lock (_lock)
+        {
+            if (_latest.TryGetValue(name, out var latest) && latest.File == kept) return latest.Image;
+            var isKept = File.Exists(kept);
+            var image = isKept ? File.ReadAllBytes(kept) : Compile(name, sources, texts, libraries);
+            if (!isKept) Keep(name, kept, image);
+            _latest[name] = (kept, image);
+            return image;
+        }
     }
 
     // Anything that could make the result another one. A new version of the proxy or of .NET included.
@@ -47,7 +58,7 @@ internal sealed partial class PluginCompiler(string cache)
             hash.AppendData(BitConverter.GetBytes(part.Length));
             hash.AppendData(part);
         }
-        foreach (var type in (Type[])[typeof(object), typeof(Api.IProxy), typeof(PluginCompiler)]) Add(type.Module.ModuleVersionId.ToByteArray());
+        foreach (var type in (Type[])[typeof(object), typeof(Api.INetwork), typeof(PluginCompiler)]) Add(type.Module.ModuleVersionId.ToByteArray());
         foreach (var (file, text) in sources.Zip(texts)) { Add(Encoding.UTF8.GetBytes(file)); Add(text); }
         foreach (var library in libraries) { Add(Encoding.UTF8.GetBytes(library)); Add(File.ReadAllBytes(library)); }
         return Convert.ToHexStringLower(hash.GetHashAndReset())[..16];
@@ -66,7 +77,7 @@ internal sealed partial class PluginCompiler(string cache)
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // compiled again next time
     }
 
-    private static byte[] Compile(string name, IReadOnlyList<string> sources, byte[][] texts, IReadOnlyList<string> libraries)
+    private byte[] Compile(string name, IReadOnlyList<string> sources, byte[][] texts, IReadOnlyList<string> libraries)
     {
         // Lines such as "#:package" are for editors and "dotnet run", which know what a file on its own needs by them.
         var options = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Latest).WithFeatures([new("FileBasedProgram", "true")]);
@@ -75,10 +86,10 @@ internal sealed partial class PluginCompiler(string cache)
 
         Compilation compilation = CSharpCompilation.Create(name,
             trees.Add(CSharpSyntaxTree.ParseText(ImplicitUsings, options, encoding: Encoding.UTF8)),
-            Platform().Concat(libraries).Select(f => MetadataReference.CreateFromFile(f)),
+            _platform.Value.Concat(libraries.Select(f => MetadataReference.CreateFromFile(f))),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, optimizationLevel: OptimizationLevel.Release, nullableContextOptions: NullableContextOptions.Enable));
 
-        CSharpGeneratorDriver.Create(Generators(), parseOptions: options).RunGeneratorsAndUpdateCompilation(compilation, out compilation, out var complaints);
+        CSharpGeneratorDriver.Create(_generators.Value, parseOptions: options).RunGeneratorsAndUpdateCompilation(compilation, out compilation, out var complaints);
         if (complaints.Any(d => d.Severity == DiagnosticSeverity.Error)) throw new PluginSourceException(complaints.Where(d => d.Severity == DiagnosticSeverity.Error).Select(Describe));
 
         using var image = new MemoryStream();

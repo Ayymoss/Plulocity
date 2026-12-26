@@ -20,6 +20,7 @@ internal sealed class T6Status() : OutOfBandStatus("getinfo", "getstatus")
         if (!info && !body.StartsWith("statusResponse\n"u8)) return packet;
         if (Encoding.Latin1.GetString(body).Split('\n') is not [var header, var fields, ..]) return packet;
 
+        fields = InfoString.Replace(InfoString.Replace(fields, "hostname", status.Name), "sv_hostname", status.Name);
         fields = InfoString.Set(fields, "com_maxclients", status.Slots.ToString(CultureInfo.InvariantCulture));
         if (info) return OutOfBand.Create($"{header}\n{InfoString.Set(fields, "clients", status.Players.Count.ToString(CultureInfo.InvariantCulture))}");
         fields = InfoString.Set(fields, "sv_maxclients", status.Slots.ToString(CultureInfo.InvariantCulture));

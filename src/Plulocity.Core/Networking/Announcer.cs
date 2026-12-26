@@ -5,7 +5,7 @@ using Microsoft.Extensions.Logging;
 namespace Plulocity.Core.Networking;
 
 /// <summary>Tells a game's server list about the network, or its other servers, which is how some lists find it.</summary>
-internal sealed partial class Announcer(IGame game, ProxyConfig config, Relay relay, ILogger<Announcer> log) : BackgroundService
+internal sealed partial class Announcer(IGame game, NetworkConfig config, Relay relay, ILogger<Announcer> log) : BackgroundService
 {
     private const int MostTold = 500;
     private static readonly TimeSpan Pause = TimeSpan.FromMilliseconds(20);
@@ -13,7 +13,7 @@ internal sealed partial class Announcer(IGame game, ProxyConfig config, Relay re
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         if (!config.Announce) return;
-        var announcement = game.Announcement ?? throw new InvalidDataException($"{game.Name} is not announced by the proxy, but by a listed server");
+        var announcement = game.Announcement!;
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10), MaxResponseContentBufferSize = 16 << 20 };
         var introduction = announcement.Introduce(config.Listen.Port);
         IReadOnlyCollection<IPEndPoint> others = [];

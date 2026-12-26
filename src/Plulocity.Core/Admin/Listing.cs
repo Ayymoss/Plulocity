@@ -7,11 +7,11 @@ using Plulocity.Api.Servers;
 namespace Plulocity.Core.Admin;
 
 /// <summary>
-/// Keeps the beacon supplied with the network's server list entry. The counts are the real
-/// players and slots; only the map and mode text can be chosen. If this stops, the beacon
+/// Keeps the listed server supplied with the network's server list entry. The counts are the real
+/// players and slots; only the map and mode text can be chosen. If this stops, the listed server
 /// goes back to reporting only itself.
 /// </summary>
-internal sealed partial class Listing(IGame game, ProxyConfig config, ServerRegistry servers, Roster roster, NetworkStatus status, string secret, ILogger<Listing> log) : BackgroundService, IListing
+internal sealed partial class Listing(IGame game, NetworkConfig config, ServerRegistry servers, Roster roster, string secret, ILogger<Listing> log) : BackgroundService, IListing
 {
     private const int MaxText = 64;
     private volatile string? _map, _mode;
@@ -21,28 +21,26 @@ internal sealed partial class Listing(IGame game, ProxyConfig config, ServerRegi
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (config.Listing is not { } listing) return;
-        var beacon = new AgentClient(listing.Beacon, secret);
+        if (config.ListedServer is not { } listed) return;
+        var agent = new AgentClient(listed.Agent, secret);
         string? problem = null;
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
         while (await timer.WaitForNextTickAsync(stoppingToken))
         {
-            var slots = Math.Min(servers.All.Where(s => s.TakesPlayers).Sum(s => s.Slots), listing.SlotLimit ?? game.ListedSlots);
-            var text = new StringBuilder().Append(Map ?? listing.Map).Append('\n').Append(Mode ?? listing.Mode).Append('\n');
-            // A network can have more players than an entry has slots. Then it shows fewer, never more.
-            Player[] players = [.. roster.Players.Where(p => !p.IsEmulated).DistinctBy(p => p.Id).Take(slots)];
-            status.Listed = new ServerStatus(slots, [.. players.Select(p => p.Name)]);
-            foreach (var player in players)
+            var slots = servers.All.Where(s => s.TakesPlayers).Sum(s => s.Slots);
+            var text = new StringBuilder().Append(Map ?? servers.Default.Map).Append('\n').Append(Mode ?? servers.Default.Mode).Append('\n');
+            Player[] players = [.. roster.Players.Where(p => !p.IsEmulated).DistinctBy(p => p.Id)];
+            foreach (var player in players.Take(NetworkStatus.CountToList(players.Length, slots, game.ListedSlots)))
                 text.Append(CultureInfo.InvariantCulture, $"{player.Id} {player.Ping} {player.Name}\n");
 
-            var reply = await beacon.SendAsync("listing", stoppingToken, slots.ToString(CultureInfo.InvariantCulture), Encoding.Latin1.GetBytes(text.ToString()));
+            var reply = await agent.SendAsync("listing", stoppingToken, Math.Min(slots, game.ListedSlots).ToString(CultureInfo.InvariantCulture), Encoding.Latin1.GetBytes(text.ToString()));
             var failure = reply is AgentError error ? error.Reason : null;
             if (failure is not null && failure != problem) LogFailed(failure);
             problem = failure;
         }
     }
 
-    public static string? Check(string? text) =>
+    private static string? Check(string? text) =>
         text is null || text.Length <= MaxText && !text.Any(char.IsControl) ? text
         : throw new ArgumentException($"listing text must be one line of at most {MaxText} characters");
 

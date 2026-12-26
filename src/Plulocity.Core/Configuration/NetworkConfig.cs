@@ -1,0 +1,124 @@
+using System.Net;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
+
+namespace Plulocity.Core.Configuration;
+
+/// <summary>One network: a group of servers that players can move between, or a single server.</summary>
+internal sealed partial record NetworkConfig
+{
+    private const int LongestName = 64;
+
+    /// <summary>The network's folder. Its plugins' settings, its state and its log for admin tools are in there.</summary>
+    [JsonIgnore]
+    public string Directory { get; private set; } = "";
+
+    /// <summary>The folder's name, for the control port and the log.</summary>
+    [JsonIgnore]
+    public string Id => Path.GetFileName(Directory);
+
+    [JsonIgnore]
+    public IGame Adapter { get; private set; } = null!;
+
+    /// <summary>What people see. Leave out to show the names the servers have.</summary>
+    public string? Name { get; init; }
+
+    /// <summary>Which game the servers run, such as <c>t4mp</c>. All of them the same.</summary>
+    public required string Game { get; init; }
+
+    /// <summary>The public address.</summary>
+    public required IPEndPoint Listen { get; init; }
+
+    /// <summary>
+    /// The server whose entry in the game's server list stands for the network, for games that need one. Not one of
+    /// the servers: nobody plays on it.
+    /// </summary>
+    public ServerConfig? ListedServer { get; init; }
+
+    /// <summary>Put the network on the game's server list, for games where the proxy can do that.</summary>
+    public bool Announce { get; init; }
+
+    /// <summary>The server new players start on. Not needed if there is only one.</summary>
+    public string? Default { get; init; }
+
+    public required IReadOnlyDictionary<string, ServerConfig> Servers { get; init; }
+
+    /// <summary>
+    /// Where to take players whose server died, in this order. Leave out for servers with the same game mode.
+    /// </summary>
+    public IReadOnlyList<string> Rescue { get; init; } = [];
+
+    /// <summary>
+    /// Where admin tools can treat the network as a single server. Keep it private. Leave out if they watch each
+    /// server instead. The password is in the environment: see <see cref="PasswordVariable"/>.
+    /// </summary>
+    public IPEndPoint? AdminView { get; init; }
+
+    /// <summary>File to record raw packets to, to find faults. Contains login material.</summary>
+    public string? Capture { get; init; }
+
+    public string PublicName => Name ?? Id;
+    public string DefaultServer => Default ?? Servers.Keys.First();
+    public string PasswordVariable => "PLULOCITY_ADMIN_PASSWORD_" + Id.ToUpperInvariant().Replace('-', '_');
+    public string AdminLog => Path.Combine(Directory, "admin", "games_mp.log");
+    public string StatePath(string file) => Path.Combine(Directory, "state", file);
+
+    /// <exception cref="InvalidDataException">There are mistakes in it.</exception>
+    public static NetworkConfig Load(string directory, IReadOnlyCollection<IGame> games)
+    {
+        if (!ValidId.IsMatch(Path.GetFileName(directory))) throw new InvalidDataException("a network's folder is named with small letters, digits and dashes, at most 32");
+        var path = Path.Combine(directory, "network.json");
+        if (!File.Exists(path)) throw new InvalidDataException("there is no network.json in it");
+        NetworkConfig config;
+        try { config = JsonSerializer.Deserialize(File.ReadAllText(path), ConfigJson.Default.NetworkConfig) ?? throw new InvalidDataException("network.json is empty"); }
+        catch (JsonException e) { throw new InvalidDataException($"network.json: {Explain(e.Message)}"); }
+        config.Directory = directory;
+        config.Adapter = games.FirstOrDefault(g => g.Id.Equals(config.Game, StringComparison.OrdinalIgnoreCase))
+            ?? throw new InvalidDataException($"there is no game '{config.Game}', only {string.Join(", ", games.Select(g => g.Id))}");
+        if (config.FindMistake() is { } mistake) throw new InvalidDataException(mistake);
+        return config;
+    }
+
+    // The two most likely ones are said in terms of .NET's types otherwise.
+    private static string Explain(string problem) =>
+        Unknown.Match(problem) is { Success: true } unknown ? $"there is no setting '{unknown.Groups[1].Value}'"
+        : Missing.Match(problem) is { Success: true } missing ? $"it has to have {missing.Groups[1].Value}" : problem;
+
+    [GeneratedRegex("JSON property '([^']*)' could not be mapped")]
+    private static partial Regex Unknown { get; }
+    [GeneratedRegex("missing required properties including: (.*?)\\.?$")]
+    private static partial Regex Missing { get; }
+
+    private string? FindMistake()
+    {
+        if (Servers.Count == 0) return "it has no servers";
+        if (Servers.Keys.FirstOrDefault(n => !ServerRegistry.IsValidName(n)) is { } odd) return $"'{odd}' cannot be a server's name: use 1 to 32 letters, digits, dashes and underscores";
+        if (Default is null && Servers.Count > 1) return "it has several servers, so 'default' has to say where players start";
+        if (!Servers.ContainsKey(DefaultServer)) return $"default server '{Default}' is not in servers";
+        if (Rescue.FirstOrDefault(n => !Servers.ContainsKey(n)) is { } unknown) return $"rescue server '{unknown}' is not in servers";
+        if (Servers.Values.Concat(ListedServer is null ? [] : [ListedServer]).SelectMany(s => new[] { ("game", s.Game), ("agent", s.Agent) }).GroupBy(a => a).FirstOrDefault(g => g.Count() > 1) is { } twice)
+            return $"two of its servers have {twice.Key.Item2} as '{twice.Key.Item1}'";
+        if (Name is not null && (Name.Length is 0 or > LongestName || Name.Any(c => char.IsControl(c) || c is '\\' or '"' or > 'ÿ'))) return $"'name' is 1 to {LongestName} characters, without quotes and backslashes";
+        if (Announce && Adapter.Announcement is null) return $"{Adapter.Name} is not announced by the proxy, so 'announce' does nothing for it";
+        if (ListedServer is not null && Adapter.ListedServer == ListedServerUse.None) return $"{Adapter.Name} has no use for a listedServer";
+        if (ListedServer is null && Adapter.ListedServer == ListedServerUse.Greets) return $"{Adapter.Name} needs a listedServer, which players' games greet before they play";
+        return null;
+    }
+
+    /// <summary>What two networks both want, and only one can have. Null if there is nothing.</summary>
+    public string? FindConflict(NetworkConfig other)
+    {
+        foreach (var mine in Listeners)
+            if (other.Listeners.Any(o => o.Port == mine.Port && (o.Address.Equals(mine.Address) || IsAny(o) || IsAny(mine)))) return $"port {mine.Port}";
+        if (Backends.Intersect(other.Backends).FirstOrDefault() is { } shared) return $"the server at {shared}";
+        return AdminView is not null && other.AdminView is not null && PasswordVariable == other.PasswordVariable ? PasswordVariable : null;
+    }
+
+    private IEnumerable<IPEndPoint> Listeners => AdminView is null ? [Listen] : [Listen, AdminView];
+    private IEnumerable<string> Backends => Servers.Values.Concat(ListedServer is null ? [] : [ListedServer]).SelectMany(s => new[] { $"{s.Game}", $"{s.Agent} (agent)" });
+    private static bool IsAny(IPEndPoint address) => address.Address.Equals(IPAddress.Any) || address.Address.Equals(IPAddress.IPv6Any);
+
+    [GeneratedRegex("^[a-z0-9-]{1,32}$")]
+    private static partial Regex ValidId { get; }
+}

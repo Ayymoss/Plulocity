@@ -176,7 +176,7 @@ internal sealed partial class Switcher(IGame game, Relay relay, EventBus events,
             imported = await target.Agent.SendAsync("import", ct, payload: exported.Payload, timeout: StepTimeout);
             if (imported is AgentOk { Text: var level })
             {
-                session.LastCopy = exported.Payload;
+                session.LastCopy = new(exported.Payload, target.CurrentStart);
                 Arrive(session, target, level);
             }
         }
@@ -229,9 +229,10 @@ internal sealed partial class Switcher(IGame game, Relay relay, EventBus events,
             {
                 if (session.LastCopy is not { } copy) return new Refused("no copy to restore from");
                 var progress = session.Progress.Describe();
-                var imported = await target.Agent.SendAsync("import", ct, progress, copy);
+                var imported = await target.Agent.SendAsync("import", ct, progress, copy.Player);
                 if (imported is AgentOk { Text: var level })
                 {
+                    session.LastCopy = copy with { Server = target.CurrentStart };
                     Arrive(session, target, level);
                     LogRescued(session.Id, source, target);
                 }

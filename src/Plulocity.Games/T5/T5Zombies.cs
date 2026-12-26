@@ -10,6 +10,7 @@ public sealed class T5Zombies : T5Game
 
     // Far more than one server can have, but Plutonium lists a whole network at up to this many.
     public override int ListedSlots => 64;
+    public override ListedServerUse ListedServer => ListedServerUse.Reports;
 
     // Only multiplayer servers open a session with the online service for clients to greet.
     public override IEnvelope? NewEnvelope() => null;

@@ -1,11 +1,10 @@
-using System.Globalization;
 using System.Net.Sockets;
 using Microsoft.Extensions.Hosting;
 
 namespace Plulocity.Core.Admin;
 
 /// <summary>Line-based control port. Unauthenticated; the config only allows loopback.</summary>
-internal sealed class AdminListener(ProxyConfig config, ServerRegistry servers, Relay relay, Switcher switcher) : BackgroundService
+internal sealed class AdminListener(ProxyConfig config, NetworkSupervisor networks) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -28,30 +27,14 @@ internal sealed class AdminListener(ProxyConfig config, ServerRegistry servers, 
         catch (Exception e) when (e is IOException or OperationCanceledException) { }
     }
 
-    private async Task<string> ExecuteLineAsync(string line, CancellationToken ct) => line.Split(' ', StringSplitOptions.RemoveEmptyEntries) switch
+    private async Task<string> ExecuteLineAsync(string line, CancellationToken ct)
     {
-        ["servers"] => string.Join('\n', servers.All.Select(s => $"{s} {s.EndPoint}")),
-        ["sessions"] => string.Join('\n', relay.Sessions.Select(s => s.ToString()).DefaultIfEmpty("none")),
-        ["status"] => string.Join('\n', await Task.WhenAll(servers.All.Select(s => StatusAsync(s, ct)))),
-        ["switch", var id, var target] when int.TryParse(id, CultureInfo.InvariantCulture, out var number) =>
-            relay.Sessions.FirstOrDefault(s => s.Id == number) is not { } session ? "no such session"
-            : !servers.TryGet(target, out var server) ? "no such server"
-            : await switcher.SwitchAsync(session, server, ct) switch { Switched => "ok", Refused refused => refused.Reason },
-        ["drain", var name] => !servers.TryGet(name, out var server) ? "no such server"
-            : await switcher.EmptyAsync(server, servers.All, ct) is > 0 and var left ? $"{left} could not be moved" : "ok",
-        ["resume", var name] => !servers.TryGet(name, out var server) ? "no such server" : Resume(server),
-        _ => "commands: servers | sessions | status | switch <session> <server> | drain <server> | resume <server>",
-    };
-
-    private static string Resume(GameServer server)
-    {
-        server.IsOpen = true;
-        return "ok";
+        if (line.Split(' ', StringSplitOptions.RemoveEmptyEntries) is not [var first, .. var words]) return "";
+        if (words.Length == 0 && first == "networks")
+            return string.Join('\n', networks.Networks.Select(n => $"{n.Id} {n.Console?.Summary ?? "is not running"}").DefaultIfEmpty("none"));
+        if (networks.Networks.FirstOrDefault(n => n.Id == first) is not { } network)
+            return $"commands: networks | <network> restart | <network> {NetworkConsole.Usage}";
+        if (words is ["restart"]) return await networks.RestartAsync(network, ct) ?? "ok";
+        return network.Console is { } console ? await console.ExecuteAsync(words, ct) : $"{network.Id} is not running";
     }
-
-    private static async Task<string> StatusAsync(GameServer server, CancellationToken ct) => await server.Agent.SendAsync("status", ct) switch
-    {
-        AgentOk ok => $"{server}: {ok.Text}",
-        AgentError error => $"{server}: {error.Reason}",
-    };
 }

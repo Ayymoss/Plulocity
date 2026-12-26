@@ -11,19 +11,19 @@ public sealed class ServerCommandPlugin : Plugin
 
     public override ValueTask StartAsync(IPluginContext context, CancellationToken stopping)
     {
-        var proxy = context.Proxy;
-        proxy.RegisterCommand("server", "list servers, or move to one: /server <name>", async (call, ct) =>
+        var network = context.Network;
+        network.RegisterCommand("server", "list servers, or move to one: /server <name>", async (call, ct) =>
         {
             if (call.Arguments is not [var name] || name.Equals("list", StringComparison.OrdinalIgnoreCase))
-                await call.ReplyAsync("Servers: " + string.Join(", ", proxy.Servers.Select(s => Describe(s, call.Player.Server))), ct);
-            else if (proxy.FindServer(name) is not { } target)
+                await call.ReplyAsync("Servers: " + string.Join(", ", network.Servers.Select(s => Describe(s, call.Player.Server))), ct);
+            else if (network.FindServer(name) is not { } target)
                 await call.ReplyAsync($"no server called {name}", ct);
             else if (await call.Player.MoveToAsync(target, ct) is NotMoved refusal)
                 await call.ReplyAsync(refusal.Reason, ct);
         });
-        proxy.RegisterCommand("commands", "show this list", async (call, ct) =>
+        network.RegisterCommand("commands", "show this list", async (call, ct) =>
         {
-            foreach (var command in proxy.Commands.Where(c => c.Permission is not { } needed || call.Player.HasPermission(needed))) await call.ReplyAsync($"/{command.Name} - {command.Description}", ct);
+            foreach (var command in network.Commands.Where(c => c.Permission is not { } needed || call.Player.HasPermission(needed))) await call.ReplyAsync($"/{command.Name} - {command.Description}", ct);
         });
         return ValueTask.CompletedTask;
     }

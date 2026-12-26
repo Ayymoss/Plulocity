@@ -1,0 +1,115 @@
+using System.Net;
+using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
+using Microsoft.Extensions.Logging;
+using Plulocity.Api;
+using Plulocity.Api.Events;
+using Plulocity.Api.Players;
+using Plulocity.Api.Plugins;
+using Plulocity.Api.Servers;
+
+namespace Plulocity.Core.Plugins;
+
+/// <summary>What a running plugin is given. Takes back all it was used for when disposed.</summary>
+internal sealed partial class PluginContext(string name, string settings, string directory, NetworkServices services, ILogger logger) : IPluginContext, INetwork, IDisposable
+{
+    // Its own, or .NET would keep the plugin's types in what all of these share, and could never unload it.
+    private readonly JsonSerializerOptions _json = new(JsonSerializerDefaults.Web) { TypeInfoResolver = new DefaultJsonTypeInfoResolver() };
+    private readonly Lock _lock = new();
+    private List<IDisposable>? _undo = [];
+
+    // ---- IPluginContext ----
+
+    public INetwork Network => this;
+    public ILogger Logger => logger;
+    public string Directory => directory;
+
+    public T LoadConfig<T>(T defaults) where T : class
+    {
+        var unknown = new List<string>();
+        try { return PluginSettings.Load(settings, defaults, _json, unknown); }
+        catch (JsonException e) { throw new InvalidDataException($"{settings}: {e.Message}", e); }
+        finally { foreach (var setting in unknown) LogUnknown(logger, settings, setting); }
+    }
+
+    private string StatePath => services.Config.StatePath(Path.Combine("plugins", $"{name}.json"));
+    public T? LoadState<T>() where T : class => StateFile.Load<T>(StatePath, _json);
+    public void SaveState<T>(T state) where T : class => StateFile.Save(StatePath, state, options: _json);
+
+    // ---- INetwork ----
+
+    string INetwork.Name => services.Config.PublicName;
+    public string Game => services.Config.Adapter.Id;
+    public IReadOnlyCollection<IGameServer> Servers => services.Servers.All;
+    public IReadOnlyCollection<IPlayer> Players => services.Roster.Players;
+    public IGameServer DefaultServer => services.Servers.Default;
+    public IListing Listing => services.Listing;
+    public IReadOnlyCollection<CommandInfo> Commands => services.Commands.All;
+    public IGameServer? FindServer(string name) => services.Servers.TryGet(name, out var server) ? server : null;
+
+    public async Task<IGameServer> AddServerAsync(string name, IPEndPoint game, IPEndPoint agent, CancellationToken cancellationToken)
+    {
+        var server = services.Servers.Add(name, game, agent);
+        LogAdded(logger, server, game);
+        await services.Events.PublishAsync(new ServerAdded(server), cancellationToken);
+        return server;
+    }
+
+    public async Task<bool> RemoveServerAsync(IGameServer server, CancellationToken cancellationToken)
+    {
+        var target = Own(server);
+        if (target == services.Servers.Default) throw new InvalidOperationException("the default server cannot be removed");
+        if (target.Removed.IsCancellationRequested) return true;
+        if (await services.Switcher.EmptyAsync(target, services.Servers.All, cancellationToken) > 0) return false;
+        services.Servers.Remove(target);
+        LogRemoved(logger, target);
+        await services.Events.PublishAsync(new ServerRemoved(target), cancellationToken);
+        return true;
+    }
+
+    public Task<GroupMoveResult> MoveGroupAsync(IEnumerable<IPlayer> players, IGameServer target, CancellationToken cancellationToken) =>
+        services.Switcher.MoveGroupAsync([.. players.Cast<Player>()], Own(target), null, cancellationToken);
+
+    public Task<GroupMoveResult> MoveGroupAsync(IEnumerable<IPlayer> players, IReservation reservation, CancellationToken cancellationToken) =>
+        reservation is Reservation reserved ? services.Switcher.MoveGroupAsync([.. players.Cast<Player>()], Own(reserved.Target), reserved, cancellationToken)
+        : throw new ArgumentException("not a reservation of this network", nameof(reservation));
+
+    private static GameServer Own(IGameServer server) => server as GameServer ?? throw new ArgumentException("not a server of this network", nameof(server));
+
+    public IDisposable Subscribe<TEvent>(Func<TEvent, CancellationToken, ValueTask> handler) where TEvent : NetworkEvent => Keep(() => services.Events.Subscribe(name, handler));
+    public IDisposable AddPermissionSource(Func<IPlayer, string, bool?> source) => Keep(() => services.Permissions.Add(name, source));
+    public void RegisterCommand(string command, string description, Func<CommandCall, CancellationToken, ValueTask> handler, string? permission) =>
+        Keep(() => services.Commands.Register(name, command, description, permission, handler));
+
+    // ---- taking it back ----
+
+    private IDisposable Keep(Func<IDisposable> start)
+    {
+        lock (_lock)
+        {
+            if (_undo is null) throw new InvalidOperationException($"{name} has been stopped");
+            var started = start();
+            _undo.Add(started);
+            return started;
+        }
+    }
+
+    public void Dispose()
+    {
+        lock (_lock)
+        {
+            foreach (var started in _undo ?? []) started.Dispose();
+            _undo = null;
+        }
+    }
+
+    [LoggerMessage(LogLevel.Warning, "{File} has '{Setting}', which is not a setting of this plugin")]
+    private static partial void LogUnknown(ILogger logger, string file, string setting);
+    [LoggerMessage(LogLevel.Information, "added {Server} at {Address}")]
+    private static partial void LogAdded(ILogger logger, GameServer server, IPEndPoint address);
+    [LoggerMessage(LogLevel.Information, "removed {Server}")]
+    private static partial void LogRemoved(ILogger logger, GameServer server);
+}
+
+/// <summary>The parts of a network that plugins reach through their context.</summary>
+internal sealed record NetworkServices(NetworkConfig Config, ServerRegistry Servers, Switcher Switcher, Roster Roster, Listing Listing, EventBus Events, Permissions Permissions, Commands Commands);

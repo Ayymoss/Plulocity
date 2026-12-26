@@ -7,7 +7,7 @@
   <ItemGroup>
     <ProjectReference Include="../Plulocity.Core/Plulocity.Core.csproj" />
     <ProjectReference Include="../Plulocity.Games/Plulocity.Games.csproj" />
-    <Content Include="proxy.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="proxy.json;networks/**/*.json;shared/**/*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <!-- The compiler's code generators, for plugins in source. -->
   <Target Name="AddGenerators" AfterTargets="ResolveTargetingPackAssets" BeforeTargets="AssignTargetPaths">

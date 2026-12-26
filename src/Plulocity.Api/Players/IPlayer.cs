@@ -28,7 +28,7 @@ public interface IPlayer
     bool IsConnected { get; }
 
     /// <summary>
-    /// Whether they may do something. Plugins decide, see <see cref="IProxy.AddPermissionSource"/>.
+    /// Whether they may do something. Plugins decide, see <see cref="INetwork.AddPermissionSource"/>.
     /// </summary>
     /// <param name="permission">A name such as <c>myplugin.kick</c>.</param>
     /// <param name="otherwise">The answer if no plugin has one.</param>
