@@ -2,7 +2,7 @@ namespace Plulocity.Core.Servers;
 
 /// <summary>
 /// Whether a server is running, judged by its agent. A refused connection means the process
-/// is gone. Silence may just be a map loading, so that gets longer.
+/// is gone. One that loads a map says so, so silence means that the game hangs.
 /// </summary>
 /// <param name="starting">True for a server that may not be up yet. It counts as down until it answers.</param>
 internal sealed class ServerHealth(TimeProvider time, bool starting)

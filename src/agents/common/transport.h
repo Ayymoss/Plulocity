@@ -2,6 +2,7 @@
 // A request is "<secret> <command> <arg> <length>\n" plus <length> payload bytes; the reply is
 // "ok|err <length> <text>\n" plus payload.
 #pragma once
+#include <atomic>
 #include <condition_variable>
 #include <thread>
 
@@ -10,6 +11,26 @@
 namespace {
 
 constexpr std::uint32_t max_payload = 1 << 20;
+
+// ---- loading a map ----
+
+// The engine does nothing else meanwhile, for 20 seconds or more, and everyone stays on. The proxy has to know, or it
+// would take the silence for a server that hangs, and move them all away.
+std::atomic<std::int32_t> last_frame_id;
+std::atomic<std::uint32_t> last_frame;
+std::atomic<bool> ended_match;  // what comes after one is a map, but the engine may be slow to say so
+
+void saw_frame(bool match_over) {
+    last_frame_id = engine::running() ? engine::server_id() : 0;
+    ended_match = match_over;
+    last_frame = milliseconds();
+}
+
+bool is_loading() {
+    constexpr std::uint32_t busy = 500, longest = 90000;  // one that takes longer hangs
+    const std::uint32_t silent = milliseconds() - last_frame;
+    return last_frame && silent > busy && silent < longest && (ended_match || !engine::running() || engine::server_id() != last_frame_id);
+}
 
 // ---- main thread handoff ----
 
@@ -21,8 +42,11 @@ reply job_reply;
 reply run_on_main_thread(const request& r) {
     std::unique_lock guard(job_lock);
     job = &r;
-    if (job_done.wait_for(guard, std::chrono::seconds(5), [] { return !job; })) return std::move(job_reply);
+    for (int waited = 0; waited < 50 && !is_loading(); ++waited)
+        if (job_done.wait_for(guard, std::chrono::milliseconds(100), [] { return !job; })) return std::move(job_reply);
+    if (!job) return std::move(job_reply);
     job = nullptr;
+    if (is_loading()) return fail("loading a map");
     return fail("server did not respond");
 }
 

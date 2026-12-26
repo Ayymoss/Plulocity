@@ -23,6 +23,7 @@ void __cdecl on_frame() {
         for (int i = 0; i < engine::max_clients(); ++i) watch_arrival(i);
         drop_no_shows();
     }
+    saw_frame(match_over);
 
     std::lock_guard guard(job_lock);
     if (!job) return;
