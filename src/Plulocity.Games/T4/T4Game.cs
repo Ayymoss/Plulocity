@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using Plulocity.Core.Games;
+using Plulocity.Games.Plutonium;
 using Plulocity.Games.Quake3;
 
 namespace Plulocity.Games.T4;
@@ -39,6 +40,9 @@ public abstract class T4Game : IGame
     // Signed, because that is how the engine stores and reports it.
     private static long? ReadId(ReadOnlySpan<byte> data, int at) =>
         data.Length >= at + 2 ? BinaryPrimitives.ReadInt16LittleEndian(data[at..]) : null;
+
+    // Whether it is played in rounds, and with aim assist, for the browser.
+    public IRegistration NewRegistration() => new PlutoniumRegistration(e => $"\\rounds\\{(e.Mode == "zom" ? 1 : 0)}\\aimassist\\1");
 
     public IProgress FollowProgress() => new T4Progress();
 

@@ -14,7 +14,7 @@ namespace Plulocity.Core.Networking;
 /// upstream socket, so a backend tells clients apart by source port.
 /// </summary>
 internal sealed partial class Relay(
-    IGame game, ListedServer listed, PublicAnswers answers, RememberedEnvelopes remembered, NetworkConfig config, ServerRegistry servers, NetworkStatus status, PacketCapture capture, EventBus events, ILogger<Relay> log) : BackgroundService
+    IGame game, OnlineServer online, PublicAnswers answers, RememberedEnvelopes remembered, NetworkConfig config, ServerRegistry servers, NetworkStatus status, PacketCapture capture, EventBus events, ILogger<Relay> log) : BackgroundService
 {
     private const int MaxDatagram = 65535;
     private static readonly TimeSpan QueryTimeout = TimeSpan.FromSeconds(15), PlayerTimeout = TimeSpan.FromSeconds(90);
@@ -57,8 +57,8 @@ internal sealed partial class Relay(
     {
         _strangers = new(Close);
         LogListening(config.Listen, servers.Default);
-        if (listed.IsUsed) remembered.Load();
-        await Together.RunAsync(ReceiveAsync(stoppingToken), SweepAsync(stoppingToken), listed.IsUsed ? RememberAsync(stoppingToken) : Task.CompletedTask);
+        if (online.IsUsed) remembered.Load();
+        await Together.RunAsync(ReceiveAsync(stoppingToken), SweepAsync(stoppingToken), online.IsUsed ? RememberAsync(stoppingToken) : Task.CompletedTask);
     }
 
     // Often, because the proxy may not get to say goodbye.
@@ -112,10 +112,10 @@ internal sealed partial class Relay(
         }
         _sessions.TryGetValue(from, out var session);
         IEnvelope? envelope = null;
-        if (listed.IsUsed)
+        if (online.IsUsed)
         {
             envelope = session?.Envelope ?? remembered.Find(from) ?? game.NewEnvelope()!;
-            var opened = envelope.FromClient(packet.Span, listed.Sessions);
+            var opened = envelope.FromClient(packet.Span, online.Sessions);
             if (opened.Kind is EnvelopeKind.Start or EnvelopeKind.Greeting or EnvelopeKind.UnknownSession && MayPass(session, from)) await GreetAsync(from, session, envelope, opened.Kind, packet, ct);
             if (opened.Kind != EnvelopeKind.Packet) return;
             packet = packet[opened.Content];
@@ -164,7 +164,7 @@ internal sealed partial class Relay(
         return false;
     }
 
-    /// <summary>Passes a client's greeting on to the listed server.</summary>
+    /// <summary>Passes a client's greeting on to the online server.</summary>
     private async ValueTask GreetAsync(SocketAddress from, Session? session, IEnvelope envelope, EnvelopeKind kind, ReadOnlyMemory<byte> packet, CancellationToken ct)
     {
         if (kind == EnvelopeKind.Start)
@@ -186,7 +186,7 @@ internal sealed partial class Relay(
             _looked = Stopwatch.GetTimestamp();
             LogUnknownSession(session.Id, session.Client);
         }
-        try { session.Upstream.SendTo(packet.Span, SocketFlags.None, listed.Address); }
+        try { session.Upstream.SendTo(packet.Span, SocketFlags.None, online.Address); }
         catch (SocketException e) { LogGreetingFailed(session.Id, e.SocketErrorCode); }
         catch (ObjectDisposedException) { } // as above
     }
@@ -206,10 +206,10 @@ internal sealed partial class Relay(
             try
             {
                 var length = await session.Upstream.ReceiveFromAsync(buffer, SocketFlags.None, from, ct);
-                if (listed.IsUsed && from.Equals(listed.Address))
+                if (online.IsUsed && from.Equals(online.Address))
                 {
                     session.FromServer(ServerPacketKind.Other, buffer.AsSpan(0, length));
-                    if (session.Envelope?.FromListedServer(buffer.AsSpan(0, length)) == true) Send(status.Rewrite(buffer.AsMemory(0, length)).Span, session.ClientAddress);
+                    if (session.Envelope?.FromOnlineServer(buffer.AsSpan(0, length)) == true) Send(status.Rewrite(buffer.AsMemory(0, length)).Span, session.ClientAddress);
                     continue;
                 }
                 // Drop anything not from the current backend: strays from the previous
@@ -442,9 +442,9 @@ internal sealed partial class Relay(
     private partial void LogReceiveFailed(SocketError error);
     [LoggerMessage(LogLevel.Warning, "#{Session} forwarding for {Server} failed: {Error}")]
     private partial void LogForwardFailed(int session, GameServer server, SocketError error);
-    [LoggerMessage(LogLevel.Information, "#{Session} {Client} looked up a session that the listed server no longer has")]
+    [LoggerMessage(LogLevel.Information, "#{Session} {Client} looked up a session that the online server no longer has")]
     private partial void LogUnknownSession(int session, IPEndPoint client);
-    [LoggerMessage(LogLevel.Warning, "#{Session} greeting the listed server failed: {Error}")]
+    [LoggerMessage(LogLevel.Warning, "#{Session} greeting the online server failed: {Error}")]
     private partial void LogGreetingFailed(int session, SocketError error);
     [LoggerMessage(LogLevel.Error, "#{Session} forwarding from {Server} failed")]
     private partial void LogForwardFaulted(Exception exception, int session, GameServer server);

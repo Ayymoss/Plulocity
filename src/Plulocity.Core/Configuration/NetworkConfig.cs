@@ -30,13 +30,7 @@ internal sealed partial record NetworkConfig
     /// <summary>The public address.</summary>
     public required IPEndPoint Listen { get; init; }
 
-    /// <summary>
-    /// The server whose entry in the game's server list stands for the network, for games that need one. Not one of
-    /// the servers: nobody plays on it.
-    /// </summary>
-    public ServerConfig? ListedServer { get; init; }
-
-    /// <summary>Put the network on the game's server list, for games where the proxy can do that.</summary>
+    /// <summary>Put the network on the game's server list. If that takes a key, it is in the environment: see <see cref="KeyVariable"/>.</summary>
     public bool Announce { get; init; }
 
     /// <summary>The server new players start on. Not needed if there is only one.</summary>
@@ -58,9 +52,15 @@ internal sealed partial record NetworkConfig
     /// <summary>File to record raw packets to, to find faults. Contains login material.</summary>
     public string? Capture { get; init; }
 
+    /// <summary>The one that players' games greet, in games where they do that. It is the default server.</summary>
+    [JsonIgnore]
+    public ServerConfig? OnlineServer => Adapter.ClientsGreet ? Servers[DefaultServer] : null;
+
     public string PublicName => Name ?? Id;
     public string DefaultServer => Default ?? Servers.Keys.First();
     public string PasswordVariable => "PLULOCITY_ADMIN_PASSWORD_" + Id.ToUpperInvariant().Replace('-', '_');
+    /// <summary>Where the key for the game's server list is, if it asks for one.</summary>
+    public string KeyVariable => "PLULOCITY_LISTING_KEY_" + Id.ToUpperInvariant().Replace('-', '_');
     public string AdminLog => Path.Combine(Directory, "admin", "games_mp.log");
     public string StatePath(string file) => Path.Combine(Directory, "state", file);
 
@@ -103,12 +103,10 @@ internal sealed partial record NetworkConfig
         if (Default is null && Servers.Count > 1) return "it has several servers, so 'default' has to say where players start";
         if (!Servers.ContainsKey(DefaultServer)) return $"default server '{Default}' is not in servers";
         if (Rescue.FirstOrDefault(n => !Servers.ContainsKey(n)) is { } unknown) return $"rescue server '{unknown}' is not in servers";
-        if (Servers.Values.Concat(ListedServer is null ? [] : [ListedServer]).SelectMany(s => new[] { ("game", s.Game), ("agent", s.Agent) }).GroupBy(a => a).FirstOrDefault(g => g.Count() > 1) is { } twice)
+        if (Servers.Values.SelectMany(s => new[] { ("game", s.Game), ("agent", s.Agent) }).GroupBy(a => a).FirstOrDefault(g => g.Count() > 1) is { } twice)
             return $"two of its servers have {twice.Key.Item2} as '{twice.Key.Item1}'";
         if (Name is not null && (Name.Length is 0 or > LongestName || Name.Any(c => char.IsControl(c) || c is '\\' or '"' or > 'ÿ'))) return $"'name' is 1 to {LongestName} characters, without quotes and backslashes";
-        if (Announce && Adapter.Announcement is null) return $"{Adapter.Name} is not announced by the proxy, so 'announce' does nothing for it";
-        if (ListedServer is not null && Adapter.ListedServer == ListedServerUse.None) return $"{Adapter.Name} has no use for a listedServer";
-        if (ListedServer is null && Adapter.ListedServer == ListedServerUse.Greets) return $"{Adapter.Name} needs a listedServer, which players' games greet before they play";
+        if (Announce && Adapter.Announcement is null && Adapter.NewRegistration() is null) return $"{Adapter.Name} is put on its server list by the default server, which has the key, so 'announce' does nothing for it";
         return null;
     }
 
@@ -136,7 +134,7 @@ internal sealed partial record NetworkConfig
     }
 
     private IEnumerable<IPEndPoint> Listeners => AdminView is null ? [Listen] : [Listen, AdminView];
-    private IEnumerable<string> Backends => Servers.Values.Concat(ListedServer is null ? [] : [ListedServer]).SelectMany(s => new[] { $"{s.Game}", $"{s.Agent} (agent)" });
+    private IEnumerable<string> Backends => Servers.Values.SelectMany(s => new[] { $"{s.Game}", $"{s.Agent} (agent)" });
     private static bool IsAny(IPEndPoint address) => address.Address.Equals(IPAddress.Any) || address.Address.Equals(IPAddress.IPv6Any);
 
     [GeneratedRegex("^[a-z0-9-]{1,32}$")]

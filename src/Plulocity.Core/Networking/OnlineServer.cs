@@ -5,26 +5,25 @@ using Microsoft.Extensions.Logging;
 namespace Plulocity.Core.Networking;
 
 /// <summary>
-/// The listed server, for games whose clients greet it before playing. It never has players
-/// of its own. Without one, or with a game that needs none, this does nothing.
+/// The online server, for games whose clients greet it before playing. It is also one of those they play on, but for that it
+/// has another way in: see <see cref="GameServer.Address"/>. With other games, this does nothing.
 /// </summary>
-internal sealed partial class ListedServer(IGame game, NetworkConfig config, string secret, ILogger<ListedServer> log) : BackgroundService
+internal sealed partial class OnlineServer(NetworkConfig config, string secret, ILogger<OnlineServer> log) : BackgroundService
 {
     // It starts a new session now and then, and clients may be halfway through greeting the last one.
     private const int Remembered = 4;
     private volatile IReadOnlyList<byte[]> _sessions = [];
 
-    private ServerConfig? Greeted => game.ListedServer == ListedServerUse.Greets ? config.ListedServer : null;
-    public bool IsUsed => Greeted is not null;
+    public bool IsUsed => config.OnlineServer is not null;
 
-    public SocketAddress Address { get; } = ((game.ListedServer == ListedServerUse.Greets ? config.ListedServer : null)?.Game ?? new IPEndPoint(IPAddress.None, 0)).Serialize();
+    public SocketAddress Address { get; } = (config.OnlineServer?.Game ?? new IPEndPoint(IPAddress.None, 0)).Serialize();
 
     /// <summary>The latest last.</summary>
     public IReadOnlyList<byte[]> Sessions => _sessions;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (Greeted is not { } server) return;
+        if (config.OnlineServer is not { } server) return;
         var agent = new AgentClient(server.Agent, secret);
         string? problem = null;
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
@@ -40,6 +39,6 @@ internal sealed partial class ListedServer(IGame game, NetworkConfig config, str
         while (await timer.WaitForNextTickAsync(stoppingToken));
     }
 
-    [LoggerMessage(LogLevel.Warning, "nobody new can join, because the listed server does not answer: {Reason}")]
+    [LoggerMessage(LogLevel.Warning, "nobody new can join, because the default server, which their games greet first, does not answer: {Reason}")]
     private partial void LogFailed(string reason);
 }

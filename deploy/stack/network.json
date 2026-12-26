@@ -2,7 +2,7 @@
   "name": "Plulocity Network",
   "game": "t4mp",
   "listen": "0.0.0.0:28950",
-  "listedServer": { "game": "127.0.0.1:28950", "agent": "127.0.0.1:28974" },
+  "announce": true,
   "default": "alpha",
   "adminView": "172.31.0.1:28952",
   "servers": {

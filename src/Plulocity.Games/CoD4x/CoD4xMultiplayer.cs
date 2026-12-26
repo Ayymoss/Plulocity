@@ -15,7 +15,7 @@ public sealed class CoD4xMultiplayer : IGame
 
     // The game's browser leaves out any server that says more.
     public int ListedSlots => 64;
-    public ListedServerUse ListedServer => ListedServerUse.None; // it has one, but that only announces
+    public IRegistration NewRegistration() => new CoD4xRegistration();
 
     public IAdminProtocol Admin { get; } = new CoD4xAdmin();
     public IStatusProtocol Status { get; } = new CoD4xStatus();

@@ -5,7 +5,7 @@ using Plulocity.Games.Quake3;
 namespace Plulocity.Games.T5;
 
 /// <summary>
-/// DemonWare's connection to the listed server. After its handshake every packet has a header,
+/// DemonWare's connection to the online server. After its handshake every packet has a header,
 /// and its body is XORed with that server's session id.
 /// </summary>
 /// <remarks>
@@ -91,7 +91,7 @@ internal sealed class T5Envelope : IEnvelope
 
     private Opened Unwrap(Span<byte> packet)
     {
-        // Only they and the listed server know it, so nobody can send in their name.
+        // Only they and the online server know it, so nobody can send in their name.
         var tag = BinaryPrimitives.ReadUInt64LittleEndian(packet[6..]);
         if (_hasTag && tag != _tag) return default;
         int length = BinaryPrimitives.ReadUInt16LittleEndian(packet[14..]), padded = Pad(length);
@@ -104,7 +104,7 @@ internal sealed class T5Envelope : IEnvelope
         return new(EnvelopeKind.Packet, Header..(Header + length + rest.Length));
     }
 
-    public bool FromListedServer(ReadOnlySpan<byte> packet)
+    public bool FromOnlineServer(ReadOnlySpan<byte> packet)
     {
         if (OutOfBand.Is(packet, out _)) return true;
         if (packet.Length < 4) return false;

@@ -21,18 +21,17 @@ services:
     volumes: ["/opt/game-files/T5ServerFiles:/home/plutainer/gamefiles:ro", "./bravo:/home/plutainer/app"]
     environment: { PLUTAINER_GAME: t5mp, PLUTAINER_CONFIG_FILE: dedicated.cfg, PLUTAINER_EXTRA_ARGS: "-lan", PLUTAINER_PORT: "29562", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "29572", PLULOCITY_SERVER_NUMBER: "2", PLUTAINER_RCON_WHITELIST: "172.16.245.110", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
 
-  # A normal, listed server, to see what real clients send: T5 clients can only connect to
-  # servers Plutonium knows. Needs a real key, so it only starts when asked for by name.
-  # Start it with ./start-listed-server, which checks that clients will find it.
+  # What a network's default server is: logged in to the online service, so without -lan. Needs a real key, so it only
+  # starts when asked for by name. network.json has it as alpha.
   online:
     <<: *t5
     profiles: [online]
     container_name: plut5-online
     # Its own address, so that nothing else's traffic can take its port.
     networks: { default: { ipv4_address: 172.16.245.100 } }
-    ports: ["${LAN_ADDRESS:-127.0.0.1}:28955:28955/udp", "127.0.0.1:29573:29573/tcp"]
+    ports: ["${LAN_ADDRESS:-127.0.0.1}:28955:28955/udp", "127.0.0.1:29573:29573/tcp", "127.0.0.1:29573:29573/udp"]
     volumes: ["/opt/game-files/T5ServerFiles:/home/plutainer/gamefiles:ro", "./online:/home/plutainer/app"]
-    environment: { PLUTAINER_GAME: t5mp, PLUTAINER_CONFIG_FILE: dedicated.cfg, PLUTAINER_PORT: "28955", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: "${PLUTONIUM_T5_MP:-missing}", PLULOCITY_AGENT_PORT: "29573", PLULOCITY_SERVER_NUMBER: "3", PLULOCITY_LISTING: "1", PLULOCITY_LISTING_DEBUG_FILE: "${LISTING_DEBUG_FILE:-}", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
+    environment: { PLUTAINER_GAME: t5mp, PLUTAINER_CONFIG_FILE: dedicated.cfg, PLUTAINER_PORT: "28955", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: "${PLUTONIUM_T5_MP:-missing}", PLULOCITY_AGENT_PORT: "29573", PLULOCITY_SERVER_NUMBER: "3", PLULOCITY_LISTING_DEBUG_FILE: "${LISTING_DEBUG_FILE:-}", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
 
   # Give it a build of the proxy in ./proxy.
   proxy:

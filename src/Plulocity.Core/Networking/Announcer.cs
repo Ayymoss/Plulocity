@@ -12,8 +12,7 @@ internal sealed partial class Announcer(IGame game, NetworkConfig config, Relay 
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (!config.Announce) return;
-        var announcement = game.Announcement!;
+        if (!config.Announce || game.Announcement is not { } announcement) return;
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10), MaxResponseContentBufferSize = 16 << 20 };
         var introduction = announcement.Introduce(config.Listen.Port);
         IReadOnlyCollection<IPEndPoint> others = [];

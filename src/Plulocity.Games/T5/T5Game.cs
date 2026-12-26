@@ -6,7 +6,7 @@ namespace Plulocity.Games.T5;
 
 /// <summary>What Black Ops multiplayer and zombies share, which is nearly everything: they are two builds of one engine.</summary>
 /// <remarks>
-/// Multiplayer clients only connect to a listed server, so that is what a network needs one for. The servers
+/// Multiplayer clients only connect to a online server, so that is what a network needs one for. The servers
 /// people play on run with <c>-lan</c> and are not listed.
 /// </remarks>
 public abstract class T5Game : IGame
@@ -17,7 +17,8 @@ public abstract class T5Game : IGame
     public abstract string Id { get; }
     public abstract string Name { get; }
     public abstract int ListedSlots { get; }
-    public virtual ListedServerUse ListedServer => ListedServerUse.Greets;
+    public virtual bool ClientsGreet => true;
+    public virtual IRegistration? NewRegistration() => null;
     public abstract IAdminProtocol Admin { get; }
     public IStatusProtocol Status { get; } = new T5Status();
 

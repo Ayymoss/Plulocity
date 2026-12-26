@@ -9,7 +9,7 @@ namespace Plulocity.Core.Networking;
 /// Answers server browsers from memory. They need no session, and however many ask, the servers
 /// are only asked once a second.
 /// </summary>
-internal sealed class PublicAnswers(IGame game, ListedServer listed, ServerRegistry servers, NetworkStatus status) : BackgroundService
+internal sealed class PublicAnswers(IGame game, OnlineServer online, ServerRegistry servers, NetworkStatus status) : BackgroundService
 {
     private static readonly TimeSpan Lifetime = TimeSpan.FromSeconds(5);
 
@@ -29,7 +29,7 @@ internal sealed class PublicAnswers(IGame game, ListedServer listed, ServerRegis
         do
         {
             // Always the same server, or the map in the list would change whenever one fills up.
-            var target = listed.IsUsed ? (IPEndPoint)new IPEndPoint(IPAddress.Any, 0).Create(listed.Address) : (servers.Default.IsOnline ? servers.Default : servers.Entry).EndPoint;
+            var target = online.IsUsed ? (IPEndPoint)new IPEndPoint(IPAddress.Any, 0).Create(online.Address) : (servers.Default.IsOnline ? servers.Default : servers.Entry).EndPoint;
             var news = await Task.WhenAll(game.Status.PublicQueries.Select(async q => (Query: q, Answer: await AskAsync(q, target, stoppingToken))));
             var answers = _answers.Where(a => !IsOld(a.Value)).ToDictionary();
             foreach (var (query, answer) in news) if (answer is not null) answers[query] = answer;
@@ -57,6 +57,9 @@ internal sealed class PublicAnswers(IGame game, ListedServer listed, ServerRegis
         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return null; }
         catch (SocketException) { return null; }
     }
+
+    /// <summary>The latest answer to one of the game's public queries, in two parts: see <see cref="Answer"/>. Null if it is too old.</summary>
+    public (byte[] Before, byte[]? After)? Find(string query) => _answers.TryGetValue(query, out var known) && !IsOld(known) ? (known.Before, known.After) : null;
 
     /// <summary>
     /// True if the packet is a query that needs nothing more done. The answer is empty if they ask

@@ -13,7 +13,7 @@ internal sealed class T5Status() : OutOfBandStatus("getinfo")
 {
     private const string Header = "infoResponse\n";
 
-    // What the listed server tells the game's own browser: this, its session id, then its settings. No players.
+    // What the online server tells the game's own browser: this, its session id, then its settings. No players.
     private const byte BrowserAnswer = 3;
     private const int BrowserHeader = 1 + 8;
 

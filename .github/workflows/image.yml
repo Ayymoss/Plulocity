@@ -43,6 +43,9 @@ jobs:
       - name: Test networks
         run: python3 tests/integration/test_networks.py
 
+      - name: Test getting into server lists
+        run: python3 tests/integration/test_registration.py
+
       - uses: docker/setup-buildx-action@v3
 
       - uses: docker/login-action@v3

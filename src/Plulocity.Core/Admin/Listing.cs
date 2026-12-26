@@ -7,33 +7,66 @@ using Plulocity.Api.Servers;
 namespace Plulocity.Core.Admin;
 
 /// <summary>
-/// Keeps the listed server supplied with the network's server list entry. The counts are the real
-/// players and slots; only the map and mode text can be chosen. If this stops, the listed server
-/// goes back to reporting only itself.
+/// Puts the whole network into the game's server list. The proxy registers it itself, or tells the online server, for a
+/// game that cannot do without one, what to report in place of its own figures. Only ever real ones: players the proxy
+/// knows, never emulated ones, and slots of servers that run.
 /// </summary>
-internal sealed partial class Listing(IGame game, NetworkConfig config, ServerRegistry servers, Roster roster, string secret, ILogger<Listing> log) : BackgroundService, IListing
+internal sealed partial class Listing(IGame game, NetworkConfig config, ServerRegistry servers, Roster roster, PublicAnswers answers, string secret, ILogger<Listing> log) : BackgroundService, IListing
 {
     private const int MaxText = 64;
+    private const string NoneUp = "none of its servers is up";
     private volatile string? _map, _mode;
 
     public string? Map { get => _map; set => _map = Check(value); }
     public string? Mode { get => _mode; set => _mode = Check(value); }
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
+        config.OnlineServer is { } online ? TellAsync(new(online.Agent, secret), stoppingToken)
+        : config.Announce && game.NewRegistration() is { } registration ? RegisterAsync(registration, stoppingToken)
+        : Task.CompletedTask;
+
+    private ListEntry Entry
     {
-        if (config.ListedServer is not { } listed) return;
-        var agent = new AgentClient(listed.Agent, secret);
-        string? problem = null;
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
-        while (await timer.WaitForNextTickAsync(stoppingToken))
+        get
         {
             var slots = servers.All.Where(s => s.TakesPlayers).Sum(s => s.Slots);
-            var text = new StringBuilder().Append(Map ?? servers.Default.Map).Append('\n').Append(Mode ?? servers.Default.Mode).Append('\n');
             Player[] players = [.. roster.Players.Where(p => !p.IsEmulated).DistinctBy(p => p.Id)];
-            foreach (var player in players.Take(NetworkStatus.CountToList(players.Length, slots, game.ListedSlots)))
-                text.Append(CultureInfo.InvariantCulture, $"{player.Id} {player.Ping} {player.Name}\n");
+            return new(config.Listen, Map ?? servers.Default.Map, Mode ?? servers.Default.Mode, servers.Default.More, Math.Min(slots, game.ListedSlots),
+                [.. players.Take(NetworkStatus.CountToList(players.Length, slots, game.ListedSlots)).Select(p => new ListedPlayer(p.Id, p.Ping, p.Name))], answers.Find);
+        }
+    }
 
-            var reply = await agent.SendAsync("listing", stoppingToken, Math.Min(slots, game.ListedSlots).ToString(CultureInfo.InvariantCulture), Encoding.Latin1.GetBytes(text.ToString()));
+    private async Task RegisterAsync(IRegistration registration, CancellationToken ct)
+    {
+        if (Environment.GetEnvironmentVariable(config.KeyVariable) is not { Length: > 0 } key)
+        {
+            LogNoKey(registration.Key, config.KeyVariable);
+            return;
+        }
+        string? said = NoneUp; // at first that is normal
+        while (true)
+        {
+            // One whose servers are all down, or have yet to say how many slots they have, is not there to be joined.
+            var result = Entry is { Slots: > 0 } entry ? await registration.RegisterAsync(entry, key, ct) : new(NoneUp, TimeSpan.FromSeconds(1));
+            if (result.Problem != said)
+            {
+                if (result.Problem is null) LogListed(); else LogNotListed(result.Problem);
+                said = result.Problem;
+            }
+            await Task.Delay(result.Again, ct);
+        }
+    }
+
+    private async Task TellAsync(AgentClient agent, CancellationToken ct)
+    {
+        string? problem = null;
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
+        while (await timer.WaitForNextTickAsync(ct))
+        {
+            var entry = Entry;
+            var text = new StringBuilder().Append(entry.Map).Append('\n').Append(entry.Mode).Append('\n');
+            foreach (var player in entry.Players) text.Append(CultureInfo.InvariantCulture, $"{player.Id} {player.Ping} {player.Name}\n");
+            var reply = await agent.SendAsync("listing", ct, entry.Slots.ToString(CultureInfo.InvariantCulture), Encoding.Latin1.GetBytes(text.ToString()));
             var failure = reply is AgentError error ? error.Reason : null;
             if (failure is not null && failure != problem) LogFailed(failure);
             problem = failure;
@@ -46,4 +79,10 @@ internal sealed partial class Listing(IGame game, NetworkConfig config, ServerRe
 
     [LoggerMessage(LogLevel.Warning, "the listing is not being updated: {Reason}")]
     private partial void LogFailed(string reason);
+    [LoggerMessage(LogLevel.Information, "the network is in the game's server list")]
+    private partial void LogListed();
+    [LoggerMessage(LogLevel.Warning, "the network is not in the game's server list: {Reason}")]
+    private partial void LogNotListed(string reason);
+    [LoggerMessage(LogLevel.Warning, "the network is not in the game's server list: that takes a {Key}, in the proxy's environment as {Variable}")]
+    private partial void LogNoKey(string key, string variable);
 }

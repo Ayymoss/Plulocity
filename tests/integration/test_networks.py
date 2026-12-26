@@ -21,7 +21,7 @@ def files(proxy, P):
     wrong = {}
     bad("nodefault", "'default' has to say", {"a": s[2], "b": s[3]}); bad("typo", "there is no setting 'defualt'", defualt="a"); bad("nogame", "there is no game 't9'", game="t9"); bad("elsewhere", "default server 'x' is not", default="x")
     bad("rescuer", "rescue server 'x' is not", rescue=["x"]); bad("noserver", "it has no servers", {}); bad("Upper", "small letters"); bad("twice", "two of its servers", {"a": s[2], "b": s[2]}, default="a")
-    bad("cod", "(CoD4x) has no use for a listedServer", game="cod4x", listedServer=s[3].config); bad("announcer", "is not announced by the proxy", announce=True); bad("bo", "needs a listedServer", {"a": s[2], "b": s[3]}, game="t5mp", default="a"); bad("longname", "'name' is 1 to 64", name="x" * 65)
+    bad("older", "there is no setting 'listedServer'", listedServer=s[3].config); bad("bo", "by the default server, which has the key", game="t5mp", announce=True); bad("longname", "'name' is 1 to 64", name="x" * 65)
     wrong["noserver"] = "it has no servers"; proxy.write("networks/half/network.json", {"game": "t4mp", "listen": f"127.0.0.1:{P + 4}"}); wrong["half"] = "it has to have 'servers'"; proxy.write("networks/noserver/network.json", {"game": "t4mp", "listen": f"127.0.0.1:{P + 4}", "servers": {}}); os.makedirs(proxy.path("networks/empty")); wrong["empty"] = "there is no network.json"
     bad("twin1", "twin2 also has port", {"a": s[4]}, port=P + 5); bad("twin2", "twin1 also has port", {"a": s[5]}, port=P + 5); bad("same1", "same2 also has the server at", {"a": s[6]}, port=P + 6); bad("same2", "same1 also has the server at", {"a": s[6]}, port=P + 7)
     proxy.start(); time.sleep(.5)
@@ -80,14 +80,13 @@ def isolation(proxy, P):
 
 def listing(proxy, P):
     """What browsers and lists are told."""
-    s = [Server(P + 10, 1, 40), Server(P + 12, 2, 40, map="mp_makin", mode="war")]; listed = Server(P + 14, 9); lone = Server(P + 16, 1, 30); same = [Server(P + 20 + 2 * i, n) for i, n in enumerate((3, 3, 4))]
-    proxy.network("big", P + 3, {"one": s[0], "two": s[1]}, default="two", listedServer=listed.config, name="The Big One"); proxy.network("lone", P + 4, {"it": lone}); proxy.network("same", P + 5, dict(zip("abc", same)), default="a"); proxy.start(); time.sleep(1.5)
+    s = [Server(P + 10, 1, 40), Server(P + 12, 2, 40, map="mp_makin", mode="war")]; lone = Server(P + 16, 1, 30); same = [Server(P + 20 + 2 * i, n) for i, n in enumerate((3, 3, 4))]
+    proxy.network("big", P + 3, {"one": s[0], "two": s[1]}, default="two", name="The Big One"); proxy.network("lone", P + 4, {"it": lone}); proxy.network("same", P + 5, dict(zip("abc", same)), default="a"); proxy.start(); time.sleep(1.5)
     info, who = query(P + 3); check(info["sv_hostname"] == "The Big One" and info["sv_maxclients"] == "64" and not who and info["mapname"] == "mp_makin", f"name, slots up to the most, and the default server's map: {info}")
     info, _ = query(P + 4); check(info["sv_hostname"] == "Server 1" and info["sv_maxclients"] == "30" and info["mapname"] == "mp_castle", "a server on its own speaks for itself")
-    check(until(lambda: listed.reported, 7) and listed.reported[0] == 64 and listed.reported[1][:2] == ["mp_makin", "war"], f"the listed server gets the same: {listed.reported}")
     everyone = [Player(f"P{i}", 100 + i, s[i % 2], P + 3) for i in range(72)]
-    check(until(lambda: len(query(P + 3)[1]) == 63, 6), f"72 on 80 slots: {len(query(P + 3)[1])} shown, so that people can still join"); reported = until(lambda: len([l for l in listed.reported[1][2:] if l]) == 63, 12); check(reported, f"in the list too: {len(listed.reported[1]) - 3}")
-    everyone += [Player(f"P{i}", 100 + i, s[i % 2], P + 3) for i in range(72, 80)]; check(until(lambda: len(query(P + 3)[1]) == 64, 6), "80 on: full"); check(until(lambda: len([l for l in listed.reported[1][2:] if l]) == 64, 12), f"in the list too: {len(listed.reported[1]) - 3}")
+    check(until(lambda: len(query(P + 3)[1]) == 63, 6), f"72 on 80 slots: {len(query(P + 3)[1])} shown, so that people can still join")
+    everyone += [Player(f"P{i}", 100 + i, s[i % 2], P + 3) for i in range(72, 80)]; check(until(lambda: len(query(P + 3)[1]) == 64, 6), "80 on: full")
     check(until(lambda: re.search(r"same .* b takes no players, because it has the same PLULOCITY_SERVER_NUMBER as a, 3", proxy.said), 5) and query(P + 5)[0]["sv_maxclients"] == "8", "two servers with the same number: the second is left out, and that is said")
     for p in everyone: p.leave()
 

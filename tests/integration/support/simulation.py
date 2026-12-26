@@ -38,8 +38,8 @@ def soon(work):
 
 class Server:
     """A game server with its agent. Without `queries`, as a game that does not say who is on."""
-    def __init__(self, port, number, slots=4, map="mp_castle", mode="dm", listed=False):
-        self.port, self.agent, self.number, self.slots, self.map, self.mode, self.listed = port, port + 1, number, slots, map, mode, listed
+    def __init__(self, port, number, slots=4, map="mp_castle", mode="dm"):
+        self.port, self.agent, self.number, self.slots, self.map, self.mode = port, port + 1, number, slots, map, mode
         self.stamp = int(time.time() * 1000); self.players, self.typed, self.told, self.asked, self.reported, self.up = {}, [], [], [], None, False; self.first, self.addressed = {}, {}; self.log = b"  0:01 J;1;0;Before\n"; self.start()
 
     @property
@@ -62,15 +62,18 @@ class Server:
         try: game.sendto(data, to)
         except OSError: pass  # stopped meanwhile
 
+    def answer_query(self, p): """For servers that say something of their own."""
+
     def play(self, game):
         while True:
             try: p, sender = game.recvfrom(65535)
             except ConnectionResetError: continue  # Windows says so when someone has gone
             except OSError: return
             if not p: continue  # stopping
-            if p.startswith(OOB + b"getstatus") or p.startswith(OOB + b"getinfo"):
+            if own := self.answer_query(p): self.send(game, own, sender)
+            elif p.startswith(OOB + b"getstatus") or p.startswith(OOB + b"getinfo"):
                 word = p[4:].split()[0]; text = b" ".join(p[4:].split()[1:]).decode()
-                people = [f'0 50 "{x["name"]}"' for x in self.players.values()]; info = rf"\sv_hostname\Server {self.number}\hostname\Server {self.number}\mapname\{self.map}\sv_maxclients\{self.slots}\challenge\{text}"
+                people = [f'0 50 "{x["name"]}"' for x in self.players.values()]; info = rf"\build\1154\sv_hostname\Server {self.number}\hostname\Server {self.number}\mapname\{self.map}\sv_maxclients\{self.slots}\challenge\{text}"
                 answer = f"infoResponse\n{info}\\clients\\{len(people)}" if word == b"getinfo" else "\n".join(["statusResponse", info, *people, ""])
                 game.sendto(OOB + answer.encode(), sender)
             elif p.startswith(OOB + b"connect "): self.send(game, OOB + b"connectResponse", sender)

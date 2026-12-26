@@ -20,8 +20,15 @@ public interface IGame
     /// <summary>How to get a network onto its server list, if the proxy can do that. Null if not.</summary>
     IAnnouncement? Announcement => null;
 
-    /// <summary>What a network of this game needs a listed server for.</summary>
-    ListedServerUse ListedServer => Announcement is null ? ListedServerUse.Reports : ListedServerUse.None;
+    /// <summary>The same, for a list that asks for a key. A new one for each network. Null if there is none.</summary>
+    IRegistration? NewRegistration() => null;
+
+    /// <summary>
+    /// Whether players' games first greet a server that is logged in to the game's online service, and wrap what they send
+    /// as they agreed: see <see cref="NewEnvelope"/>. The default server is that one then. It has the key and puts the
+    /// network into the list, and people play on it as on any other.
+    /// </summary>
+    bool ClientsGreet => false;
 
     /// <summary>
     /// True for a question from clients that the proxy answers itself, or ignores if the answer is empty, because a
@@ -49,7 +56,7 @@ public interface IGame
     /// <summary>Tells a client that the server no longer knows them.</summary>
     byte[] Disconnect();
 
-    /// <summary>A new client's connection to the listed server, or null if this game's clients need none.</summary>
+    /// <summary>A new client's connection to the online server, or null if this game's clients need none.</summary>
     IEnvelope? NewEnvelope() => null;
 
     /// <summary>One from before the proxy restarted. Null if the state makes no sense.</summary>
@@ -60,19 +67,6 @@ public interface IGame
 
     /// <summary>How admin tools expect this game's servers to talk.</summary>
     IAdminProtocol Admin { get; }
-}
-
-/// <summary>What the server is for that carries a network's entry in the server list.</summary>
-public enum ListedServerUse
-{
-    /// <summary>Nothing, or nothing the proxy has a part in.</summary>
-    None,
-
-    /// <summary>It reports the network in place of itself. A network can do without, and is then not listed.</summary>
-    Reports,
-
-    /// <summary>The same, and clients also greet it before they play, so there has to be one: see <see cref="IGame.NewEnvelope"/>.</summary>
-    Greets,
 }
 
 /// <summary>What a client's packet is for.</summary>

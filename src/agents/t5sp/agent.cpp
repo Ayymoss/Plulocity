@@ -1,2 +1,18 @@
-// Plulocity agent for Black Ops zombies servers: all it has is what multiplayer has, with its own engine.h.
-#include "../t5mp/agent.cpp"
+// Plulocity agent for Black Ops zombies servers.
+#include "console.h"
+#include "scripts.h"
+#include "startup.h"
+
+namespace {
+
+struct agent final : agent_base {
+    void on_startup(pluto::iinterface* i, pluto::game) override {
+        if (!start(i)) return;
+        offer_console();
+        offer_scripts();
+    }
+} instance;
+
+}  // namespace
+
+pluto::plugin& plulocity_agent() { return instance; }

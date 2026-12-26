@@ -4,7 +4,6 @@ STACK_OFFSET=700
 STACK_GATEWAY=172.16.246.1
 STACK_PROXY=10.10.1.22
 STACK_SERVERS="derriese nacht verruckt shinonuma"
-STACK_LISTED_SERVER=online
 STACK_ROTATIONS="map nazi_zombie_factory|map nazi_zombie_prototype|map nazi_zombie_asylum|map nazi_zombie_sumpf"
 STACK_CONFIG=server_zm.cfg
 IW4MADMIN=http://127.0.0.1:1628

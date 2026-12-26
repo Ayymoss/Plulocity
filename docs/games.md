@@ -6,8 +6,7 @@ Every server behind the proxy runs the **agent**, a library that the game loads.
 |---|---|
 | `PLULOCITY_AGENT_PORT` | Where the agent listens. Only the proxy may reach it |
 | `PLULOCITY_SECRET` | The same for the proxy and all its servers |
-| `PLULOCITY_SERVER_NUMBER` | 0 to 15, different for each server of a network. Not needed on a listed server |
-| `PLULOCITY_LISTING` | `1` on the listed server of a Plutonium game, and only there: it then reports the network rather than itself |
+| `PLULOCITY_SERVER_NUMBER` | 0 to 15, different for each server of a network |
 
 `game` in a network's `network.json` says which game it is.
 
@@ -37,9 +36,9 @@ Every server behind the proxy runs the **agent**, a library that the game loads.
 
 ## Plutonium: World at War, Black Ops, Black Ops II, Modern Warfare 3
 
-- **Only the listed server needs a real key.** The servers people play on get any text as their key, so they are not listed. A lone server that lists itself has its own key.
-- **To be in the server list**, start one more server with the key and the agent, on the same port number as `listen`, and name it as `listedServer`. Nobody plays on it. It also needs `PLULOCITY_LISTING` at `1`. The [quickstart](quickstart.md#4-get-into-the-server-list) has all of it.
-- **Black Ops multiplayer always needs the listed server**, also for a single server: players' games only talk to one that is in the list. The servers behind it run with `-lan`, and so do those of Black Ops zombies.
+- **Servers behind the proxy need no real key**, only some text in its place. The proxy has it: see [Listings](networks.md#listings).
+- **Black Ops multiplayer is the exception.** Players' games first contact a server that is logged in to the online service, so the network's default server has the key, and runs without `-lan` on the port number of `listen`. The proxy sends it players' packets by the agent's port, over UDP. The [quickstart](quickstart.md#black-ops-multiplayer) has what to set.
+- **Black Ops servers run with `-lan`** otherwise: all of them for zombies, and all but the default one for multiplayer.
 - **Black Ops and Black Ops II answer admin tools only at addresses they are told of.** See [Using IW4MAdmin](iw4madmin.md#what-each-way-needs).
 - World at War sometimes crashes while it starts, also without the agent. Have something start it again, as Plutainer and Docker do.
 - For zombies, see [Zombies and co-op](co-op.md).
@@ -51,6 +50,7 @@ Every server behind the proxy runs the **agent**, a library that the game loads.
 - CoD4x has [conditions for hosts](https://github.com/callofduty4x/CoD4x_Server#usage-conditions-for-server-hosters). They ask for the source of server plugins, and for content connected to the server when its developers request it. Plugins of the proxy do not run in CoD4x, so we do not think they are meant, but the wording is broad. Read it if you use closed ones.
 - Give each server its slots on the command line, `+set sv_maxclients 32`. CoD4x ignores the number in its settings file and has 16. Plutainer takes it from there for you.
 - The game's browser leaves out servers that state more than 64 slots, so that is the most the entry shows.
+- Servers behind the proxy get no `sv_authtoken`. The proxy has the token.
 - The server needs `steam_api.so` and `steamclient.so` next to it. Without them it does not know who players are, and the proxy cannot move them.
 - Its own bans go by address too. See [Using IW4MAdmin](iw4madmin.md).
 

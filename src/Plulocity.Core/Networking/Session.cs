@@ -58,7 +58,7 @@ internal sealed class Session(int id, SocketAddress client, Socket upstream, Gam
     /// <summary>Who this is, once a server has said.</summary>
     public Player? Player { get; set { field = value; becameKnown(this); } }
 
-    /// <summary>Their connection to the listed server, if the game has such a thing.</summary>
+    /// <summary>Their connection to the online server, if the game has such a thing.</summary>
     public IEnvelope? Envelope { get; set; } = envelope;
 
     /// <summary>How far the client and server have got, for a rescue.</summary>

@@ -1,6 +1,6 @@
 # The four World at War zombies maps behind a proxy, to try moving between them with a real
 # game. Placeholder keys, and only the proxy is reachable from the LAN, so they are never
-# listed, unless ./start-listing is run. deploy/test/zombies/push makes the folder this runs in.
+# listed. deploy/test/zombies/push makes the folder this runs in.
 name: plulocity-t4zm
 
 x-t4sp: &t4sp
@@ -35,16 +35,6 @@ services:
     ports: ["127.0.0.1:29664:29664/udp", "127.0.0.1:29674:29674/tcp"]
     volumes: ["/opt/game-files/T4ServerFiles:/home/plutainer/gamefiles:ro", "./shinonuma:/home/plutainer/app"]
     environment: { PLUTAINER_GAME: t4sp, PLUTAINER_CONFIG_FILE: server_zm.cfg, PLUTAINER_PORT: "29664", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "29674", PLULOCITY_SERVER_NUMBER: "5", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
-
-  # Carries the network's server list entry. Nobody plays here: it reports the port the proxy
-  # then listens on as its own. Needs a real key, so it only starts with ./start-listing.
-  online:
-    <<: *t4sp
-    profiles: [online]
-    container_name: plut4zm-online
-    ports: ["127.0.0.1:29673:29673/tcp"]
-    volumes: ["/opt/game-files/T4ServerFiles:/home/plutainer/gamefiles:ro", "./online:/home/plutainer/app"]
-    environment: { PLUTAINER_GAME: t4sp, PLUTAINER_CONFIG_FILE: server_zm.cfg, PLUTAINER_PORT: "28956", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: "${PLUTONIUM_T4_ZM:-missing}", PLULOCITY_AGENT_PORT: "29673", PLULOCITY_SERVER_NUMBER: "3", PLULOCITY_LISTING: "1", PLULOCITY_LISTING_DEBUG_FILE: "${LISTING_DEBUG_FILE:-}", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
 
   proxy:
     image: mcr.microsoft.com/dotnet/runtime:11.0

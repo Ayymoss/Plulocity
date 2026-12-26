@@ -1,6 +1,6 @@
 #!/bin/bash
-# Creates ../t5test, a copy on other ports for automated tests. They stand in for the listed
-# server themselves, so it needs no key and is never listed. Run in the folder of the original.
+# Creates ../t5test, a copy on other ports for automated tests. They stand in for what
+# alpha would do with a key, so it needs none and is never listed. Run in the folder of the original.
 set -euo pipefail
 there=../t5test; mkdir -p $there/config $there/proxy
 change() { sed 's/plut5-/plut5t-/g; s/plulocity-t5$/plulocity-t5test/; s/172\.16\.245/172.16.248/g; s/\b295\([67]\)/297\1/g; s/10\.10\.1\.22:28955/127.0.0.1:29755/; s/28955/29756/g; s/:1626:/:1627:/; s/2895\([78]\)/2975\1/g' "$1"; }

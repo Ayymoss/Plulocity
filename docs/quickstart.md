@@ -108,51 +108,37 @@ To see a rescue, run `docker compose kill bravo` while you are on it: you end up
 
 ## 4. Get into the server list
 
-So far the network is not in the game's server list, and needs no key: `not-listed` above is just any text. To be listed, World at War and the other Plutonium games need **a real key, on one more server that nobody plays on**, the listed server. It tells Plutonium about the network, and the proxy tells it what to say. The key never goes to the proxy, nor to `alpha` and `bravo`.
+So far the network is not in the game's server list, and nothing needs a key: `not-listed` above is just any text. The proxy puts the network in the list itself, as one entry with the players and slots of all its servers. **Give the key to the proxy.** The servers behind it never get one.
 
 Get a key from <https://platform.plutonium.pw/serverkeys> and add it to `.env`:
 
 ```
-PLUTO_SERVER_KEY=your key
+MAIN_KEY=your key
 ```
 
-Add the server to `docker-compose.yml`, under `services`:
+Pass it to the proxy in `docker-compose.yml`. The name ends with that of the network's folder, `main`, in capitals:
 
 ```yaml
-  listed:
-    image: ghcr.io/ayymoss/plutainer:latest
-    restart: unless-stopped
-    networks: { default: { ipv4_address: 10.77.0.10 } }
-    volumes: ["/path/to/T4ServerFiles:/home/plutainer/gamefiles:ro", "./servers/listed:/home/plutainer/app"]
     environment:
-      PLUTAINER_GAME: t4mp
-      PLUTAINER_CONFIG_FILE: server.cfg
-      PLUTAINER_PORT: "28960"   # the same as in "listen"
-      PLUTO_SERVER_KEY: ${PLUTO_SERVER_KEY:?}
       PLULOCITY_SECRET: ${PLULOCITY_SECRET:?}
-      PLULOCITY_AGENT_PORT: "28970"
-      PLULOCITY_LISTING: "1"    # report the network rather than itself
+      PLULOCITY_LISTING_KEY_MAIN: ${MAIN_KEY:?}
 ```
 
-Name it in `network.json`, after `"listen"`:
+Turn it on in `network.json`, after `"listen"`:
 
 ```json
-"listedServer": { "game": "10.77.0.10:28960", "agent": "10.77.0.10:28970" },
+"announce": true,
 ```
 
-And start it:
+And start the proxy again:
 
 ```bash
-sudo install -d -o 1000 -g 1000 servers/listed
-docker compose up -d listed
-docker compose restart proxy
+docker compose up -d --force-recreate proxy
 ```
 
-The list shows the listed server's own name. So once it has started, see to it that `servers/listed/configs/server.cfg` has a line `set sv_hostname "My Network"`, and only one, then `docker compose restart listed`.
+Within half a minute its log says `the network is in the game's server list`, or why it is not. The name in the list is the one you gave the key on Plutonium's site.
 
-Within a minute or so, its log says `listing for the whole network`, and the proxy's no longer warns about the listing.
-
-**It opens no port.** It only calls out, and Plutonium then lists your machine's address with the port it states. What answers there is the proxy, so the two port numbers have to be the same. If the machine has several public addresses, the one it calls out from has to be the one players can join.
+The list takes the address from where the proxy calls. If the machine has several public ones, that has to be the one players can join.
 
 Each network needs a key of its own. For games that are not on Plutonium, see [below](#keys-for-other-games).
 
@@ -162,7 +148,7 @@ Each network needs a key of its own. For games that are not on Plutonium, see [b
 |---|---|
 | Nothing of a server | The agent did not start. `docker compose logs alpha` should have a line `Plulocity agent ...`. The secret has to be the same everywhere |
 | `takes no players, because it has the same PLULOCITY_SERVER_NUMBER` | Give each server its own number |
-| `the listing is not being updated: listing is not enabled on this server` | `PLULOCITY_LISTING: "1"` is missing on the listed server |
+| `the network is not in the game's server list` | What follows says why: no key, one that is not accepted, or no server that is up |
 | `PLULOCITY_SECRET is not set` | `.env` is missing, or in another folder |
 | `Permission denied` or `Access to the path ... is denied` | The `chown` above |
 
@@ -187,17 +173,29 @@ Set `PLUTAINER_GAME`, `PLUTAINER_CONFIG_FILE` and the files' path to what [Pluta
 |---|---|
 | World at War zombies, Black Ops II, Modern Warfare 3 | Nothing |
 | Black Ops zombies | `PLUTAINER_EXTRA_ARGS: "-lan"` |
-| Black Ops multiplayer | `-lan` as well, but not on the listed server. Step 4 is not optional: its players cannot join without a listed server |
+| Black Ops multiplayer | [Something else for one server](#black-ops-multiplayer) |
 | CoD4x | No `PLUTO_SERVER_KEY`. Without a token it is not listed |
 | IW4x | `set sv_lanOnly 1` in each server's settings, and no `PLUTO_SERVER_KEY` |
 | Black Ops III | `PLUTAINER_EXTRA_ARGS: "-noratelimit -master-servers 127.0.0.1:9"`, and no `PLUTO_SERVER_KEY`. `/server` only works in the chat |
 
 ### Keys for other games
 
-| Game | What it takes to be listed |
-|---|---|
-| Plutonium games | A key on a listed server, as in step 4 |
-| CoD4x | A token from <http://cod4master.cod4x.ovh>, as `PLUTAINER_COD4X_AUTH_TOKEN` on a server like the one in step 4, but without the three `PLULOCITY_` lines and without `listedServer` in `network.json`. The proxy cannot tell it what to say, so give it the slots of all servers together, at most 64: `PLUTAINER_EXTRA_ARGS: "+set sv_maxclients 64"` |
-| IW4x, Black Ops III | No key and no such server. `"announce": true` in `network.json`, and the proxy does it |
+All of them take `"announce": true`, as in step 4.
 
-[Setting up each game](games.md) has the details, and [Listings](networks.md#listings) how lists work.
+| Game | `PLULOCITY_LISTING_KEY_...` |
+|---|---|
+| Plutonium games | A server key, as in step 4 |
+| CoD4x | A token from <http://cod4master.cod4x.ovh> |
+| IW4x, Black Ops III | Not needed |
+
+### Black Ops multiplayer
+
+Players' games first contact a server that is logged in to the game's online service. That has to be a real server, so here **the default server has the key instead of the proxy**, and puts the whole network into the list. People play on it like on any other.
+
+| | Default server | The others |
+|---|---|---|
+| `PLUTO_SERVER_KEY` | The real key | Any text |
+| `PLUTAINER_EXTRA_ARGS` | Leave out | `"-lan"` |
+| `PLUTAINER_PORT` | The same number as in `listen` | Any |
+
+Neither `announce` nor `PLULOCITY_LISTING_KEY_...` is needed. While the default server is down, those who play stay on, but nobody new can join.

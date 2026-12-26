@@ -1,6 +1,5 @@
 // Plulocity agent for Black Ops II zombies servers.
 #include "console.h"
-#include "listing.h"
 #include "scripts.h"
 #include "startup.h"
 
@@ -19,7 +18,6 @@ struct agent final : agent_base {
         more_about_level = start_location;
         offer_console();
         offer_scripts();
-        if (!env("PLULOCITY_LISTING").empty()) offer_listing();
     }
 } instance;
 

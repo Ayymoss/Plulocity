@@ -46,6 +46,8 @@ constexpr std::uint32_t execute_message_call = 0x55B2A8, status_address_call = 0
 // G_Say and its calls for "say" and "say_team".
 constexpr std::uint32_t say = 0x51BBD0, say_calls[] = {0x63DBE2, 0x63DC2A};
 constexpr std::uint32_t session_id = 0x295C9A4;
+// Where the server's part of the engine takes packets in, and where all of it sends them.
+constexpr std::uint32_t receive_packet = 0x694B30, receive_calls[] = {0x586918, 0x58696B}, send_packet = 0x4128A0, send_call = 0x41B806;
 }  // namespace address
 
 constexpr std::uint32_t carried_magic = 0x31433554;  // "T5C1"

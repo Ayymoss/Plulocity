@@ -32,7 +32,8 @@ scripts/build.sh            # proxy and plugins, to artifacts/proxy
 scripts/test                # builds, then runs every test on the test stacks
 scripts/test rejoin groups  # only some
 python tests/integration/test_plugins.py   # plugins and settings, here, with simulated servers
-python tests/integration/test_networks.py  # networks, the same way. Both need scripts/build.sh first
+python tests/integration/test_networks.py  # networks, the same way
+python tests/integration/test_registration.py  # getting into server lists. All three need scripts/build.sh first
 python tests/integration/simulated_network.py  # keeps one running, to try admin tools against
 scripts/push-live           # what is committed, without dropping players
 ```

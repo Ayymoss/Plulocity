@@ -63,7 +63,7 @@ internal sealed partial class NetworkStatus(IGame game, NetworkConfig config, Se
     /// <summary>Puts the network's numbers and name into a server's answer to a query. Returns anything else unchanged.</summary>
     public ReadOnlyMemory<byte> Rewrite(ReadOnlyMemory<byte> packet) =>
         // A server on its own speaks for itself, unless the list would not take what it says.
-        _total is not { } total || servers.All is [{ } only] && config is { Name: null, ListedServer: null } && only.Slots <= game.ListedSlots ? packet : game.Status.Replace(packet, total);
+        _total is not { } total || servers.All is [{ } only] && config is { Name: null, OnlineServer: null } && only.Slots <= game.ListedSlots ? packet : game.Status.Replace(packet, total);
 
     [LoggerMessage(LogLevel.Warning, "{Server} runs, but its agent does not answer. People can play there if no other server has room, but not be moved. Its own log says why: after an update of the game, it may need a newer agent")]
     private partial void LogPlain(GameServer server);

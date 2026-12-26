@@ -2,9 +2,8 @@
 # Creates ../t6zm, the same stack for zombies on other ports. Run in the folder of the original.
 set -euo pipefail
 there=../t6zm; mkdir -p $there/config $there/proxy $there/alpha $there/bravo
-change() { sed 's/plut6-/plut6zm-/g; s/plulocity-t6$/plulocity-t6zm/; s/t6mp/t6zm/g; s/dedicated\.cfg/dedicated_zm.cfg/g; s/172\.16\.249/172.16.251/g; s/\b298\([567]\)/300\1/g; s/:1628:/:1629:/; s/Black Ops II Test/Black Ops II Zombies Test/; s/T6_MP/T6_ZM/g; s/28958/28959/g; s/sv_maxclients 18/sv_maxclients 8/
-  s/\(change charlie sv_maprotation \).*/\1'"'"'"execgts zm_standard_farm.cfg map zm_transit"'"'"'; change delta sv_maprotation '"'"'"execgts zm_standard_transit.cfg map zm_transit"'"'"'/; s/of 72 slots/of 32 slots/' "$1"; }
-for f in docker-compose.yml proxy.json network.json network-listed.json start-listing; do change $f > $there/$f; done; chmod +x $there/start-listing
+change() { sed 's/plut6-/plut6zm-/g; s/plulocity-t6$/plulocity-t6zm/; s/t6mp/t6zm/g; s/dedicated\.cfg/dedicated_zm.cfg/g; s/172\.16\.249/172.16.251/g; s/\b298\([567]\)/300\1/g; s/:1628:/:1629:/; s/Black Ops II Test/Black Ops II Zombies Test/' "$1"; }
+for f in docker-compose.yml proxy.json network.json; do change $f > $there/$f; done
 cp configure $there/; (cd $there && ./configure)
 sudo chown 1000:1000 $there/alpha $there/bravo
 [ -f $there/.env ] || (umask 077; for name in PLULOCITY_SECRET RCON_PASSWORD; do echo "$name=$(openssl rand -hex 24)"; done > $there/.env)

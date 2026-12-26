@@ -2,8 +2,8 @@
 // engine: the same functions and layouts at other addresses. Each has an engine.h that
 // defines the addresses and offsets, then includes this.
 //
-// Servers people play on must run with -lan. Otherwise T5 receives through DemonWare's socket
-// router, which only takes packets from clients that have greeted that one server.
+// Servers run with -lan. Otherwise T5 receives through DemonWare's socket router, which only takes
+// packets from clients that have greeted that one server: for that one see t5mp/side_door.h.
 #pragma once
 #include <cstdint>
 #include <cstdio>
@@ -18,6 +18,9 @@ namespace engine {
 constexpr auto game = pluto::game::t5;
 
 struct netadr { std::uint8_t bytes[16]; };
+
+// What a player's address has at the end on this server: see t5mp/side_door.h. They all come from the proxy.
+inline std::uint32_t address_mark;
 
 struct netchan {
     std::int32_t outgoing_sequence;
@@ -140,6 +143,7 @@ inline void save(std::uint8_t* c, carried& p) {
     p.guid = field<int>(c, cl::guid);
     p.old_client = reinterpret_cast<std::uint32_t>(c);
     p.remote = n.remote;
+    if (address_mark) std::memset(p.remote.bytes + 12, 0, 4);
     std::memcpy(p.connection, c + cl::userinfo, sizeof p.connection);
     std::memcpy(p.stats, c + cl::stats, sizeof p.stats);
 }
@@ -165,7 +169,9 @@ inline const char* restore(int slot, const carried& p, const char* progress) {
     const auto script_id = call<cl::script_id_type>(address::alloc_script_id, 0);
     field<cl::script_id_type>(c, cl::script_id) = script_id;
 
-    call<void>(address::netchan_setup, 1, &chan(c), p.remote, p.qport, c + cl::unsent_buffer, 0x10000, c + cl::fragment_buffer, 0x800);  // Netchan_Setup
+    netadr remote = p.remote;
+    if (address_mark) std::memcpy(remote.bytes + 12, &address_mark, 4);
+    call<void>(address::netchan_setup, 1, &chan(c), remote, p.qport, c + cl::unsent_buffer, 0x10000, c + cl::fragment_buffer, 0x800);  // Netchan_Setup
     auto& n = chan(c);
     n.outgoing_sequence = rescue ? next_message : p.outgoing_sequence;
     n.incoming_sequence = p.incoming_sequence;
@@ -209,7 +215,7 @@ inline bool hook_chat(void(__cdecl* listener)(const char*, const std::int32_t*, 
     return all;
 }
 
-// ---- the listed server ----
+// ---- a server that is logged in to the online service ----
 
 // What clients wrap their packets with, once this server has greeted them.
 inline const std::uint8_t* session_id() { return &at<std::uint8_t>(address::session_id); }

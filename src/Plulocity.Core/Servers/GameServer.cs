@@ -9,7 +9,8 @@ namespace Plulocity.Core.Servers;
 
 /// <summary>A backend players can be on.</summary>
 [SuppressMessage("Design", "CA1001", Justification = "The token source has no timer, so there is nothing to dispose of.")]
-internal sealed class GameServer(string name, ServerConfig config, string secret, bool starting, ServerRegistry registry) : IGameServer
+/// <param name="door">Where the proxy sends what players do, if not to the game's own port.</param>
+internal sealed class GameServer(string name, ServerConfig config, IPEndPoint? door, string secret, bool starting, ServerRegistry registry) : IGameServer
 {
     private readonly CancellationTokenSource _removed = new();
 
@@ -66,7 +67,7 @@ internal sealed class GameServer(string name, ServerConfig config, string secret
     }
 
     /// <summary>Whether someone new may join here if there is no better server. As far as is known, there is room.</summary>
-    public bool TakesPlain => IsPlain && !_isFull && IsOpen && !Removed.IsCancellationRequested;
+    public bool TakesPlain => IsPlain && door is null && !_isFull && IsOpen && !Removed.IsCancellationRequested;
 
     /// <summary>Whether anyone new may be sent here.</summary>
     public bool TakesPlayers => IsOnline && IsOpen && !Removed.IsCancellationRequested && SameNumberAs is null;
@@ -82,6 +83,9 @@ internal sealed class GameServer(string name, ServerConfig config, string secret
     /// Null if it does not say.
     /// </summary>
     public string? ProxyAddress { get; set; }
+
+    /// <summary>What there is to its level besides map and mode, in games that have more. Empty if nothing.</summary>
+    public string More { get; set; } = "";
 
     /// <summary>Another server, listed before this one, with the same number. Players would get stuck between the two.</summary>
     public GameServer? SameNumberAs => Number is null ? null : registry.All.TakeWhile(s => s != this).FirstOrDefault(s => s.Number == Number);
@@ -160,7 +164,11 @@ internal sealed class GameServer(string name, ServerConfig config, string secret
     public string Name => name;
     public IPEndPoint EndPoint => config.Game;
     public IPEndPoint AgentEndPoint => config.Agent;
-    public SocketAddress Address { get; } = config.Game.Serialize();
+    /// <summary>
+    /// Where players' packets go. A server that is logged in to the online service only takes wrapped ones at its own port,
+    /// so its agent has another for the proxy.
+    /// </summary>
+    public SocketAddress Address { get; } = (door ?? config.Game).Serialize();
     public AgentClient Agent { get; } = new(config.Agent, secret);
     public override string ToString() => name;
 }

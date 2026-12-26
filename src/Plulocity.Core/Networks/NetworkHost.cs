@@ -21,7 +21,7 @@ internal static class NetworkHost
             .AddSingleton<NetworkStatus>()
             .AddSingleton<EventBus>()
             .AddSingleton<Permissions>()
-            .AddSingleton(s => ActivatorUtilities.CreateInstance<ListedServer>(s, shared.Secret))
+            .AddSingleton(s => ActivatorUtilities.CreateInstance<OnlineServer>(s, shared.Secret))
             .AddSingleton<PublicAnswers>()
             .AddSingleton<RememberedEnvelopes>()
             .AddSingleton<Relay>()
@@ -34,7 +34,7 @@ internal static class NetworkHost
             .AddSingleton(s => ActivatorUtilities.CreateInstance<Listing>(s, shared.Secret))
             // First, so plugins are ready before anyone can join.
             .AddHostedService<PluginHost>()
-            .AddHostedService(s => s.GetRequiredService<ListedServer>())
+            .AddHostedService(s => s.GetRequiredService<OnlineServer>())
             .AddHostedService(s => s.GetRequiredService<Relay>())
             .AddHostedService(s => s.GetRequiredService<NetworkStatus>())
             .AddHostedService(s => s.GetRequiredService<PublicAnswers>())

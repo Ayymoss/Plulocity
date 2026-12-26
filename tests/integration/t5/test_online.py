@@ -1,12 +1,15 @@
-"""What the listed server puts into its server list request, read back from its memory.
+"""The server that is logged in, which a network's default server is: it reports the whole network, and people play on it.
 
 Starts plut5t-online without a valid key and takes away its way out before giving it any players, so nothing
 made up can reach Plutonium. Run in ~/plulocity/t5test like test_proxy, but not at the same time.
 """
-import glob, os, subprocess, time
+import glob, os, socket, subprocess, time
 from fake_player import ask
+import player as t
+from place import ALPHA, GATEWAY
 
-AGENT, NAME, failures = 29773, "plut5t-online", []
+AGENT, NAME, ADDRESS, failures = 29773, "plut5t-online", "172.16.248.100", []
+ONLINE = AGENT, AGENT; t.GATEWAY = GATEWAY
 
 
 def check(ok, what): print("PASS" if ok else "FAIL", what, flush=True); ok or failures.append(what)
@@ -35,8 +38,24 @@ def main():
         print("  ", reports); print("  ", sorted(set(text.split("\n")))[:24])
         check(ok and "maxplayers = 18" in text, "it reports the network's slots")
         check(all(f"id = {i}" in text and f"ping = {p}" in text and f'username = "{n}"' in text for i, (n, p) in names.items()), "and the players it was given, long names included")
-        check("democlient" not in text, "and not the one that records matches")
+        check("democlient" not in text, "and not the one that records matches"); play()
     finally: sh("docker", "rm", "-f", NAME)
+
+
+def goes(p, address, port, server):
+    """Has a player go on at another address, and says if they get into the game there."""
+    p.sock.close(); p.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); p.sock.connect((address, port)); p.sock.setblocking(False)
+    before = p.states; p.run(12, lambda: p.states > before); p.server_id = t.ident(server); m = t.me(server, p.qport); p.reliable = int(m["rel"]) if m else 0
+    p.run(1); p.server_id ^= 8; p.run(.5); p.server_id ^= 8; p.run(2); m = t.me(server, p.qport); return p.states > before and bool(m) and m["state"] == t.ACTIVE
+
+
+def play():
+    """The way in that the agent has for the proxy. Emulated, and the server still has no way out."""
+    q = 21234; check(ask(AGENT, "import", payload=t.blob(q, 7, "Sidney"))[0], "a player is taken in"); p = t.Player(q, AGENT, 7); check(goes(p, ADDRESS, AGENT, ONLINE), "and plays on it, through the agent's own way in")
+    heard = p.packets; p.run(3); check(p.packets - heard > 40, f"and hears from it all the time ({p.packets - heard} packets in 3 s)")
+    for source, server, address, port, what in (ONLINE, ALPHA, "127.0.0.1", ALPHA[0], "from there to a server with -lan"), (ALPHA, ONLINE, ADDRESS, AGENT, "and back"):
+        ok, _, took = ask(source[1], "export", str(q)); check(ok and ask(server[1], "import", payload=took)[0], what); ask(source[1], "release", str(q)); check(goes(p, address, port, server), "  in the game")
+    ask(AGENT, "release", str(q))
 
 
 def ask_quietly(command):

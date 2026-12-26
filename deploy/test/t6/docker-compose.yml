@@ -1,6 +1,5 @@
 # Two Black Ops II servers for trying the T6 agent. Placeholder keys, and only reachable from
-# this machine unless LAN_ADDRESS is set, so they are never listed, unless ./start-listing is run.
-# That also starts two more, for a network of 72 slots.
+# this machine unless LAN_ADDRESS is set, so they are never listed.
 name: plulocity-t6
 
 x-t6: &t6
@@ -21,32 +20,6 @@ services:
     ports: ["${LAN_ADDRESS:-127.0.0.1}:29862:29862/udp", "127.0.0.1:29872:29872/tcp"]
     volumes: ["/opt/game-files/T6ServerFiles:/home/plutainer/gamefiles:ro", "./bravo:/home/plutainer/app"]
     environment: { PLUTAINER_GAME: t6mp, PLUTAINER_CONFIG_FILE: dedicated.cfg, PLUTAINER_EXTRA_ARGS: "${T6_ARGS:-}", PLUTAINER_PORT: "29862", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "29872", PLULOCITY_SERVER_NUMBER: "2", PLUTAINER_RCON_WHITELIST: "172.16.249.110", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
-
-  charlie:
-    <<: *t6
-    profiles: [online]
-    container_name: plut6-charlie
-    ports: ["${LAN_ADDRESS:-127.0.0.1}:29863:29863/udp", "127.0.0.1:29875:29875/tcp"]
-    volumes: ["/opt/game-files/T6ServerFiles:/home/plutainer/gamefiles:ro", "./charlie:/home/plutainer/app"]
-    environment: { PLUTAINER_GAME: t6mp, PLUTAINER_CONFIG_FILE: dedicated.cfg, PLUTAINER_EXTRA_ARGS: "${T6_ARGS:-}", PLUTAINER_PORT: "29863", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "29875", PLULOCITY_SERVER_NUMBER: "3", PLUTAINER_RCON_WHITELIST: "172.16.249.110", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
-
-  delta:
-    <<: *t6
-    profiles: [online]
-    container_name: plut6-delta
-    ports: ["${LAN_ADDRESS:-127.0.0.1}:29864:29864/udp", "127.0.0.1:29874:29874/tcp"]
-    volumes: ["/opt/game-files/T6ServerFiles:/home/plutainer/gamefiles:ro", "./delta:/home/plutainer/app"]
-    environment: { PLUTAINER_GAME: t6mp, PLUTAINER_CONFIG_FILE: dedicated.cfg, PLUTAINER_EXTRA_ARGS: "${T6_ARGS:-}", PLUTAINER_PORT: "29864", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "29874", PLULOCITY_SERVER_NUMBER: "4", PLUTAINER_RCON_WHITELIST: "172.16.249.110", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
-
-  # Carries the network's server list entry. Nobody plays here: it reports the port the proxy
-  # then listens on as its own. Needs a real key, so it only starts with ./start-listing.
-  online:
-    <<: *t6
-    profiles: [online]
-    container_name: plut6-online
-    ports: ["127.0.0.1:29873:29873/tcp"]
-    volumes: ["/opt/game-files/T6ServerFiles:/home/plutainer/gamefiles:ro", "./online:/home/plutainer/app"]
-    environment: { PLUTAINER_GAME: t6mp, PLUTAINER_CONFIG_FILE: dedicated.cfg, PLUTAINER_PORT: "28958", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: "${PLUTONIUM_T6_MP:-missing}", PLULOCITY_AGENT_PORT: "29873", PLULOCITY_SERVER_NUMBER: "5", PLULOCITY_LISTING: "1", PLULOCITY_LISTING_DEBUG_FILE: "${LISTING_DEBUG_FILE:-}", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
 
   # Give it a build of the proxy in ./proxy.
   proxy:

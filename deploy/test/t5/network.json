@@ -2,11 +2,10 @@
   "name": "Black Ops Test Network",
   "game": "t5mp",
   "listen": "10.10.1.22:28955",
-  "listedServer": { "game": "127.0.0.1:28955", "agent": "127.0.0.1:29573" },
   "default": "alpha",
   "adminView": "172.16.245.1:28958",
   "servers": {
-    "alpha": { "game": "127.0.0.1:29561", "agent": "127.0.0.1:29571" },
+    "alpha": { "game": "127.0.0.1:28955", "agent": "127.0.0.1:29573" },
     "bravo": { "game": "127.0.0.1:29562", "agent": "127.0.0.1:29572" }
   }
 }

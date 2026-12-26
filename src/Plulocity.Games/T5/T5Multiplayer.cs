@@ -8,7 +8,7 @@ public sealed class T5Multiplayer : T5Game
     public override string Id => "t5mp";
     public override string Name => "Black Ops multiplayer";
 
-    // As for the other games. The browser has shown 48. The listed server itself cannot have more than 18.
+    // As for the other games. The browser has shown 48. The online server itself cannot have more than 18.
     public override int ListedSlots => 64;
 
     public override IAdminProtocol Admin { get; } = new T5Admin("Plutonium T5 Multiplayer (Plulocity)", "PT5MP");

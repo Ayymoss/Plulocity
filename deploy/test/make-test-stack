@@ -9,12 +9,12 @@ here = os.path.dirname(os.path.abspath(__file__)); there = os.path.join(os.path.
 os.makedirs(there, exist_ok=True)
 port = lambda text: re.sub(r"\b(289\d\d)\b", lambda m: str(int(m[1]) + OFFSET), text)
 compose = open(f"{here}/docker-compose.yml").read()
-# No beacon of any kind: this stack must not be able to list itself.
-compose = re.sub(r"(?ms)^  # Carries the proxy's.*?(?=^  proxy:)", "", compose)
+# No key: this stack must not be able to list itself.
+compose = re.sub(r"(?m)^ *PLULOCITY_LISTING_KEY.*\n", "", compose)
 compose = port(compose).replace("name: plulocity-poc", f"name: plulocity-test{N}").replace("container_name: plulocity-", f"container_name: {PREFIX}-").replace("172.31.0.0/16", f"172.16.{240 + N}.0/24").replace("172.31.0.1", GATEWAY)
-assert "beacon" not in compose and "PLUTONIUM_T4_MP" not in compose
+assert "PLUTONIUM_T4_MP" not in compose
 open(f"{there}/docker-compose.yml", "w").write(compose)
-network = json.loads(port(open(f"{here}/network.json").read()).replace("172.31.0.1", GATEWAY)); network.pop("listedServer"); network["name"] = "Test Network"
+network = json.loads(port(open(f"{here}/network.json").read()).replace("172.31.0.1", GATEWAY)); network.pop("announce"); network["name"] = "Test Network"
 json.dump(network, open(f"{there}/network.json", "w"), indent=2); open(f"{there}/proxy.json", "w").write(port(open(f"{here}/proxy.json").read()))
 if not os.path.exists(f"{there}/.env"):
     with open(os.open(f"{there}/.env", os.O_WRONLY | os.O_CREAT, 0o600), "w") as f:

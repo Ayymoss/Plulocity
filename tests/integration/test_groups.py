@@ -8,7 +8,7 @@ base = random.randrange(1000, 30000); crowd = Crowd(40); failed = 0
 def check(name, ok, detail=""):
     global failed; failed += not ok; print("PASS" if ok else "FAIL", name, detail)
 def probe(bot, text, seconds=15):
-    mark = bot.reliable; bot.say_command("probe " + text); found = lambda: [c.decode("latin-1")[3:-1] for n, c in bot.commands.items() if n > mark and b"probe " in c]
+    mark = bot.reliable; bot.say_command("probe " + text); found = lambda: [c.decode("latin-1")[3:-1].lstrip("\x15") for n, c in bot.commands.items() if n > mark and b"probe " in c]
     crowd.run(seconds, found); return (found() or ["no answer"])[-1]
 def enter(server, i, name):
     ask(AGENT[server], "import", payload=blob(base + i, 7, GATEWAY, name=name)); b = Bot(name, base + i, ("127.0.0.1", O + 28950), server_id=7); crowd.add(b); crowd.run(0.03); return b

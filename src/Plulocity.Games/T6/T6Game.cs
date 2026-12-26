@@ -1,11 +1,12 @@
 using System.Buffers.Binary;
 using Plulocity.Core.Games;
+using Plulocity.Games.Plutonium;
 using Plulocity.Games.Quake3;
 using Plulocity.Games.T5;
 
 namespace Plulocity.Games.T6;
 
-/// <summary>What Black Ops II multiplayer and zombies share. In the game it is Black Ops' netcode, but servers take plain traffic, so they need no listed server to play.</summary>
+/// <summary>What Black Ops II multiplayer and zombies share. In the game it is Black Ops' netcode, but servers take plain traffic, so they need no online server to play.</summary>
 public abstract class T6Game : IGame
 {
     /// <summary>In game: sequence (4), connection id (2), map id (1), last message (4), last command (4).</summary>
@@ -44,6 +45,9 @@ public abstract class T6Game : IGame
     // Signed, because that is how the engine stores and reports it.
     private static long? ReadId(ReadOnlySpan<byte> data, int at) =>
         data.Length >= at + 2 ? BinaryPrimitives.ReadInt16LittleEndian(data[at..]) : null;
+
+    // The browser shows zombies maps by where on them people start, which is the last thing the server says of its level.
+    public IRegistration NewRegistration() => new PlutoniumRegistration(e => "\\rounds\\0\\aimassist\\1\\dof\\0" + (e.More.Split(' ')[^1] is { Length: > 0 } place ? $"\\loc\\{place}" : ""));
 
     public IProgress FollowProgress() => new T5Progress();
 

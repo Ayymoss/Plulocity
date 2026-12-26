@@ -1,6 +1,0 @@
-#!/bin/bash
-# Takes the network out of CoD4x's server list, and forgets the token.
-cd "$(dirname "$0")"
-docker compose --profile online stop -t 8 online
-docker compose stop -t 2 proxy alpha bravo
-sudo sed -i -E '/^sets? sv_authtoken /Id' online/configs/server.cfg

@@ -15,7 +15,9 @@ Then add the adapter to `src/Plulocity.Proxy/Program.cs`. If something in `Plulo
 
 `IGame` documents each member. The one to be careful with is `ReadClient`. Servers may know players by nothing but a connection id, so it must name the id on every packet that has one, and refuse packets a server could read differently.
 
-Some games' clients only connect to a server in the public list, and wrap everything for it from then on. `IEnvelope` is for those: `ListedServer` then says `Greets`, and the listed server greets clients and has no players of its own. See `T5`. Other games leave `NewEnvelope` out.
+Some games' clients only connect to a server in the public list, and wrap everything for it from then on. `IEnvelope` is for those: `ClientsGreet` is then true, the default server greets clients, and its agent has another way in for the proxy. See `T5` and `src/agents/t5mp/side_door.h`. Other games leave both out.
+
+How a network gets into the game's list is up to `IAnnouncement`, if the list goes by the address it hears from, or `IRegistration`, if it asks for a key.
 
 `Quake3` has what games of that family share. Move something there once a second game needs it, not before.
 
@@ -36,7 +38,7 @@ It listens on a TCP port, for one request per connection:
 
 | Command | Argument | Answer |
 |---|---|---|
-| `roster` | | Text: `<slots> <start stamp> <map> <mode> <match number> <1 if over> <free slots> <bots> <server number> <address the proxy asks from>`. Payload, a line per player: `<player id> <ping> <id> <1 if emulated> <score> <1 if not here yet> <real address or -> <name>` |
+| `roster` | | Text: `<slots> <start stamp> <map> <mode> <match number> <1 if over> <free slots> <bots> <server number> <address the proxy asks from>`, and what else its level needs, if anything. Payload, a line per player: `<player id> <ping> <id> <1 if emulated> <score> <1 if not here yet> <real address or -> <name>` |
 | `events` | | What happened since the last time, a line each: `<id> <command> <arguments>` for a typed command, `! <id> all\|team <text>` for chat, `@ <id or -> <channel> <text>` from a script, `> <id> <level>` for someone on their way in when the next game started |
 | `export` | `<id>` | Payload: everything the next server needs. Only read by the same game's agent. Refused while the player loads |
 | `import` | `-`, or for a rescue what `IProgress.Describe` gave | Takes the payload in. Text: passed to `IGame.ChangeMap` |
@@ -49,8 +51,8 @@ It listens on a TCP port, for one request per connection:
 | `register` | `<name>` | From now on, report this console command |
 | `script` | `<id or ->,<channel>` | Leaves the payload for a script to collect |
 | `log` | `<position, or -1 for the end>` | Payload: the game log from there. Text: the new position |
-| `listing` | `<slots>` | What to put in the server list. Payload: map, mode, then `<player id> <ping> <name>` lines |
-| `session` | | Only for a listed server that clients greet. Payload: passed to `IEnvelope.FromClient` |
+| `listing` | `<slots>` | Only for a server that clients greet: what to put in the server list. Payload: map, mode, then `<player id> <ping> <name>` lines |
+| `session` | | The same. Payload: passed to `IEnvelope.FromClient` |
 | `status` | | For people |
 
 Moving a player goes: `export` from the old server, `import` on the new one, `ChangeMap` to the client, `release` on the old. If `import` fails, the player has noticed nothing.

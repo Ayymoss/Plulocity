@@ -16,6 +16,7 @@ internal sealed partial class ServerRegistry
     private readonly string _secret, _file;
     private readonly HashSet<string> _configured; // in network.json
     private readonly NetworkFile _network;
+    private readonly ServerConfig? _online;
     private readonly List<ChannelWriter<GameServer>> _followers = [];
     private ImmutableArray<GameServer> _all;
 
@@ -24,6 +25,7 @@ internal sealed partial class ServerRegistry
         (_secret, _file) = (secret, config.StatePath("servers.json"));
         _configured = [.. config.Servers.Keys];
         _network = new(config);
+        _online = config.OnlineServer;
         _all = [.. config.Servers.Select(s => Create(s.Key, s.Value, starting: false))];
         Default = _all.First(s => s.Name == config.DefaultServer);
 
@@ -148,7 +150,8 @@ internal sealed partial class ServerRegistry
     public bool TryGet(string name, [NotNullWhen(true)] out GameServer? server) =>
         (server = All.FirstOrDefault(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase))) is not null;
 
-    private GameServer Create(string name, ServerConfig config, bool starting) => new(name, config, _secret, starting, this);
+    private GameServer Create(string name, ServerConfig config, bool starting) =>
+        new(name, config, config == _online ? config.Agent : null, _secret, starting, this);
 
     private string? Conflict(string name, IPEndPoint game, IPEndPoint agent) =>
         TryGet(name, out _) ? $"there is already a server called {name}"

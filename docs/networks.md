@@ -11,7 +11,6 @@ If you have not run it yet, start with the [quickstart](quickstart.md). This pag
 | **Proxy** | The program. Runs any number of networks, of any mix of games |
 | **Network** | A closed group of servers that players can move between. One game, one public port, at most one listing |
 | **Listing** | The network's entry in the game's server browser |
-| **Listed server** | For games whose list needs one: the game server whose entry it is. It holds the key, and nobody plays on it |
 | **Standalone server** | A network of one. The proxy only relays it. In the files it is like any other network |
 
 A network is a house with one front door. You come in by its door, and to be somewhere else you leave and go in there. So **no player is ever moved between networks**, not even of the same game. Their connection would still run through the first one's door, and neither listing could rightly count them.
@@ -50,7 +49,7 @@ networks/
   "name": "NukeJacked",
   "game": "t6mp",
   "listen": "0.0.0.0:28958",
-  "listedServer": { "game": "172.16.249.20:28958", "agent": "172.16.249.20:28970" },
+  "announce": true,
   "default": "hub",
   "servers": {
     "hub":   { "game": "172.16.249.11:28960", "agent": "172.16.249.11:28970" },
@@ -61,10 +60,10 @@ networks/
 
 - **The folder's name is the network's**, for the control port, the log and its password: small letters, digits and dashes. `name` is what people see.
 - To copy a network, copy its folder without `state`. To move it to another proxy, take `state` along, and players who are on stay on.
-- Keys are never in these files. The listed server has them.
+- Keys and passwords are never in these files, but in the proxy's environment.
 - A setting that does not exist is an error, not ignored, so that a typing mistake shows.
 - **A plugin can add and remove servers here**, if it says that it is for good. Your other settings stay, but the file is written anew, so do not keep comments in it. Those that come and go are in `state/servers.json` instead.
-- `rescue`, `adminView`, `announce` and `listedServer` are explained below. `capture` names a file to record raw packets to when looking for a fault. It contains login material.
+- `rescue`, `adminView` and `announce` are explained below. `capture` names a file to record raw packets to when looking for a fault. It contains login material.
 
 ### What may be a setting
 
@@ -82,21 +81,23 @@ If an idea seems to need another setting, the plugin API is probably missing som
 
 ## Listings
 
-Trying every game with a real client showed that there are three ways onto a list. The game decides which, and the proxy says so if the file has the wrong one.
+**The proxy puts the network in the game's server list.** Set `"announce": true`, and give the proxy the key if the game asks for one. The servers behind it are just servers, and have none.
 
-| Way | Games | In `network.json` | Most slots shown |
-|---|---|---|---|
-| A listed server with a key, which the proxy tells what to say | The Plutonium games | `listedServer` | 64 |
-| A listed server with a token, which only announces | CoD4x | nothing. It has to state all the slots itself | 64 |
-| The proxy announces the network | IW4x, Black Ops III | `"announce": true` | 18 for IW4x, else 64 |
+| Games | Key, in the proxy's environment | Most slots shown |
+|---|---|---|
+| World at War, Black Ops zombies, Black Ops II, Modern Warfare 3 | `PLULOCITY_LISTING_KEY_<NETWORK>`: a [server key](https://platform.plutonium.pw/serverkeys) | 64 |
+| CoD4x | The same: a [token](http://cod4master.cod4x.ovh) | 64 |
+| IW4x, Black Ops III | None | 18 for IW4x, else 64 |
+| Black Ops multiplayer | [On its default server](quickstart.md#black-ops-multiplayer), and no `announce` | 64 |
 
-- **Without any of these the network is not listed**, and players need its address.
-- **The key or token goes to the listed server**, in its environment, and nowhere else. On Plutonium it also needs `PLULOCITY_LISTING` at `1`, or it reports only itself, empty. The [quickstart](quickstart.md#4-get-into-the-server-list) shows how.
-- **A listed server has to use the same port number as `listen`**, as lists take the number from it. It runs at another address of the machine, such as a container's, where only the proxy reaches it.
+`<NETWORK>` is the folder's name in capitals, with `_` for `-`: `PLULOCITY_LISTING_KEY_MY_ZOMBIES` for `my-zombies`.
+
+- **Without this the network is not listed**, and players need its address.
 - **Servers behind the proxy must not announce themselves**: no key or token, `sv_lanOnly 1` on IW4x, `-master-servers` on Black Ops III.
+- **With none of its servers up**, the network is taken out of the list.
 - **A listing is full only when the network is.** With more people on than it can show, it says one less than its maximum for as long as there is room, because games do not even try to join a full server.
-- **The name** is `name`, in everything the proxy answers. A listed server reports its own name to the list, so give it the same one.
-- **The map and mode** are the default server's. With a listed server that reports to Plutonium, a plugin can show something else.
+- **The name** is `name`, in everything the proxy answers. Plutonium's list shows the one its key was given instead.
+- **The map and mode** are the default server's. On Plutonium, a plugin can show something else.
 
 Two networks of one game are two listings, so on Plutonium that takes two keys. How Plutonium counts servers behind an entry towards its hosting limits is still an open question to them.
 
@@ -117,16 +118,15 @@ There is no `standalone` setting, and hardly any code of its own: with one serve
 
 | | |
 |---|---|
-| **Listing** | Its own name, map, players and slots, unchanged. With a key or token of its own it announces itself, and `network.json` says nothing of it. On IW4x and Black Ops III the proxy announces it |
+| **Listing** | Its own name, map, players and slots, unchanged. The proxy announces it, as above |
 | **Plugins** | As in a network, shared ones too. Those that move players find no other server |
 | **When it dies** | If it is back before their games give up, players are taken back in. Otherwise they lose their connection, as they would without a proxy |
 | **When the proxy restarts** | Nobody is disconnected |
 | **IW4MAdmin** | As for a network, with an `adminView` |
 
 - **It needs the agent too.** Without it the server sees everyone at the proxy's address, so one ban by address would keep everybody out. And the proxy could not tell who is who after a restart.
-- **Adding a second server makes it a network.** On Plutonium and CoD4x its key then has to move to a listed server.
-- **Black Ops multiplayer takes two servers even so**: a `listedServer` with the key, and the one people play on. Its clients greet the first, and the second only hears the proxy with `-lan`.
-- **With a key of its own, a server's port has to be that of `listen`**, as above. Being listed and played on at once has not been tried with a real key yet. IW4x has been tried with emulated players: a lone server that crashed took 16 seconds to be back, and its players with it.
+- **Adding a second server makes it a network.** Only `default` has to be added.
+- IW4x has been tried with emulated players: a lone server that crashed took 16 seconds to be back, and its players with it.
 
 ## Plugins
 

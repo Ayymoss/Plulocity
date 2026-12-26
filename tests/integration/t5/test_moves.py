@@ -6,7 +6,7 @@ import random, subprocess, sys, time
 from fake_player import ask
 import player as t
 from place import *
-from test_proxy import ListedServer, check, drive, failures, gone, join, say, settle
+from test_proxy import OnlineServer, check, drive, failures, gone, join, say, settle
 
 numbers = {}
 
@@ -45,7 +45,7 @@ def silence(crowd, seconds, until=lambda: False):
 
 
 def main():
-    ListedServer(); time.sleep(2.5); q = random.randrange(1000, 30000); crowd = []
+    OnlineServer(); time.sleep(2.5); q = random.randrange(1000, 30000); crowd = []
     try:
         join(crowd, ALPHA, [f"Survivor{i}" for i in range(4)], q); check(arrive(crowd, ALPHA), f"four players on {FIRST}")
         move(crowd[:1], SECOND); check(settle(crowd[:1], BRAVO) and there(crowd[:1], BRAVO), "one moves on"); drive(crowd, 1); check(there(crowd[1:], ALPHA), "the others play on")

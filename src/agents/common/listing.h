@@ -1,4 +1,5 @@
-// Reports the proxy's network-wide players and slots in the server's own heartbeat.
+// Reports the proxy's network-wide players and slots in the server's own heartbeat. Only for a game where the proxy cannot
+// register the network itself, as a server has to be logged in for players to get in: Black Ops multiplayer.
 //
 // Plutonium keeps what it reports in one record and turns it into a request through a
 // virtual function, on a background thread. This wraps that function and, only while it

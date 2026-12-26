@@ -56,45 +56,6 @@ services:
       PLULOCITY_SECRET: ${PLULOCITY_SECRET:?}
       PLUTO_SERVER_KEY: plulocity-poc-placeholder
 
-  # Carries the proxy's server-list entry. Nobody plays here: it reports the proxy's
-  # port as its own, and that port is not published from this container.
-  beacon:
-    <<: *t4
-    container_name: plulocity-beacon
-    ports: ["127.0.0.1:28974:28974/tcp"]
-    volumes:
-      - /opt/game-files/T4ServerFiles:/home/plutainer/gamefiles:ro
-      - ./beacon:/home/plutainer/app
-    environment:
-      PLUTAINER_GAME: t4mp
-      PLUTAINER_CONFIG_FILE: server.cfg
-      PLUTAINER_PORT: "28950"
-      PLUTO_SERVER_KEY: ${PLUTONIUM_T4_MP:-plulocity-poc-placeholder}
-      # Reports every real player and slot behind the proxy. Remove to report only itself.
-      PLULOCITY_LISTING: "1"
-      PLULOCITY_AGENT_PORT: "28974"
-      PLULOCITY_SECRET: ${PLULOCITY_SECRET:?}
-
-  # Development copy of the beacon. Never give it a real key: it is where listing changes
-  # are tried out, and Plutonium turns its heartbeats away.
-  beacon-test:
-    <<: *t4
-    profiles: [test]
-    container_name: plulocity-beacon-test
-    ports: ["127.0.0.1:28973:28973/tcp"]
-    volumes:
-      - /opt/game-files/T4ServerFiles:/home/plutainer/gamefiles:ro
-      - ./beacon-test:/home/plutainer/app
-    environment:
-      PLUTAINER_GAME: t4mp
-      PLUTAINER_CONFIG_FILE: server.cfg
-      PLUTAINER_PORT: "28950"
-      PLUTO_SERVER_KEY: plulocity-poc-placeholder
-      PLULOCITY_AGENT_PORT: "28973"
-      PLULOCITY_LISTING: "1"
-      PLULOCITY_LISTING_DEBUG_FILE: heartbeat.txt
-      PLULOCITY_SECRET: ${PLULOCITY_SECRET:?}
-
   proxy:
     image: mcr.microsoft.com/dotnet/runtime:11.0
     container_name: plulocity-proxy
@@ -105,6 +66,7 @@ services:
     environment:
       PLULOCITY_SECRET: ${PLULOCITY_SECRET:?}
       PLULOCITY_ADMIN_PASSWORD_MAIN: ${RCON_PASSWORD:?}
+      PLULOCITY_LISTING_KEY_MAIN: ${PLUTONIUM_T4_MP:-}
     command: ["dotnet", "Plulocity.Proxy.dll", "/config/proxy.json"]
     healthcheck: { test: ["CMD", "bash", "/proxy/healthcheck", "/config/proxy.json"], interval: 15s, timeout: 5s, retries: 3, start_period: 20s }
     volumes:
