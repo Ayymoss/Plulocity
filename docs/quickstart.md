@@ -106,12 +106,63 @@ You are on `alpha`. Now, in the console again:
 
 To see a rescue, run `docker compose kill bravo` while you are on it: you end up on `alpha`. `docker compose start bravo` brings it back.
 
+## 4. Get into the server list
+
+So far the network is not in the game's server list, and needs no key: `not-listed` above is just any text. To be listed, World at War and the other Plutonium games need **a real key, on one more server that nobody plays on**, the listed server. It tells Plutonium about the network, and the proxy tells it what to say. The key never goes to the proxy, nor to `alpha` and `bravo`.
+
+Get a key from <https://platform.plutonium.pw/serverkeys> and add it to `.env`:
+
+```
+PLUTO_SERVER_KEY=your key
+```
+
+Add the server to `docker-compose.yml`, under `services`:
+
+```yaml
+  listed:
+    image: ghcr.io/ayymoss/plutainer:latest
+    restart: unless-stopped
+    networks: { default: { ipv4_address: 10.77.0.10 } }
+    volumes: ["/path/to/T4ServerFiles:/home/plutainer/gamefiles:ro", "./servers/listed:/home/plutainer/app"]
+    environment:
+      PLUTAINER_GAME: t4mp
+      PLUTAINER_CONFIG_FILE: server.cfg
+      PLUTAINER_PORT: "28960"   # the same as in "listen"
+      PLUTO_SERVER_KEY: ${PLUTO_SERVER_KEY:?}
+      PLULOCITY_SECRET: ${PLULOCITY_SECRET:?}
+      PLULOCITY_AGENT_PORT: "28970"
+      PLULOCITY_LISTING: "1"    # report the network rather than itself
+```
+
+Name it in `network.json`, after `"listen"`:
+
+```json
+"listedServer": { "game": "10.77.0.10:28960", "agent": "10.77.0.10:28970" },
+```
+
+And start it:
+
+```bash
+sudo install -d -o 1000 -g 1000 servers/listed
+docker compose up -d listed
+docker compose restart proxy
+```
+
+The list shows the listed server's own name. So once it has started, see to it that `servers/listed/configs/server.cfg` has a line `set sv_hostname "My Network"`, and only one, then `docker compose restart listed`.
+
+Within a minute or so, its log says `listing for the whole network`, and the proxy's no longer warns about the listing.
+
+**It opens no port.** It only calls out, and Plutonium then lists your machine's address with the port it states. What answers there is the proxy, so the two port numbers have to be the same. If the machine has several public addresses, the one it calls out from has to be the one players can join.
+
+Each network needs a key of its own. For games that are not on Plutonium, see [below](#keys-for-other-games).
+
 ## If it does not work
 
 | The proxy's log says | |
 |---|---|
 | Nothing of a server | The agent did not start. `docker compose logs alpha` should have a line `Plulocity agent ...`. The secret has to be the same everywhere |
 | `takes no players, because it has the same PLULOCITY_SERVER_NUMBER` | Give each server its own number |
+| `the listing is not being updated: listing is not enabled on this server` | `PLULOCITY_LISTING: "1"` is missing on the listed server |
 | `PLULOCITY_SECRET is not set` | `.env` is missing, or in another folder |
 | `Permission denied` or `Access to the path ... is denied` | The `chown` above |
 
@@ -121,7 +172,6 @@ If Docker says `Pool overlaps with other one on this address space`, your machin
 
 ## Next
 
-- **Be in the server list.** This network is not in it yet, so players need its address. What that takes depends on the game: see [Listings](networks.md#listings).
 - **Give the servers different maps.** Their settings are in `servers/<name>/configs/server.cfg`. Restart the server after a change.
 - **Change the network.** Edit `network.json`, then `docker compose restart proxy`. Players stay on.
 - **Update.** `docker compose pull`, then one at a time: `docker compose up -d proxy`, which keeps everyone on, then `docker compose up -d alpha`, whose players are moved to `bravo`, and once it is back `docker compose up -d bravo`. All at once would leave them nowhere to go.
@@ -137,9 +187,17 @@ Set `PLUTAINER_GAME`, `PLUTAINER_CONFIG_FILE` and the files' path to what [Pluta
 |---|---|
 | World at War zombies, Black Ops II, Modern Warfare 3 | Nothing |
 | Black Ops zombies | `PLUTAINER_EXTRA_ARGS: "-lan"` |
-| Black Ops multiplayer | `-lan` as well, and a `listedServer` with a real key: its players cannot join without one. See [Listings](networks.md#listings) |
+| Black Ops multiplayer | `-lan` as well, but not on the listed server. Step 4 is not optional: its players cannot join without a listed server |
 | CoD4x | No `PLUTO_SERVER_KEY`. Without a token it is not listed |
 | IW4x | `set sv_lanOnly 1` in each server's settings, and no `PLUTO_SERVER_KEY` |
 | Black Ops III | `PLUTAINER_EXTRA_ARGS: "-noratelimit -master-servers 127.0.0.1:9"`, and no `PLUTO_SERVER_KEY`. Players type `/server` in the chat, not the console |
 
-[Setting up each game](games.md) has the details.
+### Keys for other games
+
+| Game | What it takes to be listed |
+|---|---|
+| Plutonium games | A key on a listed server, as in step 4 |
+| CoD4x | A token from <http://cod4master.cod4x.ovh>, as `PLUTAINER_COD4X_AUTH_TOKEN` on a server like the one in step 4, but without the three `PLULOCITY_` lines and without `listedServer` in `network.json`. The proxy cannot tell it what to say, so give it the slots of all servers together, at most 64: `PLUTAINER_EXTRA_ARGS: "+set sv_maxclients 64"` |
+| IW4x, Black Ops III | No key and no such server. `"announce": true` in `network.json`, and the proxy does it |
+
+[Setting up each game](games.md) has the details, and [Listings](networks.md#listings) how lists work.

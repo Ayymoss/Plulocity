@@ -90,6 +90,7 @@ Trying every game with a real client showed that there are three ways onto a lis
 | The proxy announces the network | IW4x, Black Ops III | `"announce": true` | 18 for IW4x, else 64 |
 
 - **Without any of these the network is not listed**, and players need its address.
+- **The key or token goes to the listed server**, in its environment, and nowhere else. On Plutonium it also needs `PLULOCITY_LISTING` at `1`, or it reports only itself, empty. The [quickstart](quickstart.md#4-get-into-the-server-list) shows how.
 - **A listed server has to use the same port number as `listen`**, as lists take the number from it. It runs at another address of the machine, such as a container's, where only the proxy reaches it.
 - **Servers behind the proxy must not announce themselves**: no key or token, `sv_lanOnly 1` on IW4x, `-master-servers` on Black Ops III.
 - **A listing is full only when the network is.** With more people on than it can show, it says one less than its maximum for as long as there is room, because games do not even try to join a full server.

@@ -6,7 +6,8 @@ Every server behind the proxy runs the **agent**, a library that the game loads.
 |---|---|
 | `PLULOCITY_AGENT_PORT` | Where the agent listens. Only the proxy may reach it |
 | `PLULOCITY_SECRET` | The same for the proxy and all its servers |
-| `PLULOCITY_SERVER_NUMBER` | 0 to 15, different for each server of a network |
+| `PLULOCITY_SERVER_NUMBER` | 0 to 15, different for each server of a network. Not needed on a listed server |
+| `PLULOCITY_LISTING` | `1` on the listed server of a Plutonium game, and only there: it then reports the network rather than itself |
 
 `game` in a network's `network.json` says which game it is.
 
@@ -31,7 +32,7 @@ Every server behind the proxy runs the **agent**, a library that the game loads.
 ## Plutonium: World at War, Black Ops, Black Ops II, Modern Warfare 3
 
 - **Only the listed server needs a real key.** The servers people play on get any text as their key, so they are not listed. A lone server that lists itself has its own key.
-- **To be in the server list**, start one more server with the key and the agent, on the same port number as `listen`, and name it as `listedServer`. Nobody plays on it. See [Listings](networks.md#listings).
+- **To be in the server list**, start one more server with the key and the agent, on the same port number as `listen`, and name it as `listedServer`. Nobody plays on it. It also needs `PLULOCITY_LISTING` at `1`. The [quickstart](quickstart.md#4-get-into-the-server-list) has all of it.
 - **Black Ops multiplayer always needs the listed server**, also for a single server: players' games only talk to one that is in the list. The servers behind it run with `-lan`, and so do those of Black Ops zombies.
 - **Black Ops and Black Ops II answer admin tools only at addresses they are told of.** See [Using IW4MAdmin](iw4madmin.md#what-each-way-needs).
 - World at War sometimes crashes while it starts, also without the agent. Have something start it again, as Plutainer and Docker do.
