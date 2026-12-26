@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Console;
 
 namespace Plulocity.Core;
 
@@ -16,7 +17,8 @@ public static class ProxyHost
             ? value : throw new InvalidOperationException("PLULOCITY_SECRET is not set");
 
         var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings { Args = [] });
-        builder.Logging.AddSimpleConsole(o => { o.SingleLine = true; o.UseUtcTimestamp = true; o.TimestampFormat = "HH:mm:ss.fff "; });
+        builder.Services.AddSingleton(TimeProvider.System);
+        builder.Logging.AddConsole(o => o.FormatterName = LineFormatter.FormatterName).AddConsoleFormatter<LineFormatter, ConsoleFormatterOptions>();
         // The lifetime messages are noise here, but failures from the hosts must still show.
         builder.Logging.AddFilter((category, level) => level >= (category?.Contains("Microsoft.", StringComparison.Ordinal) == true ? LogLevel.Warning : LogLevel.Information));
 

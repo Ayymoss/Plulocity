@@ -197,7 +197,7 @@ Every network is a program within the program, with its own sockets, players, pl
 
 **Starting.** Networks start side by side, so a slow plugin holds up only its own. A restart of the proxy takes about 0.3 seconds, and players stay on.
 
-**In Docker.** The proxy comes as an image, built from the `Dockerfile` here. It holds the program and its plugins, so all there is to mount is `/config`, with `proxy.json` and `networks/`. Use the machine's own network (`network_mode: host`), as otherwise every player can seem to come from Docker's address. `deploy/demo` is a complete example.
+**In Docker.** The proxy comes as an image, `ghcr.io/ayymoss/plulocity`, built from the `Dockerfile` here. It holds the program and its plugins, so all there is to mount is `/config`, with `proxy.json` and `networks/`. Use the machine's own network (`network_mode: host`), as otherwise every player can seem to come from Docker's address. `deploy/demo` is a complete example.
 
 - `docker compose pull` and `docker compose up -d` update it. Players stay on, as with any restart: with four on, they heard nothing for 0.55 seconds.
 - `/config` has to belong to user 1000. A new one gets a `proxy.json` and the shared plugins, but no network.

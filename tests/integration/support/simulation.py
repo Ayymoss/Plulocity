@@ -33,6 +33,10 @@ class Server:
 
     def stop(self): self.up = False; self.game.close(); self.door.close()
 
+    def send(self, game, data, to):
+        try: game.sendto(data, to)
+        except OSError: pass  # stopped meanwhile
+
     def play(self, game):
         while True:
             try: p, sender = game.recvfrom(65535)
@@ -43,7 +47,7 @@ class Server:
                 people = [f'0 50 "{x["name"]}"' for x in self.players.values()]; info = rf"\sv_hostname\Server {self.number}\hostname\Server {self.number}\mapname\{self.map}\sv_maxclients\{self.slots}\challenge\{text}"
                 answer = f"infoResponse\n{info}\\clients\\{len(people)}" if word == b"getinfo" else "\n".join(["statusResponse", info, *people, ""])
                 game.sendto(OOB + answer.encode(), sender)
-            elif p[:4] != OOB and (n := struct.unpack_from("<h", p, 4)[0]) in self.players: self.first.setdefault(n, time.time()); game.sendto(struct.pack("<I", 5) + b"play", sender)
+            elif p[:4] != OOB and (n := struct.unpack_from("<h", p, 4)[0]) in self.players: self.first.setdefault(n, time.time()); self.send(game, struct.pack("<I", 5) + b"play", sender)
 
     def listen(self, door):
         while True:
