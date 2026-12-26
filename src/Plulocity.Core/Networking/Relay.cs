@@ -27,6 +27,7 @@ internal sealed partial class Relay(
     private static readonly TimeSpan StartupTime = TimeSpan.FromSeconds(10);
     private readonly long _started = Stopwatch.GetTimestamp();
     private long _warned = long.MinValue / 2, _faulted = long.MinValue / 2, _looked = long.MinValue / 2;
+    private readonly AddressLimit _peerLimit = new(perSecond: 5);
     private int _nextId;
     private Strangers _strangers = null!; // set at the start, as it needs this
 
@@ -94,6 +95,11 @@ internal sealed partial class Relay(
         if (answers.TryAnswer(packet.Span, from, out var answer))
         {
             if (answer.Length > 0) Send(answer, from);
+            return;
+        }
+        if (game.Peers is { } peers && peers.TryAnswer(packet.Span, config.Listen.Port, out var toPeer))
+        {
+            if (config.Announce && !toPeer.IsEmpty && _peerLimit.Allows(from)) Send(toPeer.Span, from);
             return;
         }
         _sessions.TryGetValue(from, out var session);
@@ -220,6 +226,9 @@ internal sealed partial class Relay(
             catch (Exception e) { LogForwardFaulted(e, session.Id, session.Server); }
         }
     }
+
+    /// <summary>Sends something from the public port, which is how others learn of it.</summary>
+    public void Announce(ReadOnlySpan<byte> packet, IPEndPoint to) => Send(packet, to.Serialize());
 
     /// <summary>Sends a message of the proxy's own.</summary>
     public void Inject(Session session, ReadOnlySpan<byte> packet)

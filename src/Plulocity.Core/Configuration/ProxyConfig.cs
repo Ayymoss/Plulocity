@@ -28,6 +28,12 @@ internal sealed record ProxyConfig
     public bool NetworkTotals { get; init; }
 
     /// <summary>
+    /// Put the network on the game's server list, for anyone to join. Only for games whose servers tell each
+    /// other about themselves. Others have a listed server: see <see cref="Listing"/>.
+    /// </summary>
+    public bool Announce { get; init; }
+
+    /// <summary>
     /// Let RCON packets from the internet through to the servers. Off by default: admin tools
     /// should connect to each server privately, not through the public port.
     /// </summary>

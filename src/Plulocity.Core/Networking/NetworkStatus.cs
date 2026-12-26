@@ -18,10 +18,15 @@ internal sealed class NetworkStatus(IGame game, ProxyConfig config, ServerRegist
         do
         {
             ServerStatus[] all = [.. (await Task.WhenAll(servers.All.Select(s => PollAsync(s, stoppingToken)))).OfType<ServerStatus>()];
-            _total = all.Length > 0 ? new ServerStatus(all.Sum(s => s.Slots), [.. all.SelectMany(s => s.Players)]) : null;
+            _total = all.Length > 0 ? Fit(new ServerStatus(all.Sum(s => s.Slots), [.. all.SelectMany(s => s.Players)])) : null;
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));
     }
+
+    // A server list may leave out an entry that says more than it takes. So it says fewer than there are, never more.
+    // And full only if it is, because clients do not even try to join then.
+    private ServerStatus Fit(ServerStatus all) =>
+        all.Slots <= game.ListedSlots ? all : new(game.ListedSlots, [.. all.Players.Take(all.Players.Count < all.Slots ? game.ListedSlots - 1 : game.ListedSlots)]);
 
     private async Task<ServerStatus?> PollAsync(GameServer server, CancellationToken ct)
     {

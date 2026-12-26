@@ -7,7 +7,8 @@ namespace Plulocity.Games.Quake3;
 /// <summary>The <c>getstatus</c> and <c>getinfo</c> queries.</summary>
 internal sealed class Quake3Status() : OutOfBandStatus("getinfo", "getstatus")
 {
-    public override ReadOnlyMemory<byte> Query { get; } = OutOfBand.Create("getstatus");
+    // IW4x does not answer without anything after the name.
+    public override ReadOnlyMemory<byte> Query { get; } = OutOfBand.Create("getstatus\n");
 
     public override ServerStatus? Read(ReadOnlySpan<byte> reply) =>
         OutOfBand.Is(reply, out var body) && Encoding.Latin1.GetString(body).Split('\n', StringSplitOptions.RemoveEmptyEntries) is ["statusResponse", var info, .. var players]

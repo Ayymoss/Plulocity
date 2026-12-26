@@ -52,6 +52,7 @@ public static class ProxyHost
             .AddHostedService<AdminView>()
             .AddHostedService(s => s.GetRequiredService<Listing>())
             .AddHostedService<AdminListener>()
+            .AddHostedService<Announcer>()
             .AddHostedService<Drain>();
 
         // A background service that fails stops the host, so the proxy never runs half alive.

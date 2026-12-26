@@ -13,7 +13,7 @@ public sealed class CoD4xMultiplayer : IGame
     public string Id => "cod4x";
     public string Name => "Call of Duty 4 (CoD4x)";
 
-    // As many as one server can have. How its server list takes a network has not been tried.
+    // The game's browser leaves out any server that says more.
     public int ListedSlots => 64;
 
     public IAdminProtocol Admin { get; } = new CoD4xAdmin();

@@ -12,8 +12,8 @@ fi
 sudo test -d bravo/runtime || sudo cp -a alpha bravo
 for s in alpha bravo; do
   sudo install -D -o 1000 -g 1000 "$from/agents/boiii/plulocity-agent.dll" $s/runtime/gamefiles/boiii/plugins/plulocity-agent.dll
-  # Their scripts cannot add bots, and have to say what starts by itself.
-  [ ! -f "$from/api_probe.gsc" ] || { sed -E '/"bot_(add|kick)"/d' "$from/api_probe.gsc"; echo 'autoexec function start() { level thread init(); }'; } | sudo install -D -o 1000 -g 1000 /dev/stdin $s/runtime/gamefiles/boiii/custom_scripts/mp/api_probe.gsc
+  # Their scripts cannot add bots or read settings this way, and have to say what starts by itself.
+  [ ! -f "$from/api_probe.gsc" ] || { sed -E '/"bot_(add|kick)"|probe_teams/d' "$from/api_probe.gsc"; echo 'autoexec function start() { level thread init(); }'; } | sudo install -D -o 1000 -g 1000 /dev/stdin $s/runtime/gamefiles/boiii/custom_scripts/mp/api_probe.gsc
   sudo test -f $s/configs/server.cfg || { docker compose up -d $s; sleep 15; docker compose stop -t 1 $s; }  # writes the settings
   change $s live_steam_server_name "\"Plulocity test $s\""
   change $s scr_kick_time 100000; change $s scr_kick_mintime 100000  # emulated players never pick a class

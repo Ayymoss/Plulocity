@@ -10,8 +10,10 @@ public sealed class IW4xMultiplayer : InfinityWardGame
     public override string Id => "iw4x";
     public override string Name => "Modern Warfare 2 (IW4x)";
 
-    // How its server list takes a network has not been tried.
-    public override int ListedSlots => 64;
+    // The game's browser leaves out any server that says more, as "faking for sure".
+    public override int ListedSlots => 18;
+
+    public override IPeers? Peers { get; } = new IW4xNodes();
 
     public override IAdminProtocol Admin { get; } = new IW4xAdmin();
     public override IStatusProtocol Status { get; } = new Quake3Status();

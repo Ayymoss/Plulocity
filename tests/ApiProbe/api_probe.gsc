@@ -27,6 +27,7 @@ run()
 	self endon("disconnect");
 	self.probe_points = 0;
 	self plulocity_send("hello", self.name);
+	if (getDvar("probe_teams") == "1") self thread pick_team();
 	for (;;)
 	{
 		text = self plulocity_receive("probe");
@@ -37,6 +38,17 @@ run()
 		text = self plulocity_receive("points_set");
 		if (isDefined(text)) self.probe_points = int(text);
 		wait 0.05;
+	}
+}
+
+// Emulated players do not see the menu.
+pick_team()
+{
+	self endon("disconnect");
+	while (!isDefined(self.pers["team"]) || (self.pers["team"] != "allies" && self.pers["team"] != "axis"))
+	{
+		wait 1;
+		self notify("menuresponse", game["menu_team"], "autoassign");
 	}
 }
 

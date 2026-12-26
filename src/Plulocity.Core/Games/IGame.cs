@@ -17,6 +17,12 @@ public interface IGame
     /// <summary>The most slots its server list takes for one entry.</summary>
     int ListedSlots { get; }
 
+    /// <summary>
+    /// How its servers tell each other about themselves, if that is how its server list finds them. The proxy then
+    /// takes part in the network's place. Null if a listed server takes care of the list.
+    /// </summary>
+    IPeers? Peers => null;
+
     /// <summary>What a packet from a client is. Must refuse whatever a server could read differently.</summary>
     ClientPacket ReadClient(ReadOnlySpan<byte> packet);
 

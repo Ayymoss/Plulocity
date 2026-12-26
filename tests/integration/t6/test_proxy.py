@@ -101,6 +101,7 @@ def old_copy(crowd):
 
 def main():
     crowd = Crowd(); info = query(b"getinfo x"); check(b"infoResponse" in info and b"\0" not in info.rstrip(b"\0"), "server browsers get an answer they can read to the end"); check(not query(b"rcon x status"), "remote control is closed to the public")
+    if getattr(t, "COUNTS", True): check(all(b"\\sv_maxclients\\" in query(b"getstatus\n", t.game_address(s)) for s in (ALPHA, BRAVO)), "the servers tell the proxy how many are on")
     if hasattr(t, "progress"): old_copy(crowd)
     a, b = crowd.join("Tool0"), crowd.join("Tool1"); check(crowd.settle(ALPHA), "both in the game on alpha"); crowd.run(2)
     if steam := getattr(a, "steam", None): check(steam[0] == b"reset", f"told to get a new Steam ticket first {steam[:3]}")

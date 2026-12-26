@@ -1,0 +1,16 @@
+#!/bin/bash
+# Puts the network in IW4x's server list, open to anyone on port 28952. The proxy tells the
+# game's other servers about it. The servers themselves still have no way out.
+# Undo with: docker compose stop proxy alpha bravo
+set -euo pipefail
+cd "$(dirname "$0")"
+[ ! -d proxy/plugins/ApiProbe ] || { echo "the test tools are installed: take ApiProbe out of proxy/plugins first"; exit 1; }
+docker compose stop -t 1 proxy alpha bravo 2>/dev/null || true
+for s in alpha bravo; do
+  sudo find $s -name api_probe.gsc -delete
+  sudo sed -i -E '/^sets? sv_hostname /Id' $s/configs/server.cfg; echo 'set sv_hostname "Plulocity Proxy Test"' | sudo tee -a $s/configs/server.cfg >/dev/null
+done
+sudo install -o 1000 -g 1000 proxy-listed.json config/
+docker compose up -d alpha bravo
+for i in $(seq 60); do n=0; for s in 11 12; do timeout 1 bash -c "echo > /dev/tcp/172.16.254.$s/28970" 2>/dev/null && n=$((n+1)); done; [ $n = 2 ] && break; sleep 1; done
+PROXY_CONFIG=proxy-listed.json docker compose up -d --force-recreate proxy

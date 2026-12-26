@@ -15,6 +15,7 @@ public abstract class InfinityWardGame : IGame
     public abstract string Id { get; }
     public abstract string Name { get; }
     public abstract int ListedSlots { get; }
+    public virtual IPeers? Peers => null;
     public abstract IAdminProtocol Admin { get; }
     public abstract IStatusProtocol Status { get; }
 

@@ -31,6 +31,9 @@ Every server behind the proxy runs the agent, with these in its environment:
 
 ## IW4x
 
+- `"announce": true` in the proxy's settings puts the network in the server list. IW4x servers tell each other about themselves, and the proxy takes part in that from its public port.
+- Set `sv_lanOnly 1` on the servers behind the proxy, so that they do not. If their own ports can be reached from the internet, they are listed themselves otherwise.
+- The game's browser leaves out servers that state more than 18 slots, so that is the most the entry shows. More can play: it only says full once every server is.
 - For the 64-bit `iw4x.exe` with revision r5562. Another `iw4x.dll` should do, as long as the program is the same; the agent checks that.
 - On Wine, also set `WINEDLLOVERRIDES=powrprof=n,b`.
 - `powrprof.dll` is a Windows library the game only asks for the processor's speed. The agent does nothing without the environment above, so it does no harm in a player's own game.
