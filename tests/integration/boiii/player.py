@@ -100,3 +100,12 @@ class Player:
 def me(server, q):
     m = re.search(rf"\| slot=(\d+) state=(\d) qport={account(q)} out=(\d+) in=(\d+) client_server_id=(\w+) reliable=(\d+)/(\d+)", ask(server[1], "status")[1]); return m and dict(zip("slot state out in id rel ack".split(), m.groups()))
 def ident(server): return int(re.search(r"server_id=(\w+)", ask(server[1], "status")[1])[1], 16)
+
+
+def special(crowd, p, query, events, check):
+    """Its clients ask for the server's lobby first, and their console keeps commands to itself, so they go through the chat."""
+    check(query(b"lobbyJoin match 0a0a") == OOB + b"lobbyGame match", "sent on without a lobby"); check(not query(b"lobbyJoin 0123 0a0a"), "but nobody's own one")
+    seen, ran = len(events("PlayerChat")), len(events("ScriptMessage")); crowd.type(p, "chat 0 /probe echo"); crowd.run(2)
+    check(len(events("ScriptMessage")) > ran, "a command from the chat runs"); check(len(events("PlayerChat")) == seen, "and nobody sees it")
+    # Players put a slash before commands of IW4MAdmin to keep them out of the chat. It has to get those as they are.
+    crowd.type(p, "chat 0 /!setpassword example"); crowd.run(1); check(any("/!setpassword example" in e for e in events("PlayerChat")), "but not what is for another tool")

@@ -7,6 +7,7 @@
 //
 // The makers of the game protect its code against changes, and BOIII turns that off. Nothing here does.
 #pragma once
+#include <ctime>
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
@@ -131,8 +132,10 @@ inline void share_name() {
     call<void>(where::name_server, 0);
 }
 // Tells this server's map ids from others'. The engine counts maps in the top half and leaves this alone.
+// Has to be there before the first map loads, which clients are told the id of.
+inline void number_maps(int n) { server_id() = (server_id() & ~15) | n; }
 inline void use_number(int n) {
-    server_id() = (server_id() & ~15) | n;
+    number_maps(n);
     share_name();
 }
 inline const char* map_name() { return dvar_text("mapname"); }
@@ -189,6 +192,37 @@ inline message* find_message(std::uintptr_t direction, int channel, std::int64_t
     return m;
 }
 
+// A client goes on knowing the last session of a server's name, which here is that of the whole network, and once
+// it has left, takes only a later one. So they do not start at 1 for someone new, but by the clock: one every 15
+// seconds, which is more than anyone moves. It starts over after 11 days. Then a game that was already
+// running before has to be restarted, if they leave and come back.
+inline std::uint16_t session_by_clock() { return static_cast<std::uint16_t>(std::time(nullptr) / 15 % 0xFFFF + 1); }
+
+// For each frame. Raises the session of those who have just logged in, and again, for a while, if they stay silent.
+inline void raise_sessions() {
+    struct arrival { std::int64_t account; std::int32_t since; int tries; };
+    static arrival known[64];
+    for (int i = 0; i < max_clients(); ++i) {
+        auto* c = client(i);
+        auto& a = known[i];
+        if (field<int>(c, cl::state) < cs_connected || !connection_id(c)) { a = {}; continue; }
+        if (a.account == connection_id(c) && (a.tries > 10 || time() - a.since < 3000)) continue;
+        message_guard guard;
+        auto* to = find_message(where::outgoing, to_client, connection_id(c));
+        if (!to) continue;
+        if (a.account != connection_id(c)) {
+            a = {connection_id(c), time(), 0};
+            if (to->session < session_by_clock()) to->session = session_by_clock();
+            continue;
+        }
+        const auto* from = find_message(where::incoming, from_client, a.account);
+        if (from && !from->forgotten) { a.tries = 11; continue; }
+        a.since = time();
+        ++a.tries;
+        if (to->session < 0xFFFF - 8) to->session += 8;
+    }
+}
+
 // ---- moving a player ----
 
 constexpr std::uint32_t carried_magic = 0x32333754;  // "T732"
@@ -239,7 +273,7 @@ inline void take_over_messages(std::uint8_t* c, std::uint16_t last_session) {
         const std::uint8_t nothing = 0;
         call<void>(where::send_message, 0, to_client, 1, &nothing, std::size_t{1}, account, &remote, nullptr, "plulocity");
     }
-    if (auto* m = find_message(where::outgoing, to_client, account)) { m->forgotten = 0; m->sequence = 1; m->session = static_cast<std::uint16_t>(last_session + 1); }
+    if (auto* m = find_message(where::outgoing, to_client, account)) { m->forgotten = 0; m->sequence = 1; m->session = std::max(static_cast<std::uint16_t>(last_session + 1), session_by_clock()); }
 }
 
 // Mirrors the engine's connect path from the point where the login has been accepted. Returns why the

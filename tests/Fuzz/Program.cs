@@ -90,6 +90,7 @@ internal sealed class Fuzzer(IGame game, Random random)
     {
         game.Status.TryReadPublic(packet, out _, out _);
         game.Peers?.TryAnswer(packet, 28960, out _);
+        game.TryAnswer(packet, out _);
         var read = game.ReadClient(packet);
         Note(read.Kind.ToString());
         if (read.Kind == ClientPacketKind.Play) _progress.FromClient(packet);

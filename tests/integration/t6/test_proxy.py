@@ -125,6 +125,7 @@ def main():
     crowd.type(a, "probe burst"); crowd.run(4); got = [int(x) for x in re.findall(r"alpha Tool0 echo burst(\d+)", "\n".join(events("ScriptMessage")))]; check(got == list(range(20)), f"and plugins to scripts, in order {got}")
     crowd.type(a, "probe echo"); crowd.run(2); check("alpha Tool0 echo " + "x" * 1000 in events("ScriptMessage"), "long text survives both ways")
     crowd.type(b, "say hello everyone"); crowd.run(.6); crowd.type(b, "say_team hello team"); crowd.run(1); chat = events("PlayerChat"); check("Tool1 team=False hello everyone" in chat and f"Tool1 team={t.SPECTATORS_ARE_A_TEAM} hello team" in chat, f"plugins see chat {chat}")
+    if hasattr(t, "special"): t.special(crowd, a, query, events, check)
 
     port = b.sock.getsockname()[1]; row = next((l for l in rcon(t.game_address(ALPHA), "status").split("\n") if "Tool1" in l), ""); check(f"127.0.0.1:{port}" in row, f"a server's own status shows where a player really is: {row.strip()}")
     text = rcon(VIEW, "status"); rows = [l for l in text.split("\n") if "Tool" in l]; check(len(rows) == 2 and f"127.0.0.1:{port}" in text, "the network's status shows both")

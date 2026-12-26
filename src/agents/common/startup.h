@@ -31,6 +31,8 @@ void __cdecl on_frame() {
     job_done.notify_one();
 }
 
+int own_number() { return std::atoi(env("PLULOCITY_SERVER_NUMBER").c_str()) & 15; }
+
 // Returns false, having said why, if the agent cannot work here.
 bool start(pluto::iinterface* i) {
     host = i;
@@ -39,7 +41,7 @@ bool start(pluto::iinterface* i) {
     if (secret.empty() || !port) return i->log()->error("plulocity: PLULOCITY_SECRET and PLULOCITY_AGENT_PORT are required"), false;
     if (!engine::is_supported()) return i->log()->error("plulocity: unsupported game binary"), false;
 
-    engine::use_number(std::atoi(env("PLULOCITY_SERVER_NUMBER").c_str()) & 15);
+    engine::use_number(own_number());
     if (!offer_handover()) return i->log()->error("plulocity: could not hook client messages"), false;
     offer_players();
     started_at = milliseconds();

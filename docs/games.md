@@ -47,7 +47,8 @@ Every server behind the proxy runs the agent, with these in its environment:
 - For Ezz BOIII 3.1.0 on Windows or Wine, multiplayer.
 - Start each server with `-noratelimit`. BOIII otherwise turns away the sixth player to join within ten seconds, because they all come from the proxy.
 - Players keep the login of the first server they join, and all servers get the same name towards clients, which is what lets them move. It is not the name in the server list.
-- BOIII also has lobbies, where friends join each other. The proxy passes them on, but they do not move along. How real clients take that is not known yet.
+- Its console keeps commands it does not know to itself, so players type them in the chat: `/server bravo`. Nobody else sees that. Only the proxy's own commands are taken, and `/!` for IW4MAdmin works as usual.
+- Clients also want to join a server's lobby, for the list of players on the loading screen. The proxy has them skip that. Lobbies of friends are between their own games, and do not move along.
 - `-master-servers` says where a server announces itself. Give the servers behind the proxy an address that does not exist, or they are listed themselves.
 
 ## Servers with their own address

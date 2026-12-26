@@ -30,6 +30,20 @@ public sealed class BOIIIMultiplayer : IGame
     public IAdminProtocol Admin { get; } = new BOIIIAdmin();
     public IStatusProtocol Status { get; } = new IW5Status();
 
+    /// <summary>
+    /// Clients want to join the server's lobby, for the list of players on the loading screen. That lobby has the
+    /// server's own name, while all servers of a network share one, so it cannot work. This tells them to go straight on.
+    /// </summary>
+    public bool TryAnswer(ReadOnlySpan<byte> packet, out ReadOnlyMemory<byte> answer)
+    {
+        answer = default;
+        if (!IsText(packet, out var body) || !OutOfBand.Same(OutOfBand.Name(body), "lobbyJoin"u8)) return false;
+        if (body["lobbyJoin".Length..] is [_, .. var rest] && rest.StartsWith("match "u8)) answer = GoOn;
+        return true;
+    }
+
+    private static readonly byte[] GoOn = OutOfBand.Create("lobbyGame match");
+
     public ClientPacket ReadClient(ReadOnlySpan<byte> packet)
     {
         if (!IsText(packet, out var body))

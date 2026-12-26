@@ -46,6 +46,7 @@ std::uintptr_t frame_before, typed_before, function_before, method_before;
 
 void on_server_frame(int now) {
     engine::call<void>(frame_before, now);
+    engine::raise_sessions();
     if (each_frame) each_frame();
 }
 
@@ -55,7 +56,11 @@ void on_typed(int slot) {
     for (int i = 1; i < engine::argc(); ++i) text += (i > 1 ? " " : "") + std::string(engine::argv(i));
     // The game itself says "chat", and first whom it is for: 0 everyone, 1 the team.
     const bool chat = name == "chat" && text.size() > 2, to_team = name == "say_team" || (chat && text[0] == '1');
-    if (engine::say_listener && (chat || name == "say" || name == "say_team")) engine::say_listener(text.c_str() + (chat ? 2 : 0), &slot, to_team);
+    if (chat || name == "say" || name == "say_team") {
+        const char* said = text.c_str() + (chat ? 2 : 0);
+        if (take_command_from_chat(slot, said)) return;
+        if (engine::say_listener) engine::say_listener(said, &slot, to_team);
+    }
     if (!take_typed(slot)) engine::call<void>(typed_before, slot);
 }
 
@@ -108,6 +113,7 @@ void first_frame(int now) {
 extern "C" __declspec(dllexport) void post_unpack() {
     if (env("PLULOCITY_AGENT_PORT").empty() || !engine::is_supported()) return;
     host = &server;
+    engine::number_maps(own_number());
     offer_scripts();
     std::thread(wait_for_scripts).detach();
     if (!step_in(engine::where::frame_call, frame_before, &first_frame)) server.logging.error("plulocity: could not hook the server's frames");

@@ -27,7 +27,7 @@ internal sealed partial class Relay(
     private static readonly TimeSpan StartupTime = TimeSpan.FromSeconds(10);
     private readonly long _started = Stopwatch.GetTimestamp();
     private long _warned = long.MinValue / 2, _faulted = long.MinValue / 2, _looked = long.MinValue / 2;
-    private readonly AddressLimit _peerLimit = new(perSecond: 5);
+    private readonly AddressLimit _peerLimit = new(perSecond: 5), _ownAnswerLimit = new(perSecond: 5);
     private int _nextId;
     private Strangers _strangers = null!; // set at the start, as it needs this
 
@@ -95,6 +95,11 @@ internal sealed partial class Relay(
         if (answers.TryAnswer(packet.Span, from, out var answer))
         {
             if (answer.Length > 0) Send(answer, from);
+            return;
+        }
+        if (game.TryAnswer(packet.Span, out var direct))
+        {
+            if (!direct.IsEmpty && _ownAnswerLimit.Allows(from)) Send(direct.Span, from);
             return;
         }
         if (game.Peers is { } peers && peers.TryAnswer(packet.Span, config.Listen.Port, out var toPeer))

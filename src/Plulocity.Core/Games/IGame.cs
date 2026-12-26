@@ -23,6 +23,16 @@ public interface IGame
     /// </summary>
     IPeers? Peers => null;
 
+    /// <summary>
+    /// True for a question from clients that the proxy answers itself, or ignores if the answer is empty, because a
+    /// server's own answer would not do for a network. Must not be much longer than the question, whose sender may be forged.
+    /// </summary>
+    bool TryAnswer(ReadOnlySpan<byte> packet, out ReadOnlyMemory<byte> answer)
+    {
+        answer = default;
+        return false;
+    }
+
     /// <summary>What a packet from a client is. Must refuse whatever a server could read differently.</summary>
     ClientPacket ReadClient(ReadOnlySpan<byte> packet);
 

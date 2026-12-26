@@ -20,12 +20,27 @@ void __cdecl on_say(const char* text, const std::int32_t* entity, int to_team) {
 // Those passed to the proxy. A deque, so their text stays put.
 std::deque<std::string> commands;
 
-void __cdecl on_player_command(int client_num) {
+void pass_command(int client_num, const std::string& line) {
     if (client_num < 0 || client_num >= engine::max_clients() || events.size() >= max_events) return;
-    std::string text = std::to_string(engine::connection_id(engine::client(client_num)));
-    for (int i = 0; i < engine::argc() && i < 10; ++i) text += std::string(" ") + engine::argv(i);
+    std::string text = std::to_string(engine::connection_id(engine::client(client_num))) + " " + line;
     for (auto& ch : text) if (static_cast<unsigned char>(ch) < ' ') ch = ' ';
     events.push_back(text.substr(0, 200));
+}
+
+void __cdecl on_player_command(int client_num) {
+    std::string line;
+    for (int i = 0; i < engine::argc() && i < 10; ++i) line += (i ? " " : "") + std::string(engine::argv(i));
+    pass_command(client_num, line);
+}
+
+// For games whose console keeps a command it does not know to itself: "/server bravo" in the chat.
+// True if it was one, which nobody else needs to see.
+[[maybe_unused]] bool take_command_from_chat(int slot, const std::string& text) {
+    if (text.empty() || text[0] != '/') return false;
+    const auto line = text.substr(1);
+    if (std::find(commands.begin(), commands.end(), line.substr(0, line.find(' '))) == commands.end()) return false;
+    pass_command(slot, line);
+    return true;
 }
 
 // Game log from a position on; -1 for wherever it ends now. Text: the position to ask for next.
