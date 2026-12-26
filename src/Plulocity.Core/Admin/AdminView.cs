@@ -45,6 +45,7 @@ internal sealed partial class AdminView(
         // Before plugins, whose names sort after nothing.
         using var joined = events.Subscribe<PlayerJoined>("", (e, _) => { Join((Player)e.Player); return ValueTask.CompletedTask; });
         using var restored = events.Subscribe<PlayerRestored>("", (e, _) => { Join((Player)e.Player); return ValueTask.CompletedTask; });
+        using var moved = events.Subscribe<PlayerMoved>("", (e, _) => { details.Note(e); return ValueTask.CompletedTask; });
         using var left = events.Subscribe<PlayerLeft>("", (e, _) => { Leave((Player)e.Player); return ValueTask.CompletedTask; });
         foreach (var player in roster.Players) Join(player);
 

@@ -1,7 +1,10 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Plulocity.Api.Events;
 
 namespace Plulocity.Core.Admin;
 
@@ -11,11 +14,18 @@ namespace Plulocity.Core.Admin;
 /// </summary>
 internal sealed partial class ViewDetails(NetworkConfig config, ServerRegistry servers)
 {
-    private const string Command = "plulocity";
+    /// <summary>How long a move is told of. Longer than any game takes to load the next map.</summary>
+    private static readonly TimeSpan MoveMemory = TimeSpan.FromSeconds(60);
+    private const string Command = "plulocity", ById = "id:";
     private const int Version = 1, LongestPacket = 1200;
 
     private sealed record NetworkLine(int Plulocity, string Name, string Game, string? Address, int Port, int Servers, string[] Can);
-    private sealed record ServerLine(string Server, string Map, string Mode, int Slots, bool Online, bool Open, bool Default, int[] Players);
+    private sealed record ServerLine(string Server, string Map, string Mode, int Slots, bool Online, bool Open, bool Default, string Game, int[] Players, string[] Ids);
+    private sealed record Move(string Id, string From, string To, int Seconds, bool Rescued);
+    private sealed record MovesLine(Move[] Moves);
+    private sealed record Whereabouts(bool Ok, string Server, string? From, int? Seconds);
+    private sealed record PastMove(string Id, GameServer From, GameServer To, bool Rescued, long At);
+    private readonly ConcurrentQueue<PastMove> _moves = new();
     private sealed record Outcome(bool Ok, string? Reason = null);
 
     /// <summary>Adds to an ordinary status what tells tools that they can ask for more.</summary>
@@ -33,9 +43,30 @@ internal sealed partial class ViewDetails(NetworkConfig config, ServerRegistry s
         {
             [] => Pack(Describe(bySlot)),
             ["move", var slot, var name] => [Write(await MoveAsync(slot, name, bySlot, ct))],
+            ["where", var id] => [Find(id, bySlot) is { } player ? Locate(player) : Write(new Outcome(false, "not on the network"))],
             ["say", var name, var message] => [Write(await SayAsync(name, message, bySlot, ct))],
             _ => [Write(new Outcome(false, "not something this version can do"))],
         };
+    }
+
+    /// <summary>Remembers a move for tools, which see it as someone leaving one server and joining another.</summary>
+    public void Note(PlayerMoved moved)
+    {
+        if (moved is not { Player: Player player, From: GameServer from, To: GameServer to } || from == to) return;
+        _moves.Enqueue(new(player.Id, from, to, moved.Rescued, Stopwatch.GetTimestamp()));
+        while (_moves.TryPeek(out var oldest) && Stopwatch.GetElapsedTime(oldest.At) > MoveMemory) _moves.TryDequeue(out _);
+    }
+
+    /// <summary>Those not too long ago, newest first.</summary>
+    private IEnumerable<PastMove> Moves => _moves.Reverse().Where(m => Stopwatch.GetElapsedTime(m.At) <= MoveMemory);
+    private static int SecondsSince(PastMove move) => (int)Stopwatch.GetElapsedTime(move.At).TotalSeconds;
+
+    private static Player? Find(string id, IReadOnlyDictionary<int, Player> bySlot) => bySlot.Values.FirstOrDefault(p => p.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+
+    private string Locate(Player player)
+    {
+        var move = Moves.FirstOrDefault(m => m.Id == player.Id && m.To == player.Server);
+        return JsonSerializer.Serialize(new(true, player.Server.Name, move?.From.Name, move is null ? null : SecondsSince(move)), Lines.Default.Whereabouts) + '\n';
     }
 
     private static List<string> Pack(IEnumerable<string> lines)
@@ -53,14 +84,21 @@ internal sealed partial class ViewDetails(NetworkConfig config, ServerRegistry s
     {
         var all = servers.All;
         yield return JsonSerializer.Serialize(new(Version, config.PublicName, config.Adapter.Id,
-            config.Listen.Address.Equals(IPAddress.Any) ? null : config.Listen.Address.ToString(), config.Listen.Port, all.Count, ["move", "say"]), Lines.Default.NetworkLine);
+            config.Listen.Address.Equals(IPAddress.Any) ? null : config.Listen.Address.ToString(), config.Listen.Port, all.Count, ["move", "say", "id", "where"]), Lines.Default.NetworkLine);
         foreach (var server in all)
+        {
+            KeyValuePair<int, Player>[] on = [.. bySlot.Where(p => p.Value.Server == server).OrderBy(p => p.Key)];
             yield return JsonSerializer.Serialize(new(server.Name, server.Map, server.Mode, server.Slots, server.IsOnline, server.TakesPlayers, server == servers.Default,
-                [.. bySlot.Where(p => p.Value.Server == server).Select(p => p.Key).Order()]), Lines.Default.ServerLine);
+                server.EndPoint.ToString(), [.. on.Select(p => p.Key)], [.. on.Select(p => p.Value.Id)]), Lines.Default.ServerLine);
+        }
+        Move[] moves = [.. Moves.Select(m => new Move(m.Id, m.From.Name, m.To.Name, SecondsSince(m), m.Rescued))];
+        if (moves.Length > 0) yield return JsonSerializer.Serialize(new(moves), Lines.Default.MovesLine);
     }
 
-    private async Task<Outcome> MoveAsync(string slot, string name, IReadOnlyDictionary<int, Player> bySlot, CancellationToken ct) =>
-        !int.TryParse(slot, CultureInfo.InvariantCulture, out var number) || !bySlot.TryGetValue(number, out var player) ? new(false, $"nobody has slot {slot}")
+    /// <param name="who">A slot, or <c>id:</c> and an id: tools that watch each server know people by other slots.</param>
+    private async Task<Outcome> MoveAsync(string who, string name, IReadOnlyDictionary<int, Player> bySlot, CancellationToken ct) =>
+        (who.StartsWith(ById, StringComparison.Ordinal) ? Find(who[ById.Length..], bySlot)
+            : int.TryParse(who, CultureInfo.InvariantCulture, out var number) ? bySlot.GetValueOrDefault(number) : null) is not { } player ? new(false, $"nobody is {who} on the network")
         : !servers.TryGet(name, out var server) ? new(false, $"no server called {name}")
         : await player.MoveToAsync(server, ct) is Api.Players.NotMoved no ? new(false, no.Reason) : new(true);
 
@@ -74,6 +112,6 @@ internal sealed partial class ViewDetails(NetworkConfig config, ServerRegistry s
     private static string Write(Outcome outcome) => JsonSerializer.Serialize(outcome, Lines.Default.Outcome) + '\n';
 
     [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
-    [JsonSerializable(typeof(NetworkLine)), JsonSerializable(typeof(ServerLine)), JsonSerializable(typeof(Outcome))]
+    [JsonSerializable(typeof(NetworkLine)), JsonSerializable(typeof(ServerLine)), JsonSerializable(typeof(Outcome)), JsonSerializable(typeof(MovesLine)), JsonSerializable(typeof(Whereabouts))]
     private sealed partial class Lines : JsonSerializerContext;
 }

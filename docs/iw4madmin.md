@@ -53,17 +53,19 @@ A view passes for one ordinary server, but tells more to a tool that asks. Its `
 
 ```json
 {"plulocity":1,"name":"NukeJacked","game":"t6mp","port":28958,"servers":1,"can":["move","say"]}
-{"server":"hub","map":"mp_nuketown_2020","mode":"tdm","slots":18,"online":true,"open":true,"default":true,"players":[0,3]}
+{"server":"hub","map":"mp_nuketown_2020","mode":"tdm","slots":18,"online":true,"open":true,"default":true,"game":"172.16.249.11:28960","players":[0,3],"ids":["735575","1004"]}
+{"moves":[{"id":"735575","from":"nuke1","to":"hub","seconds":2,"rescued":false}]}
 ```
 
-`port` is where players connect, which is not where the view is. There is an `address` too if the network listens on a certain one. `players` are slots, as in `status` and the log. They stay the same when players move. A server that is not `open` takes nobody new. Ignore what you do not know: later versions may add to this.
+`port` is where players connect, which is not where the view is. There is an `address` too if the network listens on a certain one. `players` are slots, as in `status` and the log. They stay the same when players move. `ids` are the same people, as each server's own log calls them, and `game` is where the proxy reaches the server: with these, a tool that watches the servers themselves can tell what belongs together. `moves` has those of the last minute, if there were any. A server that is not `open` takes nobody new. Ignore what you do not know: later versions may add to this.
 
 | | |
 |---|---|
-| `plulocity move <slot> <server>` | Moves a player |
+| `plulocity move <slot> <server>`, `plulocity move id:<id> <server>` | Moves a player |
+| `plulocity where <id>` | Says which server they are on, and where they came from if they moved within the last minute. To a tool that watches each server, a move looks like leaving and joining |
 | `plulocity say <server> <text>` | Shows a message to those on one server |
 
-Both answer `{"ok":true}`, or `{"ok":false,"reason":"bravo: server is full"}`. Changing one server's map is not possible this way yet.
+Moves and messages answer `{"ok":true}`, or `{"ok":false,"reason":"bravo: server is full"}`. Changing one server's map is not possible this way yet.
 
 ## Example
 
