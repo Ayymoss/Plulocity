@@ -6,7 +6,7 @@ import os, re, shutil, sys, time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "support"))
 from simulation import *
 
-PART = sys.argv[2] if len(sys.argv) > 2 else None; PORT = 47000 + 10 * [None, "loading", "settings", "reloading"].index(PART)
+PART = sys.argv[2] if len(sys.argv) > 2 else None; PORT = 27000 + 10 * [None, "loading", "settings", "reloading"].index(PART)
 proxy = Proxy(sys.argv[1] if len(sys.argv) > 1 else "artifacts/proxy", PORT + 2); compiled = proxy.path("state/compiled"); alpha = Server(PORT + 5, 1)
 proxy.network("main", PORT + 1, {"alpha": alpha})
 def kept(): return sorted(f for f in os.listdir(compiled) if f.endswith(".dll"))

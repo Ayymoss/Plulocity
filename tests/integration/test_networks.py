@@ -8,7 +8,8 @@ from simulation import *
 
 PARTS = ["files", "isolation", "listing", "rescue", "alone"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
 SOURCE = sys.argv[1] if len(sys.argv) > 1 else "artifacts/proxy"
-def port(part): return 47100 + 100 * PARTS.index(part)
+# Below 32768, from where on Linux gives ports to connections, which may then have the one a server wants.
+def port(part): return 27100 + 100 * PARTS.index(part)
 
 
 def files(proxy, P):

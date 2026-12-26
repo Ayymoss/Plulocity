@@ -141,7 +141,7 @@ class Player:
 
 
 class Proxy:
-    def __init__(self, source, control=47002):
+    def __init__(self, source, control=27002):
         self.place = tempfile.mkdtemp(prefix="plulocity-"); self.folder, self.config = os.path.join(self.place, "proxy"), os.path.join(self.place, "config")
         shutil.copytree(source, self.folder); os.makedirs(self.config); self.plugins = os.path.join(self.config, "plugins"); self.control_port, self.environment, self.process, self.said = control, {}, None, ""
         self.write("proxy.json", {"admin": f"127.0.0.1:{control}"}); os.makedirs(self.plugins)
