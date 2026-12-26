@@ -7,6 +7,7 @@ O, ZOMBIES, STACK, GATEWAY, IW4MADMIN = 600, False, "plut7", "172.16.244.1", "17
 AGENTS = {30471: "172.16.244.11", 30472: "172.16.244.12"}  # by the number the tests know them by
 ALPHA, BRAVO = (30461, 30471), (30462, 30472)
 HOSTS = {30461: ("172.16.244.11", 28960), 30462: ("172.16.244.12", 28960)}
+HIGH = range(1000, 30000)  # it goes by accounts instead
 COUNTS = False  # its servers do not say who is on when asked
 MAPS = {"alpha": "mp_biodome\ntdm", "bravo": "mp_sector\ntdm"}
 SPECTATORS_ARE_A_TEAM = True  # for chat

@@ -40,7 +40,8 @@ class Crowd(list):
             time.sleep(.02)
 
     def join(self, name, server=ALPHA, emulated=True):
-        q = random.randrange(1000, 30000); ok, text, _ = ask(server[1], "import", payload=t.blob(q, 7, name, emulated=emulated))
+        # Half of all real players have a number that only fits as a negative one, or in CoD4x a large one.
+        q = random.choice(range(1000, 30000) if len(self) % 2 else getattr(t, "HIGH", range(-30000, -1000))); ok, text, _ = ask(server[1], "import", payload=t.blob(q, 7, name, emulated=emulated))
         p = t.Player(q, PROXY[1], 7); p.seen, p.name = 0, name; self.append(p); return p
 
     def freeze(self, seconds):
@@ -95,7 +96,10 @@ def old_copy(crowd):
     last_words(ALPHA); crowd.run(1); heard = any(b"famous last words" in c for c in p.commands.values()); p.seen = p.states
     taken, _, _ = ask(BRAVO[1], "import", t.progress(p), copy); p.sock.close(); p.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); p.sock.connect(t.game_address(BRAVO)); p.sock.setblocking(False)
     crowd.run(15, lambda: p.states > p.seen); p.server_id = t.ident(BRAVO); crowd.run(1); p.type("say can you read this", 1); crowd.run(8, lambda: p.server_ack == max(p.sent))
-    check(there and ok and heard and taken and p.server_ack == max(p.sent), f"rescued from an old copy: the next server can read them ({there}, {ok}, {heard}, {taken}, {p.server_ack} of {max(p.sent)})"); crowd.remove(p)
+    check(there and ok and heard and taken and p.server_ack == max(p.sent), f"rescued from an old copy: the next server can read them ({there}, {ok}, {heard}, {taken}, {p.server_ack} of {max(p.sent)})")
+    # The proxy knows nothing of someone who is on a server directly.
+    p.seen = 0; crowd.load(BRAVO, [p]); p.type("server alpha", 1); crowd.run(3, lambda: any(b"does not know who you are" in c for c in p.commands.values()))
+    check(any(b"does not know who you are" in c for c in p.commands.values()), "someone the proxy does not know is told so, rather than ignored"); crowd.remove(p)
     for server in (ALPHA, BRAVO): ask(server[1], "release", str(p.qport))
 
 
@@ -111,7 +115,7 @@ def main():
     before = t.me(ALPHA, a.qport); thief = t.Player(a.qport, PROXY[1], a.server_id); thief.sequence = a.sequence + 1000
     for _ in range(20): thief.tick(); crowd.run(.05)
     thief.read(); check(thief.packets == 0 and t.me(ALPHA, a.qport)["state"] == "5", "a stranger with someone's number gets nothing")
-    stats = OOB + b"stats\0" + struct.pack("<H", getattr(a, "login_number", a.qport)); near = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); near.settimeout(1)
+    stats = OOB + b"stats\0" + struct.pack("<H", getattr(a, "login_number", a.qport) & 0xFFFF); near = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); near.settimeout(1)
     near.sendto(stats + b"\0" * 40, PROXY)
     try: got = near.recv(500)
     except TimeoutError: got = b""

@@ -15,14 +15,14 @@ services:
     container_name: plucod4-alpha
     networks: { default: { ipv4_address: 172.16.253.11 } }
     volumes: ["/opt/game-files/IW3ServerFiles:/home/plutainer/gamefiles:ro", "./alpha:/home/plutainer/app"]
-    environment: { PLUTAINER_GAME: cod4x, PLUTAINER_CONFIG_FILE: server.cfg, PLUTAINER_PORT: "28960", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLULOCITY_AGENT_PORT: "28970", PLULOCITY_SERVER_NUMBER: "1", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
+    environment: { PLUTAINER_GAME: cod4x, PLUTAINER_EXTRA_ARGS: "+set sv_maxclients ${SLOTS:-16}", PLUTAINER_CONFIG_FILE: server.cfg, PLUTAINER_PORT: "28960", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLULOCITY_AGENT_PORT: "28970", PLULOCITY_SERVER_NUMBER: "1", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
 
   bravo:
     <<: *cod4
     container_name: plucod4-bravo
     networks: { default: { ipv4_address: 172.16.253.12 } }
     volumes: ["/opt/game-files/IW3ServerFiles:/home/plutainer/gamefiles:ro", "./bravo:/home/plutainer/app"]
-    environment: { PLUTAINER_GAME: cod4x, PLUTAINER_CONFIG_FILE: server.cfg, PLUTAINER_PORT: "28960", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLULOCITY_AGENT_PORT: "28970", PLULOCITY_SERVER_NUMBER: "2", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
+    environment: { PLUTAINER_GAME: cod4x, PLUTAINER_EXTRA_ARGS: "+set sv_maxclients ${SLOTS:-16}", PLUTAINER_CONFIG_FILE: server.cfg, PLUTAINER_PORT: "28960", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLULOCITY_AGENT_PORT: "28970", PLULOCITY_SERVER_NUMBER: "2", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
 
   # Stands for the network in CoD4x's list: it announces its port, which is the proxy's, and the list
   # takes the address from where that comes from. Nobody plays on it, and its port is not published.
@@ -35,7 +35,7 @@ services:
     networks: [outside]
     extra_hosts: ["cod4master.activision.com:127.0.0.1", "cod4update.cod4x.ovh:127.0.0.1"]  # the first cannot be told the port
     volumes: ["/opt/game-files/IW3ServerFiles:/home/plutainer/gamefiles:ro", "./online:/home/plutainer/app"]
-    environment: { PLUTAINER_GAME: cod4x, PLUTAINER_CONFIG_FILE: server.cfg, PLUTAINER_PORT: "28953", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}" }
+    environment: { PLUTAINER_GAME: cod4x, PLUTAINER_EXTRA_ARGS: "+set sv_maxclients ${LISTED_SLOTS:-32}", PLUTAINER_CONFIG_FILE: server.cfg, PLUTAINER_PORT: "28953", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}" }
 
   # Give it a build of the proxy in ./proxy.
   proxy:

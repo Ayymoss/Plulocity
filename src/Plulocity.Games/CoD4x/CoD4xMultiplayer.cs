@@ -45,9 +45,9 @@ public sealed class CoD4xMultiplayer : IGame
         return new(name.SequenceEqual("connectResponse"u8) ? ServerPacketKind.LoginAccepted : ServerPacketKind.Other, OutOfBand.Printable(name));
     }
 
-    // Signed, because that is how the agent reports it.
+    // From 0 to 65535, unlike in the other games, where half of them are below zero.
     private static long? ReadId(ReadOnlySpan<byte> data, int at) =>
-        data.Length >= at + 2 ? BinaryPrimitives.ReadInt16LittleEndian(data[at..]) : null;
+        data.Length >= at + 2 ? BinaryPrimitives.ReadUInt16LittleEndian(data[at..]) : null;
 
     public IProgress FollowProgress() => new CoD4xProgress();
 

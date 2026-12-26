@@ -12,10 +12,13 @@ sudo test -d online/runtime || { sudo cp -a alpha online; sudo rm -rf online/log
 sudo sed -i -E '/^loadPlugin plulocity/Id' online/configs/server.cfg
 for s in alpha bravo online; do
   sudo rm -f $s/runtime/gamefiles/main/maps/mp/gametypes/{_callbacksetup,api_probe}.gsx
+  # For the tests this is empty, but real players are told apart by Steam. The image puts it back.
+  sudo find $s/runtime/gamefiles -maxdepth 1 -name steam_api.so -size 0 -delete
   change $s sv_privateclients '"0"'  # the slots listed are the ones people can have
 done
 # What it announces: as many slots as the two have together, and nobody on. The browser asks the proxy for the rest.
-change alpha sv_maxclients '"16"'; change bravo sv_maxclients '"16"'; change online sv_maxclients '"32"'
+# 64 is the most it takes. Not in the settings files, where CoD4x ignores it.
+export SLOTS=32 LISTED_SLOTS=64
 sudo sed -i -E '/^sets? sv_hostname /Id' online/configs/server.cfg alpha/configs/server.cfg bravo/configs/server.cfg
 for s in alpha bravo online; do echo 'sets sv_hostname "Plulocity Proxy Test"' | sudo tee -a $s/configs/server.cfg >/dev/null; done
 sudo chmod 600 online/configs/server.cfg; change online sv_authtoken "\"$token\""

@@ -10,6 +10,7 @@ from fake_player import ask as _ask
 O, ZOMBIES, STACK, GATEWAY, IW4MADMIN = 400, False, "plucod4", "172.16.253.1", "172.16.253.110:1624"
 SERVERS = {30271: "172.16.253.11", 30272: "172.16.253.12"}  # agents, by the number the tests know them by
 ALPHA, BRAVO = (30261, 30271), (30262, 30272)
+HIGH = range(33000, 65000)
 MAPS = {"alpha": "mp_crash\nwar", "bravo": "mp_strike\nwar"}
 # From engine.h: the blocks that move with a player.
 USERINFO, CHALLENGE, ENTITY, STATS, STATS_END = 0x384, 0x20B98, 0x20FC0, 0xA33A1, 0xA53A8

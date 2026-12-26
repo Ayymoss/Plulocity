@@ -24,11 +24,11 @@ internal abstract class OutOfBandStatus(params IReadOnlyList<string> queries) : 
     {
         query = null;
         text = default;
-        if (!OutOfBand.Is(packet, out var body) || !OutOfBand.TryReadCommand(body, out var name, out var rest)) return false;
+        if (!OutOfBand.Is(packet, out var body)) return false;
         foreach (var known in queries)
-            if (System.Text.Ascii.EqualsIgnoreCase(name, known)) query = known;
+            if (body.Length >= known.Length && System.Text.Ascii.EqualsIgnoreCase(body[..known.Length], known) && OutOfBand.Name(body[known.Length..]).IsEmpty) query = known;
         if (query is null) return false;
-        rest = rest.Trim(" \n\r\t\0\""u8);
+        var rest = body[query.Length..].Trim(" \n\r\t\0\""u8);
         if (rest.Length <= LongestText && !rest.ContainsAnyExcept(TextCharacters)) text = rest;
         return true;
     }

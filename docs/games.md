@@ -27,6 +27,9 @@ Every server behind the proxy runs the agent, with these in its environment:
 - For the server's version 1154 on Linux, 32-bit.
 - The agent is a CoD4x plugin, and calls many functions of the server that its plugin interface does not offer. Both are under the AGPL.
 - CoD4x has [conditions for hosts](https://github.com/callofduty4x/CoD4x_Server#usage-conditions-for-server-hosters). They ask for the source of server plugins, and for content connected to the server when its developers request it. Plugins of the proxy do not run in CoD4x, so we do not think they are meant, but the wording is broad. Read it if you use closed ones.
+- Give each server its slots on the command line, `+set sv_maxclients 32`. CoD4x ignores the number in its settings file and has 16. Plutainer takes it from there for you since 2026-12-26.
+- The game's browser leaves out servers that state more than 64 slots, so that is the most the entry shows.
+- The server needs `steam_api.so` and `steamclient.so` next to it. Without them it does not know who players are, and the proxy cannot move them.
 - Its own bans go by address too. See [Using IW4MAdmin](iw4madmin.md).
 
 ## IW4x

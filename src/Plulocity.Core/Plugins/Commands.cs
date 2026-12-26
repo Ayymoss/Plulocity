@@ -94,8 +94,14 @@ internal sealed partial class Commands(Relay relay, ServerRegistry servers, Swit
     {
         if (words is not [var connection, var name, .. var arguments]
             || !long.TryParse(connection, CultureInfo.InvariantCulture, out var id)
-            || !_commands.TryGetValue(name, out var command)
-            || relay.Find(server, id)?.Player is not { } player) return;
+            || !_commands.TryGetValue(name, out var command)) return;
+        if (relay.Find(server, id)?.Player is not { } player)
+        {
+            // Better than to leave them wondering. Such as while a game's own login service takes its time.
+            LogStranger(name, server, connection);
+            await server.Agent.SendAsync("tell", ct, connection, "The server does not know who you are yet. Try again in a moment."u8.ToArray());
+            return;
+        }
         LogCommand(player, name, string.Join(' ', arguments));
         if (command.Permission is { } needed && !player.HasPermission(needed))
         {
@@ -112,6 +118,8 @@ internal sealed partial class Commands(Relay relay, ServerRegistry servers, Swit
 
     [LoggerMessage(LogLevel.Information, "{Player} typed /{Command} {Arguments}")]
     private partial void LogCommand(Player player, string command, string arguments);
+    [LoggerMessage(LogLevel.Warning, "/{Command} was typed on {Server} by {Connection}, who is not known")]
+    private partial void LogStranger(string command, GameServer server, string connection);
     [LoggerMessage(LogLevel.Error, "plugin {Plugin} failed to run /{Command}")]
     private partial void LogFailed(Exception exception, string plugin, string command);
     [LoggerMessage(LogLevel.Warning, "/{Command} could not be added on {Server}: {Reason}")]
