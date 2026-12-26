@@ -1,0 +1,53 @@
+# Development
+
+For working on Plulocity itself. To write a plugin you need none of this: see [Writing a plugin](plugins.md).
+
+## Layout
+
+| | |
+|---|---|
+| `src/Plulocity.Core` | The proxy itself. Knows no game |
+| `src/Plulocity.Games` | What each game needs, behind `IGame` |
+| `src/Plulocity.Proxy` | The program: lists the games and starts the core |
+| `src/Plulocity.Api` | What plugins are written against |
+| `src/agents` | Runs inside each game server, and hands players over. `common` is shared, and each game has its own `engine.h` |
+| `plugins` | Plugins that come with the proxy |
+| `deploy/demo` | A complete example: two networks, two single servers, IW4MAdmin |
+| `deploy/stack` | Game servers and proxy as containers |
+| `deploy/iw4madmin` | IW4MAdmin, watching each server or the network as one |
+| `deploy/test` | Separate stacks for tests. `t4zm` and `t5zm` are for zombies, see `zombies/push` |
+| `tests/integration` | Tests with emulated players on real game servers |
+| `tests/Fuzz` | Damaged packets for what reads each game's |
+| `tests/ApiProbe` | A plugin and game script that let those tests use the plugin API |
+| `Dockerfile`, `src/agents/Dockerfile` | The two images that GitHub publishes |
+| `tools` | Looking at servers and traffic; `tools/reverse` is for the game itself |
+| `scripts` | Building, testing and going live |
+
+In the core: `Networks` runs each network on its own, `Games` defines what a game provides, `Networking` passes packets on, `Servers` knows the servers and talks to their agents, `Players` tracks and moves people, `Plugins` runs plugins, and `Admin` is for the host and admin tools.
+
+## Working on it
+
+```bash
+scripts/build.sh            # proxy and plugins, to artifacts/proxy
+scripts/test                # builds, then runs every test on the test stacks
+scripts/test rejoin groups  # only some
+python tests/integration/test_plugins.py   # plugins and settings, here, with simulated servers
+python tests/integration/test_networks.py  # networks, the same way. Both need scripts/build.sh first
+python tests/integration/simulated_network.py  # keeps one running, to try admin tools against
+scripts/push-live           # what is committed, without dropping players
+```
+
+**Building and the simulated tests** need the .NET 11 SDK and Python. Nothing else, and no game.
+
+**The rest** needs a Linux host with Docker, the game files, and the compilers for the agents: `docker build -t plulocity-build tools/agent-builder`. `deploy/test/make-test-stack 1` makes a test stack there; more of them make the tests faster. `HOST=user@machine` says which host it is.
+
+To build just the images: `docker build -t plulocity .` and `docker build -t plulocity-agents src/agents`.
+
+## What GitHub does
+
+| | When | What |
+|---|---|---|
+| `.github/workflows/image.yml` | A push to `main` that changes the proxy | Runs the simulated tests, then publishes `ghcr.io/ayymoss/plulocity` |
+| `.github/workflows/agents.yml` | A push to `main` that changes the agents | Publishes `ghcr.io/ayymoss/plulocity-agents`, which Plutainer copies from |
+
+A release runs both, and gets a zip of the agents. The tests on real game servers do not run there, so run `scripts/test` before a push.

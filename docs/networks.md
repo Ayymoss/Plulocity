@@ -2,6 +2,8 @@
 
 One proxy can carry several networks, of any mix of games. Each has its own folder, and what happens to one does not matter to the others.
 
+If you have not run it yet, start with the [quickstart](quickstart.md). This page has the rest.
+
 ## Words
 
 | | |
@@ -38,7 +40,7 @@ networks/
     network.json
     plugins/*.json            this network's own plugins, with their settings
     state/                    what the proxy remembers. Do not edit
-    admin/games_mp.log        for IW4MAdmin, if it watches the network
+    admin/games_mp.log        for IW4MAdmin, if it watches the network as one server
   rust/
     network.json              a standalone server
 ```
@@ -117,7 +119,7 @@ There is no `standalone` setting, and hardly any code of its own: with one serve
 | **Plugins** | As in a network, shared ones too. Those that move players find no other server |
 | **When it dies** | If it is back before their games give up, players are taken back in. Otherwise they lose their connection, as they would without a proxy |
 | **When the proxy restarts** | Nobody is disconnected |
-| **IW4MAdmin** | Watches the server itself, over a private address |
+| **IW4MAdmin** | As for a network, with an `adminView` |
 
 - **It needs the agent too.** Without it the server sees everyone at the proxy's address, so one ban by address would keep everybody out. And the proxy could not tell who is who after a restart.
 - **Adding a second server makes it a network.** On Plutonium and CoD4x its key then has to move to a listed server.
@@ -159,26 +161,17 @@ If there is nowhere else to go, players wait for as long as their games do. A se
 
 ## IW4MAdmin
 
-**Each network can have its own view for IW4MAdmin, which shows it as one server.** IW4MAdmin cannot tell the difference: to it, each is a server with an address, a password and a log.
+**Give each network a view for IW4MAdmin**, an address where it can ask the proxy about the network:
 
 ```json
 "adminView": "172.31.0.1:28952"
 ```
 
-| To watch | Add to IW4MAdmin |
-|---|---|
-| A network as a whole | Its view, as one server |
-| The servers of a network, each for itself | Those servers, as if there were no proxy |
-| A standalone server | That server |
-
-- One IW4MAdmin can have all of these at once, of different games.
-- **For each network, choose the view or its servers.** With both in one IW4MAdmin, every command would run twice and everyone would count twice. Two instances with different command prefixes work.
-- A ban holds wherever that IW4MAdmin sees the player under the same id, which in general means in the same game.
-- The view uses the network's `name`, and its log is always `admin/games_mp.log` in the network's folder.
-- Each view has its own password, in an environment variable with the folder's name: `PLULOCITY_ADMIN_PASSWORD_NUKEJACKED`, with `_` for a dash. Whoever helps run one network then has no say in the others. Without it the view does not open, and the log says so.
+- Each view has its own password, in an environment variable of the proxy with the folder's name: `PLULOCITY_ADMIN_PASSWORD_NUKEJACKED`, with `_` for a dash. Whoever helps run one network then has no say in the others. Without it the view does not open, and the log says so.
+- Keep the address private.
 - Leaving `adminView` out means there is no view of that network.
 
-**Later: support for Plulocity in IW4MAdmin itself.** A view has to pass for a single game server, so IW4MAdmin shows one map, one list of players and nothing of what is behind it. If it knew what a network is, it could show its servers with their maps and who is on which, and offer moving players and commands for one server. The view would have to say that it is one, and tell it those things. We can make that change in IW4MAdmin ourselves. Until then, and for older versions, the view stays as it is.
+IW4MAdmin can then find all of its servers by itself, or treat the network as one server. See [Using IW4MAdmin](iw4madmin.md).
 
 ## Hubs
 
@@ -200,10 +193,26 @@ Every network is a program within the program, with its own sockets, players, pl
 **In Docker.** The proxy comes as an image, `ghcr.io/ayymoss/plulocity`, built from the `Dockerfile` here. It holds the program and its plugins, so all there is to mount is `/config`, with `proxy.json` and `networks/`. Use the machine's own network (`network_mode: host`), as otherwise every player can seem to come from Docker's address. `deploy/demo` is a complete example.
 
 - `docker compose pull` and `docker compose up -d` update it. Players stay on, as with any restart: with four on, they heard nothing for 0.55 seconds.
-- `/config` has to belong to user 1000. A new one gets a `proxy.json` and the shared plugins, but no network.
+- `/config` has to belong to user 1000. An empty one gets a `proxy.json` and the shared plugins, but no network.
 - It is healthy while the proxy answers and all networks run. Their game servers do not count, as restarting the proxy would not help them. `docker inspect` shows which network does not run.
 
-**Control port.** Send it lines, such as with `nc 127.0.0.1 28951`. `networks` lists them. Everything else starts with a network's name: `nukejacked sessions`, `nukejacked switch 4 hub`, `nukejacked drain nuke1`, and `nukejacked restart`, which reads its files again. Players stay on, as when the proxy restarts. So **changed settings and plugins take effect without touching the other networks**. Adding or removing a network takes a restart of the proxy.
+**Control port.** A line of text on the address in `proxy.json`, from the same machine:
+
+```bash
+echo networks | nc -N 127.0.0.1 28951
+```
+
+| | |
+|---|---|
+| `networks` | Lists them, and how many servers and players each has |
+| `<network> servers`, `<network> status` | Its servers, and what each says of itself |
+| `<network> sessions` | Who is on, with a number for each |
+| `<network> switch <number> <server>` | Moves someone |
+| `<network> drain <server>` | Moves everyone off it, and lets nobody new in. For an update, say |
+| `<network> resume <server>` | Opens it again |
+| `<network> restart` | Reads the network's files again |
+
+After `restart`, players stay on, as when the proxy restarts. So **changed settings and plugins take effect without touching the other networks**. Adding or removing a network takes a restart of the proxy.
 
 **When something goes wrong**
 

@@ -1,6 +1,6 @@
 # Zombies and co-op
 
-What is different from multiplayer when moving players between co-op servers. Found with World at War (`t4sp`) and Black Ops (`t5sp`) zombies on dedicated Plutonium servers, and the same in both unless it says otherwise. Those names go in `game` in `proxy.json`.
+What is different from multiplayer when moving players between co-op servers. Found with World at War (`t4sp`) and Black Ops (`t5sp`) zombies on dedicated Plutonium servers, and the same in both unless it says otherwise. Those names go in `game` in `network.json`. The last part is for people who work on Plulocity.
 
 ## For players and hosts
 

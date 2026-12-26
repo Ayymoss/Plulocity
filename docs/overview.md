@@ -47,35 +47,28 @@ The same plugin is meant to work across games. The game-specific part is kept se
 
 It is an early prototype, but the hard part, moving a live player between servers, works on real game servers with real players.
 
-| Game | State |
-|---|---|
-| World at War multiplayer | The most complete. Moving, crash rescue, updates without dropping players, the plugin API and IW4MAdmin all work |
-| World at War zombies, Black Ops and Black Ops II, multiplayer and zombies | A real player has joined each from the public server list, moved between servers, stayed on through proxy restarts and been moved off a server that crashed. The list showed the whole network as one entry. Script messages and admin tools have only been tried with emulated players |
-| Modern Warfare 3 | A real player has joined from the public server list and directly, moved between servers, stayed on through a proxy restart and been moved off a server that crashed. The list showed four servers as one entry of 64 slots. Script messages and admin tools have only been tried with emulated players |
-| Call of Duty 4 with CoD4x | A real player has joined from the public server list and directly, moved between servers, stayed on through a proxy restart and been moved off a server that crashed. The list showed the whole network as one entry of up to 64 slots |
-| Modern Warfare 2 with IW4x, Black Ops III with Ezz BOIII, multiplayer and zombies | A real player has joined each from the public server list, moved between servers, stayed on through a proxy restart and been moved off servers that crashed. Script messages and admin tools have only been tried with emulated players |
+**On every game** in the [list](../README.md#games), a real player has joined from the public server list, moved between servers, stayed on through a restart of the proxy, and been moved off a server that crashed.
 
 - A move pauses the player for about 50 milliseconds. The rest is their own loading screen.
 - We have run 90 emulated players through one proxy, and moved them between servers in bulk, without losing one or adding a delay we could measure.
 - Every change is tested on real game servers with emulated players: crashes, restarts, full servers, and people pretending to be someone else.
+- **Less tried:** IW4MAdmin has been used with a real player on World at War and Black Ops II, and messages to game scripts on World at War. On the other games both have only been tried with emulated players.
 
 **What exists and what does not:** the API is there, along with small plugins for moving between servers, quick join and permissions. Lobbies, matchmaking, tournaments and servers on demand are not built yet. The API was designed for them, but each still has to be made and proven.
 
 ## How it works
 
-1. A player logs in through the proxy as usual, with Plutonium's own checks.
-2. To move them, a small plugin in their server hands over their connection and what the server knows about them, and the same plugin in the next server takes them in.
+1. A player logs in through the proxy as usual, with the game's own checks.
+2. To move them, the agent, a small library inside their server, hands over their connection and what the server knows about them. The agent in the next server takes them in.
 3. The proxy sends their game the ordinary "loading new map" message, and passes their traffic to the new server from then on.
 
-On Plutonium, the server plugin is built on its plugin SDK. The SDK does not cover handing a connection over, so it also calls and hooks functions in the game, and a few of Plutonium's. It is tied to exact versions.
+The agent calls and hooks functions in the game to do that, so it is tied to exact versions. After an update of a game it may need one too, and says so rather than guess.
 
-## What touches Plutonium's rules
+## Playing fair
 
-We want this to be good for Plutonium as well as for hosts, so we would rather raise these now.
+A network should be good for the platforms it runs on, too.
 
-- **The server list.** A network appears as one entry. It shows the real players across all its servers, never bots or emulated ones, and never more slots than the game's list accepts. To do that, the plugin changes what the listed server reports, because by itself it would only report its own players.
-- **Server keys.** Only the listed server has a real key. In our tests the servers behind it use a placeholder key, are not listed, and can only be reached through the proxy.
-- **Hosting limits.** We do not know how servers behind one entry should count towards them.
+- **The server list.** A network appears as one entry. It shows the real players across all its servers, never bots, and never more slots than there are or than the game's list accepts. To do that, the agent changes what a listed server reports, because by itself it would only report its own players.
+- **Server keys.** Where a game asks for a key, only the listed server has one. The servers behind it are not listed, and can only be reached through the proxy.
 - **Logins.** A player logs in once, to the first server. The others take over that login from it.
-
-If any of this should work differently, we would like to build it in a way that suits you.
+- **Hosting limits.** How servers behind one entry count towards a platform's limits is for the platform to say. Plutonium has not told us yet. If you host there, its rules come first.

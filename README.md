@@ -1,59 +1,52 @@
 # Plulocity
 
-A proxy for Call of Duty servers, in the spirit of Velocity for Minecraft. Players join one address and move between the servers behind it without disconnecting: to them it looks like a map change. If a server dies, its players are moved to another.
+**A proxy that turns a group of Call of Duty servers into one network**, in the spirit of Velocity for Minecraft. Players join one address and move between the servers behind it without disconnecting. To them it looks like a map change, and they install nothing.
 
-The proxy itself stays small. Lobbies, matchmaking, balancing and the like are plugins, written in C#.
+- **One address, one entry in the server list**, with the real players of all servers and never more slots than there are.
+- **Players survive crashes and updates.** If a server dies, its players are moved to another. The proxy itself restarts without dropping anyone.
+- **Many networks in one proxy**, of any mix of games, and single servers too.
+- **Plugins in C#**, for lobbies, matchmaking, balancing or whatever you come up with. They can be changed while people play.
+- **[IW4MAdmin](docs/iw4madmin.md)** can watch every server, or a network as one.
 
-| | Tried with |
+It is an early prototype. The hard part works with real players on real servers, but there are few plugins yet, and things may still change.
+
+## Games
+
+| Game | Runs on | Modes |
+|---|---|---|
+| World at War | Plutonium | Multiplayer, zombies |
+| Black Ops | Plutonium | Multiplayer, zombies |
+| Black Ops II | Plutonium | Multiplayer, zombies |
+| Modern Warfare 3 | Plutonium | Multiplayer |
+| Call of Duty 4 | CoD4x | Multiplayer |
+| Modern Warfare 2 | IW4x | Multiplayer |
+| Black Ops III | Ezz BOIII | Multiplayer, zombies |
+
+A real player has joined each of them from the public server list and moved between servers.
+
+## Getting started
+
+**[Quickstart](docs/quickstart.md)**: two servers behind one address, in one Docker Compose file.
+
+The proxy is the image `ghcr.io/ayymoss/plulocity`. Each game server also runs a small agent, which [Plutainer](https://github.com/Ayymoss/Plutainer) installs by itself. Without Docker, see [Setting up each game](docs/games.md).
+
+## Documentation
+
+| To | Read |
 |---|---|
-| Plutonium World at War (T4), Black Ops (T5) and Black Ops II (T6), multiplayer and zombies | Real players |
-| Plutonium Modern Warfare 3 (IW5), CoD4x and IW4x multiplayer | A real player, from the public server list |
-| Ezz BOIII (Black Ops III), multiplayer and zombies | A real player, from the public server list |
+| Find out what it is for and how it works | [Overview](docs/overview.md) |
+| Set up networks, server lists, plugins | [Setting up networks](docs/networks.md) |
+| Know what your game needs | [Setting up each game](docs/games.md) |
+| Run zombies | [Zombies and co-op](docs/co-op.md) |
+| Use IW4MAdmin | [Using IW4MAdmin](docs/iw4madmin.md) |
+| Be ready for attacks | [Attacks on the proxy](docs/attacks.md) |
+| Write a plugin | [Writing a plugin](docs/plugins.md) |
+| Work on Plulocity itself | [Development](docs/development.md), [Adding a game](docs/adding-a-game.md) |
 
-## Layout
-
-| | |
-|---|---|
-| `src/Plulocity.Core` | The proxy itself. Knows no game |
-| `src/Plulocity.Games` | What each game needs, behind `IGame` |
-| `src/Plulocity.Proxy` | The program: lists the games and starts the core |
-| `src/Plulocity.Api` | What plugins are written against |
-| `src/agents` | Runs inside each game server, and hands players over. `common` is shared, and each game has its own `engine.h` |
-| `plugins` | Plugins that come with the proxy |
-| `deploy/stack` | Game servers and proxy as containers |
-| `deploy/iw4madmin` | IW4MAdmin, watching each server or the network as one |
-| `deploy/test` | Separate stacks for tests. `t4zm` and `t5zm` are for zombies, see `zombies/push` |
-| `tests/integration` | Tests with emulated players on real game servers |
-| `tests/Fuzz` | Damaged packets for what reads each game's |
-| `tests/ApiProbe` | A plugin and game script that let those tests use the plugin API |
-| `tools` | Looking at servers and traffic; `tools/reverse` is for the game itself |
-| `scripts` | Building, testing and going live |
-
-In the core: `Networks` runs each network on its own, `Games` defines what a game provides, `Networking` passes packets on, `Servers` knows the servers and talks to their agents, `Players` tracks and moves people, `Plugins` runs plugins, and `Admin` is for the host and admin tools.
-
-## Working on it
-
-```bash
-scripts/build.sh            # proxy and plugins, to artifacts/proxy
-scripts/test                # builds, then runs every test on the test stacks
-scripts/test rejoin groups  # only some
-python tests/integration/test_plugins.py   # plugins and settings, here, with simulated servers
-python tests/integration/test_networks.py  # networks, the same way
-python tests/integration/simulated_network.py  # keeps one running, to try admin tools against
-scripts/push-live           # what is committed, without dropping players
-```
-
-Needs the .NET 11 SDK, and a Linux host with Docker, the game files and the compilers for the agents: `docker build -t plulocity-build tools/agent-builder`. `deploy/test/make-test-stack 1` makes a test stack there; more of them make the tests faster.
-
-- [Overview](docs/overview.md), for people who have not heard of it
-- [Setting up networks](docs/networks.md)
-- [Writing a plugin](docs/plugins.md)
-- [Using IW4MAdmin](docs/iw4madmin.md)
-- [Setting up each game](docs/games.md)
-- [Attacks on the proxy](docs/attacks.md)
-- [Adding a game](docs/adding-a-game.md)
-- [Zombies and co-op](docs/co-op.md)
+`deploy/demo` is a complete example: two networks, two single servers and IW4MAdmin.
 
 ## Licence
 
 The proxy and the agents are under the AGPL, version 3 or later. The plugin API and the bundled plugins are under the MIT licence, and **plugins you write can have any licence**, published or not. See [LICENSING.md](LICENSING.md).
+
+Plulocity is not affiliated with Activision, Plutonium, or the other projects named here.

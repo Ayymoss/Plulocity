@@ -1,51 +1,86 @@
-# IW4MAdmin
+# Using IW4MAdmin
 
-Point IW4MAdmin at each server, at a network as a whole, or both. With several networks in one proxy, choose for each. It depends on what your network is to its players.
+There are three ways, and one IW4MAdmin can use a different one for each network.
 
-| | Watch each server | Watch the network |
-|---|---|---|
-| **Suits** | Separate servers people choose between, or are matched into | One place with several maps or a lobby behind it |
-| **Admins see** | Every server with its own map, chat and players | One server with everyone in it |
-| **A player switching** | Leaves one server and joins another | Stays put, in the same slot |
-| **Map changes, map commands** | Work as usual | Not available: there is no single map |
+| | Its servers, as a group | The network as one server | Its servers, each for itself |
+|---|---|---|---|
+| **Suits** | Most networks | One place with several maps or a lobby behind it | An IW4MAdmin without support for Plulocity |
+| **Admins see** | One card with every server, its map and players | One server with everyone in it | Separate servers |
+| **A player switching** | Moves. No new visit, no second welcome | Stays put, in the same slot | Leaves one server and joins another |
+| **Statistics** | For each server | For the network | For each server |
+| **Map changes, map commands** | Work as usual | Not available: there is no single map | Work as usual |
+| **Setting it up** | The view's address and two passwords | One server and a log file | Every server and its log |
+| **IW4MAdmin** | With support for Plulocity | Any. With support, it also shows the servers | Any |
 
-If you run one of each, give them different `CommandPrefix` settings. Both see the same chat, so otherwise every `!command` runs twice.
+**Support for Plulocity in IW4MAdmin is not released yet.** It is being added in [IW4M-Admin#427](https://github.com/RaidMax/IW4M-Admin/pull/427). Until then, use one of the other two.
 
-Either way, bans apply everywhere that instance watches, and players' real addresses are shown rather than the proxy's.
+**Choose one way for each network.** With two at once in one IW4MAdmin, everyone counts twice and every command runs twice.
 
-## Watching each server
+With all of them, bans hold on every server that IW4MAdmin watches, and it sees players' real addresses rather than the proxy's.
 
-Set it up as if there were no proxy. Each server needs an RCON password, and IW4MAdmin needs its game log. Reach them over a private network: the proxy's public port ignores RCON.
+## Its servers, as a group
 
-**Black Ops and Black Ops II** servers only answer admin tools at addresses they are told of. Give IW4MAdmin a fixed address and name it in each server's `PLUTAINER_RCON_WHITELIST`, as `deploy/test/t5/docker-compose.yml` does.
+1. Give the network a view, in its `network.json`. For the [quickstart](quickstart.md)'s network, that is the machine's address towards the containers:
 
-**CoD4x and IW4x** servers have their own bans, which also ban the address a player comes from. Behind the proxy that is the proxy's, so one such ban keeps everybody out. Ban with IW4MAdmin instead, which goes by the player's id.
+   ```json
+   "adminView": "10.77.0.1:28952"
+   ```
 
-IW4MAdmin keeps bans itself and only has the server kick people. Temporary bans are the exception where it sends `tempbanclient`, which the server acts on:
+2. Give the view a password, in the proxy's environment. The name ends with that of the network's folder, here `main`: `PLULOCITY_ADMIN_PASSWORD_MAIN`.
+3. Give all game servers the same RCON password. With Plutainer that is `PLUTAINER_RCON_PASSWORD`.
+4. Run IW4MAdmin where it reaches the view and the servers, such as in the same Docker network. In its `Plugins/Plulocity/PlulocityPluginSettings.json`:
 
-- **Black Ops and IW4x** keep the player's id for a moment, not the address, so nobody else is turned away.
-- **CoD4x** does not know that command. IW4MAdmin records the ban, but the player stays until something else removes them. That is the same without the proxy, and has to be changed in IW4MAdmin's CoD4x parser, to `clientkick` for example. Watching the network as a whole is not affected.
+   ```json
+   {
+     "Networks": [
+       { "Address": "10.77.0.1:28952", "Password": "the view's", "ServerPassword": "the RCON password" }
+     ]
+   }
+   ```
 
-For Modern Warfare 3, CoD4x, IW4x and Black Ops III this has only been tried with emulated players: who is on, on which server, and chat. Not bans.
+That is all. IW4MAdmin asks the proxy which servers there are, watches each, and gets their logs from the proxy too. Leave them out of IW4MAdmin's own settings. A server that joins the network later is found as well.
 
-## Watching the network
-
-Add an address to the network's `network.json`:
+**To say more about a server**, name it as in `network.json`:
 
 ```json
-"adminView": "172.31.0.1:28952"
+"Servers": {
+  "alpha": { "CustomHostname": "My first server" },
+  "bravo": { "PerformanceBucketCode": "zombies" }
+}
 ```
 
-Its password goes in an environment variable of the proxy with the name of the network's folder: `PLULOCITY_ADMIN_PASSWORD_NUKEJACKED` for `networks/nukejacked`. The log is `admin/games_mp.log` in that folder.
+`Rules`, `AutoMessages`, `ReservedSlotNumber`, `Password`, `ManualLogPath` and `GameLogServerUrl` work as in IW4MAdmin's own settings. `Address` is for when IW4MAdmin reaches the server at another address than the proxy does.
 
-Then add one server in IW4MAdmin with that address and password, `ManualLogPath` set to that log, and the parser for your game: `Plutonium T4 MP Parser`, `Plutonium T5 Parser (2025)`, `Plutonium T6 Parser (2024)`, `Plutonium IW5 Parser`, `CoD4x Parser`, `IW4x Parser` or `BOIII Parser`. No RCON or log access to the servers behind the proxy is needed.
+Moderators also get `!moveplayer <player> <server>` and `!sayserver <server> <message>`.
 
-- Anyone with the password can kick players and message the whole network. Keep the address private.
+`deploy/demo` has all of this running, with four networks.
+
+## The network as one server
+
+Give the network a view with a password, as in steps 1 and 2 above. Then add one server in IW4MAdmin with that address and password, `ManualLogPath` set to `admin/games_mp.log` in the network's folder, and the parser for your game: `Plutonium T4 MP Parser`, `Plutonium T5 Parser (2025)`, `Plutonium T6 Parser (2024)`, `Plutonium IW5 Parser`, `CoD4x Parser`, `IW4x Parser` or `BOIII Parser`. Zombies have [others](co-op.md#for-scripts-and-admin-tools). No RCON or log access to the servers behind the proxy is needed.
+
 - The proxy only appends to the log. Rotate it as you would a game server's, by emptying it in place.
 - After IW4MAdmin itself restarts, it can take about two minutes to show who is on. That is the same for servers it watches directly (seen with Black Ops II).
 - Score is the player's score on their current server, so it starts again when they move.
 - There is no one map or mode, so both say `network`, unless a plugin sets the listing's.
-- Only tested with three players so far. With more than 64 on at once, slot numbers go past what a World at War server can have, and IW4MAdmin may not accept that.
+- With more than 64 on at once, slot numbers go past what a World at War server can have, and IW4MAdmin may not accept that. Only tested with three players so far.
+
+## Its servers, each for itself
+
+Set it up as if there were no proxy. Each server needs an RCON password, and IW4MAdmin needs its game log. Reach them over a private network: the proxy's public port ignores RCON.
+
+## What each way needs
+
+**Keep the view's address private.** Anyone with its password can kick players, message the whole network and read the logs, and it is not encrypted.
+
+When IW4MAdmin watches the servers themselves, as a group or not:
+
+- **Black Ops and Black Ops II** only answer admin tools at addresses they are told of. Give IW4MAdmin a fixed address and name it in each server's `PLUTAINER_RCON_WHITELIST`, as `deploy/test/t5/docker-compose.yml` does.
+- **CoD4x and IW4x** have their own bans, which also ban the address a player comes from. Behind the proxy that is the proxy's, so one such ban keeps everybody out. Ban with IW4MAdmin instead, which goes by the player's id.
+- **Do not ban by address** in IW4MAdmin without looking at it. If it ever shows the proxy's address for a player, such a ban would keep everybody out.
+- **Temporary bans on CoD4x** are recorded, but the player stays until something else removes them, as CoD4x does not know the command IW4MAdmin sends. That is the same without the proxy. On the other games they work as usual.
+
+Bans have not been tried on Modern Warfare 3, CoD4x, IW4x and Black Ops III.
 
 ## For tools that know Plulocity
 
@@ -90,4 +125,4 @@ The key is `next` to begin at the end of the log, and then the `next_key` of the
 
 ## Example
 
-`deploy/iw4madmin/iw4madmin.yml` runs one instance of each kind.
+`deploy/demo` runs one IW4MAdmin for four networks, each with its servers as a group. `deploy/iw4madmin/iw4madmin.yml` has the other two ways.
