@@ -22,6 +22,12 @@ def bound(port):
     except OSError: s.close(); raise
 
 
+def more(s):
+    """What comes next, or an error if the proxy was killed before it had said all."""
+    if not (data := s.recv(65536)): raise ConnectionError
+    return data
+
+
 def soon(work):
     """The port of a server that has just stopped can take a moment to be free."""
     for _ in range(40):
@@ -75,9 +81,9 @@ class Server:
             try:
                 with s:
                     s.settimeout(2); data = b""
-                    while b"\n" not in data: data += s.recv(65536)
+                    while b"\n" not in data: data += more(s)
                     head, _, body = data.partition(b"\n"); _, command, arg, size = head.decode().split(" ")
-                    while len(body) < int(size): body += s.recv(65536)
+                    while len(body) < int(size): body += more(s)
                     try: text, payload = self.answer(command, arg, body); ok = "ok"
                     except LookupError as e: ok, text, payload = "err", str(e.args[0]), b""
                     s.sendall(f"{ok} {len(payload)} {text}\n".encode() + payload)
