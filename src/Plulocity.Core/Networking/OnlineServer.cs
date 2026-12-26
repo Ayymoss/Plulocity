@@ -30,7 +30,8 @@ internal sealed partial class OnlineServer(NetworkConfig config, string secret, 
         do
         {
             var reply = await agent.SendAsync("session", stoppingToken);
-            if (reply is AgentOk { Payload: { Length: > 0 } current } && (_sessions is not [.., var last] || !last.AsSpan().SequenceEqual(current)))
+            // All zeros are none at all, and would be found in any greeting.
+            if (reply is AgentOk { Payload: { Length: > 0 } current } && current.AsSpan().ContainsAnyExcept((byte)0) && (_sessions is not [.., var last] || !last.AsSpan().SequenceEqual(current)))
                 _sessions = [.. _sessions.Where(s => !s.AsSpan().SequenceEqual(current)).TakeLast(Remembered - 1), current];
             var failure = reply is AgentError error ? error.Reason : null;
             if (failure is not null && failure != problem) LogFailed(failure);

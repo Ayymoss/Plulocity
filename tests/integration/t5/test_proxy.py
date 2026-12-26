@@ -20,7 +20,7 @@ def check(ok, what): print("PASS" if ok else "FAIL", what, flush=True); ok or fa
 class OnlineServer:
     """The first server as if it were logged in: greets clients at the game's port, and lets the proxy's in by the agent's, over UDP."""
     def __init__(self):
-        self.got = []; self.last = self.listing = None
+        self.got = []; self.last = self.listing = None; self.asked = 0
         if t.ZOMBIES: return  # which are not greeted
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); self.sock.bind(ONLINE); self.receiver = 0x1000
         self.agent = socket.create_server(("127.0.0.1", ONLINE_AGENT)); self.door = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); self.door.bind(("127.0.0.1", ONLINE_AGENT)); self.inside = {}
@@ -50,7 +50,7 @@ class OnlineServer:
                 try:
                     data = s.recv(65536); head, _, body = data.partition(b"\n"); _, command, argument, size = head.decode().split(" ")
                     while len(body) < int(size): body += s.recv(65536)
-                    if command == "session": s.sendall(b"ok 8 \n" + SESSION)
+                    if command == "session": self.asked += 1; s.sendall(b"ok 8 \n" + (SESSION if self.asked > 1 else bytes(8)))  # none at first
                     elif command == "listing": self.listing = int(argument), body.decode().split("\n")[2:-1]; s.sendall(b"ok 0 \n")
                     else:
                         with socket.create_connection(("127.0.0.1", ALPHA[1]), 3) as real:
@@ -66,7 +66,7 @@ class Wrapped:
     def greet(self, session=SESSION):
         self.s.settimeout(2)
         for kind, answer in ((13, 12), (1, 2), (3, 4)):
-            self.s.sendto(bytes([kind, 2, 0, 0]) + b"x" * 25 + (session if kind == 3 else b""), PROXY)
+            self.s.sendto(bytes([kind, 2, 0, 0]) + (b"x" * 25 + session + b"key".ljust(100, b"\0") if kind == 3 else b"x" * 25), PROXY)
             while (r := self.s.recv(4096))[0] != answer: pass
         self.receiver = r[2:4]; self.s.setblocking(False); return True
     def connect(self, address): pass

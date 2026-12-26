@@ -71,7 +71,7 @@ internal sealed class T5Envelope : IEnvelope
             case Kind.Probe: return new(EnvelopeKind.Greeting);
             // Says which of the server's sessions they looked up.
             case Kind.Echo when !_hasTag:
-                foreach (var session in sessions)
+                foreach (var session in sessions.Reverse())
                 {
                     if (session.Length != KeySize || packet.IndexOf(session) < 0) continue;
                     _key = BinaryPrimitives.ReadUInt64LittleEndian(session);
