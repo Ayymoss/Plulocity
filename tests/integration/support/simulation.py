@@ -20,7 +20,7 @@ class Server:
     """A game server with its agent. Without `queries`, as a game that does not say who is on."""
     def __init__(self, port, number, slots=4, map="mp_castle", mode="dm", listed=False):
         self.port, self.agent, self.number, self.slots, self.map, self.mode, self.listed = port, port + 1, number, slots, map, mode, listed
-        self.stamp = int(time.time() * 1000); self.players, self.typed, self.told, self.asked, self.reported, self.up = {}, [], [], [], None, False; self.first, self.addressed = {}, {}; self.start()
+        self.stamp = int(time.time() * 1000); self.players, self.typed, self.told, self.asked, self.reported, self.up = {}, [], [], [], None, False; self.first, self.addressed = {}, {}; self.log = b"  0:01 J;1;0;Before\n"; self.start()
 
     @property
     def config(self): return {"game": f"127.0.0.1:{self.port}", "agent": f"127.0.0.1:{self.agent}"}
@@ -76,7 +76,7 @@ class Server:
         if command == "kick": self.players.pop(number()); return "", b""
         if command == "address": n, address = arg.split(","); self.players[int(n)]["address"] = address; self.addressed.setdefault(int(n), time.time()); return "", b""
         if command == "listing": self.reported = (int(arg), body.decode("latin-1").split("\n")); return "", b""
-        if command == "log": return "0", b""
+        if command == "log": at = len(self.log) if int(arg) < 0 else int(arg) if int(arg) <= len(self.log) else 0; return str(len(self.log)), self.log[at:]
         return "", b""
 
 

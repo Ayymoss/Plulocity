@@ -67,6 +67,25 @@ A view passes for one ordinary server, but tells more to a tool that asks. Its `
 
 Moves and messages answer `{"ok":true}`, or `{"ok":false,"reason":"bravo: server is full"}`. Changing one server's map is not possible this way yet.
 
+### Each server's log
+
+A tool that watches the servers themselves can get their logs from the proxy too, and needs no access to their files. The agents send them. They are on the view's address and port, but over TCP, as HTTP:
+
+```
+GET /log/<the server's name in base64>/<key>
+Authorization: Bearer <the view's password>
+```
+
+The key is `next` to begin at the end of the log, and then the `next_key` of the last answer:
+
+```json
+{"success":true,"length":30,"data":"  0:15 J;735575;0;Ayymoss\r\n","next_key":"4711"}
+```
+
+- It is the server's own log, whole lines at a time, with that server's slots and everything its scripts write. That is not the network's log in `admin/`.
+- `success` is false while the server is down. The same key stays good.
+- Logs hold what people write. Keep the address private, as you would for RCON: the password is sent as it is.
+
 ## Example
 
 `deploy/iw4madmin/iw4madmin.yml` runs one instance of each kind.
