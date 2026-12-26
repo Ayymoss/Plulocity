@@ -104,12 +104,11 @@ services:
     working_dir: /proxy
     environment:
       PLULOCITY_SECRET: ${PLULOCITY_SECRET:?}
-      PLULOCITY_ADMIN_PASSWORD: ${RCON_PASSWORD:?}
+      PLULOCITY_ADMIN_PASSWORD_MAIN: ${RCON_PASSWORD:?}
     command: ["dotnet", "Plulocity.Proxy.dll", "/config/proxy.json"]
     volumes:
       - ./proxy:/proxy:ro
       - ./config:/config
-      - ./admin:/admin
       - ./capture:/capture
 
 networks:

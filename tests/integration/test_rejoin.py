@@ -24,7 +24,7 @@ def enter(qport, old=None):
 try:
     first = enter(base); check("commands work at first", len(commands(first)) >= 3)
     # A frozen game is not someone leaving.
-    read = lambda: open("admin/games_mp.log", encoding="latin-1").readlines()
+    read = lambda: open("config/networks/main/admin/games_mp.log", encoding="latin-1").readlines()
     lines = len(read()); end = time.time() + 9
     while time.time() < end: time.sleep(0.1)
     crowd.run(1.5); left = [l for l in read()[lines:] if " Q;" in l and "Rejoin" in l]

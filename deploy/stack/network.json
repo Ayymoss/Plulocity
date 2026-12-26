@@ -1,12 +1,10 @@
 {
+  "name": "Plulocity Network",
   "game": "t4mp",
   "listen": "0.0.0.0:28950",
-  "admin": "127.0.0.1:28951",
+  "listedServer": { "game": "127.0.0.1:28950", "agent": "127.0.0.1:28974" },
   "default": "alpha",
-  "capture": null,
-  "networkTotals": false,
-  "adminView": { "listen": "172.31.0.1:28952", "name": "Plulocity Network", "log": "/admin/games_mp.log" },
-  "listing": { "beacon": "127.0.0.1:28974", "map": "Lobby", "mode": "Proxy Test" },
+  "adminView": "172.31.0.1:28952",
   "servers": {
     "alpha": { "game": "127.0.0.1:28961", "agent": "127.0.0.1:28971" },
     "bravo": { "game": "127.0.0.1:28962", "agent": "127.0.0.1:28972" },

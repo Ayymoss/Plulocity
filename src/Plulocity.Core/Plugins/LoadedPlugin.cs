@@ -24,12 +24,12 @@ internal sealed class LoadedPlugin
         {
             var needs = new AssemblyDependencyResolver(file);
             context = new(plugin.Name, needs.ResolveAssemblyToPath, needs.ResolveUnmanagedDllToPath);
-            assembly = context.LoadFromAssemblyPath(file);
+            assembly = context.LoadCopy(file);
         }
         else
         {
             var image = compiler.Compile(plugin.Name, plugin.Sources, plugin.Libraries);
-            context = new(plugin.Name, wanted => plugin.Libraries.FirstOrDefault(l => Path.GetFileNameWithoutExtension(l) == wanted.Name), _ => null, isWatched: true);
+            context = new(plugin.Name, wanted => plugin.Libraries.FirstOrDefault(l => Path.GetFileNameWithoutExtension(l) == wanted.Name), _ => null);
             assembly = context.LoadFromStream(new MemoryStream(image));
         }
         Type[] types = [.. assembly.GetExportedTypes().Where(t => t.IsSubclassOf(typeof(Plugin)) && !t.IsAbstract)];
@@ -44,13 +44,18 @@ internal sealed class LoadedPlugin
     public void Unload() => _context.Unload();
 
     /// <summary>Each plugin gets its own dependencies, but shares the API and logging types with the proxy.</summary>
-    private sealed class LoadContext(string name, Func<AssemblyName, string?> find, Func<string, string?> findUnmanaged, bool isWatched = false) : AssemblyLoadContext(name, isCollectible: true)
+    private sealed class LoadContext(string name, Func<AssemblyName, string?> find, Func<string, string?> findUnmanaged) : AssemblyLoadContext(name, isCollectible: true)
     {
         protected override Assembly? Load(AssemblyName assemblyName) =>
             assemblyName.Name is "Plulocity.Api" or "Microsoft.Extensions.Logging.Abstractions" or "Microsoft.Extensions.DependencyInjection.Abstractions" ? null
-            : find(assemblyName) is not { } path ? null
-            // A file that is in use cannot be replaced on Windows.
-            : isWatched ? LoadFromStream(new MemoryStream(File.ReadAllBytes(path))) : LoadFromAssemblyPath(path);
+            : find(assemblyName) is { } path ? LoadCopy(path) : null;
+
+        /// <summary>From a copy in memory, so that the file can be replaced while the plugin runs.</summary>
+        public Assembly LoadCopy(string path)
+        {
+            var symbols = Path.ChangeExtension(path, ".pdb");
+            return LoadFromStream(new MemoryStream(File.ReadAllBytes(path)), File.Exists(symbols) ? new MemoryStream(File.ReadAllBytes(symbols)) : null);
+        }
 
         protected override IntPtr LoadUnmanagedDll(string unmanagedDllName) =>
             findUnmanaged(unmanagedDllName) is { } path ? LoadUnmanagedDllFromPath(path) : IntPtr.Zero;

@@ -63,6 +63,6 @@ public sealed record PlayerMoving(IPlayer Player, IGameServer From, IGameServer 
 /// <summary>A player has been moved and is loading the new map.</summary>
 /// <param name="Player">Who.</param>
 /// <param name="From">Where they were.</param>
-/// <param name="To">Where they are now.</param>
+/// <param name="To">Where they are now. The same, if that server died and they are back on it.</param>
 /// <param name="Rescued">True if they were moved because their server went down.</param>
 public sealed record PlayerMoved(IPlayer Player, IGameServer From, IGameServer To, bool Rescued) : NetworkEvent;

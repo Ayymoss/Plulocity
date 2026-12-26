@@ -107,9 +107,12 @@ def say(p, number, text):
         p.sock.send(struct.pack("<IHBii", p.sequence, p.qport & 0xFFFF, p.server_id & 255, p.ack, p.confirmed()) + b"\0\x1a" + struct.pack("<i", number) + text.encode() + b"\0"); p.sequence += 1; time.sleep(.02)
 
 
+def slots_of_both(): return sum(int(ask(s[1], "roster")[1].split()[0]) for s in (ALPHA, BRAVO))
+
+
 def listing(door):
-    """More people than an entry has slots. The listed server is the stand-in, so none of this goes anywhere."""
-    crowd = []
+    """Many people at once. The listed server is the stand-in, so none of this goes anywhere."""
+    crowd = []; SLOTS = slots_of_both()
     for i in range(sum(CROWD)):
         server = ALPHA if i < CROWD[0] else BRAVO; c = Wrapped(); c.greet(); q = 31000 + i; ask(server[1], "import", payload=t.blob(q, 7, f"Person{i}", emulated=False)); p = t.Player(q, server[0], 7); p.sock.close(); p.sock = c; crowd.append(p)
         for other in crowd: other.tick(); other.read()
@@ -126,7 +129,7 @@ def listing(door):
                 except TimeoutError: pass
         return b""
     run(8); slots, lines = door.listing; names = [l.split(" ", 2)[2] for l in lines]
-    check(slots == len(names) == len(set(names)) == SLOTS, f"{sum(CROWD)} people are listed as {SLOTS} of {SLOTS}, never more ({len(names)} of {slots})"); check(b"\\clients\\%d\\com_maxclients\\%d\\" % (SLOTS, SLOTS) in query(), "a query gets the same numbers")
+    check(slots == SLOTS and len(names) == len(set(names)) == sum(CROWD), f"{sum(CROWD)} people are listed on {SLOTS} slots ({len(names)} of {slots})"); check(b"\\clients\\%d\\com_maxclients\\%d\\" % (sum(CROWD), SLOTS) in query(), "a query gets the same numbers")
     if not t.ZOMBIES:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s: s.settimeout(1); s.sendto(OOB + b"\2" + SESSION, PROXY); r = s.recv(900)
         check(r == OOB + b"\3" + SESSION + b"\\protocol\\4738\\sv_maxclients\\%d\\hw\\2\0" % SLOTS, "the game's own browser is told the same number of slots")
@@ -173,7 +176,7 @@ def main():
     print(ask(ALPHA[1], "import", payload=t.blob(q, 7, "Traveller"))[:2]); p = t.Player(q, ALPHA[0], 7); p.sock.close(); p.sock = s; p.seen = 0
     check(enter(p, ALPHA, q), f"in the game on {FIRST}")
     roster = ask(ALPHA[1], "roster")[2]; check(b"democlient" not in roster and b"Traveller" in roster, "the roster has people only")
-    p.run(6); check(door.listing == (SLOTS, []), f"emulated players are not listed, and the slots are listed as {SLOTS}")
+    p.run(6); SLOTS = slots_of_both(); check(door.listing == (SLOTS, []), f"emulated players are not listed, and the slots are listed as {SLOTS}")
     p.sock.send(struct.pack("<IHBii", p.sequence + 50, q & 0xFFFF, p.server_id, p.ack, p.confirmed())); p.run(1); check(t.me(ALPHA, q) is not None, "a packet that would crash the server is refused")
     if not t.ZOMBIES: door.sock.sendto(b"\x05\x02\0\0bye", door.last)
     n = len(s.replies); p.run(.5); check(len(s.replies) > n, "they still hear from the server, whatever the listed one says")

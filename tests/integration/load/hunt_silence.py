@@ -7,7 +7,7 @@ order = list(AGENT); source = sys.argv[1]; end = time.time() + int(sys.argv[2]);
 
 def sessions():
     with socket.create_connection(("127.0.0.1", (O + 28951)), 2) as s:
-        s.sendall(b"sessions\n"); time.sleep(0.2); return s.recv(1 << 20).decode()
+        s.sendall(b"main sessions\n"); time.sleep(0.2); return s.recv(1 << 20).decode()
 
 def examine(b, server, found):
     port = b.sock.getsockname()[1]

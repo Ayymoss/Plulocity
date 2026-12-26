@@ -15,7 +15,7 @@ Then add the adapter to `src/Plulocity.Proxy/Program.cs`. If something in `Plulo
 
 `IGame` documents each member. The one to be careful with is `ReadClient`. Servers may know players by nothing but a connection id, so it must name the id on every packet that has one, and refuse packets a server could read differently.
 
-Some games' clients only connect to a server in the public list, and wrap everything for it from then on. `IEnvelope` is for those: the listed server becomes the proxy's `frontDoor`, which greets clients and has no players of its own. See `T5`. Other games leave `NewEnvelope` out.
+Some games' clients only connect to a server in the public list, and wrap everything for it from then on. `IEnvelope` is for those: `ListedServer` then says `Greets`, and the listed server greets clients and has no players of its own. See `T5`. Other games leave `NewEnvelope` out.
 
 `Quake3` has what games of that family share. Move something there once a second game needs it, not before.
 

@@ -62,7 +62,7 @@ def session(newcomer):
     """The proxy's number for their connection to a server. A server would not know them under a new one."""
     try:
         with socket.create_connection(("127.0.0.1", PORT + 1), 3) as s:
-            s.sendall(b"sessions\n"); s.shutdown(socket.SHUT_WR); listed = b"".join(iter(lambda: s.recv(65535), b"")).decode()
+            s.sendall(b"main sessions\n"); s.shutdown(socket.SHUT_WR); listed = b"".join(iter(lambda: s.recv(65535), b"")).decode()
     except OSError: return None
     return next((line.split()[0] for line in listed.splitlines() if "{}:{} ".format(*newcomer.sock.getsockname()) in line), None)
 

@@ -14,9 +14,8 @@ compose = re.sub(r"(?ms)^  # Carries the proxy's.*?(?=^  proxy:)", "", compose)
 compose = port(compose).replace("name: plulocity-poc", f"name: plulocity-test{N}").replace("container_name: plulocity-", f"container_name: {PREFIX}-").replace("172.31.0.0/16", f"172.16.{240 + N}.0/24").replace("172.31.0.1", GATEWAY)
 assert "beacon" not in compose and "PLUTONIUM_T4_MP" not in compose
 open(f"{there}/docker-compose.yml", "w").write(compose)
-os.makedirs(f"{there}/config", exist_ok=True); os.makedirs(f"{there}/admin", exist_ok=True)
-config = json.loads(port(open(f"{here}/config/proxy.json").read()).replace("172.31.0.1", GATEWAY)); config = {"game": "t4mp", **config}; config.pop("listing", None); config["adminView"]["name"] = "Test Network"
-subprocess.run(["sudo", "tee", f"{there}/config/proxy.json"], input=json.dumps(config, indent=2).encode(), stdout=subprocess.DEVNULL, check=True)
+network = json.loads(port(open(f"{here}/network.json").read()).replace("172.31.0.1", GATEWAY)); network.pop("listedServer"); network["name"] = "Test Network"
+json.dump(network, open(f"{there}/network.json", "w"), indent=2); open(f"{there}/proxy.json", "w").write(port(open(f"{here}/proxy.json").read()))
 if not os.path.exists(f"{there}/.env"):
     with open(os.open(f"{there}/.env", os.O_WRONLY | os.O_CREAT, 0o600), "w") as f:
         f.write(f"PLULOCITY_SECRET={secrets.token_hex(24)}\nRCON_PASSWORD={secrets.token_hex(16)}\nSTACK_OFFSET={OFFSET}\nSTACK_PREFIX={PREFIX}\nSTACK_GATEWAY={GATEWAY}\n")
@@ -24,7 +23,7 @@ for name in ("alpha", "bravo", "charlie"):
     if not os.path.exists(f"{there}/{name}"):
         subprocess.run(["sudo", "cp", "-a", f"{here}/{name}", f"{there}/{name}"], check=True)
         subprocess.run(["sudo", "sed", "-i", "s/Plulocity /Test /", f"{there}/{name}/configs/server.cfg"], check=True)
-for f in ("start-server", "deploy-proxy", "update-agent", "query.py"): shutil.copy2(f"{here}/{f}", there)
+for f in ("start-server", "deploy-proxy", "update-agent", "query.py", "configure"): shutil.copy2(f"{here}/{f}", there)
 open(f"{there}/test", "w").write('#!/bin/bash\n# ./test test_something.py [arguments], from ../plulocity-tests\ncd "$(dirname "$0")"; set -a; . ./.env; set +a; export PYTHONPATH=../plulocity-tests/support; exec python3 -u ../plulocity-tests/"$@"\n'); os.chmod(f"{there}/test", 0o755)
-subprocess.run(["sudo", "chown", "-R", "1000:1000", f"{there}/config", f"{there}/admin"], check=True)
+subprocess.run(["./configure"], cwd=there, check=True)
 print("ready:", there)

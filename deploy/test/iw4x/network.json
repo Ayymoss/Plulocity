@@ -1,0 +1,11 @@
+{
+  "name": "Modern Warfare 2 Test Network",
+  "game": "iw4x",
+  "listen": "0.0.0.0:30350",
+  "default": "alpha",
+  "adminView": "172.16.254.1:30352",
+  "servers": {
+    "alpha": { "game": "172.16.254.11:28960", "agent": "172.16.254.11:28970" },
+    "bravo": { "game": "172.16.254.12:28960", "agent": "172.16.254.12:28970" }
+  }
+}

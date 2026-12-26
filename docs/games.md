@@ -8,7 +8,7 @@ Every server behind the proxy runs the agent, with these in its environment:
 | `PLULOCITY_SECRET` | The same for the proxy and all its servers |
 | `PLULOCITY_SERVER_NUMBER` | 0 to 15, different for each server |
 
-`game` in `proxy.json` says which game it is. Build an agent with `src/agents/common/build.sh`, in the image from `tools/agent-builder`.
+`game` in a network's `network.json` says which game it is. Build an agent with `src/agents/common/build.sh`, in the image from `tools/agent-builder`.
 
 | Game | `game` | Agent | Goes in |
 |---|---|---|---|
@@ -34,7 +34,7 @@ Every server behind the proxy runs the agent, with these in its environment:
 
 ## IW4x
 
-- `"announce": true` in the proxy's settings puts the network in the server list. IW4x servers tell each other about themselves, and the proxy takes part in that from its public port.
+- `"announce": true` in `network.json` puts the network in the server list. IW4x servers tell each other about themselves, and the proxy takes part in that from its public port.
 - Set `sv_lanOnly 1` on the servers behind the proxy, so that they do not. If their own ports can be reached from the internet, they are listed themselves otherwise.
 - The game's browser leaves out servers that state more than 18 slots, so that is the most the entry shows. More can play: it only says full once every server is.
 - For the 64-bit `iw4x.exe` with revision r5562. Another `iw4x.dll` should do, as long as the program is the same; the agent checks that.
@@ -50,7 +50,7 @@ Every server behind the proxy runs the agent, with these in its environment:
 - Players keep the login of the first server they join, and all servers get the same name towards clients, which is what lets them move. It is not the name in the server list.
 - Its console keeps commands it does not know to itself, so players type them in the chat: `/server bravo`. Nobody else sees that. Only the proxy's own commands are taken, and `/!` for IW4MAdmin works as usual.
 - Clients also want to join a server's lobby, for the list of players on the loading screen. The proxy has them skip that. Lobbies of friends are between their own games, and do not move along.
-- `"announce": true` in the proxy's settings puts the network in the server list. It needs no key. Up to 64 slots have been tried.
+- `"announce": true` in `network.json` puts the network in the server list. It needs no key. Up to 64 slots have been tried.
 - `-master-servers` says where a server announces itself. Give the servers behind the proxy an address that does not exist, or they are listed themselves.
 
 ## Servers with their own address

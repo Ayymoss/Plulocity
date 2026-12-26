@@ -30,7 +30,7 @@ services:
       - ./iw4m-network/Configuration:/app/Configuration
       - ./iw4m-network/Database:/app/Database
       - ./iw4m-network/Log:/app/Log
-      - ./admin:/gamelogs/network:ro
+      - ./config/networks/main/admin:/gamelogs/network:ro
 
 networks:
   servers:

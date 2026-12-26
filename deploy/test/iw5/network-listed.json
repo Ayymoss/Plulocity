@@ -1,11 +1,10 @@
 {
+  "name": "Modern Warfare 3 Test Network",
   "game": "iw5mp",
   "listen": "10.10.1.22:28957",
-  "admin": "127.0.0.1:30151",
+  "listedServer": { "game": "127.0.0.1:28957", "agent": "127.0.0.1:30173" },
   "default": "alpha",
-  "networkTotals": true,
-  "listing": { "beacon": "127.0.0.1:30173", "map": "Lobby", "mode": "Proxy Test" },
-  "adminView": { "listen": "172.16.252.1:30152", "name": "Modern Warfare 3 Test Network", "log": "/admin/games_mp.log" },
+  "adminView": "172.16.252.1:30152",
   "servers": {
     "alpha": { "game": "127.0.0.1:30161", "agent": "127.0.0.1:30171" },
     "bravo": { "game": "127.0.0.1:30162", "agent": "127.0.0.1:30172" },

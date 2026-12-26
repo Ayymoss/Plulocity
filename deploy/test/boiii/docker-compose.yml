@@ -48,9 +48,9 @@ services:
     restart: "no"
     network_mode: host
     working_dir: /proxy
-    environment: { PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}", PLULOCITY_ADMIN_PASSWORD: "${RCON_PASSWORD:?}" }
-    command: ["dotnet", "Plulocity.Proxy.dll", "/config/${PROXY_CONFIG:-proxy.json}"]
-    volumes: ["./proxy:/proxy:ro", "./config:/config", "./admin:/admin"]
+    environment: { PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}", PLULOCITY_ADMIN_PASSWORD_MAIN: "${RCON_PASSWORD:?}" }
+    command: ["dotnet", "Plulocity.Proxy.dll", "/config/proxy.json"]
+    volumes: ["./proxy:/proxy:ro", "./config:/config"]
 
   # IW4MAdmin watching each server, and the network as one. Run iw4madmin-config boiii first.
   iw4madmin:
@@ -60,7 +60,7 @@ services:
     restart: "no"
     environment: { PUID: "1000", PGID: "1000", TZ: Europe/London }
     networks: { default: { ipv4_address: 172.16.244.110 } }
-    volumes: ["./iw4m/Configuration:/app/Configuration", "./iw4m/Database:/app/Database", "./iw4m/Log:/app/Log", "./alpha/logs:/gamelogs/alpha:ro", "./bravo/logs:/gamelogs/bravo:ro", "./admin:/gamelogs/network:ro"]
+    volumes: ["./iw4m/Configuration:/app/Configuration", "./iw4m/Database:/app/Database", "./iw4m/Log:/app/Log", "./alpha/logs:/gamelogs/alpha:ro", "./bravo/logs:/gamelogs/bravo:ro", "./config/networks/main/admin:/gamelogs/network:ro"]
 
 networks:
   default: { ipam: { config: [{ subnet: 172.16.244.0/24, gateway: 172.16.244.1 }] } }

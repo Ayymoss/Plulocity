@@ -18,7 +18,7 @@ public static class ProxyHost
         var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings { Args = [] });
         builder.Logging.AddSimpleConsole(o => { o.SingleLine = true; o.UseUtcTimestamp = true; o.TimestampFormat = "HH:mm:ss.fff "; });
         // The lifetime messages are noise here, but failures from the hosts must still show.
-        builder.Logging.AddFilter((category, level) => level >= LogLevel.Warning || category?.Contains("Microsoft.", StringComparison.Ordinal) != true);
+        builder.Logging.AddFilter((category, level) => level >= (category?.Contains("Microsoft.", StringComparison.Ordinal) == true ? LogLevel.Warning : LogLevel.Information));
 
         builder.Services
             .AddSingleton(config)

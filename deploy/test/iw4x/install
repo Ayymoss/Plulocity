@@ -1,6 +1,6 @@
 #!/bin/bash
 # Puts a build on the IW4x test stack and starts it, run on the test machine in the stack's folder:
-#   install FOLDER_WITH_agents,_proxy,_ApiProbe_AND_api_probe.gsc
+#   install FOLDER_WITH_agents,_proxy,_ApiProbe,_api_probe.gsc,_proxy.json,_network.json_AND_configure
 set -euo pipefail
 from=$1
 change() { sudo sed -i -E "/^(set|seta) $2 /Id" "$1/configs/server.cfg"; echo "set $2 $3" | sudo tee -a "$1/configs/server.cfg" >/dev/null; }
@@ -16,7 +16,7 @@ for s in alpha bravo; do
   sudo sed -i -E 's#^addMap #// addMap #' $s/configs/server.cfg  # these come before sv_mapRotation
 done
 change alpha sv_mapRotation '"gametype war map mp_rust"'; change bravo sv_mapRotation '"gametype war map mp_terminal"'
-sudo install -d -o 1000 -g 1000 config config/state admin; sudo install -o 1000 -g 1000 "$from/proxy.json" config/
+cp "$from"/{proxy.json,network.json,configure} .; ./configure ApiProbe
 rm -rf ./proxy; cp -r "$from/proxy" proxy; cp -r "$from/ApiProbe" proxy/plugins/
 docker compose up -d --force-recreate alpha bravo proxy 2>&1 | grep -iE error || true
 for i in $(seq 60); do n=0; for s in alpha bravo; do docker logs pluiw4-$s 2>&1 | grep -q "agent ready" && n=$((n+1)); done; [ $n = 2 ] && break; sleep 1; done; sleep 9

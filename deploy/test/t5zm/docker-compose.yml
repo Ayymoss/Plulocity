@@ -40,9 +40,9 @@ services:
     restart: "no"
     network_mode: host
     working_dir: /proxy
-    environment: { PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}", PLULOCITY_ADMIN_PASSWORD: "${RCON_PASSWORD:?}" }
-    command: ["dotnet", "Plulocity.Proxy.dll", "/config/${PROXY_CONFIG:-proxy.json}"]
-    volumes: ["./proxy:/proxy:ro", "./config:/config", "./admin:/admin"]
+    environment: { PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}", PLULOCITY_ADMIN_PASSWORD_MAIN: "${RCON_PASSWORD:?}" }
+    command: ["dotnet", "Plulocity.Proxy.dll", "/config/proxy.json"]
+    volumes: ["./proxy:/proxy:ro", "./config:/config"]
 
   # IW4MAdmin watching each server, and the network as one. Run iw4madmin-config t5zm first.
   iw4madmin:
@@ -53,7 +53,7 @@ services:
     environment: { PUID: "1000", PGID: "1000", TZ: Europe/London }
     networks: { default: { ipv4_address: 172.16.247.110 } }  # the servers only answer addresses they are told of
     ports: ["127.0.0.1:1629:1624"]
-    volumes: ["./iw4m/Configuration:/app/Configuration", "./iw4m/Database:/app/Database", "./iw4m/Log:/app/Log", "./kino/logs:/gamelogs/kino:ro", "./five/logs:/gamelogs/five:ro", "./admin:/gamelogs/network:ro"]
+    volumes: ["./iw4m/Configuration:/app/Configuration", "./iw4m/Database:/app/Database", "./iw4m/Log:/app/Log", "./kino/logs:/gamelogs/kino:ro", "./five/logs:/gamelogs/five:ro", "./config/networks/main/admin:/gamelogs/network:ro"]
 
 networks:
   default: { ipam: { config: [{ subnet: 172.16.247.0/24, gateway: 172.16.247.1 }] } }

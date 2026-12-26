@@ -1,11 +1,10 @@
 {
+  "name": "Zombies Test Network",
   "game": "t4sp",
   "listen": "10.10.1.22:28956",
-  "admin": "127.0.0.1:29651",
+  "listedServer": { "game": "127.0.0.1:28956", "agent": "127.0.0.1:29673" },
   "default": "derriese",
-  "networkTotals": true,
-  "listing": { "beacon": "127.0.0.1:29673", "map": "Lobby", "mode": "Zombies Proxy" },
-  "adminView": { "listen": "172.16.246.1:29652", "name": "Zombies Test Network", "log": "/admin/games_mp.log" },
+  "adminView": "172.16.246.1:29652",
   "servers": {
     "derriese": { "game": "127.0.0.1:29661", "agent": "127.0.0.1:29671" },
     "nacht": { "game": "127.0.0.1:29662", "agent": "127.0.0.1:29672" },

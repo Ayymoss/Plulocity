@@ -53,7 +53,7 @@ def main():
     text = rcon(VIEW, "status"); rows = [l for l in text.split("\n") if "Tool" in l]; check(len(rows) == 2 and f"{PROXY[0]}:{port}" in text and "democlient" not in text, "the network's status shows both, and only people")
     pattern = r"^ *([0-9]+) +-?([0-9]+) +((?:[A-Z]+|[0-9]+)) +((?:[a-z]|[0-9]){8,32}|(?:[a-z]|[0-9]){8,32}|bot[0-9]+|(?:[0-9]+)) *(.{0,32}) +([0-9]+) +(\d+\.\d+\.\d+.\d+\:-*\d{1,5}|0+.0+:-*\d{1,5}|loopback|unknown|bot) +(-*[0-9]+) +([0-9]+) *$"
     check(all(re.match(pattern, r) for r in rows), "in the form IW4MAdmin reads"); check(NETWORK in rcon(VIEW, "sv_hostname"), "settings can be asked for"); check("Invalid password" in rcon(VIEW, "status", "wrong"), "not without the password"); time.sleep(5.5)
-    log = lambda: subprocess.run(["sudo", "cat", "admin/games_mp.log"], capture_output=True).stdout.decode("latin-1")
+    log = lambda: subprocess.run(["sudo", "cat", "config/networks/main/admin/games_mp.log"], capture_output=True).stdout.decode("latin-1")
     slot = {r.split()[4].removesuffix("^7"): r.split()[0] for r in rows}
     check(re.search(rf"say;\d+;{slot['Tool1']};Tool1;.?hello everyone", log()), "chat reaches the network's log, with the network's slot")
 

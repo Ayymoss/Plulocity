@@ -1,0 +1,13 @@
+{
+  "name": "Zombies Test Network",
+  "game": "t4sp",
+  "listen": "10.10.1.22:29650",
+  "default": "derriese",
+  "adminView": "172.16.246.1:29652",
+  "servers": {
+    "derriese": { "game": "127.0.0.1:29661", "agent": "127.0.0.1:29671" },
+    "nacht": { "game": "127.0.0.1:29662", "agent": "127.0.0.1:29672" },
+    "verruckt": { "game": "127.0.0.1:29663", "agent": "127.0.0.1:29675" },
+    "shinonuma": { "game": "127.0.0.1:29664", "agent": "127.0.0.1:29674" }
+  }
+}

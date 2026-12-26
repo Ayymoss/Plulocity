@@ -16,7 +16,7 @@ for s in alpha bravo charlie delta; do
   echo "set com_maxclients ${SLOTS:-$most}" | sudo tee -a $s/configs/$CONFIG >/dev/null
   printf 'set live_steam_server_name "Plulocity Proxy Test"\nset live_steam_server_description ""\n' | sudo tee -a $s/configs/$CONFIG >/dev/null
 done
-sudo install -o 1000 -g 1000 proxy-listed.json config/
+NETWORK=network-listed.json ./configure
 docker compose --profile more up -d alpha bravo charlie delta
 for i in $(seq 70); do n=0; for s in 11 12 13 14; do timeout 1 bash -c "echo > /dev/tcp/172.16.244.$s/28970" 2>/dev/null && n=$((n+1)); done; [ $n = 4 ] && break; sleep 1; done
-PROXY_CONFIG=proxy-listed.json docker compose up -d --force-recreate proxy
+docker compose up -d --force-recreate proxy

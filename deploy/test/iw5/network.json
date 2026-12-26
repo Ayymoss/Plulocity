@@ -1,0 +1,11 @@
+{
+  "name": "Modern Warfare 3 Test Network",
+  "game": "iw5mp",
+  "listen": "0.0.0.0:30150",
+  "default": "alpha",
+  "adminView": "172.16.252.1:30152",
+  "servers": {
+    "alpha": { "game": "127.0.0.1:30161", "agent": "127.0.0.1:30171" },
+    "bravo": { "game": "127.0.0.1:30162", "agent": "127.0.0.1:30172" }
+  }
+}

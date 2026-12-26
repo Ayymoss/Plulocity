@@ -68,7 +68,8 @@ def claims():
         crowd.run(25); check("nobody minds", len(playing(A, crowd.bots)) == 8)
         docker("kill", f"{PREFIX}-{FIRST}"); crowd.run(25, lambda: all(b.map != "mp_castle" and b.feed is not None or b.dead for b in crowd.bots)); crowd.run(3)
     finally: stop.set(); t.join()
-    kept = playing(B, crowd.bots); check("everyone is rescued", len(kept) == 8, f"{len(kept)}/8, {[b.dead for b in crowd.bots if b.dead]}")
+    kept = playing(B, crowd.bots) + (playing(AGENT[LAST], crowd.bots) if LAST != SECOND else [])  # spread over those with the same game mode
+    check("everyone is rescued", len(kept) == 8, f"{len(kept)}/8, {[b.dead for b in crowd.bots if b.dead]}")
     taken = 0
     for s, _ in strangers:
         try:

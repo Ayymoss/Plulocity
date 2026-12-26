@@ -1,0 +1,12 @@
+{
+  "name": "Black Ops Zombies Test Network",
+  "game": "t5sp",
+  "listen": "10.10.1.22:29950",
+  "listedServer": { "game": "127.0.0.1:29950", "agent": "127.0.0.1:29973" },
+  "default": "kino",
+  "adminView": "172.16.247.1:29952",
+  "servers": {
+    "kino": { "game": "127.0.0.1:29961", "agent": "127.0.0.1:29971" },
+    "five": { "game": "127.0.0.1:29962", "agent": "127.0.0.1:29972" }
+  }
+}

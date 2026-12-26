@@ -17,7 +17,7 @@ def together(server, who): crowd.run(6); return len(there(server, who)) == len(w
 def newcomer():
     """Which server someone logging in now is sent to, from the proxy's list of sessions."""
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s, socket.create_connection(("127.0.0.1", O + 28951), 5) as admin:
-        s.connect(("127.0.0.1", O + 28950)); s.send(b"\xff" * 4 + b"getchallenge 0"); time.sleep(0.3); admin.sendall(b"sessions\n"); admin.shutdown(socket.SHUT_WR)
+        s.connect(("127.0.0.1", O + 28950)); s.send(b"\xff" * 4 + b"getchallenge 0"); time.sleep(0.3); admin.sendall(b"main sessions\n"); admin.shutdown(socket.SHUT_WR)
         return re.search(rf" 127.0.0.1:{s.getsockname()[1]} on (\w+)", b"".join(iter(lambda: admin.recv(65535), b"")).decode())[1]
 
 party = []

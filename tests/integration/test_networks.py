@@ -52,6 +52,8 @@ def isolation(proxy, P):
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s: s.settimeout(1.5); s.sendto(OOB + f"rcon {password} status".encode(), ("127.0.0.1", P + 6)); return s.recv(65535).decode("latin-1")
     check("Bob" in rcon("secret") and "Ann" not in rcon("secret"), "the other's shows its own players"); log = open(proxy.path("networks/blue-1/admin/games_mp.log")).read(); check("Bob" in log and "Ann" not in log, "and so does its log")
 
+    library = os.path.join(proxy.folder, "plugins", "ServerCommand", "ServerCommand.dll"); data = open(library, "rb").read()
+    with open(library, "wb") as f: f.write(data)  # not possible, or fatal, if it were in use
     b.longest = 0; red[1].slots = 5; check(proxy.control("red restart") == "ok", "one restarts"); check(until(lambda: "1 players" in proxy.control("networks").split("\n")[1]) and a.gone is None and len(a.maps) == 1 and 5 in red[1].players, "its player stays on"); check(b.longest < .5, f"the other's notices nothing: {b.longest:.2f} s")
     # What it listens on taken away, it cannot start.
     b.longest = 0; proxy.listen(); taken = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); taken.bind(("127.0.0.1", P + 7)); proxy.network("red", P + 7, {"one": red[0], "two": red[1]}, default="one"); said = proxy.control("red restart"); check("ok" not in said and len(said) > 10, f"one that cannot start says why: {said}")

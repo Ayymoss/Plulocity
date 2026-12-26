@@ -6,8 +6,8 @@ cd "$(dirname "$0")"
 [ -f .env ] || (umask 077; printf 'PLULOCITY_SECRET=%s\nRCON_PASSWORD=%s\n' "$(openssl rand -hex 24)" "$(openssl rand -hex 16)" > .env)
 (umask 077; grep -E '^(PLULOCITY_SECRET|RCON_PASSWORD)=' .env | cat - settings > .env.new); mv .env.new .env
 . ./settings
-mkdir -p proxy config admin
-sudo cp proxy.json config/
+mkdir -p proxy
+./configure ${PLUGINS:-}
 IFS='|' read -ra rotations <<< "$STACK_ROTATIONS"
 for server in $STACK_SERVERS; do
   rotation=${rotations[0]}; rotations=("${rotations[@]:1}"); config="$server/configs/$STACK_CONFIG"
@@ -23,5 +23,4 @@ done
 # The listed server, for games that need one. Not started here.
 door=${STACK_FRONT_DOOR:-}
 [ -z "$door" ] || sudo test -d "$door/runtime" || { sudo rmdir "$door" 2>/dev/null || true; sudo cp -a "${STACK_SERVERS%% *}" "$door"; sudo rm -f "$door/$STACK_SCRIPTS/api_probe.gsc" "$door"/logs/*; }
-sudo chown -R 1000:1000 config admin
 echo "ready: $PWD"

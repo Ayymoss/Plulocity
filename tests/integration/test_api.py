@@ -13,7 +13,7 @@ def events():
 def probe(bot, text, seconds=12):
     mark = bot.reliable; bot.say_command("probe " + text); found = lambda: [c.decode() for n, c in bot.commands.items() if n > mark and b"probe " in c]
     crowd.run(seconds, found); return (found() or ["no answer"])[-1]
-CONFIG = "config/proxy.json"; original = open(CONFIG).read()
+CONFIG = "config/networks/main/network.json"; original = open(CONFIG).read()
 def write(text): subprocess.run(["sudo", "tee", CONFIG], input=text.encode(), stdout=subprocess.DEVNULL, check=True)
 def configure(without): c = json.loads(original); del c["servers"][without]; write(json.dumps(c, indent=2))
 def enter(server, i):

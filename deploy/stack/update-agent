@@ -13,9 +13,9 @@ if [ "${1:-}" = --all-at-once ]; then
   for s in alpha bravo charlie; do update $s & done; wait; exit
 fi
 for s in alpha bravo charlie; do
-  left=$(admin "drain $s")
-  if [ "$left" != ok ]; then echo "$s: $left. Not updated."; admin "resume $s" >/dev/null; continue; fi
+  left=$(admin "main drain $s")
+  if [ "$left" != ok ]; then echo "$s: $left. Not updated."; admin "main resume $s" >/dev/null; continue; fi
   update $s
   sleep 2  # let the proxy see it is back
-  admin "resume $s" >/dev/null
+  admin "main resume $s" >/dev/null
 done

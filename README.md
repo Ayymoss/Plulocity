@@ -7,8 +7,8 @@ The proxy itself stays small. Lobbies, matchmaking, balancing and the like are p
 | | Tried with |
 |---|---|
 | Plutonium World at War (T4), Black Ops (T5) and Black Ops II (T6), multiplayer and zombies | Real players |
-| Plutonium Modern Warfare 3 (IW5) and CoD4x multiplayer | A real player, from the public server list |
-| IW4x and Ezz BOIII (Black Ops III), multiplayer | Emulated players only, on real servers |
+| Plutonium Modern Warfare 3 (IW5), CoD4x and IW4x multiplayer | A real player, from the public server list |
+| Ezz BOIII (Black Ops III), multiplayer and zombies | A real player, from the public server list |
 
 ## Layout
 
@@ -29,7 +29,7 @@ The proxy itself stays small. Lobbies, matchmaking, balancing and the like are p
 | `tools` | Looking at servers and traffic; `tools/reverse` is for the game itself |
 | `scripts` | Building, testing and going live |
 
-In the core: `Games` defines what a game provides, `Networking` passes packets on, `Servers` knows the servers and talks to their agents, `Players` tracks and moves people, `Plugins` runs plugins, and `Admin` is for the host and admin tools.
+In the core: `Networks` runs each network on its own, `Games` defines what a game provides, `Networking` passes packets on, `Servers` knows the servers and talks to their agents, `Players` tracks and moves people, `Plugins` runs plugins, and `Admin` is for the host and admin tools.
 
 ## Working on it
 
@@ -37,20 +37,21 @@ In the core: `Games` defines what a game provides, `Networking` passes packets o
 scripts/build.sh            # proxy and plugins, to artifacts/proxy
 scripts/test                # builds, then runs every test on the test stacks
 scripts/test rejoin groups  # only some
-python tests/integration/test_plugins.py artifacts/proxy  # plugins in source, here
+python tests/integration/test_plugins.py   # plugins and settings, here, with simulated servers
+python tests/integration/test_networks.py  # networks, the same way
 scripts/push-live           # what is committed, without dropping players
 ```
 
 Needs the .NET 11 SDK, and a Linux host with Docker, the game files and the compilers for the agents: `docker build -t plulocity-build tools/agent-builder`. `deploy/test/make-test-stack 1` makes a test stack there; more of them make the tests faster.
 
 - [Overview](docs/overview.md), for people who have not heard of it
+- [Setting up networks](docs/networks.md)
 - [Writing a plugin](docs/plugins.md)
 - [Using IW4MAdmin](docs/iw4madmin.md)
 - [Setting up each game](docs/games.md)
 - [Attacks on the proxy](docs/attacks.md)
 - [Adding a game](docs/adding-a-game.md)
 - [Zombies and co-op](docs/co-op.md)
-- [Several networks in one proxy](docs/design/networks.md), a proposal
 
 ## Licence
 

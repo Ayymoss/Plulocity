@@ -111,8 +111,7 @@ internal sealed partial record NetworkConfig
     {
         foreach (var mine in Listeners)
             if (other.Listeners.Any(o => o.Port == mine.Port && (o.Address.Equals(mine.Address) || IsAny(o) || IsAny(mine)))) return $"port {mine.Port}";
-        if (Backends.Intersect(other.Backends).FirstOrDefault() is { } shared) return $"the server at {shared}";
-        return AdminView is not null && other.AdminView is not null && PasswordVariable == other.PasswordVariable ? PasswordVariable : null;
+        return Backends.Intersect(other.Backends).FirstOrDefault() is { } shared ? $"the server at {shared}" : null;
     }
 
     private IEnumerable<IPEndPoint> Listeners => AdminView is null ? [Listen] : [Listen, AdminView];

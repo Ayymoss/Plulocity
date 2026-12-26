@@ -17,7 +17,7 @@ def where(b): return [n for n, a in AGENT.items() if now[n].get(b.qport, 0) > 1]
 def look():
     global now; now = {n: slots(a) for n, a in AGENT.items()}
 def view(): return {m[5].strip().removesuffix("^7"): int(m[1]) for m in map(LINE.match, rcon((GATEWAY, O + 28952), "status").splitlines()) if m}
-def log(): return open("admin/games_mp.log", encoding="latin-1").read().splitlines()
+def log(): return open("config/networks/main/admin/games_mp.log", encoding="latin-1").read().splitlines()
 def fresh():
     for b in crowd.bots: b.longest_gap = 0; b.last_packet = time.time(); b.before = b.maps
 def alive(): return [b for b in crowd.bots if not b.dead and time.time() - b.last_packet < 1]

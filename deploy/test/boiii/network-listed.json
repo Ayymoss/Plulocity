@@ -1,11 +1,10 @@
 {
+  "name": "Black Ops III Test Network",
   "game": "boiii",
   "listen": "10.10.1.22:28954",
-  "admin": "127.0.0.1:30451",
-  "default": "alpha",
-  "networkTotals": true,
   "announce": true,
-  "adminView": { "listen": "172.16.244.1:30452", "name": "Black Ops III Test Network", "log": "/admin/games_mp.log" },
+  "default": "alpha",
+  "adminView": "172.16.244.1:30452",
   "servers": {
     "alpha": { "game": "172.16.244.11:28960", "agent": "172.16.244.11:28970" },
     "bravo": { "game": "172.16.244.12:28960", "agent": "172.16.244.12:28970" },

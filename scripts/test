@@ -8,7 +8,7 @@ while [[ "${1:-}" == --* ]]; do case $1 in --push-only) run=;; --proxy-only) age
 scripts/build.sh
 dotnet publish tests/ApiProbe -c Release -o artifacts/ApiProbe --nologo -v quiet
 # One upload for all stacks.
-tar czf - --exclude=__pycache__ -C tests/integration . -C ../../artifacts proxy ApiProbe -C ../tests/ApiProbe api_probe.gsc -C ../../src agents -C ../deploy test/prepare-test-stacks stack/start-server stack/deploy-proxy stack/update-agent |
+tar czf - --exclude=__pycache__ -C tests/integration . -C ../../artifacts proxy ApiProbe -C ../tests/ApiProbe api_probe.gsc -C ../../src agents -C ../deploy test/prepare-test-stacks test/configure stack/start-server stack/deploy-proxy stack/update-agent |
   ssh -o BatchMode=yes "$host" 'rm -rf ~/plulocity-tests && mkdir ~/plulocity-tests && tar xzf - -C ~/plulocity-tests'
 ssh -o BatchMode=yes "$host" "~/plulocity-tests/test/prepare-test-stacks $agents"
 if [ -n "$run" ]; then ssh -o BatchMode=yes "$host" python3 plulocity-tests/run_all.py "$@"; fi

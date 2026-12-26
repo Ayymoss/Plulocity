@@ -31,14 +31,14 @@ def main():
     crowd.run(6); crowd.playing(ALPHA) or crowd.settle(ALPHA)  # in zombies, the game may be over meanwhile
 
     leave_for_bravo(crowd, 4); said = []
-    closing = threading.Thread(target=lambda: said.append(admin("drain bravo"))); closing.start(); time.sleep(2)
+    closing = threading.Thread(target=lambda: said.append(admin("main drain bravo"))); closing.start(); time.sleep(2)
     check(not said, "bravo closes while they load: whoever closes it is not told that it is empty")
     crowd.settle(BRAVO)  # they may be moved on as soon as they are in
     crowd.run(20, crowd.told(MAPS["alpha"]))
     for c in crowd:
         if c.states > 0 and p.t.me(ALPHA, c.qport): c.server_id = p.t.ident(ALPHA)  # they may have loaded it already
     crowd.run(1); check(crowd.playing(ALPHA) or crowd.settle(ALPHA), "once they have loaded, they are moved to alpha"); closing.join(40); check(said == ["ok"], f"and only then is it empty: {said}")
-    admin("resume bravo")
+    admin("main resume bravo")
 
     # Engines ignore commands that come too soon after each other, by a time that is on the server's own clock. Bravo's is a minute behind.
     leave_for_bravo(crowd, 1); crowd.settle(BRAVO); crowd.run(1)

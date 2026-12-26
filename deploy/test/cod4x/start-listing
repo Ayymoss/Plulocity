@@ -22,7 +22,7 @@ export SLOTS=32 LISTED_SLOTS=64
 sudo sed -i -E '/^sets? sv_hostname /Id' online/configs/server.cfg alpha/configs/server.cfg bravo/configs/server.cfg
 for s in alpha bravo online; do echo 'sets sv_hostname "Plulocity Proxy Test"' | sudo tee -a $s/configs/server.cfg >/dev/null; done
 sudo chmod 600 online/configs/server.cfg; change online sv_authtoken "\"$token\""
-sudo install -o 1000 -g 1000 proxy-listed.json config/
+NETWORK=network-listed.json ./configure
 docker compose up -d alpha bravo; sleep 8
-PROXY_CONFIG=proxy-listed.json docker compose up -d --force-recreate proxy
+docker compose up -d --force-recreate proxy
 docker compose --profile online up -d online

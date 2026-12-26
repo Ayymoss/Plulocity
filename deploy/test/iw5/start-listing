@@ -14,7 +14,7 @@ done
 map() { sudo sed -i -E "s/^set sv_maprotation .*/set sv_maprotation \"dsr TDM_default map $2\"/I" $1/configs/server.cfg; }
 map charlie mp_village; map delta mp_seatown
 sudo sed -i -E '/^(set[a]? )?sv_hostname /Id' online/configs/server.cfg; echo 'set sv_hostname "Plulocity Modern Warfare 3"' | sudo tee -a online/configs/server.cfg >/dev/null
-sudo install -o 1000 -g 1000 proxy-listed.json config/
+NETWORK=network-listed.json ./configure
 docker compose --env-file "$1" --env-file .env --profile online up -d $servers online
 # Now and then the game stops while starting, with MENU_CONTENT_NOT_AVAILABLE. It works the next time.
 for i in $(seq 25); do
@@ -23,4 +23,4 @@ for i in $(seq 25); do
   done
   sleep 1
 done
-PROXY_CONFIG=proxy-listed.json docker compose up -d --force-recreate proxy
+docker compose up -d --force-recreate proxy

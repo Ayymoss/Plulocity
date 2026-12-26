@@ -1,0 +1,12 @@
+#!/bin/bash
+# Gives a stack's proxy its files. Run in the stack's folder, where proxy.json and network.json are:
+#   [NETWORK=network-listed.json] configure [PLUGIN ...]     plugins to turn on besides the usual ones
+# The stack's only network is called main. What it remembers about who is on stays.
+set -euo pipefail
+own() { sudo install -o 1000 -g 1000 "$@"; }
+main=config/networks/main
+own -d config config/networks config/shared config/shared/plugins $main $main/state $main/admin
+for old in config/state/*.json; do [ ! -f "$old" ] || sudo mv "$old" $main/state/; done  # from when there was one network
+sudo rm -f config/plugins/*.json config/proxy-listed.json config/shared/plugins/*.json
+own -m 644 proxy.json config/; own -m 644 "${NETWORK:-network.json}" $main/network.json
+for plugin in ServerCommand Permissions "$@"; do echo '{}' | own -m 644 /dev/stdin "config/shared/plugins/$plugin.json"; done

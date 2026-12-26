@@ -20,23 +20,23 @@ public sealed class WelcomePlugin : Plugin
     public override ValueTask StartAsync(IPluginContext context, CancellationToken stopping)
     {
         var config = context.LoadConfig(new Config("Type /server list to look around"));
-        var proxy = context.Proxy;
+        var network = context.Network;
 
-        proxy.Subscribe<PlayerMoved>((moved, ct) =>
+        network.Subscribe<PlayerMoved>((moved, ct) =>
         {
             context.Logger.LogInformation("{Player} went to {Server}", moved.Player.Name, moved.To.Name);
             return ValueTask.CompletedTask;
         });
 
-        proxy.RegisterCommand("hello", "say hello", async (call, ct) => await call.ReplyAsync(config.Text, ct));
+        network.RegisterCommand("hello", "say hello", async (call, ct) => await call.ReplyAsync(config.Text, ct));
 
-        proxy.Listing.Map = "Lobby";
+        network.Listing.Map = "Lobby";
         return ValueTask.CompletedTask;
     }
 }
 ```
 
-Install it next to the proxy in any of these ways:
+Put it in `plugins`, next to `proxy.json`, in any of these ways:
 
 | | |
 |---|---|
@@ -44,39 +44,54 @@ Install it next to the proxy in any of these ways:
 | `plugins/Welcome/*.cs` | Several files, and any `.dll` they use. Folders inside are not looked at |
 | `plugins/Welcome/Welcome.dll` | A built library. The folder and the DLL share a name |
 
-The proxy compiles `.cs` files when it starts, which takes a second or two, and keeps the result in `state/compiled` next to `proxy.json` until one changes. If there are mistakes in them it says where, and goes on without that plugin. For everything else, both kinds are the same.
+Then **turn it on with a settings file** of the same name: `networks/<name>/plugins/Welcome.json` for one network, or `shared/plugins/Welcome.json` for all of them. An empty `{}` will do.
+
+- Whatever the file leaves out is as in the defaults your plugin gives `LoadConfig`. The proxy points out settings your plugin does not have. The name `enabled` is taken: `"enabled": false` turns a plugin off.
+- Each network that uses the plugin runs its own copy, which knows only that network. Nothing is shared between them, not even `static` fields.
+- If it is only for some games, say which: `public override IReadOnlyCollection<string> Games => ["t6zm"];`. Networks of other games then go without it.
+- A plugin has one public class that derives from `Plugin`, and its `Name` is that of the file or folder.
+
+## Plugins in source
+
+The proxy compiles `.cs` files, which takes a second or two, and keeps the result in `state/compiled` until one changes. If there are mistakes in them it says where, and goes on without that plugin. For everything else, both kinds are the same.
+
+**Change one while the proxy runs, and the new version takes over** within about a second. The same goes for its settings, and for adding or removing it. Players notice nothing.
+
+- If the new version does not compile or fails to start, the one before goes on.
+- The old one stops first: its `StopAsync` runs, then its subscriptions, commands and permission sources end by themselves. Timers and connections of your own are up to you. Use the `stopping` token for those.
+- The new one starts afresh, with players already on: go through `Network.Players` instead of waiting for `PlayerJoined`. Keep what must not be lost with `SaveState`.
+- A built plugin is not watched. For that, restart the network, which players hardly notice: send `<network> restart` to the control port.
+
+And:
 
 - The usual `using` lines are there, as in a new class library: `System`, `System.Linq` and so on.
 - `#:` lines at the top, as for `dotnet run`, are for your editor. The proxy goes by the files in the folder instead, and tells you if a `#:package` or `#:include` is not among them. It downloads nothing: put a package's `.dll` there.
 - .NET's code generators run, such as those for `[GeneratedRegex]`, `[LoggerMessage]` and `JsonSerializerContext`. Those of packages do not. Build a `.dll` for them.
-- A plugin's changes take effect when the proxy restarts, which players hardly notice.
-
-Settings go in `plugins/Welcome.json` next to `proxy.json`, and are written with the defaults on first start. Plugins are loaded when the proxy starts.
 
 ## What you can do
 
 | | |
 |---|---|
-| `Proxy.Servers`, `Proxy.Players` | See every server and player |
+| `Network.Servers`, `Network.Players` | See every server and player |
 | `player.MoveToAsync(server)` | Move someone. If it fails they stay put, and you get the reason |
-| `Proxy.MoveGroupAsync(players, server)` | Move several people together, or nobody |
+| `Network.MoveGroupAsync(players, server)` | Move several people together, or nobody |
 | `server.Bots` | How many bots it has. They take slots but are not players |
 | `server.FreeSlots`, `server.Reserve(slots, time)` | See how much room there is, and keep some for a while |
 | `player.SendMessageAsync(text)`, `player.DisconnectAsync(reason)` | Talk to or remove someone |
-| `Proxy.AddServerAsync(name, game, agent)`, `Proxy.RemoveServerAsync(server)` | Add and remove servers while the proxy runs. Removing moves the players first |
+| `Network.AddServerAsync(name, game, agent)`, `Network.RemoveServerAsync(server)` | Add and remove servers while the network runs. Removing moves the players first |
 | `server.IsOpen` | Set to false to stop new players going there, such as before an update |
 | `player.SendToScriptsAsync(channel, text)`, `server.SendToScriptsAsync(channel, text)` | Talk to game scripts, see below |
-| `Proxy.RegisterCommand(name, description, handler, permission)` | Add a console command on every server. `/commands` lists those a player may use |
-| `player.HasPermission(name)`, `Proxy.AddPermissionSource(...)` | Ask what a player may do, or help decide it |
-| `Proxy.Listing.Map`, `.Mode` | Set the text of the server list entry. Counts are always real |
-| `Proxy.Subscribe<T>(handler)` | React to `ChoosingServer`, `ChoosingRescue`, `PlayerJoined`, `PlayerChat`, `PlayerMoving`, `PlayerMoved`, `PlayerLeft`, `PlayerRestored`, `MatchEnded`, `MatchStarted`, `ScriptMessage`, `ServerAdded`, `ServerRemoved`, `ServerDown`, `ServerUp` |
+| `Network.RegisterCommand(name, description, handler, permission)` | Add a console command on every server. `/commands` lists those a player may use |
+| `player.HasPermission(name)`, `Network.AddPermissionSource(...)` | Ask what a player may do, or help decide it |
+| `Network.Listing.Map`, `.Mode` | Set the text of the server list entry, for games with a listed server. Counts are always real |
+| `Network.Subscribe<T>(handler)` | React to `ChoosingServer`, `ChoosingRescue`, `PlayerJoined`, `PlayerChat`, `PlayerMoving`, `PlayerMoved`, `PlayerLeft`, `PlayerRestored`, `MatchEnded`, `MatchStarted`, `ScriptMessage`, `ServerAdded`, `ServerRemoved`, `ServerDown`, `ServerUp` |
 
 `ChoosingServer` decides where someone new goes. `PlayerMoving` can refuse a move. `ChoosingRescue` decides where players go when their server dies. `PlayerChat` tells you what was said, after the game has shown it, so it cannot hide a message.
 
 `MatchEnded` comes when the final scoreboard appears, some seconds before the next map. It is the best time to move people, because they are about to see a loading screen anyway:
 
 ```csharp
-proxy.Subscribe<MatchEnded>((ended, _) =>
+network.Subscribe<MatchEnded>((ended, _) =>
 {
     foreach (var player in PlayersToMove(ended.Server)) _ = player.MoveToAsync(target);
     return ValueTask.CompletedTask;
@@ -85,7 +100,7 @@ proxy.Subscribe<MatchEnded>((ended, _) =>
 
 ## Permissions
 
-The proxy only asks plugins, and has no list of its own. The bundled `Permissions` plugin reads one from `plugins/Permissions.json` when the proxy starts:
+The proxy only asks plugins, and has no list of its own. The bundled `Permissions` plugin reads one from its settings:
 
 ```json
 {
@@ -94,7 +109,7 @@ The proxy only asks plugins, and has no list of its own. The bundled `Permission
 }
 ```
 
-To use something else, such as IW4MAdmin's levels, write a plugin that calls `AddPermissionSource` and remove this one. Without an answer from any plugin, the answer is no.
+To use something else, such as IW4MAdmin's levels, write a plugin that calls `AddPermissionSource` and turn this one off. Without an answer from any plugin, the answer is no.
 
 ## Parties and matchmaking
 
@@ -104,7 +119,7 @@ if (places is null) return; // not enough room
 
 // ... ask the players, wait for a map to load, and so on ...
 
-switch (await proxy.MoveGroupAsync(party, places))
+switch (await network.MoveGroupAsync(party, places))
 {
     case Moved: break;
     case NotMoved no: logger.LogInformation("nobody went: {Reason}", no.Reason); break;
@@ -146,8 +161,8 @@ run() // threaded on each player
 The plugin's side:
 
 ```csharp
-proxy.Subscribe<ScriptMessage>((message, _) => { /* message.Player, .Channel, .Text */ return ValueTask.CompletedTask; });
-proxy.Subscribe<PlayerMoved>(async (moved, ct) => await moved.Player.SendToScriptsAsync("points_set", "10", ct));
+network.Subscribe<ScriptMessage>((message, _) => { /* message.Player, .Channel, .Text */ return ValueTask.CompletedTask; });
+network.Subscribe<PlayerMoved>(async (moved, ct) => await moved.Player.SendToScriptsAsync("points_set", "10", ct));
 ```
 
 - Messages wait until a script asks, so you can send to a player who is still loading. Up to 64 wait per channel.

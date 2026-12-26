@@ -1,11 +1,10 @@
 {
+  "name": "Modern Warfare 2 Test Network",
   "game": "iw4x",
   "listen": "10.10.1.22:28952",
-  "admin": "127.0.0.1:30351",
-  "default": "alpha",
-  "networkTotals": true,
   "announce": true,
-  "adminView": { "listen": "172.16.254.1:30352", "name": "Modern Warfare 2 Test Network", "log": "/admin/games_mp.log" },
+  "default": "alpha",
+  "adminView": "172.16.254.1:30352",
   "servers": {
     "alpha": { "game": "172.16.254.11:28960", "agent": "172.16.254.11:28970" },
     "bravo": { "game": "172.16.254.12:28960", "agent": "172.16.254.12:28970" }

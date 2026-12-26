@@ -1,11 +1,1 @@
-{
-  "game": "t6mp",
-  "listen": "0.0.0.0:29850",
-  "admin": "127.0.0.1:29851",
-  "default": "alpha",
-  "adminView": { "listen": "172.16.249.1:29852", "name": "Black Ops II Test Network", "log": "/admin/games_mp.log" },
-  "servers": {
-    "alpha": { "game": "127.0.0.1:29861", "agent": "127.0.0.1:29871" },
-    "bravo": { "game": "127.0.0.1:29862", "agent": "127.0.0.1:29872" }
-  }
-}
+{ "admin": "127.0.0.1:29851" }
