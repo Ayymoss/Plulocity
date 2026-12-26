@@ -85,7 +85,7 @@ The key is `next` to begin at the end of the log, and then the `next_key` of the
 - It is the server's own log, whole lines at a time, with that server's slots and everything its scripts write. That is not the network's log in `admin/`.
 - `success` is false while the server is down or not in the network. Go on asking with the `next_key` it gives.
 - `can` of the network has `log` if they are to be had.
-- The game has to write its log at once, with `g_logSync` at 1 or more. At 0, its default in some games, lines come late or only when the match ends.
+- The game has to write its log at once, with `g_logSync` at 1 or more. At 0, its default in some games, lines come late or only when the match ends. IW4MAdmin sets it on servers it learns of from the network.
 - Logs hold what people write. Keep the address private, as you would for RCON: the password is sent as it is.
 
 ## Example
