@@ -38,6 +38,7 @@ void on_server_frame() {
 }
 
 void on_typed(int slot) {
+    if (take_command_from_say(slot)) return;
     const std::string name = engine::argv(0);
     if (name == "say" || name == "say_team") {
         std::string text;

@@ -20,7 +20,7 @@ struct scripts final : pluto::gsc {
 
 own_host<logging, scripts> server;
 
-void on_typed(int slot) { if (!take_typed(slot)) ClientCommand(slot); }
+void on_typed(int slot) { if (!take_command_from_say(slot) && !take_typed(slot)) ClientCommand(slot); }
 
 }  // namespace
 

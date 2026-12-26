@@ -23,13 +23,24 @@ void __cdecl on_player_command(int client_num) {
 }
 
 // "/server bravo" in the chat does the same as in the console. True if it was a command. Plutonium shows nobody what
-// starts with a slash, and logs it without. Black Ops III is the only one whose console keeps such commands to itself.
+// starts with a slash, and logs it without. Black Ops III's console keeps commands it does not know to itself.
 bool take_command_from_chat(int slot, const std::string& text) {
     if (text.empty() || text[0] != '/') return false;
     const auto line = text.substr(1);
     if (std::find(commands.begin(), commands.end(), line.substr(0, line.find(' '))) == commands.end()) return false;
     pass_command(slot, line);
     return true;
+}
+
+// The same before the server looks at what was typed, for those that keep a slash in the chat to themselves.
+[[maybe_unused]] bool take_command_from_say(int slot) {
+    const std::string name = engine::argv(0);
+    if (name != "say" && name != "say_team") return false;
+    std::string text;
+    for (int i = 1; i < engine::argc(); ++i) text += (i > 1 ? " " : "") + std::string(engine::argv(i));
+    text = one_line(text.c_str());  // the game puts a character of its own in front
+    text.erase(0, text.find_first_not_of(' '));
+    return take_command_from_chat(slot, text);
 }
 
 // ---- chat ----

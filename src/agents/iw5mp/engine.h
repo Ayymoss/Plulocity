@@ -48,7 +48,7 @@ constexpr std::uint32_t drop = 0x570980, userinfo_changed = 0x571410, map_state 
 constexpr std::uint32_t new_script_id = 0x565550, netchan_setup = 0x55BEC0, connect_call = 0x573042, execute_call = 0x57699A;
 constexpr std::uint32_t team_view = 0x5707B0;  // who a player hears
 constexpr std::uint32_t script_string = 0x56A3D0, script_add_string = 0x56AC00, script_add_integer = 0x56AA20;
-constexpr std::uint32_t say = 0x502B60;
+constexpr std::uint32_t say = 0x502B60, typed_call = 0x57192A;
 constexpr std::uint32_t text_new_map = 0x80B94C, text_connected = 0x80AC50;
 }  // namespace where
 
@@ -132,7 +132,10 @@ inline const char* gametype() { return dvar_text("g_gametype"); }
 inline void drop_client(std::uint8_t* c, const char* reason) { call<void>(where::drop, c, reason, 1); }
 inline void userinfo_changed(std::uint8_t* c) { call<void>(where::userinfo_changed, c); }
 // 1: may not be left out, as other commands are for someone who is still loading.
-inline void print(std::uint8_t* c, const std::string& text) { call<void>(where::send_command, c, 1, "%s", ("e \"" + text + "\"").c_str()); }
+inline void print(std::uint8_t* c, const std::string& text) {
+    const std::string prefix = text.empty() ? "e \"" : "T \"\x15";  // a notice, which shows nothing if it is empty, or chat
+    call<void>(where::send_command, c, 1, "%s", (prefix + text + "\"").c_str());
+}
 
 // SV_SendClientGameState takes the client in esi.
 inline void send_map_state(std::uint8_t* c) {
@@ -237,6 +240,16 @@ inline const char* __cdecl status_hook(const netadr* a) { return status_target(*
 inline bool hook_status_addresses(const char*(__cdecl* target)(netadr)) {
     status_target = target;
     return redirect_call(0x12AC2F5D, 0x12A9F930, reinterpret_cast<const void*>(&status_hook));
+}
+
+// Where the server acts on what a player typed, chat included. True from the listener if that is done with.
+inline bool(__cdecl* typed_listener)(int slot);
+inline std::uint32_t act_on_typed;
+inline void __cdecl typed_hook(int slot) { if (!typed_listener(slot)) call<void>(act_on_typed, slot); }
+inline bool hook_typed(bool(__cdecl* listener)(int)) {
+    typed_listener = listener;
+    act_on_typed = called_at(where::typed_call);
+    return redirect_call(where::typed_call, act_on_typed, reinterpret_cast<const void*>(&typed_hook));
 }
 
 // G_Say(entity, target, 0 all or 1 team, text). Plutonium calls it from its own say commands, so
