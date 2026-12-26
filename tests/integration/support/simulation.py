@@ -16,6 +16,20 @@ def until(condition, seconds=8):
     return result
 
 
+def bound(port):
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try: s.bind(("127.0.0.1", port)); return s
+    except OSError: s.close(); raise
+
+
+def soon(work):
+    """The port of a server that has just stopped can take a moment to be free."""
+    for _ in range(40):
+        try: return work()
+        except OSError: time.sleep(.05)
+    return work()
+
+
 class Server:
     """A game server with its agent. Without `queries`, as a game that does not say who is on."""
     def __init__(self, port, number, slots=4, map="mp_castle", mode="dm", listed=False):
@@ -28,10 +42,15 @@ class Server:
     def start(self):
         """Again, it knows nothing of who was on."""
         self.stamp += 1; self.players = {}; self.up = True
-        self.game = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); self.game.bind(("127.0.0.1", self.port)); self.door = socket.create_server(("127.0.0.1", self.agent), backlog=64)
+        self.game = soon(lambda: bound(self.port)); self.door = soon(lambda: socket.create_server(("127.0.0.1", self.agent), backlog=64))
         threading.Thread(target=self.play, args=(self.game,), daemon=True).start(); threading.Thread(target=self.listen, args=(self.door,), daemon=True).start()
 
-    def stop(self): self.up = False; self.game.close(); self.door.close()
+    def stop(self):
+        self.up = False
+        for s in (self.game, self.door):
+            try: s.shutdown(socket.SHUT_RDWR)  # on Linux, one that a thread waits on keeps its port until that wakes up
+            except OSError: pass  # which it does all the same
+            s.close()
 
     def send(self, game, data, to):
         try: game.sendto(data, to)
