@@ -9,4 +9,11 @@
     <ProjectReference Include="../Plulocity.Games/Plulocity.Games.csproj" />
     <Content Include="proxy.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <!-- The compiler's code generators, for plugins in source. -->
+  <Target Name="AddGenerators" AfterTargets="ResolveTargetingPackAssets" BeforeTargets="AssignTargetPaths">
+    <ItemGroup>
+      <Generator Include="%(ResolvedTargetingPack.Path)/analyzers/dotnet/cs/System.Text.*.dll;%(ResolvedTargetingPack.Path)/analyzers/dotnet/cs/Microsoft.Extensions.Logging.*.dll;%(ResolvedTargetingPack.Path)/analyzers/dotnet/cs/Microsoft.Interop.LibraryImport*.dll;%(ResolvedTargetingPack.Path)/analyzers/dotnet/cs/Microsoft.Interop.SourceGeneration*.dll" />
+      <None Include="@(Generator)" Link="generators/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
 </Project>

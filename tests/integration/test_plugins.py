@@ -55,6 +55,12 @@ try:
     os.remove(os.path.join(plugins, "Broken.cs"))
     write("Crash.cs", plugin("Crash", 'throw new InvalidOperationException("on purpose");')); said, _ = run(); check(re.search(r"on purpose[\s\S]*Crash\.cs:line 9", said) and "changed" in said, "an error while starting says the line"); os.remove(os.path.join(plugins, "Crash.cs"))
     write("Core.cs", plugin("Core", "_ = typeof(Plulocity.Core.ProxyHost);")); said, _ = run(); check("Core.cs(9," in said, "plugins cannot use the proxy's insides"); os.remove(os.path.join(plugins, "Core.cs"))
+    write("Generated.cs", plugin("Generated", 'LogFound(context.Logger, Words.Count("three little words"), JsonSerializer.Serialize(new Box(7), Known.Default.Box));', head="using System.Text.Json;\nusing System.Text.Json.Serialization;\nusing System.Text.RegularExpressions;\n",
+        more="public sealed record Box(int Size);\n[JsonSerializable(typeof(Box))] internal sealed partial class Known : JsonSerializerContext;\n").replace("sealed class GeneratedPlugin", "sealed partial class GeneratedPlugin").replace("    public override string", """    [GeneratedRegex("[a-z]+")] private static partial Regex Words { get; }
+    [LoggerMessage(LogLevel.Information, "found {Number} and {Text}")] private static partial void LogFound(ILogger log, int number, string text);
+    public override string"""))
+    said, _ = run(); check('found 3 and {"Size":7}' in said, "code generators run, as in a build"); os.remove(os.path.join(plugins, "Generated.cs"))
+    write("Part.cs", plugin("Part", head="#:include other.cs\n")); said, _ = run(); check("includes other.cs. Files that belong together go in a folder" in said, "a file that is somewhere else is named"); os.remove(os.path.join(plugins, "Part.cs"))
     write("Needy.cs", plugin("Needy", head="#:package Some.Library@2.*\n")); said, _ = run(); check("needs the package Some.Library" in said and "CS" not in said.split("Needy.cs does not compile")[1][:200], "a package that is not there is named"); os.remove(os.path.join(plugins, "Needy.cs"))
     write("Several.cs", plugin("Twice")); os.makedirs(os.path.join(plugins, "Empty")); write("Nothing.cs", "public class Nothing;\n"); said, _ = run()
     check("ignoring" in said and "Twice" not in said and "no plugin in" in said and "Nothing has no public class" in said and "sum 6" in said, "a file beside a folder of its name, an empty folder, and one without a plugin are pointed out")

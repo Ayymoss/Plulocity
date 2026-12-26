@@ -1,10 +1,13 @@
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Reflection;
+using System.Runtime.Loader;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Emit;
 using Microsoft.CodeAnalysis.Text;
 
@@ -68,12 +71,15 @@ internal sealed partial class PluginCompiler(string cache)
         // Lines such as "#:package" are for editors and "dotnet run", which know what a file on its own needs by them.
         var options = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Latest).WithFeatures([new("FileBasedProgram", "true")]);
         var trees = sources.Zip(texts, (file, text) => CSharpSyntaxTree.ParseText(SourceText.From(text, text.Length, Encoding.UTF8, canBeEmbedded: true), options, file)).ToImmutableArray();
-        CheckPackages(trees, libraries);
+        CheckDirectives(trees, libraries);
 
-        var compilation = CSharpCompilation.Create(name,
+        Compilation compilation = CSharpCompilation.Create(name,
             trees.Add(CSharpSyntaxTree.ParseText(ImplicitUsings, options, encoding: Encoding.UTF8)),
             Platform().Concat(libraries).Select(f => MetadataReference.CreateFromFile(f)),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, optimizationLevel: OptimizationLevel.Release, nullableContextOptions: NullableContextOptions.Enable));
+
+        CSharpGeneratorDriver.Create(Generators(), parseOptions: options).RunGeneratorsAndUpdateCompilation(compilation, out compilation, out var complaints);
+        if (complaints.Any(d => d.Severity == DiagnosticSeverity.Error)) throw new PluginSourceException(complaints.Where(d => d.Severity == DiagnosticSeverity.Error).Select(Describe));
 
         using var image = new MemoryStream();
         var result = compilation.Emit(image, options: new EmitOptions(debugInformationFormat: DebugInformationFormat.Embedded));
@@ -88,10 +94,33 @@ internal sealed partial class PluginCompiler(string cache)
         return place.IsValid ? $"{Path.GetFileName(place.Path)}({place.StartLinePosition.Line + 1},{place.StartLinePosition.Character + 1}): {text}" : text;
     }
 
+    // What writes the code behind attributes such as [GeneratedRegex] and [LoggerMessage]. The build puts them next to the proxy.
+    private static IEnumerable<ISourceGenerator> Generators()
+    {
+        var folder = Path.Combine(AppContext.BaseDirectory, "generators");
+        if (!Directory.Exists(folder)) return [];
+        var loader = new GeneratorLoader(folder);
+        return [.. Directory.EnumerateFiles(folder, "*.dll").Order(StringComparer.Ordinal).SelectMany(f => new AnalyzerFileReference(f, loader).GetGenerators(LanguageNames.CSharp))];
+    }
+
+    private sealed class GeneratorLoader(string folder) : AssemblyLoadContext("generators"), IAnalyzerAssemblyLoader
+    {
+        public void AddDependencyLocation(string fullPath) { }
+        public Assembly LoadFromPath(string fullPath) => LoadFromAssemblyPath(fullPath);
+
+        // They use each other. The compiler has to be the one that runs them.
+        protected override Assembly? Load(AssemblyName assemblyName) =>
+            Path.Combine(folder, assemblyName.Name + ".dll") is var file && File.Exists(file) ? LoadFromAssemblyPath(file) : null;
+    }
+
     // Better said than left to the errors that follow from it.
-    private static void CheckPackages(IEnumerable<SyntaxTree> trees, IReadOnlyList<string> libraries)
+    private static void CheckDirectives(IEnumerable<SyntaxTree> trees, IReadOnlyList<string> libraries)
     {
         var there = libraries.Concat(Platform()).Select(Path.GetFileNameWithoutExtension).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var here = trees.Select(t => Path.GetFileName(t.FilePath)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var outside = trees.SelectMany(t => IncludeLine.Matches(t.ToString())).Select(m => m.Groups[1].Value).Where(i => !i.Contains('*') && !here.Contains(i)).Distinct().ToArray();
+        if (outside.Length > 0)
+            throw new PluginSourceException(outside.Select(i => $"includes {i}. Files that belong together go in a folder with the plugin's name, where the proxy takes all of them"));
         var missing = trees.SelectMany(t => PackageLine.Matches(t.ToString())).Select(m => m.Groups[1].Value).Where(p => !there.Contains(p)).Distinct().ToArray();
         if (missing.Length > 0)
             throw new PluginSourceException(missing.Select(p => $"needs the package {p}, which the proxy does not download. Put its .dll in the plugin's folder, or build the plugin as a .dll"));
@@ -104,6 +133,9 @@ internal sealed partial class PluginCompiler(string cache)
 
     [GeneratedRegex(@"^#:package[ \t]+([^\s@]+)", RegexOptions.Multiline)]
     private static partial Regex PackageLine { get; }
+
+    [GeneratedRegex(@"^#:include[ \t]+(\S+)", RegexOptions.Multiline)]
+    private static partial Regex IncludeLine { get; }
 }
 
 /// <summary>A plugin's source has mistakes in it.</summary>

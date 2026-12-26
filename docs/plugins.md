@@ -47,8 +47,9 @@ Install it next to the proxy in any of these ways:
 The proxy compiles `.cs` files when it starts, which takes a second or two, and keeps the result in `state/compiled` next to `proxy.json` until one changes. If there are mistakes in them it says where, and goes on without that plugin. For everything else, both kinds are the same.
 
 - The usual `using` lines are there, as in a new class library: `System`, `System.Linq` and so on.
-- `#:` lines at the top, as for `dotnet run`, are for your editor. The proxy ignores them, but tells you if a `#:package` is not in the plugin's folder. It downloads nothing.
-- Code generators do not run, such as `[GeneratedRegex]`, `[LoggerMessage]` or a `JsonSerializerContext`. Build a `.dll` for those.
+- `#:` lines at the top, as for `dotnet run`, are for your editor. The proxy goes by the files in the folder instead, and tells you if a `#:package` or `#:include` is not among them. It downloads nothing: put a package's `.dll` there.
+- .NET's code generators run, such as those for `[GeneratedRegex]`, `[LoggerMessage]` and `JsonSerializerContext`. Those of packages do not. Build a `.dll` for them.
+- A plugin's changes take effect when the proxy restarts, which players hardly notice.
 
 Settings go in `plugins/Welcome.json` next to `proxy.json`, and are written with the defaults on first start. Plugins are loaded when the proxy starts.
 
