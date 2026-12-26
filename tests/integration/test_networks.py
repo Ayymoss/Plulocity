@@ -109,7 +109,11 @@ def alone(proxy, P):
     pair[0].stop(); pair[0].start(); check(until(lambda: 7 in pair[0].players or 7 in pair[1].players, 8) and until(lambda: c.maps, 3) and c.gone is None, "a restart too quick to notice does not lose anyone either")
     # Kicked, but the game goes on sending.
     server = next(s for s in pair if 7 in s.players); server.players.pop(7); check(until(lambda: re.search("pair .* 0 players", proxy.control("networks")), 16), "someone the server has dropped does not count, even if their game goes on")
-    for p in (a, b, c): p.leave()
+    # Admin tools look at someone's address as soon as they join.
+    new = [Player(f"N{i}", 20 + i, it, P + 3) for i in range(5)]
+    for p in new: it.players[p.number].update(address="-", emulated=1)
+    until(lambda: len(it.addressed) == 5); waits = [round(it.addressed.get(p.number, 1e12) - it.first.get(p.number, 0), 2) for p in new]; check(max(waits) < .3, f"a server learns someone's address when they start playing, {waits} s after")
+    for p in (a, b, c, *new): p.leave()
 
 
 for part in (files, isolation, listing, rescue, alone):

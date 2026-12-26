@@ -22,8 +22,16 @@ internal sealed partial class Roster(Relay relay, ServerRegistry servers, Switch
 
     public IReadOnlyCollection<Player> Players => [.. relay.Sessions.Select(s => s.Player).OfType<Player>()];
 
-    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
-        Together.RunAsync(SweepAsync(stoppingToken), servers.ForEachAsync(PollAsync, stoppingToken));
+    protected override Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        // At once, as admin tools look someone's address up when they join, and would take the proxy's for theirs.
+        relay.StartedPlaying = session => _ = TellAddressAsync(session, session.Server, stoppingToken);
+        return Together.RunAsync(SweepAsync(stoppingToken), servers.ForEachAsync(PollAsync, stoppingToken));
+    }
+
+    /// <summary>The engine only sees the proxy, so tells it who this really is.</summary>
+    private static Task TellAddressAsync(Session session, GameServer server, CancellationToken ct) => session.ConnectionId is { } connection
+        ? server.Agent.SendAsync("address", ct, $"{connection.ToString(CultureInfo.InvariantCulture)},{session.Client}") : Task.CompletedTask;
 
     private async Task PollAsync(GameServer server, CancellationToken ct)
     {
@@ -68,9 +76,8 @@ internal sealed partial class Roster(Relay relay, ServerRegistry servers, Switch
         if (relay.Find(server, occupant.ConnectionId) is not { Identified: true } session) return;
         session.LastListed = Environment.TickCount64;
 
-        // The engine only sees the proxy, so tell it who this really is.
-        if (!session.Client.Equals(occupant.Address))
-            await server.Agent.SendAsync("address", ct, $"{occupant.ConnectionId.ToString(CultureInfo.InvariantCulture)},{session.Client}");
+        // In case it did not hear it when they came.
+        if (!session.Client.Equals(occupant.Address)) await TellAddressAsync(session, server, ct);
 
         var arrived = session.Player is null;
         if (arrived && session.Idle >= GoneAfter) return; // left, and the server has not noticed yet

@@ -34,6 +34,9 @@ internal sealed partial class Relay(
     /// <summary>Finishes a move that the last proxy began, and then resumes the session.</summary>
     public Action<Session, GameServer>? FinishMove { get; set; }
 
+    /// <summary>Told of everyone who starts playing, before their server can have announced them.</summary>
+    public Action<Session>? StartedPlaying { get; set; }
+
     // Those a server knows. There are never many, while anyone can add to the others, and this is searched for every newcomer.
     private readonly ConcurrentDictionary<Session, bool> _known = new();
     private IEnumerable<Session> Known => _known.Select(s => s.Key);
@@ -325,6 +328,7 @@ internal sealed partial class Relay(
 
         session.Identified = true;
         LogPlayer(session.Id, session.Client, session.Server);
+        StartedPlaying?.Invoke(session);
         if (earlier is not null) Close(earlier);
         return true;
     }

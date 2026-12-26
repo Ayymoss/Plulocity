@@ -20,7 +20,7 @@ class Server:
     """A game server with its agent. Without `queries`, as a game that does not say who is on."""
     def __init__(self, port, number, slots=4, map="mp_castle", mode="dm", listed=False):
         self.port, self.agent, self.number, self.slots, self.map, self.mode, self.listed = port, port + 1, number, slots, map, mode, listed
-        self.stamp = int(time.time() * 1000); self.players, self.typed, self.told, self.asked, self.reported, self.up = {}, [], [], [], None, False; self.start()
+        self.stamp = int(time.time() * 1000); self.players, self.typed, self.told, self.asked, self.reported, self.up = {}, [], [], [], None, False; self.first, self.addressed = {}, {}; self.start()
 
     @property
     def config(self): return {"game": f"127.0.0.1:{self.port}", "agent": f"127.0.0.1:{self.agent}"}
@@ -43,7 +43,7 @@ class Server:
                 people = [f'0 50 "{x["name"]}"' for x in self.players.values()]; info = rf"\sv_hostname\Server {self.number}\hostname\Server {self.number}\mapname\{self.map}\sv_maxclients\{self.slots}\challenge\{text}"
                 answer = f"infoResponse\n{info}\\clients\\{len(people)}" if word == b"getinfo" else "\n".join(["statusResponse", info, *people, ""])
                 game.sendto(OOB + answer.encode(), sender)
-            elif p[:4] != OOB and struct.unpack_from("<h", p, 4)[0] in self.players: game.sendto(struct.pack("<I", 5) + b"play", sender)
+            elif p[:4] != OOB and (n := struct.unpack_from("<h", p, 4)[0]) in self.players: self.first.setdefault(n, time.time()); game.sendto(struct.pack("<I", 5) + b"play", sender)
 
     def listen(self, door):
         while True:
@@ -63,7 +63,7 @@ class Server:
     def answer(self, command, arg, body):
         self.asked.append(command); number = lambda: int(arg) if int(arg) in self.players else (_ for _ in ()).throw(LookupError("no such client"))
         if command == "roster":
-            lines = "".join(f"{p['id']} 50 {n} 0 0 0 {p['address']} {p['name']}\n" for n, p in self.players.items())
+            lines = "".join(f"{p['id']} 50 {n} {p.get('emulated', 0)} 0 0 {p['address']} {p['name']}\n" for n, p in self.players.items())
             return f"{self.slots} {self.stamp} {self.map} {self.mode} 1 0 {self.slots - len(self.players)} 0 {self.number}", lines.encode()
         if command == "events": typed, self.typed = self.typed, []; return "", "".join(l + "\n" for l in typed).encode()
         if command == "export": return "", json.dumps([number(), self.players[int(arg)]]).encode()
@@ -74,7 +74,7 @@ class Server:
         if command == "release": self.players.pop(int(arg), None); return "", b""
         if command == "tell": self.told.append((number(), body.decode("latin-1"))); return "", b""
         if command == "kick": self.players.pop(number()); return "", b""
-        if command == "address": n, address = arg.split(","); self.players[int(n)]["address"] = address; return "", b""
+        if command == "address": n, address = arg.split(","); self.players[int(n)]["address"] = address; self.addressed.setdefault(int(n), time.time()); return "", b""
         if command == "listing": self.reported = (int(arg), body.decode("latin-1").split("\n")); return "", b""
         if command == "log": return "0", b""
         return "", b""
