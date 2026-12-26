@@ -42,6 +42,7 @@ services:
     working_dir: /proxy
     environment: { PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}", PLULOCITY_ADMIN_PASSWORD_MAIN: "${RCON_PASSWORD:?}" }
     command: ["dotnet", "Plulocity.Proxy.dll", "/config/proxy.json"]
+    healthcheck: { test: ["CMD", "bash", "/proxy/healthcheck", "/config/proxy.json"], interval: 15s, timeout: 5s, retries: 3, start_period: 20s }
     volumes: ["./proxy:/proxy:ro", "./config:/config"]
 
   # IW4MAdmin watching each server, and the network as one. Run iw4madmin-config t5zm first.
