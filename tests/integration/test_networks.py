@@ -2,7 +2,7 @@
 
 Each part can run at the same time as the others.
 """
-import base64, json, os, re, socket, sys, time, urllib.error, urllib.request
+import base64, json, os, re, socket, sys, time, urllib.error, urllib.parse, urllib.request
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "support"))
 from simulation import *
 
@@ -49,18 +49,18 @@ def isolation(proxy, P):
     check("two" in (types(red[0], "server list") or "") and red[0].typed == [], "the bundled plugins are there"); red[0].typed.append("5 server two"); check(until(lambda: 5 in red[1].players) and until(lambda: a.maps) and not b.maps, "a move in one"); check(5 in blue[0].players and 5 not in blue[1].players, "the other's player with the same id stays")
     check("there is no admin view, because PLULOCITY_ADMIN_PASSWORD_RED is not set" in proxy.said, "a view without a password is not opened, and that is said")
     def log(key, name="two", password="secret"):
-        request = urllib.request.Request(f"http://127.0.0.1:{P + 6}/log/{base64.urlsafe_b64encode(name.encode()).decode()}/{key}", headers={"Authorization": f"Bearer {password}"} if password else {})
+        request = urllib.request.Request(f"http://127.0.0.1:{P + 6}/log/{urllib.parse.quote(base64.urlsafe_b64encode(b"/" + name.encode()).decode())}/{key}", headers={"Authorization": "Basic " + base64.b64encode(f":{password}".encode()).decode()} if password else {})
         try:
             with urllib.request.urlopen(request, timeout=5) as answer: return json.load(answer)
         except urllib.error.HTTPError as e: return e.code
     start = log("next"); blue[1].log += b"  0:02 say;5;0;Bob;caf\xe9 \x80\n  0:03 J;6"; part = log(start["next_key"]); blue[1].log += b";1;Cat\r\n"; rest = log(part["next_key"])
     check(start["success"] and start["data"] == "" and part["data"] == "  0:02 say;5;0;Bob;caf\u00e9 \u20ac\n" and rest["data"] == "  0:03 J;6;1;Cat\r\n" and log(rest["next_key"])["data"] == "", f"a server's own log, from its end on and in whole lines {start} {part} {rest}")
-    blue[1].log = b"  0:00 InitGame\n"; check(log(rest["next_key"])["data"] == "  0:00 InitGame\n" and log("next", "nobody") == 404, "one that was emptied goes on from its start"); check(log("next", password=None) == 401 and log("next", password="Secret") == 401, "nobody gets it without the password")
+    blue[1].log = b"  0:00 InitGame\n"; check(log(rest["next_key"])["data"] == "  0:00 InitGame\n" and log("next", "nobody") == {"success": False, "length": 0, "data": "", "next_key": "next"}, "one that was emptied goes on from its start"); check(log("next", password=None) == 401 and log("next", password="Secret") == 401, "nobody gets it without the password")
     def rcon(password):
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s: s.settimeout(1.5); s.sendto(OOB + f"rcon {password} status".encode(), ("127.0.0.1", P + 6)); return s.recv(65535).decode("latin-1")
     def view(command):
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s: s.settimeout(3); s.sendto(OOB + f"rcon secret {command}\0".encode(), ("127.0.0.1", P + 6)); return [json.loads(l) for l in s.recv(65535)[4:].decode("ascii").split("\n")[1:] if l]
-    check(rcon("secret").rstrip().endswith("\nplulocity: 1"), "a view says that it is one"); told = view("plulocity"); check(told[0] == {"plulocity": 1, "name": "Blue", "game": "t4mp", "address": "127.0.0.1", "port": P + 4, "servers": 2, "can": ["move", "say", "id", "where"]} and told[1] == {"server": "one", "map": "mp_castle", "mode": "dm", "slots": 4, "online": True, "open": True, "default": True, "game": f"127.0.0.1:{P + 14}", "players": [0], "ids": ["1005"]} and told[2]["players"] == [], f"and what is behind it: {told}")
+    check(rcon("secret").rstrip().endswith("\nplulocity: 1"), "a view says that it is one"); told = view("plulocity"); check(told[0] == {"plulocity": 1, "name": "Blue", "game": "t4mp", "address": "127.0.0.1", "port": P + 4, "servers": 2, "can": ["move", "say", "id", "where", "log"]} and told[1] == {"server": "one", "map": "mp_castle", "mode": "dm", "slots": 4, "online": True, "open": True, "default": True, "game": f"127.0.0.1:{P + 14}", "players": [0], "ids": ["1005"]} and told[2]["players"] == [], f"and what is behind it: {told}")
     blue[0].told.clear(); check(view("plulocity say one hello  you all") == [{"ok": True}] and blue[0].told == [(5, "hello  you all")], f"a message to one server {blue[0].told}"); check(view("plulocity move 0 two") == [{"ok": True}] and 5 in blue[1].players and view("plulocity")[2]["players"] == [0], "a move, in which they keep their slot")
     told = view("plulocity"); check(told[-1]["moves"][0]["from"] == "one" and told[-1]["moves"][0]["to"] == "two" and told[-1]["moves"][0]["id"] == "1005" and not told[-1]["moves"][0]["rescued"] and told[2]["ids"] == ["1005"], f"which it tells of {told[-1]}")
     where = view("plulocity where 1005")[0]; check(where["server"] == "two" and where["from"] == "one" and where["rescued"] is False and where["seconds"] < 5 and not view("plulocity where 1006")[0]["ok"], f"or when asked about one {where}"); check(view("plulocity move id:1005 one") == [{"ok": True}] and until(lambda: 5 in blue[0].players) and view("plulocity where 1005")[0]["from"] == "two" and view("plulocity move id:1005 two") == [{"ok": True}], "moves go by id too")

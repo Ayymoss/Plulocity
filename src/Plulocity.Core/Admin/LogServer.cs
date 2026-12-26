@@ -14,7 +14,7 @@ namespace Plulocity.Core.Admin;
 /// Hands tools that watch the servers themselves each server's own game log, so that they need no access to its files:
 /// <c>GET /log/{base64 of the server's name}/{key}</c>, as IW4MAdmin's log servers do. The same address and password as the admin view.
 /// </summary>
-internal sealed partial class LogServer(NetworkConfig config, ServerRegistry servers, ILogger<LogServer> log) : BackgroundService
+internal sealed partial class LogServer(NetworkConfig config, ServerRegistry servers, ViewDetails details, ILogger<LogServer> log) : BackgroundService
 {
     private const int LongestRequest = 8 * 1024, MostAtOnce = 32;
     private const string FromTheEnd = "next";
@@ -38,7 +38,8 @@ internal sealed partial class LogServer(NetworkConfig config, ServerRegistry ser
             LogCannotListen(address, e.SocketErrorCode); // everything else works without it
             return;
         }
-        var expected = Encoding.UTF8.GetBytes("Bearer " + password);
+        details.OffersLogs = true;
+        var expected = Encoding.UTF8.GetBytes(password);
         while (true)
         {
             await _places.WaitAsync(stoppingToken);
@@ -59,7 +60,7 @@ internal sealed partial class LogServer(NetworkConfig config, ServerRegistry ser
             patience.CancelAfter(Patience);
             var stream = client.GetStream();
             var (status, body) = await AnswerAsync(await ReadAsync(stream, patience.Token), expected, ((IPEndPoint)client.Client.RemoteEndPoint!).Address, patience.Token);
-            await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {body.Length}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"), patience.Token);
+            await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 {status}\r\nWWW-Authenticate: Basic realm=\"Plulocity\"\r\nContent-Type: application/json\r\nContent-Length: {body.Length}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"), patience.Token);
             await stream.WriteAsync(body, patience.Token);
         }
         catch (Exception e) when (e is IOException or SocketException or OperationCanceledException) { }
@@ -81,16 +82,16 @@ internal sealed partial class LogServer(NetworkConfig config, ServerRegistry ser
     private async Task<(string Status, byte[] Body)> AnswerAsync(string[] request, byte[] expected, IPAddress from, CancellationToken ct)
     {
         if (request is not [var first, .. var headers] || first.Split(' ') is not ["GET", var path, _]) return ("400 Bad Request", []);
-        const string Name = "Authorization:";
-        var given = headers.FirstOrDefault(h => h.StartsWith(Name, StringComparison.OrdinalIgnoreCase))?[Name.Length..].Trim() ?? "";
-        if (!CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(given), expected))
+        if (!CryptographicOperations.FixedTimeEquals(ReadPassword(headers), expected))
         {
             LogRefused(from);
             await Task.Delay(Penalty, ct);
             return ("401 Unauthorized", []);
         }
-        if (path.Split('/') is not ["", "log", var name, var key] || ReadName(name) is not { } wanted || !servers.TryGet(wanted, out var server)) return ("404 Not Found", []);
-        return ("200 OK", JsonSerializer.SerializeToUtf8Bytes(await ReadLogAsync(server, key, ct), Json.Default.Part));
+        if (path.Split('/') is not ["", "log", var name, var key] || ReadBase64(name) is not { } bytes) return ("404 Not Found", []);
+        // One that is not in the network may join it later, so asking goes on.
+        var part = servers.TryGet(Encoding.UTF8.GetString(bytes).TrimStart('/'), out var server) ? await ReadLogAsync(server, key, ct) : new(false, 0, "", FromTheEnd);
+        return ("200 OK", JsonSerializer.SerializeToUtf8Bytes(part, Json.Default.Part));
     }
 
     /// <summary>Whole lines only. If there is nothing to be had, the same key is good for the next try.</summary>
@@ -104,12 +105,21 @@ internal sealed partial class LogServer(NetworkConfig config, ServerRegistry ser
         return new(true, whole, GameText.GetString(read.Payload, 0, whole), next.ToString(CultureInfo.InvariantCulture));
     }
 
-    /// <summary>From base64, either the usual or the one for addresses, with or without padding.</summary>
-    private static string? ReadName(string text)
+    /// <summary>As in <c>Authorization: Basic</c>, whatever the user is called.</summary>
+    private static byte[] ReadPassword(string[] headers)
+    {
+        const string Name = "Authorization:", Basic = "Basic ";
+        var given = headers.FirstOrDefault(h => h.StartsWith(Name, StringComparison.OrdinalIgnoreCase))?[Name.Length..].Trim() ?? "";
+        if (!given.StartsWith(Basic, StringComparison.OrdinalIgnoreCase) || ReadBase64(given[Basic.Length..].Trim()) is not { } login) return [];
+        return login.AsSpan().IndexOf((byte)':') is >= 0 and var colon ? login[(colon + 1)..] : [];
+    }
+
+    /// <summary>Either the usual or the one for addresses, with or without padding.</summary>
+    private static byte[]? ReadBase64(string text)
     {
         text = Uri.UnescapeDataString(text).Replace('-', '+').Replace('_', '/').TrimEnd('=');
         var bytes = new byte[text.Length];
-        return Convert.TryFromBase64String(text.PadRight((text.Length + 3) / 4 * 4, '='), bytes, out var length) ? Encoding.UTF8.GetString(bytes, 0, length).TrimStart('/') : null;
+        return Convert.TryFromBase64String(text.PadRight((text.Length + 3) / 4 * 4, '='), bytes, out var length) ? bytes[..length] : null;
     }
 
     [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower)]

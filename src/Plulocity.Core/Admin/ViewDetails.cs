@@ -14,6 +14,9 @@ namespace Plulocity.Core.Admin;
 /// </summary>
 internal sealed partial class ViewDetails(NetworkConfig config, ServerRegistry servers)
 {
+    /// <summary>If <see cref="LogServer"/> runs.</summary>
+    public bool OffersLogs { get; set; }
+
     /// <summary>How long a move is told of. Longer than any game takes to load the next map.</summary>
     private static readonly TimeSpan MoveMemory = TimeSpan.FromSeconds(60);
     private const string Command = "plulocity", ById = "id:";
@@ -84,7 +87,7 @@ internal sealed partial class ViewDetails(NetworkConfig config, ServerRegistry s
     {
         var all = servers.All;
         yield return JsonSerializer.Serialize(new(Version, config.PublicName, config.Adapter.Id,
-            config.Listen.Address.Equals(IPAddress.Any) ? null : config.Listen.Address.ToString(), config.Listen.Port, all.Count, ["move", "say", "id", "where"]), Lines.Default.NetworkLine);
+            config.Listen.Address.Equals(IPAddress.Any) ? null : config.Listen.Address.ToString(), config.Listen.Port, all.Count, ["move", "say", "id", "where", .. OffersLogs ? ["log"] : Array.Empty<string>()]), Lines.Default.NetworkLine);
         foreach (var server in all)
         {
             KeyValuePair<int, Player>[] on = [.. bySlot.Where(p => p.Value.Server == server).OrderBy(p => p.Key)];
