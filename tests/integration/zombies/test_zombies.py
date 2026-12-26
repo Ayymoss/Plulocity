@@ -7,7 +7,7 @@ from rcon import rcon
 from stack import AGENT, GAME, GATEWAY, PREFIX, PROXY
 from bot_player import Bot, Crowd, ask, blob, slots
 
-MAP = {"derriese": "nazi_zombie_factory", "nacht": "nazi_zombie_prototype"}
+MAP = {"derriese": "nazi_zombie_factory", "nacht": "nazi_zombie_prototype", "verruckt": "nazi_zombie_asylum", "shinonuma": "nazi_zombie_sumpf"}
 base = random.randrange(1000, 30000); crowd = Crowd(); failed = 0
 
 def check(name, ok, **facts):
