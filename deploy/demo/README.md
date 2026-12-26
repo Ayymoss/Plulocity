@@ -15,13 +15,21 @@ IW4MAdmin is at `:1630`. Nothing here is listed publicly.
 docker-compose.yml            every server, the proxy and IW4MAdmin
 .env                          the passwords. Made by setup, never in the project
 config/                       the proxy's: proxy.json, a folder for each network, plugins for all of them
-proxy/                        the proxy's program
 servers/<name>/               a game server's: configs/, logs/, runtime/
 iw4madmin/Configuration/      IW4MAdmin's own settings. "Servers" is empty on purpose
-iw4madmin/Plulocity/          the addresses and passwords of the four views
+iw4madmin/Plugins/Plulocity/  the addresses and passwords of the four views
 ```
 
 **A standalone server is a network of one.** Its `network.json` has no `default`, as there is nothing to choose, and no `name`, so it keeps its own.
+
+## Updating the proxy
+
+```bash
+docker compose pull proxy     # here, where the image is built rather than published: docker build -t plulocity:test .
+docker compose up -d
+```
+
+Players stay on. Four of them heard nothing for 0.55 seconds.
 
 ## Logs
 

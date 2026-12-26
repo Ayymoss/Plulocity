@@ -1,0 +1,5 @@
+#!/bin/bash
+# Starts the proxy in its image. A new, empty /config gets the usual files, all but the networks themselves.
+set -e
+for file in proxy.json shared; do [ -e "/config/$file" ] || cp -r "/proxy/$file" /config/; done
+exec dotnet Plulocity.Proxy.dll /config/proxy.json

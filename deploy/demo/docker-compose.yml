@@ -65,12 +65,10 @@ services:
 
   # On the machine's own network, so that it sees the real addresses of players.
   proxy:
-    image: mcr.microsoft.com/dotnet/runtime:11.0
+    image: plulocity:test
     container_name: demo-proxy
-    user: "1000:1000"
     restart: "no"
     network_mode: host
-    working_dir: /proxy
     environment:
       PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}"
       # One for each folder in config/networks, so whoever helps run one has no say in the others.
@@ -78,9 +76,7 @@ services:
       PLULOCITY_ADMIN_PASSWORD_MW3: "${VIEW_PASSWORD_MW3:?}"
       PLULOCITY_ADMIN_PASSWORD_WAW: "${VIEW_PASSWORD_WAW:?}"
       PLULOCITY_ADMIN_PASSWORD_BO3: "${VIEW_PASSWORD_BO3:?}"
-    command: ["dotnet", "Plulocity.Proxy.dll", "/config/proxy.json"]
-    healthcheck: { test: ["CMD", "bash", "/proxy/healthcheck", "/config/proxy.json"], interval: 15s, timeout: 5s, retries: 3, start_period: 20s }
-    volumes: ["./proxy:/proxy:ro", "./config:/config"]
+    volumes: ["./config:/config"]
 
   # No server's folder is mounted here: the logs come from the proxy.
   iw4madmin:
@@ -92,7 +88,7 @@ services:
     ports: ["${LAN_ADDRESS:-127.0.0.1}:1630:1624"]
     volumes:
       - ./iw4madmin/Configuration:/app/Configuration
-      - ./iw4madmin/Plulocity:/app/Plugins/Plulocity
+      - ./iw4madmin/Plugins/Plulocity:/app/Plugins/Plulocity
       - ./iw4madmin/Database:/app/Database
       - ./iw4madmin/Log:/app/Log
       - ./iw4madmin/Keys:/home/ubuntu/.aspnet

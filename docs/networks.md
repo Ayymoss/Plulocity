@@ -197,6 +197,12 @@ Every network is a program within the program, with its own sockets, players, pl
 
 **Starting.** Networks start side by side, so a slow plugin holds up only its own. A restart of the proxy takes about 0.3 seconds, and players stay on.
 
+**In Docker.** The proxy comes as an image, built from the `Dockerfile` here. It holds the program and its plugins, so all there is to mount is `/config`, with `proxy.json` and `networks/`. Use the machine's own network (`network_mode: host`), as otherwise every player can seem to come from Docker's address. `deploy/demo` is a complete example.
+
+- `docker compose pull` and `docker compose up -d` update it. Players stay on, as with any restart: with four on, they heard nothing for 0.55 seconds.
+- `/config` has to belong to user 1000. A new one gets a `proxy.json` and the shared plugins, but no network.
+- It is healthy while the proxy answers and all networks run. Their game servers do not count, as restarting the proxy would not help them. `docker inspect` shows which network does not run.
+
 **Control port.** Send it lines, such as with `nc 127.0.0.1 28951`. `networks` lists them. Everything else starts with a network's name: `nukejacked sessions`, `nukejacked switch 4 hub`, `nukejacked drain nuke1`, and `nukejacked restart`, which reads its files again. Players stay on, as when the proxy restarts. So **changed settings and plugins take effect without touching the other networks**. Adding or removing a network takes a restart of the proxy.
 
 **When something goes wrong**

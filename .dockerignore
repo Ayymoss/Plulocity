@@ -1,0 +1,8 @@
+.git
+.claude
+artifacts
+tests
+**/bin
+**/obj
+**/.env
+**/*.dll
