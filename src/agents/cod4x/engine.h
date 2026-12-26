@@ -208,8 +208,8 @@ inline void forget_old_settings(std::uint8_t* c) {
 inline void execute_client_message(void* message, std::uint8_t* c) { SV_ExecuteClientMessage(c, message); }
 
 inline bool is_supported() {
-    // In build 1154, clients are this far apart. What else could have moved follows from that.
-    return Plugin_Cvar_VariableIntegerValue("protocol") >= 0 && !std::strncmp(dvar_text("version"), "CoD4 X", 6);
+    // Only the build these offsets are from: another one can have moved anything.
+    return Plugin_Cvar_VariableIntegerValue("protocol") >= 0 && !std::strncmp(dvar_text("version"), "CoD4 X", 6) && std::strstr(dvar_text("version"), " build 1154 ");
 }
 
 // ---- moving a player ----

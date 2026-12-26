@@ -72,14 +72,14 @@ void watch_match() {
 // "<id, or - if not known yet> <ping> <connection id> <1 if emulated> <score> <1 if not here yet> <real address or -> <name>"
 int own_number() { return std::atoi(env("PLULOCITY_SERVER_NUMBER").c_str()) & 15; }
 
-reply roster(const request&) {
+reply roster(const request& asked) {
     int free = 0, bots = 0;
     for (int i = 0; i < engine::max_clients(); ++i) {
         const int state = engine::field<int>(engine::client(i), engine::cl::state);
         free += is_open(i);
         bots += state >= engine::cs_connected && engine::is_bot(engine::client(i));
     }
-    reply r{true, std::to_string(engine::max_clients()) + " " + std::to_string(started_at) + " " + engine::map_name() + " " + engine::gametype() + " " + std::to_string(match_number) + " " + (match_over ? "1" : "0") + " " + std::to_string(free) + " " + std::to_string(bots) + " " + std::to_string(own_number()), {}};
+    reply r{true, std::to_string(engine::max_clients()) + " " + std::to_string(started_at) + " " + engine::map_name() + " " + engine::gametype() + " " + std::to_string(match_number) + " " + (match_over ? "1" : "0") + " " + std::to_string(free) + " " + std::to_string(bots) + " " + std::to_string(own_number()) + " " + asked.from, {}};
     for (int i = 0; i < engine::max_clients(); ++i) {
         auto* c = engine::client(i);
         if (engine::field<int>(c, engine::cl::state) < engine::cs_connected || !engine::is_person(c)) continue;

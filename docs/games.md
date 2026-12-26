@@ -27,7 +27,13 @@ Every server behind the proxy runs the **agent**, a library that the game loads.
 
 `deploy/test` has a complete example for each.
 
-**After an update of the game**, the agent may say `unsupported game binary`. The server then runs, but not behind the proxy, until there is an agent for the new version.
+**After an update of the game**, the agent may say `unsupported game binary`. People can still join that server through the proxy, once it has run for 20 seconds without its agent and no other server has room. Until there is a newer agent, though:
+
+- nobody can be moved to it or away, or rescued from it
+- players' addresses are not known on it, only the proxy's
+- restarting the proxy disconnects those who are on it
+
+[`src/agents/BUILDS`](../src/agents/BUILDS) lists the builds that work. Plutainer holds back an update of Plutonium that is not among them.
 
 ## Plutonium: World at War, Black Ops, Black Ops II, Modern Warfare 3
 
@@ -40,7 +46,7 @@ Every server behind the proxy runs the **agent**, a library that the game loads.
 
 ## CoD4x
 
-- For the server's version 1154 on Linux, 32-bit.
+- For server release 21.2 on Linux, 32-bit, which is build 1154 and what Plutainer installs. **Not for 21.3** (build 1231) yet.
 - The agent is a CoD4x plugin, and calls many functions of the server that its plugin interface does not offer. Both are under the AGPL.
 - CoD4x has [conditions for hosts](https://github.com/callofduty4x/CoD4x_Server#usage-conditions-for-server-hosters). They ask for the source of server plugins, and for content connected to the server when its developers request it. Plugins of the proxy do not run in CoD4x, so we do not think they are meant, but the wording is broad. Read it if you use closed ones.
 - Give each server its slots on the command line, `+set sv_maxclients 32`. CoD4x ignores the number in its settings file and has 16. Plutainer takes it from there for you.

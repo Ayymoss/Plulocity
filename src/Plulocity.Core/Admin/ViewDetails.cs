@@ -23,7 +23,7 @@ internal sealed partial class ViewDetails(NetworkConfig config, ServerRegistry s
     private const int Version = 1, LongestPacket = 1200;
 
     private sealed record NetworkLine(int Plulocity, string Name, string Game, string? Address, int Port, int Servers, string[] Can);
-    private sealed record ServerLine(string Server, string Map, string Mode, int Slots, bool Online, bool Open, bool Default, string Game, int[] Players, string[] Ids);
+    private sealed record ServerLine(string Server, string Map, string Mode, int Slots, bool Online, bool Open, bool Default, string Game, string? Proxy, int[] Players, string[] Ids);
     private sealed record Move(string Id, string From, string To, int Seconds, bool Rescued);
     private sealed record MovesLine(Move[] Moves);
     private sealed record Whereabouts(bool Ok, string Server, string? From, int? Seconds, bool? Rescued);
@@ -91,8 +91,8 @@ internal sealed partial class ViewDetails(NetworkConfig config, ServerRegistry s
         foreach (var server in all)
         {
             KeyValuePair<int, Player>[] on = [.. bySlot.Where(p => p.Value.Server == server).OrderBy(p => p.Key)];
-            yield return JsonSerializer.Serialize(new(server.Name, server.Map, server.Mode, server.Slots, server.IsOnline, server.TakesPlayers, server == servers.Default,
-                server.EndPoint.ToString(), [.. on.Select(p => p.Key)], [.. on.Select(p => p.Value.Id)]), Lines.Default.ServerLine);
+            yield return JsonSerializer.Serialize(new(server.Name, server.Map, server.Mode, server.Slots, server.IsOnline || server.IsPlain, server.TakesPlayers, server == servers.Default,
+                server.EndPoint.ToString(), server.ProxyAddress, [.. on.Select(p => p.Key)], [.. on.Select(p => p.Value.Id)]), Lines.Default.ServerLine);
         }
         Move[] moves = [.. Moves.Select(m => new Move(m.Id, m.From.Name, m.To.Name, SecondsSince(m), m.Rescued))];
         if (moves.Length > 0) yield return JsonSerializer.Serialize(new(moves), Lines.Default.MovesLine);

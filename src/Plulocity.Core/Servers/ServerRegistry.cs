@@ -47,8 +47,12 @@ internal sealed partial class ServerRegistry
     /// <summary>Servers that can take players, the default first.</summary>
     public IEnumerable<GameServer> Running => All.Where(s => s.TakesPlayers).OrderByDescending(s => s == Default);
 
-    /// <summary>Where someone new goes: the first with room, or failing that the first that is up.</summary>
-    public GameServer Entry => Running.FirstOrDefault(s => s.FreeSlots > 0) ?? Running.FirstOrDefault() ?? Default;
+    /// <summary>
+    /// Where someone new goes: the first with room, or failing that one without its agent, or else the first that is up.
+    /// </summary>
+    public GameServer Entry => Running.FirstOrDefault(s => s.FreeSlots > 0)
+        ?? All.Where(s => s.TakesPlain).OrderByDescending(s => s == Default).FirstOrDefault()
+        ?? Running.FirstOrDefault() ?? Default;
 
     /// <exception cref="ArgumentException">The name is not valid.</exception>
     /// <exception cref="InvalidOperationException">Something has the name or an address already, or it is to be permanent and network.json cannot be changed.</exception>

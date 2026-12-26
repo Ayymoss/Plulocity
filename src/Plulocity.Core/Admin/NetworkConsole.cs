@@ -11,7 +11,7 @@ internal sealed class NetworkConsole(NetworkConfig config, ServerRegistry server
 
     public async Task<string> ExecuteAsync(string[] words, CancellationToken ct) => words switch
     {
-        ["servers"] => string.Join('\n', servers.All.Select(s => $"{s} {s.EndPoint}")),
+        ["servers"] => string.Join('\n', servers.All.Select(s => $"{s} {s.EndPoint}{(s.IsPlain ? " runs without its agent" : "")}")),
         ["sessions"] => string.Join('\n', relay.Sessions.Select(s => s.ToString()).DefaultIfEmpty("none")),
         ["status"] => string.Join('\n', await Task.WhenAll(servers.All.Select(s => StatusAsync(s, ct)))),
         ["switch", var id, var target] when int.TryParse(id, CultureInfo.InvariantCulture, out var number) =>

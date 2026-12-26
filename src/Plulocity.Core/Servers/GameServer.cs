@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using Plulocity.Api.Players;
@@ -41,6 +42,32 @@ internal sealed class GameServer(string name, ServerConfig config, string secret
     public bool IsOpen { get; set; } = true;
     public bool IsOnline => !Health.IsDown;
 
+    /// <summary>
+    /// Whether the game runs, but not its agent, as after an update of the game that the agent does not know. People can
+    /// play here, but nobody can be moved here or away.
+    /// </summary>
+    public bool IsPlain => Health.IsDown && Volatile.Read(ref _alone) is not 0 and var since && Stopwatch.GetElapsedTime(since) > AloneLimit;
+
+    // Longer than a game takes to start its agent.
+    private static readonly TimeSpan AloneLimit = TimeSpan.FromSeconds(20), QuietLimit = TimeSpan.FromSeconds(5);
+    private long _alone, _lastWord; // since when only the game answered, or 0
+    private bool _isFull, _wasPlain;
+
+    /// <summary>
+    /// Takes whether the game itself just answered a query, and what it said, if it says who is on. For one thread. Returns
+    /// true if the server just became <see cref="IsPlain"/>.
+    /// </summary>
+    public bool HeardFromGame(bool answered, ServerStatus? status)
+    {
+        if (answered) (_lastWord, _isFull) = (Stopwatch.GetTimestamp(), status is not null && status.Players.Count >= status.Slots);
+        if (!Health.IsDown || Stopwatch.GetElapsedTime(_lastWord) > QuietLimit) Volatile.Write(ref _alone, 0);
+        else if (answered && _alone == 0) Volatile.Write(ref _alone, _lastWord);
+        return IsPlain != _wasPlain && (_wasPlain = !_wasPlain);
+    }
+
+    /// <summary>Whether someone new may join here if there is no better server. As far as is known, there is room.</summary>
+    public bool TakesPlain => IsPlain && !_isFull && IsOpen && !Removed.IsCancellationRequested;
+
     /// <summary>Whether anyone new may be sent here.</summary>
     public bool TakesPlayers => IsOnline && IsOpen && !Removed.IsCancellationRequested && SameNumberAs is null;
 
@@ -49,6 +76,12 @@ internal sealed class GameServer(string name, ServerConfig config, string secret
     /// Null if it does not say.
     /// </summary>
     public int? Number { get; set; }
+
+    /// <summary>
+    /// The address this proxy has as the server sees it, and so that of every player it has not been told better about.
+    /// Null if it does not say.
+    /// </summary>
+    public string? ProxyAddress { get; set; }
 
     /// <summary>Another server, listed before this one, with the same number. Players would get stuck between the two.</summary>
     public GameServer? SameNumberAs => Number is null ? null : registry.All.TakeWhile(s => s != this).FirstOrDefault(s => s.Number == Number);

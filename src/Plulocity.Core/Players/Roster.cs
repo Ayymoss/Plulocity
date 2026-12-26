@@ -40,7 +40,7 @@ internal sealed partial class Roster(Relay relay, ServerRegistry servers, Switch
         do
         {
             if (server.Health is { IsDown: true, IsStarting: false } || await server.Agent.SendAsync("roster", ct) is not AgentOk roster) continue;
-            // "slots start-stamp map mode match over free bots number", the rest missing from older agents
+            // "slots start-stamp map mode match over free bots number proxy", the rest missing from older agents
             if (roster.Text.Split(' ') is not [var slots, var stamp, var map, var mode, .. var match]) continue;
             var first = server.StartStamp is null;
             var (started, ended) = server.Update(int.Parse(slots, CultureInfo.InvariantCulture), stamp, map, mode, match.ElementAtOrDefault(0) ?? "", match.ElementAtOrDefault(1) == "1",
@@ -48,6 +48,7 @@ internal sealed partial class Roster(Relay relay, ServerRegistry servers, Switch
             server.Bots = match.ElementAtOrDefault(3) is { } bots ? int.Parse(bots, CultureInfo.InvariantCulture) : 0;
             var number = match.ElementAtOrDefault(4) is { } own ? int.Parse(own, CultureInfo.InvariantCulture) : (int?)null;
             server.Number = number;
+            server.ProxyAddress = match.ElementAtOrDefault(5);
             // The other may say its number later than this one.
             if (server.SameNumberAs is var other && other != twin && (twin = other) is not null) LogSameNumber(server, twin, number);
             if (first || started) LogStarted(server, map, mode);

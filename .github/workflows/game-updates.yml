@@ -1,0 +1,23 @@
+name: Look for updates of the games
+
+# Agents only work with builds they know: src/agents/BUILDS. This opens an issue when a game has another. It takes seconds.
+# GitHub turns schedules off after 60 days without a commit, and says so by mail.
+
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 scripts/check_game_updates.py --report
+        env:
+          GH_TOKEN: ${{ github.token }}

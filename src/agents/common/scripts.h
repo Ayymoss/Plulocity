@@ -43,7 +43,7 @@ void __cdecl script_receive_method(pluto::entref who) { if (is_player(who)) scri
 
 // "<connection id, or - for the whole server>,<channel>", with the text as payload.
 reply script_deliver(const request& r) {
-    const auto& [command, to, payload] = r;
+    const auto& [command, to, payload, from] = r;
     const auto comma = to.find(',');
     if (comma == std::string::npos || !valid_channel(to.substr(comma + 1))) return fail("bad channel");
     if (payload.size() > max_line) return fail("too long");

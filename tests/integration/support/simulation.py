@@ -51,9 +51,9 @@ class Server:
         self.game = soon(lambda: bound(self.port)); self.door = soon(lambda: socket.create_server(("127.0.0.1", self.agent), backlog=64))
         threading.Thread(target=self.play, args=(self.game,), daemon=True).start(); threading.Thread(target=self.listen, args=(self.door,), daemon=True).start()
 
-    def stop(self):
-        self.up = False
-        for s in (self.game, self.door):
+    def stop(self, agent_only=False):
+        self.up = agent_only
+        for s in (self.door,) if agent_only else (self.game, self.door):
             try: s.shutdown(socket.SHUT_RDWR)  # on Linux, one that a thread waits on keeps its port until that wakes up
             except OSError: pass  # which it does all the same
             s.close()
@@ -73,6 +73,7 @@ class Server:
                 people = [f'0 50 "{x["name"]}"' for x in self.players.values()]; info = rf"\sv_hostname\Server {self.number}\hostname\Server {self.number}\mapname\{self.map}\sv_maxclients\{self.slots}\challenge\{text}"
                 answer = f"infoResponse\n{info}\\clients\\{len(people)}" if word == b"getinfo" else "\n".join(["statusResponse", info, *people, ""])
                 game.sendto(OOB + answer.encode(), sender)
+            elif p.startswith(OOB + b"connect "): self.send(game, OOB + b"connectResponse", sender)
             elif p[:4] != OOB and (n := struct.unpack_from("<h", p, 4)[0]) in self.players: self.first.setdefault(n, time.time()); self.send(game, struct.pack("<I", 5) + b"play", sender)
 
     def listen(self, door):

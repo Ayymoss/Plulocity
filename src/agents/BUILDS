@@ -1,0 +1,19 @@
+# The builds the agents are known to work with. One line for each:
+#   game source file value
+# source is where that comes from, and value what it calls the build: a SHA-1 (plutonium, boiii) or a release (github).
+#
+# "need": the agent only works with this. There can be several lines for a game while old and new are both supported.
+# Plutainer does not take an update of Plutonium that has none of them, and scripts/check_game_updates.py tells when one is out.
+need t4mp plutonium games/t4mp.exe 7833e0fdc069079642d93f5ec0865e6bc6a4d015
+need t4sp plutonium games/t4sp.exe 07a8fc31fb150a34084986498c560193ac0c8006
+need t5mp plutonium games/t5mp.exe 27fcf68d62138c0775d46661f95dde0d60721762
+need t5sp plutonium games/t5sp.exe 154fdeece89a2fcefd4da13a43f16dd94b709dd9
+need t6mp plutonium games/t6mp.exe f101e28c3a18ce1ffe37a40d23cd04f7f57925d3
+need t6zm plutonium games/t6zm.exe 8be38c2acd6f084badbb953214079f3c5176910b
+need iw5mp plutonium games/iw5mp.exe 58a31e648b2f7232025aa009b1ea3112ac85a3d2
+need cod4x github callofduty4x/CoD4x_Server 21.2
+# "try": it may well work with another, as the game's program is a file of its own, but that has to be tried.
+# Of Plutonium, the entry in the server list and players' addresses in the status depend on this file.
+try plutonium plutonium bin/plutonium-bootstrapper-win32.exe 25f325002ee49a993087691a26c198d305e87fe9
+try iw4x github iw4x/iw4x-client r5562
+try boiii boiii boiii.exe E9F4F541CC72EE56661306886305B6EB69D13821

@@ -18,7 +18,7 @@
 
 namespace {
 
-struct request { std::string command, arg; std::vector<std::uint8_t> payload; };
+struct request { std::string command, arg; std::vector<std::uint8_t> payload; std::string from; };  // the address of whoever asks
 struct reply { bool ok; std::string text; std::vector<std::uint8_t> payload; };
 
 reply fail(std::string why) { return {false, std::move(why), {}}; }

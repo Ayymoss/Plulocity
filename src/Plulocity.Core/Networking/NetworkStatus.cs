@@ -1,5 +1,6 @@
 using System.Net.Sockets;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace Plulocity.Core.Networking;
 
@@ -7,7 +8,7 @@ namespace Plulocity.Core.Networking;
 /// What server browsers are told: the players and slots of all servers together, taken from what each reports
 /// about itself. A server that stops answering contributes neither.
 /// </summary>
-internal sealed class NetworkStatus(IGame game, NetworkConfig config, ServerRegistry servers) : BackgroundService
+internal sealed partial class NetworkStatus(IGame game, NetworkConfig config, ServerRegistry servers, ILogger<NetworkStatus> log) : BackgroundService
 {
     private volatile ServerStatus? _total;
 
@@ -39,6 +40,13 @@ internal sealed class NetworkStatus(IGame game, NetworkConfig config, ServerRegi
 
     private async Task<ServerStatus?> PollAsync(GameServer server, CancellationToken ct)
     {
+        var (answered, status) = await AskAsync(server, ct);
+        if (server.HeardFromGame(answered, status)) LogPlain(server);
+        return status;
+    }
+
+    private async Task<(bool Answered, ServerStatus? Status)> AskAsync(GameServer server, CancellationToken ct)
+    {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limit.CancelAfter(TimeSpan.FromMilliseconds(800));
         try
@@ -46,14 +54,17 @@ internal sealed class NetworkStatus(IGame game, NetworkConfig config, ServerRegi
             using var udp = new UdpClient(AddressFamily.InterNetwork);
             udp.Connect(server.EndPoint);
             await udp.SendAsync(game.Status.Query, limit.Token);
-            return game.Status.Read((await udp.ReceiveAsync(limit.Token)).Buffer);
+            return (true, game.Status.Read((await udp.ReceiveAsync(limit.Token)).Buffer));
         }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return null; }
-        catch (SocketException) { return null; }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return default; }
+        catch (SocketException) { return default; }
     }
 
     /// <summary>Puts the network's numbers and name into a server's answer to a query. Returns anything else unchanged.</summary>
     public ReadOnlyMemory<byte> Rewrite(ReadOnlyMemory<byte> packet) =>
         // A server on its own speaks for itself, unless the list would not take what it says.
         _total is not { } total || servers.All is [{ } only] && config is { Name: null, ListedServer: null } && only.Slots <= game.ListedSlots ? packet : game.Status.Replace(packet, total);
+
+    [LoggerMessage(LogLevel.Warning, "{Server} runs, but its agent does not answer. People can play there if no other server has room, but not be moved. Its own log says why: after an update of the game, it may need a newer agent")]
+    private partial void LogPlain(GameServer server);
 }

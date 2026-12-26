@@ -87,11 +87,11 @@ A view passes for one ordinary server, but tells more to a tool that asks. Its `
 
 ```json
 {"plulocity":1,"name":"NukeJacked","game":"t6mp","port":28958,"servers":1,"can":["move","say","id","where","log"]}
-{"server":"hub","map":"mp_nuketown_2020","mode":"tdm","slots":18,"online":true,"open":true,"default":true,"game":"172.16.249.11:28960","players":[0,3],"ids":["735575","1004"]}
+{"server":"hub","map":"mp_nuketown_2020","mode":"tdm","slots":18,"online":true,"open":true,"default":true,"game":"172.16.249.11:28960","proxy":"172.16.249.1","players":[0,3],"ids":["735575","1004"]}
 {"moves":[{"id":"735575","from":"nuke1","to":"hub","seconds":2,"rescued":false}]}
 ```
 
-`port` is where players connect, which is not where the view is. There is an `address` too if the network listens on a certain one. `players` are slots, as in `status` and the log. They stay the same when players move. `ids` are the same people, as each server's own log calls them, and `game` is where the proxy reaches the server: with these, a tool that watches the servers themselves can tell what belongs together. `moves` has those of the last minute, if there were any. A server that is not `open` takes nobody new. Ignore what you do not know: later versions may add to this.
+`port` is where players connect, which is not where the view is. There is an `address` too if the network listens on a certain one. `players` are slots, as in `status` and the log. They stay the same when players move. `ids` are the same people, as each server's own log calls them, and `game` is where the proxy reaches the server: with these, a tool that watches the servers themselves can tell what belongs together. `proxy` is the proxy's own address as that server sees it, which a server may list for players: never ban it. It is missing if the server's agent is older or does not run. `moves` has those of the last minute, if there were any. A server that is not `open` takes nobody new. Ignore what you do not know: later versions may add to this.
 
 | | |
 |---|---|

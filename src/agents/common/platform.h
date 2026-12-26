@@ -9,6 +9,7 @@
 #include <winsock2.h>
 #include <windows.h>
 using socket_t = SOCKET;
+using socklen_t = int;
 constexpr socket_t no_socket = INVALID_SOCKET;
 constexpr char separator = '\\';
 constexpr int no_signal = 0;

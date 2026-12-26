@@ -79,7 +79,7 @@ bool abandoned(socket_t s) {
     return select(static_cast<int>(s) + 1, &readable, nullptr, nullptr, &none) == 1 && recv(s, &byte, 1, MSG_PEEK) <= 0;
 }
 
-void serve(socket_t s) {
+void serve(socket_t s, const std::string& from) {
     // Both ways: this thread serves everyone, and a peer that has gone would hold it forever.
     limit_waiting(s, 2);
     std::string line;
@@ -89,7 +89,7 @@ void serve(socket_t s) {
     unsigned length = 0;
     if (std::sscanf(line.c_str(), "%128s %32s %64s %u", key, command, arg, &length) != 4 || secret != key || length > max_payload) return;
 
-    request r{command, arg, std::vector<std::uint8_t>(length)};
+    request r{command, arg, std::vector<std::uint8_t>(length), from};
     if (length && !read_exact(s, reinterpret_cast<char*>(r.payload.data()), static_cast<int>(length))) return;
     // After a freeze there is a queue of requests whose senders gave up. Acting on those
     // late does harm, and answering them keeps live ones waiting.
@@ -112,9 +112,12 @@ void listen_for_proxy(int port) {
 #endif
     if (bind(listener, reinterpret_cast<sockaddr*>(&address), sizeof address) || listen(listener, 128)) return;
     for (;;) {
-        const socket_t s = accept(listener, nullptr, nullptr);
+        sockaddr_in peer{};
+        socklen_t size = sizeof peer;
+        const socket_t s = accept(listener, reinterpret_cast<sockaddr*>(&peer), &size);
         if (s == no_socket) { std::this_thread::sleep_for(std::chrono::milliseconds(100)); continue; }
-        serve(s);
+        const auto* const ip = reinterpret_cast<const std::uint8_t*>(&peer.sin_addr);
+        serve(s, std::to_string(ip[0]) + "." + std::to_string(ip[1]) + "." + std::to_string(ip[2]) + "." + std::to_string(ip[3]));
         close_socket(s);
     }
 }

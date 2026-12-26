@@ -49,5 +49,6 @@ To build just the images: `docker build -t plulocity .` and `docker build -t plu
 |---|---|---|
 | `.github/workflows/image.yml` | A push to `main` that changes the proxy | Runs the simulated tests, then publishes `ghcr.io/ayymoss/plulocity` |
 | `.github/workflows/agents.yml` | A push to `main` that changes the agents | Publishes `ghcr.io/ayymoss/plulocity-agents`, which Plutainer copies from |
+| `.github/workflows/game-updates.yml` | Every day | Opens an issue when a game has a build that is not in `src/agents/BUILDS`. `python scripts/check_game_updates.py` does the same by hand, without the issue |
 
 A release runs both, and gets a zip of the agents. The tests on real game servers do not run there, so run `scripts/test` before a push.

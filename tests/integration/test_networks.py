@@ -1,4 +1,4 @@
-"""Several networks in one proxy, with simulated servers and players: test_networks.py [FOLDER_OF_THE_PROXY [files|isolation|listing|rescue|alone]]
+"""Several networks in one proxy, with simulated servers and players: test_networks.py [FOLDER_OF_THE_PROXY [files|isolation|listing|rescue|alone|permanent|plain]]
 
 Each part can run at the same time as the others.
 """
@@ -6,7 +6,7 @@ import base64, json, os, re, socket, sys, time, urllib.error, urllib.parse, urll
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "support"))
 from simulation import *
 
-PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
+PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
 SOURCE = sys.argv[1] if len(sys.argv) > 1 else "artifacts/proxy"
 # Below 32768, from where on Linux gives ports to connections, which may then have the one a server wants.
 def port(part): return 27100 + 100 * PARTS.index(part)
@@ -175,7 +175,27 @@ def permanent(proxy, P):
     player.leave()
 
 
-for part in (files, isolation, listing, rescue, alone, permanent):
+def plain(proxy, P):
+    """Servers whose agent does not work, as after an update of the game. People can still play there, if nowhere better."""
+    s = [Server(P + 10 + 2 * i, i) for i in range(2)]; proxy.network("main", P + 3, {"one": s[0], "two": s[1]}, default="one"); proxy.start(); until(lambda: "2 of 2" in proxy.control("networks"))
+    def joins(number):
+        """Logs in and plays. Returns the server they got onto."""
+        for x in s: x.players[number] = {"id": str(1000 + number), "name": "Ann", "address": "-"}; x.first.pop(number, None)
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.settimeout(.3); sock.bind(("127.0.0.1", 0)); end = time.time() + 5; sequence = 1; got = b""
+            while time.time() < end and b"play" not in got:
+                sock.sendto(OOB + b"connect x" if b"connectResponse" not in got else struct.pack("<IhBii", sequence, number, 7, 0, 0) + b"\1", ("127.0.0.1", P + 3)); sequence += 1
+                try: got += sock.recv(65535)
+                except OSError: pass
+        return [x.number for x in s if number in x.first]
+    s[0].stop(agent_only=True); check(until(lambda: "1 of 2" in proxy.control("networks"), 5) and joins(5) == [1], "one without its agent is not used while another has it")
+    s[1].stop(agent_only=True); check(until(lambda: "0 of 2" in proxy.control("networks"), 5) and "without" not in proxy.control("main servers"), "one that only just lost it may be starting")
+    check(proxy.wait("one runs, but its agent does not answer", 25) and until(lambda: proxy.control("main servers").count("runs without its agent") == 2, 5), "after a while it counts as running without")
+    check(joins(6) == [0], "people can join it then"); s[0].stop()
+    s[0].start(); check(until(lambda: "1 of 2" in proxy.control("networks"), 5) and joins(8) == [0], "until an agent is back"); time.sleep(1.5); said = proxy.news.count("but its agent does not answer"); check(said == 2, f"it is said once for each {said}")
+
+
+for part in (files, isolation, listing, rescue, alone, permanent, plain):
     if PART not in (None, part.__name__): continue
     print("==", part.__name__); base = port(part.__name__); proxy = Proxy(SOURCE, base + 2)
     try: part(proxy, base)
