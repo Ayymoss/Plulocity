@@ -87,7 +87,7 @@ def listing(proxy, P):
     everyone = [Player(f"P{i}", 100 + i, s[i % 2], P + 3) for i in range(72)]
     check(until(lambda: len(query(P + 3)[1]) == 63, 6), f"72 on 80 slots: {len(query(P + 3)[1])} shown, so that people can still join"); reported = until(lambda: len([l for l in listed.reported[1][2:] if l]) == 63, 12); check(reported, f"in the list too: {len(listed.reported[1]) - 3}")
     everyone += [Player(f"P{i}", 100 + i, s[i % 2], P + 3) for i in range(72, 80)]; check(until(lambda: len(query(P + 3)[1]) == 64, 6), "80 on: full"); check(until(lambda: len([l for l in listed.reported[1][2:] if l]) == 64, 12), f"in the list too: {len(listed.reported[1]) - 3}")
-    check(re.search(r"same .* b takes no players, because it has the same PLULOCITY_SERVER_NUMBER as a, 3", proxy.said) and query(P + 5)[0]["sv_maxclients"] == "8", "two servers with the same number: the second is left out, and that is said")
+    check(until(lambda: re.search(r"same .* b takes no players, because it has the same PLULOCITY_SERVER_NUMBER as a, 3", proxy.said), 5) and query(P + 5)[0]["sv_maxclients"] == "8", "two servers with the same number: the second is left out, and that is said")
     for p in everyone: p.leave()
 
 

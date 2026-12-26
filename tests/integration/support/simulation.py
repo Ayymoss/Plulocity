@@ -67,6 +67,7 @@ class Server:
             try: p, sender = game.recvfrom(65535)
             except ConnectionResetError: continue  # Windows says so when someone has gone
             except OSError: return
+            if not p: continue  # stopping
             if p.startswith(OOB + b"getstatus") or p.startswith(OOB + b"getinfo"):
                 word = p[4:].split()[0]; text = b" ".join(p[4:].split()[1:]).decode()
                 people = [f'0 50 "{x["name"]}"' for x in self.players.values()]; info = rf"\sv_hostname\Server {self.number}\hostname\Server {self.number}\mapname\{self.map}\sv_maxclients\{self.slots}\challenge\{text}"

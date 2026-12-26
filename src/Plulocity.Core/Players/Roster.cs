@@ -36,6 +36,7 @@ internal sealed partial class Roster(Relay relay, ServerRegistry servers, Switch
     private async Task PollAsync(GameServer server, CancellationToken ct)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        GameServer? twin = null;
         do
         {
             if (server.Health is { IsDown: true, IsStarting: false } || await server.Agent.SendAsync("roster", ct) is not AgentOk roster) continue;
@@ -46,11 +47,9 @@ internal sealed partial class Roster(Relay relay, ServerRegistry servers, Switch
                 match.ElementAtOrDefault(2) is { } free ? int.Parse(free, CultureInfo.InvariantCulture) : int.MaxValue);
             server.Bots = match.ElementAtOrDefault(3) is { } bots ? int.Parse(bots, CultureInfo.InvariantCulture) : 0;
             var number = match.ElementAtOrDefault(4) is { } own ? int.Parse(own, CultureInfo.InvariantCulture) : (int?)null;
-            if (first || number != server.Number)
-            {
-                server.Number = number;
-                if (server.SameNumberAs is { } other) LogSameNumber(server, other, number);
-            }
+            server.Number = number;
+            // The other may say its number later than this one.
+            if (server.SameNumberAs is var other && other != twin && (twin = other) is not null) LogSameNumber(server, twin, number);
             if (first || started) LogStarted(server, map, mode);
             if (ended) LogEnded(server);
             if (started) await events.PublishAsync(new MatchStarted(server), ct);
