@@ -8,7 +8,8 @@ Every server behind the proxy runs the agent, with these in its environment:
 | `PLULOCITY_SECRET` | The same for the proxy and all its servers |
 | `PLULOCITY_SERVER_NUMBER` | 0 to 15, different for each server |
 
-`game` in a network's `network.json` says which game it is. 
+`game` in a network's `network.json` says which game it is.
+
 **With Plutainer** there is nothing else to install: it has the agents, and puts the right one in place when `PLULOCITY_SECRET` is set.
 
 **Without it**, copy the file yourself. Every release has a zip of all agents, and `ghcr.io/ayymoss/plulocity-agents` is an image with nothing else in it. To build them: `docker build --output out src/agents`. The same source and version give the same files, so you can check ours against `SHA256SUMS`.
