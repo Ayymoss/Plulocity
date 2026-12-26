@@ -149,6 +149,7 @@ Each network needs a key of its own. For games that are not on Plutonium, see [b
 | Nothing of a server | The agent did not start. `docker compose logs alpha` should have a line `Plulocity agent ...`. The secret has to be the same everywhere |
 | `takes no players, because it has the same PLULOCITY_SERVER_NUMBER` | Give each server its own number |
 | `the network is not in the game's server list` | What follows says why: no key, one that is not accepted, or no server that is up |
+| `nobody new can join, because the default server ... does not answer` | Black Ops multiplayer only. What follows says why. Normal while it starts or loads a map |
 | `PLULOCITY_SECRET is not set` | `.env` is missing, or in another folder |
 | `Permission denied` or `Access to the path ... is denied` | The `chown` above |
 
@@ -197,5 +198,6 @@ Players' games first contact a server that is logged in to the game's online ser
 | `PLUTO_SERVER_KEY` | The real key | Any text |
 | `PLUTAINER_EXTRA_ARGS` | Leave out | `"-lan"` |
 | `PLUTAINER_PORT` | The same number as in `listen` | Any |
+| Slots | `set com_maxclients "18"` in its settings. The online service refuses it with 24, the usual number, and then nobody can join | Any |
 
 Neither `announce` nor `PLULOCITY_LISTING_KEY_...` is needed. While the default server is down, those who play stay on, but nobody new can join.

@@ -37,7 +37,7 @@ Every server behind the proxy runs the **agent**, a library that the game loads.
 ## Plutonium: World at War, Black Ops, Black Ops II, Modern Warfare 3
 
 - **Servers behind the proxy need no real key**, only some text in its place. The proxy has it: see [Listings](networks.md#listings).
-- **Black Ops multiplayer is the exception.** Players' games first contact a server that is logged in to the online service, so the network's default server has the key, and runs without `-lan` on the port number of `listen`. The proxy sends it players' packets by the agent's port, over UDP. The [quickstart](quickstart.md#black-ops-multiplayer) has what to set.
+- **Black Ops multiplayer is the exception.** Players' games first contact a server that is logged in to the online service, so the network's default server has the key, and runs without `-lan`, on the port number of `listen`, with 18 slots. The proxy sends it players' packets by the agent's port, over UDP. The [quickstart](quickstart.md#black-ops-multiplayer) has what to set.
 - **Black Ops servers run with `-lan`** otherwise: all of them for zombies, and all but the default one for multiplayer.
 - **Black Ops and Black Ops II answer admin tools only at addresses they are told of.** See [Using IW4MAdmin](iw4madmin.md#what-each-way-needs).
 - World at War sometimes crashes while it starts, also without the agent. Have something start it again, as Plutainer and Docker do.

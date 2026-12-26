@@ -10,6 +10,8 @@ namespace {
 // What clients wrap their packets with once the online server has greeted them.
 reply session(const request&) {
     const auto* id = engine::session_id();
+    // Without one, no client finds the server, however well it runs and is listed.
+    if (std::all_of(id, id + 8, [](std::uint8_t b) { return !b; })) return fail("the game's online service has given it no session. It refuses a server with 24 slots, and takes one with 18");
     return {true, "", {id, id + 8}};
 }
 
