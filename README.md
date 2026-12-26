@@ -37,6 +37,7 @@ In the core: `Games` defines what a game provides, `Networking` passes packets o
 scripts/build.sh            # proxy and plugins, to artifacts/proxy
 scripts/test                # builds, then runs every test on the test stacks
 scripts/test rejoin groups  # only some
+python tests/integration/test_plugins.py artifacts/proxy  # plugins in source, here
 scripts/push-live           # what is committed, without dropping players
 ```
 

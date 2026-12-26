@@ -12,5 +12,7 @@
   <ItemGroup>
     <ProjectReference Include="../Plulocity.Api/Plulocity.Api.csproj" />
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="11.0.*" />
+    <!-- For plugins in source. Only loaded when one has changed. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.13.0" />
   </ItemGroup>
 </Project>

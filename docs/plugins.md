@@ -1,6 +1,6 @@
 # Writing a plugin
 
-A plugin is a .NET 11 class library that references `Plulocity.Api`. It runs inside the proxy with the proxy's full rights, so only install ones you trust.
+A plugin is a C# file, or a .NET 11 class library that references `Plulocity.Api`. It runs inside the proxy with the proxy's full rights, so only install ones you trust.
 
 Your plugin is yours: give it any licence, and publish it or not. That holds as long as it only uses `Plulocity.Api`. See [Licensing](../LICENSING.md).
 
@@ -36,7 +36,21 @@ public sealed class WelcomePlugin : Plugin
 }
 ```
 
-Install it as `plugins/Welcome/Welcome.dll` next to the proxy: the folder and the DLL share a name. Settings go in `plugins/Welcome.json` next to `proxy.json`, and are written with the defaults on first start. Plugins are loaded when the proxy starts.
+Install it next to the proxy in any of these ways:
+
+| | |
+|---|---|
+| `plugins/Welcome.cs` | One file |
+| `plugins/Welcome/*.cs` | Several files, and any `.dll` they use. Folders inside are not looked at |
+| `plugins/Welcome/Welcome.dll` | A built library. The folder and the DLL share a name |
+
+The proxy compiles `.cs` files when it starts, which takes a second or two, and keeps the result in `state/compiled` next to `proxy.json` until one changes. If there are mistakes in them it says where, and goes on without that plugin. For everything else, both kinds are the same.
+
+- The usual `using` lines are there, as in a new class library: `System`, `System.Linq` and so on.
+- `#:` lines at the top, as for `dotnet run`, are for your editor. The proxy ignores them, but tells you if a `#:package` is not in the plugin's folder. It downloads nothing.
+- Code generators do not run, such as `[GeneratedRegex]`, `[LoggerMessage]` or a `JsonSerializerContext`. Build a `.dll` for those.
+
+Settings go in `plugins/Welcome.json` next to `proxy.json`, and are written with the defaults on first start. Plugins are loaded when the proxy starts.
 
 ## What you can do
 

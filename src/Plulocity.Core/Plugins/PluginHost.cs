@@ -12,7 +12,10 @@ using Plulocity.Api.Servers;
 
 namespace Plulocity.Core.Plugins;
 
-/// <summary>Loads plugins from <c>plugins/Name/Name.dll</c> and starts them before players can join.</summary>
+/// <summary>
+/// Loads plugins and starts them before players can join: <c>plugins/Name/Name.dll</c>, or in source as
+/// <c>plugins/Name.cs</c> or the <c>.cs</c> files in <c>plugins/Name</c>.
+/// </summary>
 internal sealed partial class PluginHost(
     ProxyConfig config, ServerRegistry servers, Switcher switcher, Roster roster, Listing listing, EventBus events, Permissions permissions, Commands commands, ILoggerFactory loggers, ILogger<PluginHost> log) : IHostedService, IDisposable
 {
@@ -23,19 +26,45 @@ internal sealed partial class PluginHost(
     {
         var root = Path.Combine(AppContext.BaseDirectory, "plugins");
         if (!Directory.Exists(root)) return;
-        foreach (var directory in Directory.EnumerateDirectories(root).Order(StringComparer.Ordinal))
+        var compiler = new PluginCompiler(Path.Combine(config.Directory, "state", "compiled"));
+        foreach (var path in Directory.EnumerateDirectories(root).Concat(Directory.EnumerateFiles(root, "*.cs")).Order(StringComparer.Ordinal))
         {
-            var file = Path.Combine(directory, Path.GetFileName(directory) + ".dll");
-            if (!File.Exists(file)) { LogNoAssembly(file); continue; }
             // One bad plugin should not keep the network down.
-            try { await LoadAsync(file, directory); }
-            catch (Exception e) { LogLoadFailed(e, file); }
+            try
+            {
+                if (path.EndsWith(".cs", StringComparison.Ordinal) && Directory.Exists(path[..^3])) LogTwice(path);
+                else if (Load(path, compiler) is { } assembly) await StartAsync(assembly, Directory.Exists(path) ? path : root);
+                else LogNothing(path);
+            }
+            catch (PluginSourceException e) { LogMistakes(path, e.Message); }
+            catch (Exception e) { LogLoadFailed(e, path); }
         }
     }
 
-    private async Task LoadAsync(string file, string directory)
+    private static Assembly? Load(string path, PluginCompiler compiler)
     {
-        var types = new PluginLoadContext(file).LoadFromAssemblyPath(file).GetExportedTypes().Where(t => t.IsSubclassOf(typeof(Plugin)) && !t.IsAbstract);
+        if (File.Exists(path)) return Load(Path.GetFileNameWithoutExtension(path), [path], []);
+        var name = Path.GetFileName(path);
+        var file = Path.Combine(path, name + ".dll");
+        if (File.Exists(file))
+        {
+            var needs = new AssemblyDependencyResolver(file);
+            return new PluginLoadContext(name, needs.ResolveAssemblyToPath, needs.ResolveUnmanagedDllToPath).LoadFromAssemblyPath(file);
+        }
+        string[] sources = [.. Directory.EnumerateFiles(path, "*.cs").Order(StringComparer.Ordinal)];
+        return sources.Length > 0 ? Load(name, sources, [.. Directory.EnumerateFiles(path, "*.dll").Order(StringComparer.Ordinal)]) : null;
+
+        Assembly Load(string name, string[] sources, string[] libraries)
+        {
+            var image = compiler.Compile(name, sources, libraries);
+            return new PluginLoadContext(name, wanted => libraries.FirstOrDefault(l => Path.GetFileNameWithoutExtension(l) == wanted.Name), _ => null).LoadFromStream(new MemoryStream(image));
+        }
+    }
+
+    private async Task StartAsync(Assembly assembly, string directory)
+    {
+        var types = assembly.GetExportedTypes().Where(t => t.IsSubclassOf(typeof(Plugin)) && !t.IsAbstract).ToArray();
+        if (types.Length == 0) LogNoPlugin(assembly.GetName().Name);
         foreach (var type in types)
         {
             var plugin = (Plugin)Activator.CreateInstance(type)!;
@@ -58,16 +87,14 @@ internal sealed partial class PluginHost(
     public void Dispose() => _stopping.Dispose();
 
     /// <summary>Each plugin gets its own dependencies, but shares the API and logging types with the proxy.</summary>
-    private sealed class PluginLoadContext(string file) : AssemblyLoadContext(Path.GetFileNameWithoutExtension(file))
+    private sealed class PluginLoadContext(string name, Func<AssemblyName, string?> find, Func<string, string?> findUnmanaged) : AssemblyLoadContext(name)
     {
-        private readonly AssemblyDependencyResolver _resolver = new(file);
-
         protected override Assembly? Load(AssemblyName assemblyName) =>
             assemblyName.Name is "Plulocity.Api" or "Microsoft.Extensions.Logging.Abstractions" or "Microsoft.Extensions.DependencyInjection.Abstractions" ? null
-            : _resolver.ResolveAssemblyToPath(assemblyName) is { } path ? LoadFromAssemblyPath(path) : null;
+            : find(assemblyName) is { } path ? LoadFromAssemblyPath(path) : null;
 
         protected override IntPtr LoadUnmanagedDll(string unmanagedDllName) =>
-            _resolver.ResolveUnmanagedDllToPath(unmanagedDllName) is { } path ? LoadUnmanagedDllFromPath(path) : IntPtr.Zero;
+            findUnmanaged(unmanagedDllName) is { } path ? LoadUnmanagedDllFromPath(path) : IntPtr.Zero;
     }
 
     private sealed class Context(PluginHost host, string name, string directory) : IPluginContext, IProxy
@@ -149,8 +176,14 @@ internal sealed partial class PluginHost(
     private partial void LogRemoved(GameServer server);
     [LoggerMessage(LogLevel.Information, "loaded plugin {Plugin}")]
     private partial void LogLoaded(string plugin);
-    [LoggerMessage(LogLevel.Warning, "no plugin at {File}")]
-    private partial void LogNoAssembly(string file);
+    [LoggerMessage(LogLevel.Warning, "no plugin in {Folder}: it needs a .dll of the same name, or .cs files")]
+    private partial void LogNothing(string folder);
+    [LoggerMessage(LogLevel.Warning, "{Assembly} has no public class that derives from Plugin")]
+    private partial void LogNoPlugin(string? assembly);
+    [LoggerMessage(LogLevel.Warning, "ignoring {File}, as there is a folder of that name")]
+    private partial void LogTwice(string file);
+    [LoggerMessage(LogLevel.Error, "{File} does not compile:\n{Mistakes}")]
+    private partial void LogMistakes(string file, string mistakes);
     [LoggerMessage(LogLevel.Error, "could not load {File}")]
     private partial void LogLoadFailed(Exception exception, string file);
     [LoggerMessage(LogLevel.Error, "plugin {Plugin} failed to stop")]
