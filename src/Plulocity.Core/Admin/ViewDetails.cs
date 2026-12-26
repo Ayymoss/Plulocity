@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -13,7 +14,7 @@ internal sealed partial class ViewDetails(NetworkConfig config, ServerRegistry s
     private const string Command = "plulocity";
     private const int Version = 1, LongestPacket = 1200;
 
-    private sealed record NetworkLine(int Plulocity, string Name, string Game, int Servers, string[] Can);
+    private sealed record NetworkLine(int Plulocity, string Name, string Game, string? Address, int Port, int Servers, string[] Can);
     private sealed record ServerLine(string Server, string Map, string Mode, int Slots, bool Online, bool Open, bool Default, int[] Players);
     private sealed record Outcome(bool Ok, string? Reason = null);
 
@@ -51,7 +52,8 @@ internal sealed partial class ViewDetails(NetworkConfig config, ServerRegistry s
     private IEnumerable<string> Describe(IReadOnlyDictionary<int, Player> bySlot)
     {
         var all = servers.All;
-        yield return JsonSerializer.Serialize(new(Version, config.PublicName, config.Adapter.Id, all.Count, ["move", "say"]), Lines.Default.NetworkLine);
+        yield return JsonSerializer.Serialize(new(Version, config.PublicName, config.Adapter.Id,
+            config.Listen.Address.Equals(IPAddress.Any) ? null : config.Listen.Address.ToString(), config.Listen.Port, all.Count, ["move", "say"]), Lines.Default.NetworkLine);
         foreach (var server in all)
             yield return JsonSerializer.Serialize(new(server.Name, server.Map, server.Mode, server.Slots, server.IsOnline, server.TakesPlayers, server == servers.Default,
                 [.. bySlot.Where(p => p.Value.Server == server).Select(p => p.Key).Order()]), Lines.Default.ServerLine);
