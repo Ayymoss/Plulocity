@@ -3,7 +3,7 @@ import json, os, random, re, socket, struct, subprocess, time, urllib.request
 from fake_player import ask
 import player as t
 from place import *
-from test_proxy import OOB, Door, Wrapped, check, drive, failures, join, say, settle
+from test_proxy import OOB, ListedServer, Wrapped, check, drive, failures, join, say, settle
 
 PASSWORD = os.environ["RCON_PASSWORD"]
 began = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()); numbers = {}
@@ -30,7 +30,7 @@ def admin_tool():
 
 
 def main():
-    door = Door(); time.sleep(2.5); crowd = []
+    listed = ListedServer(); time.sleep(2.5); crowd = []
     run = lambda seconds: drive(crowd, seconds)
     def type_(p, text): numbers[p.qport] = numbers.get(p.qport, 0) + 1; say(p, numbers[p.qport], text); run(.6)
     join(crowd, ALPHA, ["Tool0", "Tool1"], random.randrange(1000, 30000))

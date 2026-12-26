@@ -38,5 +38,5 @@ internal sealed class BOIIIAdmin() : T4Admin("[local] ship win64 CODBUILD8-764 (
         text.Chunk(1200).DefaultIfEmpty([]).Select(piece => OutOfBand.Create("print " + new string(piece)));
 
     public override byte[] Info(InfoRequest request, AdminNetwork network) => OutOfBand.Create(
-        $@"infoResponse{'\n'}\challenge\{request.Challenge}\gamename\T7\protocol\8\hostname\{network.Name}\mapname\{network.Map}\clients\{network.Players.Count}\sv_maxclients\{network.Slots}\gametype\{network.Mode}");
+        $@"infoResponse{'\n'}\challenge\{request.Challenge}\gamename\T7\protocol\8\hostname\{network.Name}\mapname\{network.Map}\clients\{network.Players.Count}\sv_maxclients\{network.Slots}\gametype\{network.Mode}\plulocity\{AdminNetwork.DetailsVersion}");
 }

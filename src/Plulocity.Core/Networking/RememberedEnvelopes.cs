@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging;
 namespace Plulocity.Core.Networking;
 
 /// <summary>
-/// Remembers what clients agreed with the front door, so that they can play on when the proxy
+/// Remembers what clients agreed with the listed server, so that they can play on when the proxy
 /// restarts. Everything else about them the new proxy learns from the servers.
 /// </summary>
 internal sealed partial class RememberedEnvelopes(IGame game, NetworkConfig config, ILogger<RememberedEnvelopes> log)

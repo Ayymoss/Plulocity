@@ -11,9 +11,9 @@ rm -rf tests proxy; mv new/integration tests; mv new/proxy proxy
 [ "${1:-}" != --probe ] || { cp -r new/ApiProbe proxy/plugins/ApiProbe; export PLUGINS=ApiProbe; }
 ./setup
 docker compose up -d --no-start $STACK_SERVERS proxy
-for s in $STACK_SERVERS ${STACK_FRONT_DOOR:-}; do
+for s in $STACK_SERVERS ${STACK_LISTED_SERVER:-}; do
   sudo install -D -o 1000 -g 1000 "new/agents/$STACK_GAME/plulocity-agent.dll" $s/runtime/plutonium/plugins/plulocity-agent.dll
-  [ $s != "${STACK_FRONT_DOOR:-}" ] || continue
+  [ $s != "${STACK_LISTED_SERVER:-}" ] || continue
   # Only multiplayer can add bots from a script, and a player's name is called something else here.
   if [ "${1:-}" = --probe ]; then sed -E '/"bot_(add|kick)"/d; s/self\.name/self.playername/' new/api_probe.gsc | sudo install -D -o 1000 -g 1000 /dev/stdin $s/$STACK_SCRIPTS/api_probe.gsc
   else sudo rm -f $s/$STACK_SCRIPTS/api_probe.gsc; fi
@@ -22,5 +22,5 @@ done
 for j in "${jobs[@]}"; do wait "$j"; done
 docker compose up -d --force-recreate proxy
 sleep 4  # for it to have met its servers
-[ -z "${STACK_FRONT_DOOR:-}" ] || cp new/start-front-door .
+[ -z "${STACK_LISTED_SERVER:-}" ] || cp new/start-listed-server .
 rm -rf new

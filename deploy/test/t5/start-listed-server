@@ -1,11 +1,11 @@
 #!/bin/bash
-# (Re)starts the listed server: start-front-door FILE_WITH_PLUTONIUM_T5_MP
+# (Re)starts the listed server: start-listed-server FILE_WITH_PLUTONIUM_T5_MP
 # On a zombies stack, which has a settings file, the key is PLUTONIUM_T5_ZM.
 # Clients find it by the address its own traffic to Plutonium comes from. That must be the port people
 # connect to, but the kernel picks another while an earlier start still holds it, for up to two minutes.
 set -euo pipefail
 cd "$(dirname "$0")"; keys=$1; port=28955; server=plut5-online
-if [ -f settings ]; then . ./settings; server=$STACK_PREFIX-online; port=$STACK_DOOR_PORT; fi
+if [ -f settings ]; then . ./settings; server=$STACK_PREFIX-online; port=$STACK_LISTED_PORT; fi
 flows() { sudo cat /proc/net/nf_conntrack | grep -E "udp .* src=172\.[0-9.]+ .* sport=$port dport=(3074|3075) " || true; }
 docker stop -t 2 "$server" >/dev/null 2>&1 || true
 for i in $(seq 1 75); do [ -z "$(flows)" ] && break; [ "$i" = 1 ] && echo "waiting for the port to be free, up to two minutes"; sleep 2; done

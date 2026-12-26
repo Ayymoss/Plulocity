@@ -6,7 +6,7 @@ cd "$(dirname "$0")/../../.."; host=${HOST:-claude@10.10.1.22}; stack=$1; shift
 scripts/build.sh
 dotnet publish tests/ApiProbe -c Release -o artifacts/ApiProbe --nologo -v quiet
 tar czf - --exclude=__pycache__ -C src agents -C ../artifacts proxy ApiProbe -C ../tests integration -C ApiProbe api_probe.gsc \
-    -C "../../deploy/test/$stack" . -C .. configure -C zombies setup deploy -C ../t5 start-front-door -C ../../stack start-server -C ../iw4madmin iw4madmin-config -C ../../tools query.py |
+    -C "../../deploy/test/$stack" . -C .. configure -C zombies setup deploy -C ../t5 start-listed-server -C ../../stack start-server -C ../iw4madmin iw4madmin-config -C ../../tools query.py |
   ssh -o BatchMode=yes "$host" "mkdir -p ~/plulocity-$stack/new && tar xzf - -C ~/plulocity-$stack/new && ~/plulocity-$stack/new/deploy ${1:+--probe}"
 for test in "$@"; do
   sleep 30  # servers the last test left start their game over

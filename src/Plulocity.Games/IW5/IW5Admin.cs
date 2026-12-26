@@ -25,5 +25,5 @@ internal sealed class IW5Admin() : T4Admin("IW5 MP 1.9 build 388110 Fri Sep 14 0
     }
 
     public override byte[] Info(InfoRequest request, AdminNetwork network) => OutOfBand.Create(
-        $@"infoResponse{'\n'}\challenge\{request.Challenge}\protocol\20604\hostname\{network.Name}\mapname\{network.Map}\clients\{network.Players.Count}\sv_maxclients\{network.Slots}\gametype\{network.Mode}\mod\0\voice\2");
+        $@"infoResponse{'\n'}\challenge\{request.Challenge}\protocol\20604\hostname\{network.Name}\mapname\{network.Map}\clients\{network.Players.Count}\sv_maxclients\{network.Slots}\gametype\{network.Mode}\mod\0\voice\2\plulocity\{AdminNetwork.DetailsVersion}");
 }

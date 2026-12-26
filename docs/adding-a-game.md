@@ -50,7 +50,7 @@ It listens on a TCP port, for one request per connection:
 | `script` | `<id or ->,<channel>` | Leaves the payload for a script to collect |
 | `log` | `<position, or -1 for the end>` | Payload: the game log from there. Text: the new position |
 | `listing` | `<slots>` | What to put in the server list. Payload: map, mode, then `<player id> <ping> <name>` lines |
-| `session` | | Only for a front door. Payload: passed to `IEnvelope.FromClient` |
+| `session` | | Only for a listed server that clients greet. Payload: passed to `IEnvelope.FromClient` |
 | `status` | | For people |
 
 Moving a player goes: `export` from the old server, `import` on the new one, `ChangeMap` to the client, `release` on the old. If `import` fails, the player has noticed nothing.

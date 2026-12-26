@@ -90,7 +90,7 @@ Trying every game with a real client showed that there are three ways onto a lis
 - **Without any of these the network is not listed**, and players need its address.
 - **A listed server has to use the same port number as `listen`**, as lists take the number from it. It runs at another address of the machine, such as a container's, where only the proxy reaches it.
 - **Servers behind the proxy must not announce themselves**: no key or token, `sv_lanOnly 1` on IW4x, `-master-servers` on Black Ops III.
-- **A listing is full only when the network is.** With more people on than it can show, it says one less than its maximum for as long as there is room, because games do not even try to join a full server. 
+- **A listing is full only when the network is.** With more people on than it can show, it says one less than its maximum for as long as there is room, because games do not even try to join a full server.
 - **The name** is `name`, in everything the proxy answers. A listed server reports its own name to the list, so give it the same one.
 - **The map and mode** are the default server's. With a listed server that reports to Plutonium, a plugin can show something else.
 
@@ -153,11 +153,9 @@ Which server is right for its players depends on the game mode: someone from Sea
 3. Servers playing the same mode, the emptiest first, which also spreads people out
 4. The default server, then any other
 
-Those without room come last. Everyone is told what happened and where they are.
+Those without room come last. Everyone is told what happened and where they are. The second is a setting because only the owner knows it, as when a network has a hub to go back to. Most will not need it.
 
-A server that starts again within the time players' games wait takes them back in, if there was nowhere else to go.
-
-The second is a setting because only the owner knows it, as when a network has a hub to go back to. Most will not need it.
+If there is nowhere else to go, players wait for as long as their games do. A server that is back by then takes them in again.
 
 ## IW4MAdmin
 
@@ -184,7 +182,7 @@ The second is a setting because only the owner knows it, as when a network has a
 
 ## Hubs
 
-A hub is a server like any other, and the proxy does not know the word. With what the API has now:
+A hub is a server like any other, and the proxy does not know the word. With the plugin API:
 
 1. `ChoosingServer` sends new players to it.
 2. A script on its map lets them choose, and says so with `plulocity_send`.
@@ -199,7 +197,7 @@ Every network is a program within the program, with its own sockets, players, pl
 
 **Starting.** Networks start side by side, so a slow plugin holds up only its own. A restart of the proxy takes about 0.3 seconds, and players stay on.
 
-**Control port.** Send it lines, such as with `nc 127.0.0.1 28951`. `networks` lists them. Everything else starts with a network's name: `nukejacked sessions`, `nukejacked switch 4 hub`, `nukejacked drain nuke1`, and `nukejacked restart`, which reads its files again. Players stay on, as when the proxy restarts. So **changed settings and plugins take effect without touching the other networks**. Adding or removing a network takes a restart of the proxy at first.
+**Control port.** Send it lines, such as with `nc 127.0.0.1 28951`. `networks` lists them. Everything else starts with a network's name: `nukejacked sessions`, `nukejacked switch 4 hub`, `nukejacked drain nuke1`, and `nukejacked restart`, which reads its files again. Players stay on, as when the proxy restarts. So **changed settings and plugins take effect without touching the other networks**. Adding or removing a network takes a restart of the proxy.
 
 **When something goes wrong**
 

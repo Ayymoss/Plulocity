@@ -47,6 +47,24 @@ Then add one server in IW4MAdmin with that address and password, `ManualLogPath`
 - There is no one map or mode, so both say `network`, unless a plugin sets the listing's.
 - Only tested with three players so far. With more than 64 on at once, slot numbers go past what a World at War server can have, and IW4MAdmin may not accept that.
 
+## For tools that know Plulocity
+
+A view passes for one ordinary server, but tells more to a tool that asks. Its `getinfo` answer has the key `plulocity` with the version, `1`. Then `plulocity` is an RCON command. It answers with one JSON object per line, first the network, then each server:
+
+```json
+{"plulocity":1,"name":"NukeJacked","game":"t6mp","can":["move","say"]}
+{"server":"hub","map":"mp_nuketown_2020","mode":"tdm","slots":18,"online":true,"open":true,"default":true,"players":[0,3]}
+```
+
+`players` are slots, as in `status` and the log. They stay the same when players move. A server that is not `open` takes nobody new. Ignore what you do not know: later versions may add to this.
+
+| | |
+|---|---|
+| `plulocity move <slot> <server>` | Moves a player |
+| `plulocity say <server> <text>` | Shows a message to those on one server |
+
+Both answer `{"ok":true}`, or `{"ok":false,"reason":"bravo: server is full"}`. Changing one server's map is not possible this way yet.
+
 ## Example
 
 `deploy/iw4madmin/iw4madmin.yml` runs one instance of each kind.

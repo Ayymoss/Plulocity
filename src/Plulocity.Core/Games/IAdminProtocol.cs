@@ -8,7 +8,11 @@ public sealed record AdminPlayer(int Slot, string Id, string Name, int Score, in
 
 /// <summary>The network, as admin tools see it: one server.</summary>
 /// <param name="LogFile">The name of the game log.</param>
-public sealed record AdminNetwork(string Name, string Map, string Mode, int Slots, string LogFile, IReadOnlyList<AdminPlayer> Players);
+public sealed record AdminNetwork(string Name, string Map, string Mode, int Slots, string LogFile, IReadOnlyList<AdminPlayer> Players)
+{
+    /// <summary>Tells tools that they can ask for more than a single server has to say, and in which version.</summary>
+    public const int DetailsVersion = 1;
+}
 
 /// <summary>A command with a password.</summary>
 public sealed record AdminRequest(string Password, string Command);
@@ -56,7 +60,7 @@ public interface IAdminProtocol
     /// <summary>An answer to a command, in as many packets as it takes.</summary>
     IEnumerable<byte[]> Reply(string text);
 
-    /// <summary>The answer to an <see cref="InfoRequest"/>.</summary>
+    /// <summary>The answer to an <see cref="InfoRequest"/>. Has <see cref="AdminNetwork.DetailsVersion"/> as <c>plulocity</c>.</summary>
     byte[] Info(InfoRequest request, AdminNetwork network);
 
     /// <summary>What a wrong password is answered with.</summary>

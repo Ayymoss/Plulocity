@@ -67,7 +67,7 @@ internal class T4Admin(string version, string gameName) : IAdminProtocol
         text.Chunk(1200).DefaultIfEmpty([]).Select(piece => OutOfBand.Create("print\n" + new string(piece)));
 
     public virtual byte[] Info(InfoRequest request, AdminNetwork network) => OutOfBand.Create(
-        $@"infoResponse{'\n'}\challenge\{request.Challenge}\protocol\101\hostname\{network.Name}\mapname\{network.Map}\clients\{network.Players.Count}\sv_maxclients\{network.Slots}\gametype\{network.Mode}");
+        $@"infoResponse{'\n'}\challenge\{request.Challenge}\protocol\101\hostname\{network.Name}\mapname\{network.Map}\clients\{network.Players.Count}\sv_maxclients\{network.Slots}\gametype\{network.Mode}\plulocity\{AdminNetwork.DetailsVersion}");
 
     public string LogStart(AdminNetwork network) =>
         $@"InitGame: \g_gametype\{network.Mode}\gamename\{gameName}\mapname\{network.Map}\sv_hostname\{network.Name}\sv_maxclients\{network.Slots}";

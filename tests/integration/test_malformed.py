@@ -1,5 +1,5 @@
 """Packets and players made to do harm: test_malformed.py SOURCE_IP admin|names|claims|packets|player. The proxy must neither stop nor let go of anyone."""
-from stack import AGENT, FIRST, GATEWAY, O, PREFIX, PROXY, SECOND
+from stack import AGENT, FIRST, GATEWAY, LAST, O, PREFIX, PROXY, SECOND
 import multiprocessing, random, socket, struct, subprocess, sys, threading, time
 from bot_player import Bot, Crowd, ask, blob, slots
 from rcon import rcon

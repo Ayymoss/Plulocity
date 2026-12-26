@@ -16,11 +16,11 @@ SESSION, failures = os.urandom(8), []
 def check(ok, what): print("PASS" if ok else "FAIL", what, flush=True); ok or failures.append(what)
 
 
-class Door:
+class ListedServer:
     """Answers greetings and says what its session is, as the listed server and its agent do."""
     def __init__(self):
-        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); self.sock.bind(DOOR); self.got = []; self.receiver = 0x1000
-        self.agent = socket.create_server(("127.0.0.1", DOOR_AGENT)); self.last = None; self.listing = None
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); self.sock.bind(LISTED); self.got = []; self.receiver = 0x1000
+        self.agent = socket.create_server(("127.0.0.1", LISTED_AGENT)); self.last = None; self.listing = None
         for work in (self.greet, self.answer): threading.Thread(target=work, daemon=True).start()
     def greet(self):
         while True:
@@ -110,7 +110,7 @@ def say(p, number, text):
 def slots_of_both(): return sum(int(ask(s[1], "roster")[1].split()[0]) for s in (ALPHA, BRAVO))
 
 
-def listing(door):
+def listing(listed):
     """Many people at once. The listed server is the stand-in, so none of this goes anywhere."""
     crowd = []; SLOTS = slots_of_both()
     for i in range(sum(CROWD)):
@@ -128,13 +128,13 @@ def listing(door):
                 try: return s.recv(900)
                 except TimeoutError: pass
         return b""
-    run(8); slots, lines = door.listing; names = [l.split(" ", 2)[2] for l in lines]
+    run(8); slots, lines = listed.listing; names = [l.split(" ", 2)[2] for l in lines]
     check(slots == SLOTS and len(names) == len(set(names)) == sum(CROWD), f"{sum(CROWD)} people are listed on {SLOTS} slots ({len(names)} of {slots})"); check(b"\\clients\\%d\\com_maxclients\\%d\\" % (sum(CROWD), SLOTS) in query(), "a query gets the same numbers")
     if not t.ZOMBIES:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s: s.settimeout(1); s.sendto(OOB + b"\2" + SESSION, PROXY); r = s.recv(900)
         check(r == OOB + b"\3" + SESSION + b"\\protocol\\4738\\sv_maxclients\\%d\\hw\\2\0" % SLOTS, "the game's own browser is told the same number of slots")
     for p in crowd[3:]: gone(p)
-    del crowd[3:]; run(12); slots, lines = door.listing; check(slots == SLOTS and sorted(l.split(" ", 2)[2] for l in lines) == ["Person0", "Person1", "Person2"], f"after most leave, only those still on ({len(lines)})"); check(b"\\clients\\3\\" in query(), "and so does a query")
+    del crowd[3:]; run(12); slots, lines = listed.listing; check(slots == SLOTS and sorted(l.split(" ", 2)[2] for l in lines) == ["Person0", "Person1", "Person2"], f"after most leave, only those still on ({len(lines)})"); check(b"\\clients\\3\\" in query(), "and so does a query")
     for p in crowd: gone(p)
 
 
@@ -147,15 +147,15 @@ def gone(p):
 def docker(command, *options): subprocess.run(["docker", command, *options, f"{PREFIX}-proxy"], capture_output=True)
 
 
-def greetings(door, answered, raw):
+def greetings(listed, answered, raw):
     check(not answered(OOB + b"getchallenge 0"), "logging in without greeting is ignored")
     raw.settimeout(.5); check(not answered(wrap(OOB + b"moddl_list", SESSION, 7, 0, b"stranger")), "so are wrapped packets from strangers")
-    late = Wrapped(); late.greet(b"outdated"); check(any(b"outdated" in d for d in door.got), "a greeting for an old session still gets the server's answer")
+    late = Wrapped(); late.greet(b"outdated"); check(any(b"outdated" in d for d in listed.got), "a greeting for an old session still gets the server's answer")
     late.send(OOB + b"moddl_list"); check(late.hears(.5) is None, "but nothing after it")
 
 
 def main():
-    door = Door(); time.sleep(2.5); q = random.randrange(1000, 30000)
+    listed = ListedServer(); time.sleep(2.5); q = random.randrange(1000, 30000)
     raw = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); raw.settimeout(1)
     def answered(data):
         raw.sendto(data, PROXY)
@@ -163,8 +163,8 @@ def main():
         except TimeoutError: return False
     check(answered(OOB + b"getinfo x"), "server browsers get an answer")
     if not t.ZOMBIES: check(answered(OOB + b"\2" + SESSION), "and so does the game's own browser, which asks in its own way"); check(not answered(OOB + b"\2" + SESSION + b"more"), "but nothing else that starts like it")
-    check(not answered(OOB + b"rcon x status") and not any(b"rcon" in d for d in door.got), "remote control does not reach it")
-    if not t.ZOMBIES: greetings(door, answered, raw)
+    check(not answered(OOB + b"rcon x status") and not any(b"rcon" in d for d in listed.got), "remote control does not reach it")
+    if not t.ZOMBIES: greetings(listed, answered, raw)
 
     s = Wrapped(); check(s.greet(), "greeting passes both ways")
     s.send(OOB + b"moddl_list"); r = s.hears(); check(r and r[4:16] == b"moddl_list_r", "a game server answers")
@@ -176,9 +176,9 @@ def main():
     print(ask(ALPHA[1], "import", payload=t.blob(q, 7, "Traveller"))[:2]); p = t.Player(q, ALPHA[0], 7); p.sock.close(); p.sock = s; p.seen = 0
     check(enter(p, ALPHA, q), f"in the game on {FIRST}")
     roster = ask(ALPHA[1], "roster")[2]; check(b"democlient" not in roster and b"Traveller" in roster, "the roster has people only")
-    p.run(6); SLOTS = slots_of_both(); check(door.listing == (SLOTS, []), f"emulated players are not listed, and the slots are listed as {SLOTS}")
+    p.run(6); SLOTS = slots_of_both(); check(listed.listing == (SLOTS, []), f"emulated players are not listed, and the slots are listed as {SLOTS}")
     p.sock.send(struct.pack("<IHBii", p.sequence + 50, q & 0xFFFF, p.server_id, p.ack, p.confirmed())); p.run(1); check(t.me(ALPHA, q) is not None, "a packet that would crash the server is refused")
-    if not t.ZOMBIES: door.sock.sendto(b"\x05\x02\0\0bye", door.last)
+    if not t.ZOMBIES: listed.sock.sendto(b"\x05\x02\0\0bye", listed.last)
     n = len(s.replies); p.run(.5); check(len(s.replies) > n, "they still hear from the server, whatever the listed one says")
 
     say(p, 1, f"server {SECOND}"); p.run(4, lambda: any(b"loadingnewmap" in x for x in p.log)); check(any(b"loadingnewmap\n" + LEVEL in x for x in p.log), "/server has the client load the new map")
@@ -213,7 +213,7 @@ def main():
     time.sleep(1.3); s.tag = os.urandom(8); s.n = 0; s.replies.clear(); s.greet(); s.send(OOB + b"moddl_list"); r = s.hears()
     while r and r[:4] != OOB: r = s.hears()  # what the game still had to say
     check(r and r[4:16] == b"moddl_list_r" and (t.ZOMBIES or s.replies[-1][2] == s.tag), "coming back from the same port works")
-    ask(ALPHA[1], "release", str(q)); listing(door); print("PASS" if not failures else f"FAIL {len(failures)}")
+    ask(ALPHA[1], "release", str(q)); listing(listed); print("PASS" if not failures else f"FAIL {len(failures)}")
 
 
 if __name__ == "__main__": main()

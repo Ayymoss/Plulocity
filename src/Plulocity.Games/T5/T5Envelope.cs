@@ -91,7 +91,7 @@ internal sealed class T5Envelope : IEnvelope
 
     private Opened Unwrap(Span<byte> packet)
     {
-        // Only they and the front door know it, so nobody can send in their name.
+        // Only they and the listed server know it, so nobody can send in their name.
         var tag = BinaryPrimitives.ReadUInt64LittleEndian(packet[6..]);
         if (_hasTag && tag != _tag) return default;
         int length = BinaryPrimitives.ReadUInt16LittleEndian(packet[14..]), padded = Pad(length);
@@ -104,7 +104,7 @@ internal sealed class T5Envelope : IEnvelope
         return new(EnvelopeKind.Packet, Header..(Header + length + rest.Length));
     }
 
-    public bool FromFrontDoor(ReadOnlySpan<byte> packet)
+    public bool FromListedServer(ReadOnlySpan<byte> packet)
     {
         if (OutOfBand.Is(packet, out _)) return true;
         if (packet.Length < 4) return false;

@@ -8,14 +8,14 @@ namespace Plulocity.Core.Networking;
 /// The listed server, for games whose clients greet it before playing. It never has players
 /// of its own. Without one, or with a game that needs none, this does nothing.
 /// </summary>
-internal sealed partial class FrontDoor(IGame game, NetworkConfig config, string secret, ILogger<FrontDoor> log) : BackgroundService
+internal sealed partial class ListedServer(IGame game, NetworkConfig config, string secret, ILogger<ListedServer> log) : BackgroundService
 {
     // It starts a new session now and then, and clients may be halfway through greeting the last one.
     private const int Remembered = 4;
     private volatile IReadOnlyList<byte[]> _sessions = [];
 
-    private ServerConfig? Door => game.ListedServer == ListedServerUse.Greets ? config.ListedServer : null;
-    public bool IsUsed => Door is not null;
+    private ServerConfig? Greeted => game.ListedServer == ListedServerUse.Greets ? config.ListedServer : null;
+    public bool IsUsed => Greeted is not null;
 
     public SocketAddress Address { get; } = ((game.ListedServer == ListedServerUse.Greets ? config.ListedServer : null)?.Game ?? new IPEndPoint(IPAddress.None, 0)).Serialize();
 
@@ -24,8 +24,8 @@ internal sealed partial class FrontDoor(IGame game, NetworkConfig config, string
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (Door is not { } door) return;
-        var agent = new AgentClient(door.Agent, secret);
+        if (Greeted is not { } server) return;
+        var agent = new AgentClient(server.Agent, secret);
         string? problem = null;
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
         do
@@ -40,6 +40,6 @@ internal sealed partial class FrontDoor(IGame game, NetworkConfig config, string
         while (await timer.WaitForNextTickAsync(stoppingToken));
     }
 
-    [LoggerMessage(LogLevel.Warning, "nobody new can join, because the front door does not answer: {Reason}")]
+    [LoggerMessage(LogLevel.Warning, "nobody new can join, because the listed server does not answer: {Reason}")]
     private partial void LogFailed(string reason);
 }

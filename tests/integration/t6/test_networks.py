@@ -52,8 +52,8 @@ public sealed class HotPlugin : Plugin
 }}'''
     def types(word): crowd.type(a, "hot"); crowd.run(1.5); r = docker("logs", "--since", "30s", f"{STACK}-proxy"); return f"{word} for Tool0 in Black Ops II Test Network".encode() in r.stdout + r.stderr
     try:
-        write("config/networks/main/plugins/Hot.json", "{}"); write("config/plugins/Hot.cs", hot("first")); crowd.run(6); check(types("first"), "a plugin that is added while people play")
-        write("config/plugins/Hot.cs", hot("second")); crowd.run(3); check(types("second"), "and changed")
+        write("config/networks/main/plugins/Hot.json", "{}"); write("config/plugins/Hot.cs", hot("first")); check(any(types("first") for _ in range(8)), "a plugin that is added while people play")
+        write("config/plugins/Hot.cs", hot("second")); check(any(types("second") for _ in range(8)), "and changed")
     finally: subprocess.run(["sudo", "rm", "-f", "config/plugins/Hot.cs", "config/networks/main/plugins/Hot.json"])
     for p in crowd: p.log.clear()
     docker("kill", f"{STACK}-bravo"); crowd.run(9, crowd.told(MAPS["alpha"])); check(crowd.told(MAPS["alpha"])() and crowd.settle(ALPHA), "a crash in multiplayer: rescued"); docker("start", f"{STACK}-bravo")

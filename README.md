@@ -39,6 +39,7 @@ scripts/test                # builds, then runs every test on the test stacks
 scripts/test rejoin groups  # only some
 python tests/integration/test_plugins.py   # plugins and settings, here, with simulated servers
 python tests/integration/test_networks.py  # networks, the same way
+python tests/integration/simulated_network.py  # keeps one running, to try admin tools against
 scripts/push-live           # what is committed, without dropping players
 ```
 

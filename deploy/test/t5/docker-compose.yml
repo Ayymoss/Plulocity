@@ -23,7 +23,7 @@ services:
 
   # A normal, listed server, to see what real clients send: T5 clients can only connect to
   # servers Plutonium knows. Needs a real key, so it only starts when asked for by name.
-  # Start it with ./start-front-door, which checks that clients will find it.
+  # Start it with ./start-listed-server, which checks that clients will find it.
   online:
     <<: *t5
     profiles: [online]

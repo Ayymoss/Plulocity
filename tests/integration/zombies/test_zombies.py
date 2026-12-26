@@ -124,10 +124,10 @@ try:
         subprocess.run(["docker", "kill", f"{PREFIX}-nacht"], check=True, capture_output=True)
         took = crowd.run(20, lambda: all(b.maps > b.before and b.feed is not None for b in everyone)); crowd.run(3)
         told = sum(any(b"went down" in c for c in b.commands.values()) for b in everyone)
-        here = playing(everyone, "derriese")
+        here = [b for name in AGENT if name != "nacht" for b in playing(everyone, name)]  # all have the same game mode, so they spread out
         check("rescued when the server dies", len(here) == 4 and told == 4, rescued=len(here), told=told, back_after=took and round(took, 1), silence=round(max(b.longest_gap for b in everyone), 1),
               errors=sorted({e for b in everyone for e in b.errors}), dead=[b.dead for b in everyone if b.dead],
-              seen=[(b.map, round(time.time() - b.last_packet, 1), slots(AGENT["derriese"]).get(b.qport), people("derriese").get(b.qport)) for b in everyone if b not in here])
+              seen=[(round(time.time() - b.last_packet, 1), b.map) for b in everyone if b not in here])
 finally:
     leave()
     if "crash" in cases: subprocess.run(["./start-server", "nacht"], capture_output=True)

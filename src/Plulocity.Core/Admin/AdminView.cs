@@ -16,7 +16,7 @@ namespace Plulocity.Core.Admin;
 /// For networks where players think of it as one place. Otherwise point tools at each server.
 /// </summary>
 internal sealed partial class AdminView(
-    IGame game, NetworkConfig config, ServerRegistry servers, Roster roster, Listing listing, EventBus events, ILogger<AdminView> log) : BackgroundService
+    IGame game, NetworkConfig config, ServerRegistry servers, Roster roster, Listing listing, ViewDetails details, EventBus events, ILogger<AdminView> log) : BackgroundService
 {
     private static readonly TimeSpan LockOut = TimeSpan.FromSeconds(1);
     private const int LongestChallenge = 128;
@@ -186,6 +186,7 @@ internal sealed partial class AdminView(
 
     private async Task<string> RunAsync(string text, CancellationToken ct)
     {
+        if (await details.AnswerAsync(text, _bySlot, ct) is { } detailed) return detailed;
         var network = Describe();
         switch (game.Admin.Parse(text, network))
         {

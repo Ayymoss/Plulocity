@@ -64,7 +64,7 @@ internal sealed class Fuzzer(IGame game, Random random)
             var opened = _envelope.FromClient(copy, [Session]);
             Note($"envelope {opened.Kind}");
             if (opened.Kind == EnvelopeKind.Packet) ReadClient(copy.AsSpan(opened.Content));
-            _envelope.FromFrontDoor(packet);
+            _envelope.FromListedServer(packet);
             var into = new byte[packet.Length + _envelope.Overhead];
             _envelope.Wrap(packet, into);
             if (_envelope.Save() is { } state && game.RestoreEnvelope(state) is null) throw new InvalidDataException("what was saved could not be restored");

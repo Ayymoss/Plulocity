@@ -20,5 +20,5 @@ internal sealed class CoD4xAdmin() : T4Admin("CoD4 X - linux-i386-custom build 1
     }
 
     public override byte[] Info(InfoRequest request, AdminNetwork network) => OutOfBand.Create(
-        $@"infoResponse{'\n'}\challenge\{request.Challenge}\protocol\6\hostname\{network.Name}\mapname\{network.Map}\clients\{network.Players.Count}\g_humanplayers\{network.Players.Count}\sv_maxclients\{network.Slots}\gametype\{network.Mode}\mod\0");
+        $@"infoResponse{'\n'}\challenge\{request.Challenge}\protocol\6\hostname\{network.Name}\mapname\{network.Map}\clients\{network.Players.Count}\g_humanplayers\{network.Players.Count}\sv_maxclients\{network.Slots}\gametype\{network.Mode}\mod\0\plulocity\{AdminNetwork.DetailsVersion}");
 }

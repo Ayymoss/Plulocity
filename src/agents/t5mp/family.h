@@ -206,7 +206,7 @@ inline bool hook_chat(void(__cdecl* listener)(const char*, const std::int32_t*, 
     return all;
 }
 
-// ---- the front door ----
+// ---- the listed server ----
 
 // What clients wrap their packets with, once this server has greeted them.
 inline const std::uint8_t* session_id() { return &at<std::uint8_t>(address::session_id); }
