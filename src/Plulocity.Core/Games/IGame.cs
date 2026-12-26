@@ -18,10 +18,9 @@ public interface IGame
     int ListedSlots { get; }
 
     /// <summary>
-    /// How its servers tell each other about themselves, if that is how its server list finds them. The proxy then
-    /// takes part in the network's place. Null if a listed server takes care of the list.
+    /// How to get a network onto its server list, if the proxy can do that. Null if it takes a listed server.
     /// </summary>
-    IPeers? Peers => null;
+    IAnnouncement? Announcement => null;
 
     /// <summary>
     /// True for a question from clients that the proxy answers itself, or ignores if the answer is empty, because a

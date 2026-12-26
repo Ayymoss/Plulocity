@@ -10,7 +10,7 @@ namespace Plulocity.Games.IW4x;
 /// IW4x servers call each other nodes, and exchange the addresses of those they know. The server list finds them that
 /// way. They also send a heartbeat to dp.iw4x.io, but in our tests it had no effect.
 /// </summary>
-internal sealed class IW4xNodes : IPeers
+internal sealed class IW4xNodes : IAnnouncement
 {
     private const int Protocol = 153;
     private const string List = "https://master.iw4x.io/v1/servers/iw4x?protocol=153";

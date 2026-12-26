@@ -28,8 +28,8 @@ internal sealed record ProxyConfig
     public bool NetworkTotals { get; init; }
 
     /// <summary>
-    /// Put the network on the game's server list, for anyone to join. Only for games whose servers tell each
-    /// other about themselves. Others have a listed server: see <see cref="Listing"/>.
+    /// Put the network on the game's server list, for anyone to join. Only for games that need no listed server
+    /// for that: see <see cref="Listing"/>.
     /// </summary>
     public bool Announce { get; init; }
 

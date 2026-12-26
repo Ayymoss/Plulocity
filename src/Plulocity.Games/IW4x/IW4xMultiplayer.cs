@@ -13,7 +13,7 @@ public sealed class IW4xMultiplayer : InfinityWardGame
     // The game's browser leaves out any server that says more, as "faking for sure".
     public override int ListedSlots => 18;
 
-    public override IPeers? Peers { get; } = new IW4xNodes();
+    public override IAnnouncement? Announcement { get; } = new IW4xNodes();
 
     public override IAdminProtocol Admin { get; } = new IW4xAdmin();
     public override IStatusProtocol Status { get; } = new Quake3Status();

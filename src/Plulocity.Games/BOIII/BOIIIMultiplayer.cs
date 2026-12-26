@@ -24,11 +24,12 @@ public sealed class BOIIIMultiplayer : IGame
     public string Id => "boiii";
     public string Name => "Black Ops III (Ezz BOIII)";
 
-    // How its server list takes a network has not been tried.
+    // Its server list may take more, which was not tried.
     public int ListedSlots => 64;
 
     public IAdminProtocol Admin { get; } = new BOIIIAdmin();
-    public IStatusProtocol Status { get; } = new IW5Status();
+    public IStatusProtocol Status { get; } = new BOIIIStatus();
+    public IAnnouncement? Announcement { get; } = new EzzMasters();
 
     /// <summary>
     /// Clients want to join the server's lobby, for the list of players on the loading screen. That lobby has the

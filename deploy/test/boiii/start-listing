@@ -1,0 +1,22 @@
+#!/bin/bash
+# Puts the network in Ezz BOIII's server list, open to anyone on port 28954: [CONFIG=server_zm.cfg] [SLOTS=16] ./start-listing
+# With four servers of SLOTS each. 64 in all was fine, and more was not tried.
+# The proxy announces it. The servers themselves still know no list.
+# Undo with: docker compose --profile more stop
+set -euo pipefail
+cd "$(dirname "$0")"
+[ ! -d proxy/plugins/ApiProbe ] || { echo "the test tools are installed: take ApiProbe out of proxy/plugins first"; exit 1; }
+export CONFIG=${CONFIG:-server.cfg}
+[ $CONFIG = server_zm.cfg ] && most=4 || most=16
+docker compose --profile more stop -t 1 2>/dev/null || true
+for s in charlie delta; do sudo test -d $s/runtime || sudo cp -a bravo $s; done
+for s in alpha bravo charlie delta; do
+  sudo find $s -name api_probe.gsc -delete
+  sudo sed -i -E '/^set live_steam_server_(name|description) /Id; /^set com_maxclients /Id' $s/configs/$CONFIG
+  echo "set com_maxclients ${SLOTS:-$most}" | sudo tee -a $s/configs/$CONFIG >/dev/null
+  printf 'set live_steam_server_name "Plulocity Proxy Test"\nset live_steam_server_description ""\n' | sudo tee -a $s/configs/$CONFIG >/dev/null
+done
+sudo install -o 1000 -g 1000 proxy-listed.json config/
+docker compose --profile more up -d alpha bravo charlie delta
+for i in $(seq 70); do n=0; for s in 11 12 13 14; do timeout 1 bash -c "echo > /dev/tcp/172.16.244.$s/28970" 2>/dev/null && n=$((n+1)); done; [ $n = 4 ] && break; sleep 1; done
+PROXY_CONFIG=proxy-listed.json docker compose up -d --force-recreate proxy
