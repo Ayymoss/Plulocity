@@ -124,7 +124,7 @@ If Docker says `Pool overlaps with other one on this address space`, your machin
 - **Be in the server list.** This network is not in it yet, so players need its address. What that takes depends on the game: see [Listings](networks.md#listings).
 - **Give the servers different maps.** Their settings are in `servers/<name>/configs/server.cfg`. Restart the server after a change.
 - **Change the network.** Edit `network.json`, then `docker compose restart proxy`. Players stay on.
-- **Update.** `docker compose pull`, then `docker compose up -d`. A new proxy alone keeps players on. Servers that restart move theirs to the others.
+- **Update.** `docker compose pull`, then one at a time: `docker compose up -d proxy`, which keeps everyone on, then `docker compose up -d alpha`, whose players are moved to `bravo`, and once it is back `docker compose up -d bravo`. All at once would leave them nowhere to go.
 - **More servers, or a second network**, also of another game: [Setting up networks](networks.md).
 - **IW4MAdmin**: [Using IW4MAdmin](iw4madmin.md).
 - **Your own ideas**: [Writing a plugin](plugins.md).
@@ -138,8 +138,8 @@ Set `PLUTAINER_GAME`, `PLUTAINER_CONFIG_FILE` and the files' path to what [Pluta
 | World at War zombies, Black Ops II, Modern Warfare 3 | Nothing |
 | Black Ops zombies | `PLUTAINER_EXTRA_ARGS: "-lan"` |
 | Black Ops multiplayer | `-lan` as well, and a `listedServer` with a real key: its players cannot join without one. See [Listings](networks.md#listings) |
-| CoD4x | Nothing. Without a token it is not listed |
+| CoD4x | No `PLUTO_SERVER_KEY`. Without a token it is not listed |
 | IW4x | `set sv_lanOnly 1` in each server's settings, and no `PLUTO_SERVER_KEY` |
-| Black Ops III | `PLUTAINER_EXTRA_ARGS: "-noratelimit -master-servers 127.0.0.1:9"`, and no `PLUTO_SERVER_KEY` |
+| Black Ops III | `PLUTAINER_EXTRA_ARGS: "-noratelimit -master-servers 127.0.0.1:9"`, and no `PLUTO_SERVER_KEY`. Players type `/server` in the chat, not the console |
 
 [Setting up each game](games.md) has the details.
