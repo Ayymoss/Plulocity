@@ -106,7 +106,15 @@ internal sealed class Session(int id, SocketAddress client, Socket upstream, Gam
         return ++_thisSecond <= MostPerSecond;
     }
 
-    public void Route(GameServer target) => _server = target;
+    public void Route(GameServer target)
+    {
+        _server = target;
+        LastListed = Environment.TickCount64; // it has yet to say so
+    }
+
+    /// <summary>When their server last said that it has them.</summary>
+    public long LastListed { get => Volatile.Read(ref _lastListed); set => Volatile.Write(ref _lastListed, value); }
+    private long _lastListed = Environment.TickCount64;
 
     /// <summary>Notes a packet that is being passed on.</summary>
     public void FromClient(ClientPacketKind kind, ReadOnlySpan<byte> packet)

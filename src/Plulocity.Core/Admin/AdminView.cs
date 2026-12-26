@@ -35,8 +35,8 @@ internal sealed partial class AdminView(
         }
         Directory.CreateDirectory(Path.GetDirectoryName(config.AdminLog)!);
         await using var file = new StreamWriter(new FileStream(config.AdminLog, FileMode.Append, FileAccess.Write, FileShare.ReadWrite), Encoding.Latin1) { AutoFlush = true };
-        // The first thing in the log says how big the network is, so give the servers a moment to answer.
-        for (var i = 0; Slots == 0 && i < 50; i++) await Task.Delay(100, stoppingToken);
+        // Tools ask how big the network is once, when they start. So there is no view until a server has answered.
+        while (Slots == 0) await Task.Delay(100, stoppingToken);
         _log = file;
         _remembered = StateFile.Load<Dictionary<string, Remembered>>(StatePath) ?? [];
         if (_remembered.Count == 0)

@@ -17,6 +17,9 @@ internal sealed partial class Roster(Relay relay, ServerRegistry servers, Switch
     // a frozen game or a bad connection, and the server keeps their place for minutes.
     private static readonly TimeSpan GoneAfter = TimeSpan.FromSeconds(3), GivenUpAfter = TimeSpan.FromSeconds(60);
 
+    // Longer than a server takes to list someone it was just given.
+    private static readonly TimeSpan DroppedAfter = TimeSpan.FromSeconds(10);
+
     public IReadOnlyCollection<Player> Players => [.. relay.Sessions.Select(s => s.Player).OfType<Player>()];
 
     protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
@@ -63,6 +66,7 @@ internal sealed partial class Roster(Relay relay, ServerRegistry servers, Switch
     private async Task SeenAsync(GameServer server, Occupant occupant, CancellationToken ct)
     {
         if (relay.Find(server, occupant.ConnectionId) is not { Identified: true } session) return;
+        session.LastListed = Environment.TickCount64;
 
         // The engine only sees the proxy, so tell it who this really is.
         if (!session.Client.Equals(occupant.Address))
@@ -85,10 +89,12 @@ internal sealed partial class Roster(Relay relay, ServerRegistry servers, Switch
         {
             foreach (var session in relay.Sessions)
             {
-                if (session is not { Player: { } player, Paused: false } || session.Idle < GoneAfter) continue;
+                if (session is not { Player: { } player, Paused: false }) continue;
+                var dropped = WasDropped(session);
+                if (!dropped && session.Idle < GoneAfter) continue;
                 var kept = session.Server.Occupants?.Any(o => o.ConnectionId == session.ConnectionId) == true
                     || session is { MayBeLoading: true, Server.Health.IsDown: true }; // about to be rescued
-                if (kept && session.Idle < GivenUpAfter) continue;
+                if (!dropped && kept && session.Idle < GivenUpAfter) continue;
                 session.Player = null;
                 session.Restored = false;
                 session.LastCopy = null; // nobody to rescue
@@ -98,6 +104,15 @@ internal sealed partial class Roster(Relay relay, ServerRegistry servers, Switch
             }
         }
     }
+
+    /// <summary>
+    /// Their server let go of them, but their game goes on sending. They would count as being on forever. Not someone
+    /// whose server has started again, as they are about to be taken back in.
+    /// </summary>
+    private static bool WasDropped(Session session) =>
+        Environment.TickCount64 - session.LastListed > DroppedAfter.TotalMilliseconds
+        && session.Server is { IsOnline: true, CurrentStart: { } start, Occupants: { } on }
+        && (session.LastCopy is null || session.LastCopy.Server == start) && !on.Any(o => o.ConnectionId == session.ConnectionId);
 
     [LoggerMessage(LogLevel.Information, "{Player} joined on {Server}")]
     private partial void LogJoined(Player player, GameServer server);

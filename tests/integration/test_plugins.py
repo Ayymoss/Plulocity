@@ -66,8 +66,8 @@ def reloading():
         {say(f'"{word} runs, " + _state.Count + " before, " + context.Network.Players.Count + " on"')}''', more="public sealed record State(int Count);", members='''private State _state = new(0); private IPluginContext _context = null!;
     public override ValueTask StopAsync() { _context.SaveState(new State(_state.Count + 1)); return ValueTask.CompletedTask; }''')
     install("Hot.cs", hot("first")); install("Aaa.cs", plugin("Aaa", 'context.Network.Subscribe<PlayerChat>((chat, ct) => { context.Logger.LogInformation("{Text}", "aaa heard " + chat.Text); return ValueTask.CompletedTask; });'))
-    # Says how many versions of the others are still in memory.
-    install("Count.cs", plugin("Count", '''context.Network.Subscribe<PlayerChat>((chat, ct) => { for (var i = 0; i < 4; i++) { GC.Collect(); GC.WaitForPendingFinalizers(); }
+    # Says how many versions of the others are still in memory. Hears things last, by its name.
+    install("Zcount.cs", plugin("Zcount", '''context.Network.Subscribe<PlayerChat>((chat, ct) => { for (var i = 0; i < 4; i++) { GC.Collect(); GC.WaitForPendingFinalizers(); }
             context.Logger.LogInformation("{Text}", "in memory: " + System.Runtime.Loader.AssemblyLoadContext.All.Count(a => a.Name == "Hot") + " of " + chat.Text); return ValueTask.CompletedTask; });'''))
     alpha.players.clear(); player = Player("Ann", 5, alpha, PORT + 1); again(); check(proxy.wait("Ann.* on alpha"), "someone is on"); time.sleep(.5); player.longest = 0
     def types(what): alpha.told.clear(); alpha.typed.append(f"5 {what}"); until(lambda: alpha.told, 3); return alpha.told[-1][1] if alpha.told else None

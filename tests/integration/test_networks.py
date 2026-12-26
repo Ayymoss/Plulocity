@@ -101,10 +101,12 @@ def alone(proxy, P):
     """A server that is on its own dies and comes back."""
     it = Server(P + 10, 1, 8); proxy.network("lone", P + 3, {"it": it}); pair = [Server(P + 12, 1), Server(P + 14, 2)]; proxy.network("pair", P + 4, {"x": pair[0], "y": pair[1]}, default="x")
     a, b, c = Player("Ann", 5, it, P + 3), Player("Bob", 6, it, P + 3), Player("Cat", 7, pair[0], P + 4); proxy.start(); check(until(lambda: "2 players" in proxy.control("networks")), "two are on"); time.sleep(4.5)
-    it.stop(); check(proxy.wait("lone .* it is down"), "it dies"); time.sleep(6); began = time.time(); it.start(); check(until(lambda: set(it.players) == {5, 6}, 10) and until(lambda: a.maps and b.maps), f"both are back in it {time.time() - began:.1f} s after it is"); check(len(a.maps) == len(b.maps) == 1 and a.gone is None, "with one loading screen"); time.sleep(5); check(len(a.maps) == 1 and it.asked.count("import") == 2, "and only taken in once")
+    it.stop(); check(proxy.wait("lone .* it is down"), "it dies"); time.sleep(12); began = time.time(); it.start(); check(until(lambda: set(it.players) == {5, 6}, 10) and until(lambda: a.maps and b.maps), f"both are back in it {time.time() - began:.1f} s after it is"); check(len(a.maps) == len(b.maps) == 1 and a.gone is None, "with one loading screen"); time.sleep(5); check(len(a.maps) == 1 and it.asked.count("import") == 2, "and only taken in once")
     check(until(lambda: any("restarted, and you are back on it" in text for _, text in it.told), 5), "and told so")
     # So quick that the proxy never thinks of it as down.
     pair[0].stop(); pair[0].start(); check(until(lambda: 7 in pair[0].players or 7 in pair[1].players, 8) and until(lambda: c.maps, 3) and c.gone is None, "a restart too quick to notice does not lose anyone either")
+    # Kicked, but the game goes on sending.
+    server = next(s for s in pair if 7 in s.players); server.players.pop(7); check(until(lambda: re.search("pair .* 0 players", proxy.control("networks")), 16), "someone the server has dropped does not count, even if their game goes on")
     for p in (a, b, c): p.leave()
 
 
