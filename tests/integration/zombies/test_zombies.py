@@ -20,7 +20,7 @@ def people(server):
 
 def server_of(b): return next((s for s in AGENT if slots(AGENT[s]).get(b.qport, 0) > 1), None)
 
-def said(b): return [c[2:].decode('latin-1').strip('" ') for c in b.commands.values() if c[:2] == b"e " and len(c) > 4]
+def said(b): return [c[2:].decode('latin-1').strip('"\x15 ') for c in b.commands.values() if c[:2] == b"h " and len(c) > 4]
 
 def join(n):
     bots = []

@@ -107,7 +107,10 @@ inline void send_command(std::uint8_t* c, const char* text) {
     asm volatile("pushl %%ecx\n\tpushl %%esi\n\tpushl $1\n\tcall *%%edx\n\taddl $12, %%esp"
                  : "+a"(eax), "+c"(ecx), "+d"(edx) : "S"(format) : "ebx", "edi", T4_CLOBBERS);
 }
-inline void print(std::uint8_t* c, const std::string& text) { send_command(c, ("e \"" + text + "\"").c_str()); }
+inline void print(std::uint8_t* c, const std::string& text) {
+    const std::string prefix = text.empty() ? "e \"" : "h \"\x15";  // a notice, which shows nothing if it is empty, or chat
+    send_command(c, (prefix + text + "\"").c_str());
+}
 
 // SV_SendClientGameState.
 inline void send_map_state(std::uint8_t* c) { reinterpret_cast<void(__cdecl*)(std::uint8_t*)>(address::send_map_state)(c); }
