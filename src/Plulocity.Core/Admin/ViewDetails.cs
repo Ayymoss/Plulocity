@@ -23,7 +23,7 @@ internal sealed partial class ViewDetails(NetworkConfig config, ServerRegistry s
     private sealed record ServerLine(string Server, string Map, string Mode, int Slots, bool Online, bool Open, bool Default, string Game, int[] Players, string[] Ids);
     private sealed record Move(string Id, string From, string To, int Seconds, bool Rescued);
     private sealed record MovesLine(Move[] Moves);
-    private sealed record Whereabouts(bool Ok, string Server, string? From, int? Seconds);
+    private sealed record Whereabouts(bool Ok, string Server, string? From, int? Seconds, bool? Rescued);
     private sealed record PastMove(string Id, GameServer From, GameServer To, bool Rescued, long At);
     private readonly ConcurrentQueue<PastMove> _moves = new();
     private sealed record Outcome(bool Ok, string? Reason = null);
@@ -66,7 +66,7 @@ internal sealed partial class ViewDetails(NetworkConfig config, ServerRegistry s
     private string Locate(Player player)
     {
         var move = Moves.FirstOrDefault(m => m.Id == player.Id && m.To == player.Server);
-        return JsonSerializer.Serialize(new(true, player.Server.Name, move?.From.Name, move is null ? null : SecondsSince(move)), Lines.Default.Whereabouts) + '\n';
+        return JsonSerializer.Serialize(new(true, player.Server.Name, move?.From.Name, move is null ? null : SecondsSince(move), move?.Rescued), Lines.Default.Whereabouts) + '\n';
     }
 
     private static List<string> Pack(IEnumerable<string> lines)

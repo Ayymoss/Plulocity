@@ -62,7 +62,7 @@ A view passes for one ordinary server, but tells more to a tool that asks. Its `
 | | |
 |---|---|
 | `plulocity move <slot> <server>`, `plulocity move id:<id> <server>` | Moves a player |
-| `plulocity where <id>` | Says which server they are on, and where they came from if they moved within the last minute. To a tool that watches each server, a move looks like leaving and joining |
+| `plulocity where <id>` | Says which server they are on, and where they came from if they moved within the last minute, and if that was because their server went down. To a tool that watches each server, a move looks like leaving and joining |
 | `plulocity say <server> <text>` | Shows a message to those on one server |
 
 Moves and messages answer `{"ok":true}`, or `{"ok":false,"reason":"bravo: server is full"}`. Changing one server's map is not possible this way yet.
