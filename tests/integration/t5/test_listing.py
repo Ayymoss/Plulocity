@@ -1,7 +1,7 @@
 """What the listed server puts into its server list request, read back from its memory.
 
 Starts plut5t-online without a valid key and takes away its way out before giving it any players, so nothing
-made up can reach Plutonium. Run in ~/plulocity-t5test like test_proxy, but not at the same time.
+made up can reach Plutonium. Run in ~/plulocity/t5test like test_proxy, but not at the same time.
 """
 import glob, os, subprocess, time
 from fake_player import ask

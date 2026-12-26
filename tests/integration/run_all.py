@@ -6,7 +6,7 @@ Tests in one stack run one after another. A stack takes the next test when it is
 import glob, os, subprocess, sys, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-STACKS = sorted(d for d in glob.glob(os.path.join(os.path.dirname(HERE), "plulocity-test[0-9]*")) if os.path.exists(d + "/.env"))
+STACKS = sorted(d for d in glob.glob(os.path.join(os.path.dirname(HERE), "test[0-9]*")) if os.path.exists(d + "/.env"))
 # Longest first, so that no stack is left with a long one at the end.
 TESTS = [["test_api.py"], ["test_restart.py", "restart", "crash"], ["test_restart.py", "switching", "killed"], ["test_groups.py"], ["test_restart.py", "rolling", "impostor"],
          ["test_rejoin.py", "{GATEWAY}"], ["test_admin_view.py", "{GATEWAY}"], ["test_failures.py", "freeze", "{GATEWAY}"], ["test_people.py"], ["test_scripts.py"], ["test_admin.py", "{GATEWAY}"],

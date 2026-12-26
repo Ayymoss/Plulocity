@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Creates ../plulocity-testN: a copy of this stack on other ports, never listed, for tests. Rerun to refresh its files.
+"""Creates ../testN: a copy of this stack on other ports, never listed, for tests. Rerun to refresh its files.
 
 make-test-stack N, from 1. Each gets its own ports, names and network, so they can be used at the same time.
 """
 import json, os, re, secrets, shutil, subprocess, sys
 N = int(sys.argv[1])
-here = os.path.dirname(os.path.abspath(__file__)); there = os.path.join(os.path.dirname(here), f"plulocity-test{N}"); OFFSET, GATEWAY, PREFIX = 100 * N, f"172.16.{240 + N}.1", f"plutest{N}"
+here = os.path.dirname(os.path.abspath(__file__)); there = os.path.join(os.path.dirname(here), f"test{N}"); OFFSET, GATEWAY, PREFIX = 100 * N, f"172.16.{240 + N}.1", f"plutest{N}"
 os.makedirs(there, exist_ok=True)
 port = lambda text: re.sub(r"\b(289\d\d)\b", lambda m: str(int(m[1]) + OFFSET), text)
 compose = open(f"{here}/docker-compose.yml").read()
@@ -24,6 +24,6 @@ for name in ("alpha", "bravo", "charlie"):
         subprocess.run(["sudo", "cp", "-a", f"{here}/{name}", f"{there}/{name}"], check=True)
         subprocess.run(["sudo", "sed", "-i", "s/Plulocity /Test /", f"{there}/{name}/configs/server.cfg"], check=True)
 for f in ("start-server", "deploy-proxy", "update-agent", "query.py", "configure"): shutil.copy2(f"{here}/{f}", there)
-open(f"{there}/test", "w").write('#!/bin/bash\n# ./test test_something.py [arguments], from ../plulocity-tests\ncd "$(dirname "$0")"; set -a; . ./.env; set +a; export PYTHONPATH=../plulocity-tests/support; exec python3 -u ../plulocity-tests/"$@"\n'); os.chmod(f"{there}/test", 0o755)
+open(f"{there}/test", "w").write('#!/bin/bash\n# ./test test_something.py [arguments], from ../tests\ncd "$(dirname "$0")"; set -a; . ./.env; set +a; export PYTHONPATH=../tests/support; exec python3 -u ../tests/"$@"\n'); os.chmod(f"{there}/test", 0o755)
 subprocess.run(["./configure"], cwd=there, check=True)
 print("ready:", there)

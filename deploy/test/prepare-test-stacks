@@ -20,7 +20,7 @@ prepare() {
   for j in "${jobs[@]}"; do wait "$j" || { echo "$1: a server did not start"; return 1; }; done
 }
 jobs=()
-for stack in "$from"/../plulocity-test[0-9]*; do prepare "$(realpath "$stack")" "${1:-}" & jobs+=($!); done
+for stack in "$from"/../test[0-9]*; do prepare "$(realpath "$stack")" "${1:-}" & jobs+=($!); done
 for j in "${jobs[@]}"; do wait "$j" || failed=1; done
 [ -z "${failed:-}" ] || exit 1
-echo "ready: $(ls -d "$from"/../plulocity-test[0-9]* | xargs -n1 basename | tr '\n' ' ')"
+echo "ready: $(ls -d "$from"/../test[0-9]* | xargs -n1 basename | tr '\n' ' ')"

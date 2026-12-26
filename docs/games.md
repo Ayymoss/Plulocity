@@ -8,7 +8,7 @@ Every server behind the proxy runs the agent, with these in its environment:
 | `PLULOCITY_SECRET` | The same for the proxy and all its servers |
 | `PLULOCITY_SERVER_NUMBER` | 0 to 15, different for each server |
 
-`game` in a network's `network.json` says which game it is. Build an agent with `src/agents/common/build.sh`, in the image from `tools/agent-builder`.
+`game` in a network's `network.json` says which game it is. Build an agent with `src/agents/common/build.sh`, in the image from `tools/agent-builder`, or for CoD4x, which runs on Linux, the one from `tools/agent-builder/linux`.
 
 | Game | `game` | Agent | Goes in |
 |---|---|---|---|
