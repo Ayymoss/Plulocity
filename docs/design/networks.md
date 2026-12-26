@@ -121,6 +121,8 @@ Today the admin view is the whole proxy as one server. With several networks tha
 - Each view has its own password, in an environment variable with the network's name: `PLULOCITY_ADMIN_PASSWORD_NUKEJACKED`. Whoever helps run one network then has no say in the others.
 - Leaving `adminView` out means there is no view of that network.
 
+**Later: support for Plulocity in IW4MAdmin itself.** A view has to pass for a single game server, so IW4MAdmin shows one map, one list of players and nothing of what is behind it. If it knew what a network is, it could show its servers with their maps and who is on which, and offer moving players and commands for one server. The view would have to say that it is one, and tell it those things. We can make that change in IW4MAdmin ourselves. Until then, and for older versions, the view stays as it is.
+
 ## Hubs
 
 A hub is a server like any other, and the proxy does not know the word. With what the API has now:
@@ -146,6 +148,7 @@ All of it is within one network. What a hub leads to shares that network's listi
 3. Standalone servers: IW4x first, which needs no key, then one with a Plutonium key.
 4. One network failing without the others.
 5. Plugins of the proxy, when there is a use for one.
+6. Support for networks in IW4MAdmin. Parked, but needed: see [IW4MAdmin](#iw4madmin).
 
 ## Not decided
 
