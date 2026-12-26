@@ -1,12 +1,19 @@
 #!/bin/sh
 # Builds one game's agent, inside the plulocity-build image (tools/agent-builder), with src/agents as /work:
-#   sh common/build.sh t4mp
+#   [AGENT_VERSION=1.0.0] sh common/build.sh t4mp
+# The same source gives the same file, so anyone can check a published one. All of them at once: src/agents/Dockerfile.
 set -e
-cd "$(dirname "$0")/../$1"
+game=$1; version=${AGENT_VERSION:-dev}
+cd "$(dirname "$0")/../$game"
 common="-std=c++20 -O2 -Wall -Wextra -fno-omit-frame-pointer -shared -I . -I ../common agent.cpp"
-case $1 in
+windows() {
+  kind=$1; out=$2; shift 2
+  "$kind-windres" --codepage=65001 -DGAME="$game" -DAGENT_VERSION="$version" ../common/version.rc -O coff -o /tmp/version-$game.o
+  "$kind-g++-posix" -s -static $common /tmp/version-$game.o "$@" -o "$out" -lws2_32 -Wl,--no-insert-timestamp
+}
+case $game in
   cod4x) g++ -m32 -msse2 -fPIC -fvisibility=hidden -static-libstdc++ -static-libgcc -pthread $common -o plulocity-agent.so -ldl ;;
-  iw4x) x86_64-w64-mingw32-g++-posix -static $common -o powrprof.dll agent.def -lws2_32 ;;
-  boiii) x86_64-w64-mingw32-g++-posix -static $common -o plulocity-agent.dll -lws2_32 ;;
-  *) i686-w64-mingw32-g++-posix -msse2 -static $common -o plulocity-agent.dll -lws2_32 ;;
+  iw4x) windows x86_64-w64-mingw32 powrprof.dll agent.def ;;
+  boiii) windows x86_64-w64-mingw32 plulocity-agent.dll ;;
+  *) windows i686-w64-mingw32 plulocity-agent.dll -msse2 ;;
 esac

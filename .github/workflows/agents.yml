@@ -1,0 +1,78 @@
+name: Publish the agents
+
+# Builds the agent of every game and pushes them as an image that others copy from, as Plutainer does. A release also gets
+# them as a zip. Only when they change, to spend few runner minutes.
+
+on:
+  push:
+    branches: [main]
+    paths: ['src/agents/**', '.github/workflows/agents.yml']
+  release:
+    types: [published]
+  workflow_dispatch:
+
+env:
+  IMAGE: ghcr.io/ayymoss/plulocity-agents
+  # For whoever copies from the image. Raise it when agents need another proxy, or other settings, than before.
+  GENERATION: "1"
+
+concurrency:
+  group: agents-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 20
+    permissions:
+      contents: write  # to add the zip to a release
+      packages: write
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: version
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: echo "version=${TAG:-${GITHUB_SHA::7}}" >> "$GITHUB_OUTPUT"
+
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=${{ env.GENERATION }}
+            type=semver,pattern={{version}}
+            type=sha
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: src/agents
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: AGENT_VERSION=${{ steps.version.outputs.version }}
+          cache-from: type=gha,scope=agents
+          cache-to: type=gha,mode=max,scope=agents
+          # Leaves one entry on the package's page rather than two.
+          provenance: false
+
+      - if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          docker buildx build --output out --build-arg "AGENT_VERSION=$VERSION" --cache-from type=gha,scope=agents src/agents
+          (cd out && zip -r "../plulocity-agents-$VERSION.zip" .)
+          gh release upload "$VERSION" "plulocity-agents-$VERSION.zip" out/SHA256SUMS

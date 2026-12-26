@@ -3,7 +3,7 @@
 name: plulocity-demo
 
 x-server: &server
-  image: ghcr.io/ayymoss/plutainer:latest
+  image: ${PLUTAINER_IMAGE:-ghcr.io/ayymoss/plutainer:latest}
   restart: "no"
 
 # The same for every server. Each has its own address, so all can use the same two ports: 28960 for the game, 28970 for
@@ -12,6 +12,7 @@ x-settings: &settings
   PLUTAINER_PORT: "28960"
   PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}"
   PLUTO_SERVER_KEY: plulocity-placeholder
+  # With the secret set, Plutainer puts the agent into the game by itself.
   PLULOCITY_AGENT_PORT: "28970"
   PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}"
 

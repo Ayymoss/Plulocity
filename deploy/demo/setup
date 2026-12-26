@@ -1,6 +1,6 @@
 #!/bin/bash
 # Makes this folder ready and starts everything. Run it in the folder, on the machine with the game files. Safe to rerun.
-#   setup FOLDER_WITH_agents_AND_zombie_script
+#   setup FOLDER_WITH_zombie_script
 # Needs the proxy's image: docker build -t plulocity:test . in the project. servers/<name>/runtime has to be there already for bo3, see deploy/test/boiii/install. The others fetch theirs.
 set -euo pipefail
 cd "$(dirname "$0")"; from=$1; servers=(zm-factory zm-nacht mw3-dome mw3-hardhat waw bo3)
@@ -12,10 +12,7 @@ if [ ! -f .env ]; then
 fi
 mkdir -p iw4madmin/{Database,Log,Keys}; sudo chown -R 1000:1000 iw4madmin config; sudo chmod 600 iw4madmin/Plugins/Plulocity/PlulocityPluginSettings.json
 for s in "${servers[@]}"; do own -d "servers/$s"; done
-agent() { own -D "$from/agents/$2/plulocity-agent.dll" "servers/$1/runtime/$3/plugins/plulocity-agent.dll"; }
-install_agents() {
-  for s in zm-factory zm-nacht; do agent $s t4sp plutonium; done; for s in mw3-dome mw3-hardhat; do agent $s iw5mp plutonium; done
-  agent waw t4mp plutonium; agent bo3 boiii gamefiles/boiii
+install_script() {
   # Writes rounds, downs, perks and so on to the game's log, for IW4MAdmin's zombie statistics.
   for s in zm-factory zm-nacht; do own -D "$from/_zm_stats_t4.gsc" servers/$s/runtime/plutonium/storage/t4/raw/scripts/sp/_zm_stats_t4.gsc; done
 }
@@ -29,6 +26,6 @@ change mw3-dome server.cfg sv_hostname "Demo MW3 Dome"; change mw3-dome server.c
 change mw3-hardhat server.cfg sv_hostname "Demo MW3 Hardhat"; change mw3-hardhat server.cfg sv_maprotation "dsr TDM_default map mp_hardhat"
 change waw server.cfg sv_hostname "Demo World at War"; change waw server.cfg sv_mapRotation "gametype tdm map mp_castle map mp_dome"
 change bo3 server.cfg live_steam_server_name "Demo Black Ops III"; change bo3 server.cfg sv_maprotation "gametype tdm map mp_biodome map mp_sector"
-install_agents
+install_script
 docker compose up -d --force-recreate "${servers[@]}" proxy </dev/null
 docker compose up -d --force-recreate iw4madmin </dev/null

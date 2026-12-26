@@ -8,7 +8,10 @@ Every server behind the proxy runs the agent, with these in its environment:
 | `PLULOCITY_SECRET` | The same for the proxy and all its servers |
 | `PLULOCITY_SERVER_NUMBER` | 0 to 15, different for each server |
 
-`game` in a network's `network.json` says which game it is. Build an agent with `src/agents/common/build.sh`, in the image from `tools/agent-builder`, or for CoD4x, which runs on Linux, the one from `tools/agent-builder/linux`.
+`game` in a network's `network.json` says which game it is. 
+**With Plutainer** there is nothing else to install: it has the agents, and puts the right one in place when `PLULOCITY_SECRET` is set.
+
+**Without it**, copy the file yourself. Every release has a zip of all agents, and `ghcr.io/ayymoss/plulocity-agents` is an image with nothing else in it. To build them: `docker build --output out src/agents`. The same source and version give the same files, so you can check ours against `SHA256SUMS`.
 
 | Game | `game` | Agent | Goes in |
 |---|---|---|---|
@@ -16,7 +19,7 @@ Every server behind the proxy runs the agent, with these in its environment:
 | Black Ops | `t5mp`, `t5sp` | `t5mp`, `t5sp` | the same |
 | Black Ops II | `t6mp`, `t6zm` | `t6mp`, `t6zm` | the same |
 | Modern Warfare 3 | `iw5mp` | `iw5mp` | the same |
-| CoD4x | `cod4x` | `cod4x` | `plugins` next to the server. Add `loadPlugin plulocity-agent` to its settings |
+| CoD4x | `cod4x` | `cod4x` | `plugins` next to the server. Add `loadPlugin plulocity-agent` to its settings, which Plutainer does for you |
 | IW4x | `iw4x` | `iw4x` | next to `iw4x.exe`, as `powrprof.dll` |
 | Black Ops III (Ezz BOIII) | `boiii` | `boiii` | `boiii/plugins` next to the game |
 
@@ -38,7 +41,7 @@ Every server behind the proxy runs the agent, with these in its environment:
 - Set `sv_lanOnly 1` on the servers behind the proxy, so that they do not. If their own ports can be reached from the internet, they are listed themselves otherwise.
 - The game's browser leaves out servers that state more than 18 slots, so that is the most the entry shows. More can play: it only says full once every server is.
 - For the 64-bit `iw4x.exe` with revision r5562. Another `iw4x.dll` should do, as long as the program is the same; the agent checks that.
-- On Wine, also set `WINEDLLOVERRIDES=powrprof=n,b`.
+- On Wine, also set `WINEDLLOVERRIDES=powrprof=n,b`. Plutainer does.
 - `powrprof.dll` is a Windows library the game only asks for the processor's speed. The agent does nothing without the environment above, so it does no harm in a player's own game.
 - Its own bans go by address too.
 
