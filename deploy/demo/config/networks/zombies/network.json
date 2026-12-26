@@ -1,0 +1,11 @@
+{
+  "name": "World at War Zombies Demo",
+  "game": "t4sp",
+  "listen": "0.0.0.0:30550",
+  "adminView": "172.16.238.1:30560",
+  "default": "factory",
+  "servers": {
+    "factory": { "game": "172.16.238.11:28960", "agent": "172.16.238.11:28970" },
+    "nacht": { "game": "172.16.238.12:28960", "agent": "172.16.238.12:28970" }
+  }
+}

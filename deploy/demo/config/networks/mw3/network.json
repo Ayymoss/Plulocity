@@ -1,0 +1,11 @@
+{
+  "name": "Modern Warfare 3 Demo",
+  "game": "iw5mp",
+  "listen": "0.0.0.0:30551",
+  "adminView": "172.16.238.1:30561",
+  "default": "dome",
+  "servers": {
+    "dome": { "game": "172.16.238.21:28960", "agent": "172.16.238.21:28970" },
+    "hardhat": { "game": "172.16.238.22:28960", "agent": "172.16.238.22:28970" }
+  }
+}

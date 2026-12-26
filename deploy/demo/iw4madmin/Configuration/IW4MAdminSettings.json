@@ -1,0 +1,16 @@
+{
+  "Servers": [],
+  "DatabaseProvider": "sqlite",
+  "CommandPrefix": "!",
+  "BroadcastCommandPrefix": "@",
+  "RConPollRate": 5000,
+  "AutoMessagePeriod": 600,
+  "AutoMessages": [],
+  "GlobalRules": [],
+  "MaximumTempBanTime": "30.00:00:00",
+  "MapChangeDelaySeconds": 5,
+  "MinimumNameLength": 3,
+  "EnableMultipleOwners": true,
+  "Webfront": { "Enabled": true, "BindUrl": "http://0.0.0.0:1624" },
+  "MasterUrl": "http://127.0.0.1:9"
+}
