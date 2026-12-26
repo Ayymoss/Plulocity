@@ -22,5 +22,5 @@ internal sealed class T6Admin(string version, string gameName) : T4Admin(version
     }
 
     public override byte[] Info(InfoRequest request, AdminNetwork network) => OutOfBand.Create(
-        $@"infoResponse{'\n'}\challenge\{request.Challenge}\protocol\2091\hostname\{network.Name}\mapname\{network.Map}\isInGame\1\clients\{network.Players.Count}\com_maxclients\{network.Slots}\gametype\{network.Mode}\mod\0\voice\1\plulocity\{AdminNetwork.DetailsVersion}");
+        $@"infoResponse{'\n'}\challenge\{request.Challenge}\protocol\2091\hostname\{network.Name}\mapname\{network.Map}\isInGame\1\clients\{network.Players.Count}\com_maxclients\{network.Slots}\gametype\{network.Mode}\mod\0\voice\1");
 }

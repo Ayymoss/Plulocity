@@ -159,7 +159,7 @@ internal sealed partial class AdminView(
                 case AdminRequest admin:
                     var from = request.RemoteEndPoint.Address;
                     if (refused.TryGetValue(from, out var since) && DateTimeOffset.UtcNow - since < LockOut) break;
-                    string reply;
+                    IReadOnlyList<string> reply;
                     if (CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(admin.Password), password)) reply = await RunAsync(admin.Command, ct);
                     else
                     {
@@ -170,9 +170,9 @@ internal sealed partial class AdminView(
                             warned = Environment.TickCount64;
                             LogRefused(from);
                         }
-                        reply = game.Admin.WrongPassword;
+                        reply = [game.Admin.WrongPassword];
                     }
-                    foreach (var piece in game.Admin.Reply(reply)) Send(piece, request.RemoteEndPoint);
+                    foreach (var piece in reply.SelectMany(game.Admin.Reply)) Send(piece, request.RemoteEndPoint);
                     break;
             }
         }
@@ -184,13 +184,15 @@ internal sealed partial class AdminView(
         }
     }
 
-    private async Task<string> RunAsync(string text, CancellationToken ct)
+    private async Task<IReadOnlyList<string>> RunAsync(string text, CancellationToken ct) =>
+        await details.AnswerAsync(text, _bySlot, ct) ?? [await RunAsGameAsync(text, ct)];
+
+    private async Task<string> RunAsGameAsync(string text, CancellationToken ct)
     {
-        if (await details.AnswerAsync(text, _bySlot, ct) is { } detailed) return detailed;
         var network = Describe();
         switch (game.Admin.Parse(text, network))
         {
-            case ShowStatus: return game.Admin.Status(network);
+            case ShowStatus: return ViewDetails.Mark(game.Admin.Status(network));
             case AnswerWith answer: return answer.Text;
             case SayToAll say:
                 await Task.WhenAll(_bySlot.Values.Select(p => p.SendMessageAsync(say.Text, ct)));

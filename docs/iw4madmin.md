@@ -49,10 +49,10 @@ Then add one server in IW4MAdmin with that address and password, `ManualLogPath`
 
 ## For tools that know Plulocity
 
-A view passes for one ordinary server, but tells more to a tool that asks. Its `getinfo` answer has the key `plulocity` with the version, `1`. Then `plulocity` is an RCON command. It answers with one JSON object per line, first the network, then each server:
+A view passes for one ordinary server, but tells more to a tool that asks. Its `status` ends with a line `plulocity: 1`, the version. Then `plulocity` is an RCON command. It answers with one JSON object per line, first the network with how many servers it has, then each server. No line is split over packets:
 
 ```json
-{"plulocity":1,"name":"NukeJacked","game":"t6mp","can":["move","say"]}
+{"plulocity":1,"name":"NukeJacked","game":"t6mp","servers":1,"can":["move","say"]}
 {"server":"hub","map":"mp_nuketown_2020","mode":"tdm","slots":18,"online":true,"open":true,"default":true,"players":[0,3]}
 ```
 
