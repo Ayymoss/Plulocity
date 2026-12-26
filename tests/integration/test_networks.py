@@ -6,7 +6,7 @@ import base64, json, os, re, socket, sys, time, urllib.error, urllib.parse, urll
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "support"))
 from simulation import *
 
-PARTS = ["files", "isolation", "listing", "rescue", "alone"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
+PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
 SOURCE = sys.argv[1] if len(sys.argv) > 1 else "artifacts/proxy"
 # Below 32768, from where on Linux gives ports to connections, which may then have the one a server wants.
 def port(part): return 27100 + 100 * PARTS.index(part)
@@ -125,7 +125,57 @@ def alone(proxy, P):
     for p in (a, b, c, *new): p.leave()
 
 
-for part in (files, isolation, listing, rescue, alone):
+def permanent(proxy, P):
+    """Plugins add and remove servers for good, or until they say otherwise, and what the owner wrote stays as it was."""
+    s = [Server(P + 10 + 2 * i, i) for i in range(7)]; where = lambda i: f"{s[i].config['game']} {s[i].config['agent']}"; entry = lambda n, i: f'"{n}": {{ "game": "{s[i].config["game"]}", "agent": "{s[i].config["agent"]}" }}'
+    proxy.write("plugins/Hands.cs", plugin("Hands", """context.Network.RegisterCommand("add", "test", async (call, ct) => await Try(call, async () => (await context.Network.AddServerAsync(call.Arguments[0], System.Net.IPEndPoint.Parse(call.Arguments[1]), System.Net.IPEndPoint.Parse(call.Arguments[2]), call.Arguments[3] == "good", ct)).Name, ct));
+        context.Network.RegisterCommand("take", "test", async (call, ct) => await Try(call, async () => (await context.Network.RemoveServerAsync(_gone[call.Arguments[0]] = context.Network.FindServer(call.Arguments[0]) ?? _gone.GetValueOrDefault(call.Arguments[0]) ?? throw new ArgumentException("no such server"), call.Arguments[1] == "good", ct)).ToString(), ct));""",
+        members="""private readonly Dictionary<string, Plulocity.Api.Servers.IGameServer> _gone = [];
+    private static async Task Try(CommandCall call, Func<Task<string>> what, CancellationToken ct) { string said; try { said = await what(); } catch (Exception e) when (e is InvalidOperationException or ArgumentException) { said = e.Message; } await call.ReplyAsync(said, ct); }""").replace("using Plulocity.Api.Plugins;", "using Plulocity.Api.Plugins;\nusing Plulocity.Api.Players;")); proxy.write("shared/plugins/Hands.json", "{}")
+    written = f"""{{
+  // Ours. \u00e4\u20ac
+  "game": "t4mp",
+  "listen": "127.0.0.1:{P + 3}",
+  "name": "Caf\u00e9",
+
+  "rescue": ["two", "one"], // in this order
+  "default": "one",
+  "servers": {{
+    {entry("one", 0)},   // the first
+    /* for , later */
+    {entry("two", 1)} // the last
+  }}
+}}
+"""
+    path = "networks/main/network.json"; read = lambda name=path: open(proxy.path(name), encoding="utf-8", newline="").read(); proxy.write(path, written); proxy.network("other", P + 4, {"it": s[5]})
+    player = Player("Ann", 5, s[0], P + 3); proxy.start(); until(lambda: "main t4mp on" in proxy.control("networks") and " 1 players" in proxy.control("networks"))
+    def types(what, seconds=4): s[0].told.clear(); s[0].typed.append(f"5 {what}"); until(lambda: s[0].told, seconds); return s[0].told[-1][1] if s[0].told else None
+    def ready(): until(lambda: "know" not in (types("take nobody no", 1) or "know"), 8)  # after a restart it first finds out who is on
+    ready(); names = lambda network="main": [l.split()[0] for l in proxy.control(f"{network} servers").split("\n")]
+
+    check(types(f"add brief {where(2)} no") == "brief" and names() == ["one", "two", "brief"] and read() == written, "one that comes and goes is not in the file")
+    check(types(f"add three {where(3)} good") == "three" and read() == written.replace(entry("two", 1) + " // the last", entry("two", 1) + ", // the last\n    " + entry("three", 3)), f"a permanent one is, and the rest is as it was {read()}")
+    for what, expected in ((f"add three {where(4)} good", "already a server"), (f"add x {where(5)} good", "network other has the server"), (f"add x {where(1)} good", "already has that address"), ("take one good", "default server")):
+        before = read(); said = types(what); check(said and expected in said and read() == before and "x" not in names(), f"not: {said}")
+    proxy.write(path, read().replace('"listen"', '"lisen"')); broken = read(); said = types(f"add four {where(4)} good"); check("network.json" in said and "lisen" in said and read() == broken and "four" not in names(), f"nor into a file with a mistake: {said}")
+    said = types("take three good"); check("network.json" in said and "three" in names(), f"or out of it, and the server stays: {said}"); proxy.write(path, broken.replace('"lisen"', '"listen"'))
+    proxy.stop(); proxy.start(); check(until(lambda: names() == ["one", "two", "three", "brief"]) and until(lambda: " 1 players" in proxy.control("networks")) and player.gone is None, f"both are there after a restart, and nobody left {names()}"); ready()
+
+    check(types("take two no") == "True" and "two" not in names() and entry("two", 1) in read(), "one of the owner's can be taken out for now"); check(proxy.control("main restart") == "ok" and until(lambda: "two" in names()), "and is back after a restart"); ready()
+    check(types("take two no") == "True" and types("take two good") == "True" and '"two"' not in read() and '"rescue": ["one"], // in this order' in read(), f"or for good, also afterwards, and is no place to take people any more {read()}")
+    check(types("take three good") == "True" and types("take brief good") == "True" and names() == ["one"] and "// Ours. \u00e4\u20ac" in read() and "// the first" in read() and '"name": "Caf\u00e9"' in read(), "until only one is left, and the comments")
+    check(proxy.control("main restart") == "ok" and until(lambda: names() == ["one"] and " 1 players" in proxy.control("networks")) and player.gone is None, "and it starts with that"); ready()
+
+    # The shapes people write. A lone server needs no default until it gets company.
+    for shape, expected in ((f'{{"Game":"t4mp","Listen":"127.0.0.1:{P + 3}","Servers":{{{entry("one", 0)}}}}}', None), (f'{{ "game": "t4mp", "listen": "127.0.0.1:{P + 3}", "servers": {{ {entry("one", 0)}, }}, }}', None), (f'{{\r\n\t"servers": {{\r\n\t\t{entry("one", 0)} // x\r\n\t}},\r\n\t"game": "t4mp", "listen": "127.0.0.1:{P + 3}"\r\n}}', "\r\n\t\t" + entry("six", 6))):
+        with open(proxy.path(path), "w", encoding="utf-8", newline="") as f: f.write(shape)
+        proxy.control("main restart"); ready(); added = types(f"add six {where(6)} good"); text = read(); fine = added == "six" and (expected or "six") in text and proxy.control("main restart") == "ok" and names() == ["one", "six"] and '"default": "one"' in text
+        ready(); gone = types("take six good"); check(fine and gone == "True" and "six" not in read() and proxy.control("main restart") == "ok" and names() == ["one"], f"{shape[:34]!r}: {added} {gone} {read()!r}"); ready()
+    if os.name != "nt": os.chmod(proxy.path(path), 0o640); types(f"add six {where(6)} good"); check(os.stat(proxy.path(path)).st_mode & 0o777 == 0o640, "who may read it stays the same")
+    player.leave()
+
+
+for part in (files, isolation, listing, rescue, alone, permanent):
     if PART not in (None, part.__name__): continue
     print("==", part.__name__); base = port(part.__name__); proxy = Proxy(SOURCE, base + 2)
     try: part(proxy, base)

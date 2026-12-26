@@ -37,23 +37,35 @@ public interface INetwork
 
     /// <summary>
     /// Adds a server while the proxy runs. It may still be starting: it counts as offline until
-    /// it first answers, which raises <see cref="ServerUp"/>. It is remembered if the proxy restarts.
+    /// it first answers, which raises <see cref="ServerUp"/>.
     /// </summary>
     /// <param name="name">A new name: letters, digits, dashes and underscores.</param>
     /// <param name="game">Where the proxy reaches the game.</param>
     /// <param name="agent">Where the proxy reaches the server's Plulocity agent.</param>
+    /// <param name="permanent">
+    /// True writes it to <c>network.json</c>, as if the owner had. False is for one that comes and goes: the network
+    /// remembers it by itself until it is removed. Players on either stay on when the proxy restarts.
+    /// </param>
     /// <param name="cancellationToken">Stops waiting for other plugins to be told. The server is still added.</param>
     /// <exception cref="ArgumentException">The name is not valid.</exception>
-    /// <exception cref="InvalidOperationException">Another server has the name or an address.</exception>
-    Task<IGameServer> AddServerAsync(string name, IPEndPoint game, IPEndPoint agent, CancellationToken cancellationToken = default);
+    /// <exception cref="InvalidOperationException">
+    /// Another server has the name or an address, or <c>network.json</c> cannot be changed. The server is not added.
+    /// </exception>
+    Task<IGameServer> AddServerAsync(string name, IPEndPoint game, IPEndPoint agent, bool permanent = false, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Closes a server, moves everyone on it elsewhere, and forgets it. Returns false if someone
     /// could not be moved; the server is then kept, but stays closed. This does not stop the
-    /// server itself. One from <c>network.json</c> is back when the network restarts.
+    /// server itself.
     /// </summary>
-    /// <exception cref="InvalidOperationException">It is the default server.</exception>
-    Task<bool> RemoveServerAsync(IGameServer server, CancellationToken cancellationToken = default);
+    /// <param name="server">The server.</param>
+    /// <param name="permanent">
+    /// True also takes it out of <c>network.json</c>. With false, one that is in there is back when the network
+    /// restarts. For one that was added without being permanent it makes no difference: it stays gone.
+    /// </param>
+    /// <param name="cancellationToken">Stops moving players, or waiting for other plugins to be told.</param>
+    /// <exception cref="InvalidOperationException">It is the default server, or <c>network.json</c> cannot be changed.</exception>
+    Task<bool> RemoveServerAsync(IGameServer server, bool permanent = false, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Moves several players to one server together. Nobody is moved if there is not room for

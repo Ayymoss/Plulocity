@@ -70,8 +70,14 @@ internal sealed partial record NetworkConfig
         if (!ValidId.IsMatch(Path.GetFileName(directory))) throw new InvalidDataException("a network's folder is named with small letters, digits and dashes, at most 32");
         var path = Path.Combine(directory, "network.json");
         if (!File.Exists(path)) throw new InvalidDataException("there is no network.json in it");
+        return Parse(File.ReadAllText(path), directory, games);
+    }
+
+    /// <exception cref="InvalidDataException">There are mistakes in it.</exception>
+    public static NetworkConfig Parse(string text, string directory, IReadOnlyCollection<IGame> games)
+    {
         NetworkConfig config;
-        try { config = JsonSerializer.Deserialize(File.ReadAllText(path), ConfigJson.Default.NetworkConfig) ?? throw new InvalidDataException("network.json is empty"); }
+        try { config = JsonSerializer.Deserialize(text, ConfigJson.Default.NetworkConfig) ?? throw new InvalidDataException("network.json is empty"); }
         catch (JsonException e) { throw new InvalidDataException($"network.json: {Explain(e.Message)}"); }
         config.Directory = directory;
         config.Adapter = games.FirstOrDefault(g => g.Id.Equals(config.Game, StringComparison.OrdinalIgnoreCase))
@@ -112,6 +118,21 @@ internal sealed partial record NetworkConfig
         foreach (var mine in Listeners)
             if (other.Listeners.Any(o => o.Port == mine.Port && (o.Address.Equals(mine.Address) || IsAny(o) || IsAny(mine)))) return $"port {mine.Port}";
         return Backends.Intersect(other.Backends).FirstOrDefault() is { } shared ? $"the server at {shared}" : null;
+    }
+
+    /// <summary>Says if a network beside this one has one of its servers, as then neither would start. Null if none has.</summary>
+    public string? FindSharedServer()
+    {
+        foreach (var directory in System.IO.Directory.EnumerateDirectories(Path.GetDirectoryName(Directory)!).Where(d => Path.GetFileName(d) != Id))
+        {
+            try
+            {
+                if (JsonSerializer.Deserialize(File.ReadAllText(Path.Combine(directory, "network.json")), ConfigJson.Default.NetworkConfig)?.Backends.Intersect(Backends).FirstOrDefault() is { } shared)
+                    return $"the network {Path.GetFileName(directory)} has the server at {shared}";
+            }
+            catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { } // it does not run either
+        }
+        return null;
     }
 
     private IEnumerable<IPEndPoint> Listeners => AdminView is null ? [Listen] : [Listen, AdminView];

@@ -14,7 +14,8 @@ internal sealed partial class ServerRegistry
 
     private readonly Lock _lock = new();
     private readonly string _secret, _file;
-    private readonly HashSet<string> _configured;
+    private readonly HashSet<string> _configured; // in network.json
+    private readonly NetworkFile _network;
     private readonly List<ChannelWriter<GameServer>> _followers = [];
     private ImmutableArray<GameServer> _all;
 
@@ -22,6 +23,7 @@ internal sealed partial class ServerRegistry
     {
         (_secret, _file) = (secret, config.StatePath("servers.json"));
         _configured = [.. config.Servers.Keys];
+        _network = new(config);
         _all = [.. config.Servers.Select(s => Create(s.Key, s.Value, starting: false))];
         Default = _all.First(s => s.Name == config.DefaultServer);
 
@@ -48,13 +50,21 @@ internal sealed partial class ServerRegistry
     /// <summary>Where someone new goes: the first with room, or failing that the first that is up.</summary>
     public GameServer Entry => Running.FirstOrDefault(s => s.FreeSlots > 0) ?? Running.FirstOrDefault() ?? Default;
 
-    public GameServer Add(string name, IPEndPoint game, IPEndPoint agent)
+    /// <exception cref="ArgumentException">The name is not valid.</exception>
+    /// <exception cref="InvalidOperationException">Something has the name or an address already, or it is to be permanent and network.json cannot be changed.</exception>
+    public GameServer Add(string name, IPEndPoint game, IPEndPoint agent, bool permanent)
     {
         if (!IsValidName(name)) throw new ArgumentException("use 1 to 32 letters, digits, dashes and underscores", nameof(name));
         lock (_lock)
         {
             if (Conflict(name, game, agent) is { } problem) throw new InvalidOperationException(problem);
-            var server = Create(name, new ServerConfig(game, agent), starting: true);
+            var config = new ServerConfig(game, agent);
+            if (permanent)
+            {
+                _network.Write(_network.With(name, config, Default.Name));
+                _configured.Add(name);
+            }
+            var server = Create(name, config, starting: true);
             _all = _all.Add(server);
             Save();
             foreach (var follower in _followers) follower.TryWrite(server);
@@ -62,10 +72,20 @@ internal sealed partial class ServerRegistry
         }
     }
 
-    public void Remove(GameServer server)
+    /// <summary>Finds out if a server could be taken out of network.json, before anyone is moved off it.</summary>
+    /// <exception cref="InvalidOperationException">It cannot.</exception>
+    public void CheckPermanentRemoval(GameServer server) => _network.Without(server.Name);
+
+    /// <exception cref="InvalidOperationException">It is to be permanent, and network.json cannot be changed.</exception>
+    public void Remove(GameServer server, bool permanent)
     {
         lock (_lock)
         {
+            if (permanent && _configured.Contains(server.Name))
+            {
+                if (_network.Without(server.Name) is { } text) _network.Write(text);
+                _configured.Remove(server.Name);
+            }
             _all = _all.Remove(server);
             Save();
         }

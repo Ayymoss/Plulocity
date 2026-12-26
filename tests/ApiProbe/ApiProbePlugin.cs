@@ -85,9 +85,9 @@ public sealed partial class ApiProbePlugin : Plugin
         switch (words.ToArray())
         {
             case ["add", var name, var game, var agent]:
-                var added = await network.AddServerAsync(name, IPEndPoint.Parse(game), IPEndPoint.Parse(agent), ct);
+                var added = await network.AddServerAsync(name, IPEndPoint.Parse(game), IPEndPoint.Parse(agent), cancellationToken: ct);
                 return $"added {added.Name} online={added.IsOnline}";
-            case ["remove", var name]: return $"removed={await network.RemoveServerAsync(network.FindServer(name)!, ct)}";
+            case ["remove", var name]: return $"removed={await network.RemoveServerAsync(network.FindServer(name)!, cancellationToken: ct)}";
             case ["open", var name]: network.FindServer(name)!.IsOpen = true; return "opened";
             case ["close", var name]: network.FindServer(name)!.IsOpen = false; return "closed";
             case ["next", var name]: _next = name == "none" ? null : name; return "next set";

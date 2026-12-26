@@ -47,21 +47,26 @@ internal sealed partial class PluginContext(string name, string settings, string
     public IReadOnlyCollection<CommandInfo> Commands => services.Commands.All;
     public IGameServer? FindServer(string name) => services.Servers.TryGet(name, out var server) ? server : null;
 
-    public async Task<IGameServer> AddServerAsync(string name, IPEndPoint game, IPEndPoint agent, CancellationToken cancellationToken)
+    public async Task<IGameServer> AddServerAsync(string name, IPEndPoint game, IPEndPoint agent, bool permanent, CancellationToken cancellationToken)
     {
-        var server = services.Servers.Add(name, game, agent);
-        LogAdded(logger, server, game);
+        var server = services.Servers.Add(name, game, agent, permanent);
+        LogAdded(logger, server, game, permanent ? "for good" : "until it is removed");
         await services.Events.PublishAsync(new ServerAdded(server), cancellationToken);
         return server;
     }
 
-    public async Task<bool> RemoveServerAsync(IGameServer server, CancellationToken cancellationToken)
+    public async Task<bool> RemoveServerAsync(IGameServer server, bool permanent, CancellationToken cancellationToken)
     {
         var target = Own(server);
         if (target == services.Servers.Default) throw new InvalidOperationException("the default server cannot be removed");
-        if (target.Removed.IsCancellationRequested) return true;
+        if (permanent) services.Servers.CheckPermanentRemoval(target);
+        if (target.Removed.IsCancellationRequested)
+        {
+            if (permanent) services.Servers.Remove(target, permanent); // it was gone only until the next start
+            return true;
+        }
         if (await services.Switcher.EmptyAsync(target, services.Servers.All, cancellationToken) > 0) return false;
-        services.Servers.Remove(target);
+        services.Servers.Remove(target, permanent);
         LogRemoved(logger, target);
         await services.Events.PublishAsync(new ServerRemoved(target), cancellationToken);
         return true;
@@ -105,8 +110,8 @@ internal sealed partial class PluginContext(string name, string settings, string
 
     [LoggerMessage(LogLevel.Warning, "{File} has '{Setting}', which is not a setting of this plugin")]
     private static partial void LogUnknown(ILogger logger, string file, string setting);
-    [LoggerMessage(LogLevel.Information, "added {Server} at {Address}")]
-    private static partial void LogAdded(ILogger logger, GameServer server, IPEndPoint address);
+    [LoggerMessage(LogLevel.Information, "added {Server} at {Address}, {HowLong}")]
+    private static partial void LogAdded(ILogger logger, GameServer server, IPEndPoint address, string howLong);
     [LoggerMessage(LogLevel.Information, "removed {Server}")]
     private static partial void LogRemoved(ILogger logger, GameServer server);
 }

@@ -78,7 +78,7 @@ And:
 | `server.Bots` | How many bots it has. They take slots but are not players |
 | `server.FreeSlots`, `server.Reserve(slots, time)` | See how much room there is, and keep some for a while |
 | `player.SendMessageAsync(text)`, `player.DisconnectAsync(reason)` | Talk to or remove someone |
-| `Network.AddServerAsync(name, game, agent)`, `Network.RemoveServerAsync(server)` | Add and remove servers while the network runs. Removing moves the players first |
+| `Network.AddServerAsync(name, game, agent, permanent)`, `Network.RemoveServerAsync(server, permanent)` | Add and remove servers while the network runs, for good or not: [see below](#adding-and-removing-servers). Removing moves the players first |
 | `server.IsOpen` | Set to false to stop new players going there, such as before an update |
 | `player.SendToScriptsAsync(channel, text)`, `server.SendToScriptsAsync(channel, text)` | Talk to game scripts, see below |
 | `Network.RegisterCommand(name, description, handler, permission)` | Add a command on every server, for the chat (`/hello`) and the console. `/commands` lists those a player may use |
@@ -97,6 +97,23 @@ network.Subscribe<MatchEnded>((ended, _) =>
     return ValueTask.CompletedTask;
 });
 ```
+
+## Adding and removing servers
+
+```csharp
+var extra = await network.AddServerAsync("extra", game, agent);                     // for tonight
+var hub2 = await network.AddServerAsync("hub2", game, agent, permanent: true);      // from now on
+await network.RemoveServerAsync(extra);
+```
+
+| | Not permanent, as when you say nothing | `permanent: true` |
+|---|---|---|
+| **Add** | The network remembers it by itself, not in `network.json`, until it is removed | Written to `network.json`, as if the owner had |
+| **Remove** | One from `network.json` is back when the network restarts. Any other stays gone | Also taken out of `network.json`, and of `rescue` there |
+
+- **Either way, players stay on when the proxy restarts.** So a server that comes and goes has to be removed by whoever added it. Until then it is there, up or not.
+- The rest of `network.json` stays as the owner wrote it, comments too. If a permanent change cannot be made, such as with a mistake in the file, you get an `InvalidOperationException` that says why, and nothing changes.
+- This does not start or stop the servers themselves. IW4MAdmin follows by itself if it watches the network's servers [as a group](iw4madmin.md#its-servers-as-a-group).
 
 ## Permissions
 
@@ -177,7 +194,6 @@ network.Subscribe<PlayerMoved>(async (moved, ct) => await moved.Player.SendToScr
 - Command arguments are written by players. Do not trust them.
 - `player.Address` is personal data.
 - `player.Id` is text, because games number their players differently. Do not assume it is a number.
-- The proxy remembers servers a plugin added, so players on them stay connected if it restarts. It does not start or stop the servers themselves.
 - Servers a plugin adds need the agent and a `PLULOCITY_SERVER_NUMBER` of their own, 0 to 15, like any other.
 - Moving a player does not carry over score, weapons or money by itself. A plugin can, with a script on each server.
 
