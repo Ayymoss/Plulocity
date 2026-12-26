@@ -3,7 +3,7 @@ using Plulocity.Games.Quake3;
 
 namespace Plulocity.Games.IW5;
 
-/// <summary>Modern Warfare 3 multiplayer, on Plutonium. Its agent is in <c>src/agents/iw5</c>.</summary>
+/// <summary>Modern Warfare 3 multiplayer, on Plutonium. Its agent is in <c>src/agents/iw5mp</c>.</summary>
 public sealed class IW5Multiplayer : InfinityWardGame
 {
     public override string Id => "iw5mp";

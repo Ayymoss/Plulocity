@@ -15,7 +15,7 @@ All in `namespace engine`, for one exact game binary. T4 passes some arguments i
 | `use_number(n)` | Marks the ids of this server's maps, so that no two servers share one |
 | `hook_messages`, `hook_status_addresses`, `netadr`, `address_text` | Where to step in |
 
-Two builds of one engine, such as multiplayer and zombies, can share most of this: `t4/family.h` and `t5/family.h` have everything but the addresses, offsets and a few steps.
+Two builds of one engine, such as multiplayer and zombies, can share most of this: `t4mp/family.h` and `t5mp/family.h` have everything but the addresses, offsets and a few steps.
 
 Then an `agent.cpp` derived from `agent_base` calls `start` and adds what the game has: `offer_console` (needs `hook_chat`, `argc`, `argv`, `dvar_text`, `home_path_dvar`, `log_folder`), `offer_scripts` (needs `script_argument`, `script_return`).
 

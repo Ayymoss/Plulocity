@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds one game's agent, inside the plulocity-build image (tools/agent-builder), with src/agents as /work:
-#   sh common/build.sh t4
+#   sh common/build.sh t4mp
 set -e
 cd "$(dirname "$0")/../$1"
 common="-std=c++20 -O2 -Wall -Wextra -fno-omit-frame-pointer -shared -I . -I ../common agent.cpp"

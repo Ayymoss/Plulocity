@@ -3,7 +3,7 @@
 #   prepare-test-stacks [--agents]     with --agents, the game servers are updated too
 set -euo pipefail
 from=$(cd "$(dirname "$0")/.." && pwd)
-if [ "${1:-}" = --agents ]; then docker run --rm -u "$(id -u):$(id -g)" -v "$from/agents:/work" plulocity-build sh /work/common/build.sh t4 </dev/null >/dev/null; fi
+if [ "${1:-}" = --agents ]; then docker run --rm -u "$(id -u):$(id -g)" -v "$from/agents:/work" plulocity-build sh /work/common/build.sh t4mp </dev/null >/dev/null; fi
 prepare() {
   cp "$from"/stack/* "$1"/
   cd "$1"; set -a; . ./.env; set +a
@@ -14,7 +14,7 @@ prepare() {
   [ "${2:-}" = --agents ] || return 0
   local jobs=()
   for s in alpha bravo charlie; do
-    sudo install -D -o 1000 -g 1000 "$from/agents/t4/plulocity-agent.dll" $s/runtime/plutonium/plugins/plulocity-agent.dll
+    sudo install -D -o 1000 -g 1000 "$from/agents/t4mp/plulocity-agent.dll" $s/runtime/plutonium/plugins/plulocity-agent.dll
     ./start-server $s </dev/null >/dev/null & jobs+=($!)
   done
   for j in "${jobs[@]}"; do wait "$j" || { echo "$1: a server did not start"; return 1; }; done

@@ -12,10 +12,10 @@ Every server behind the proxy runs the agent, with these in its environment:
 
 | Game | `game` | Agent | Goes in |
 |---|---|---|---|
-| World at War | `t4mp`, `t4sp` | `t4`, `t4sp` | `plugins` of Plutonium |
-| Black Ops | `t5mp`, `t5sp` | `t5`, `t5sp` | the same |
-| Black Ops II | `t6mp`, `t6zm` | `t6`, `t6zm` | the same |
-| Modern Warfare 3 | `iw5mp` | `iw5` | the same |
+| World at War | `t4mp`, `t4sp` | `t4mp`, `t4sp` | `plugins` of Plutonium |
+| Black Ops | `t5mp`, `t5sp` | `t5mp`, `t5sp` | the same |
+| Black Ops II | `t6mp`, `t6zm` | `t6mp`, `t6zm` | the same |
+| Modern Warfare 3 | `iw5mp` | `iw5mp` | the same |
 | CoD4x | `cod4x` | `cod4x` | `plugins` next to the server. Add `loadPlugin plulocity-agent` to its settings |
 | IW4x | `iw4x` | `iw4x` | next to `iw4x.exe`, as `powrprof.dll` |
 | Black Ops III (Ezz BOIII) | `boiii` | `boiii` | `boiii/plugins` next to the game |
@@ -50,6 +50,7 @@ Every server behind the proxy runs the agent, with these in its environment:
 - Players keep the login of the first server they join, and all servers get the same name towards clients, which is what lets them move. It is not the name in the server list.
 - Its console keeps commands it does not know to itself, so players type them in the chat: `/server bravo`. Nobody else sees that. Only the proxy's own commands are taken, and `/!` for IW4MAdmin works as usual.
 - Clients also want to join a server's lobby, for the list of players on the loading screen. The proxy has them skip that. Lobbies of friends are between their own games, and do not move along.
+- `"announce": true` in the proxy's settings puts the network in the server list. It needs no key. Up to 64 slots have been tried.
 - `-master-servers` says where a server announces itself. Give the servers behind the proxy an address that does not exist, or they are listed themselves.
 
 ## Servers with their own address

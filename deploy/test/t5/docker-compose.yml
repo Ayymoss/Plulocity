@@ -1,5 +1,5 @@
 # Two Black Ops servers for trying the T5 agent. Placeholder keys, and only reachable from
-# this machine unless LAN_ADDRESS is set, so they are never listed. -lan is needed: see src/agents/t5/engine.h.
+# this machine unless LAN_ADDRESS is set, so they are never listed. -lan is needed: see src/agents/t5mp/engine.h.
 name: plulocity-t5
 
 x-t5: &t5

@@ -2,7 +2,7 @@ using Plulocity.Core.Games;
 
 namespace Plulocity.Games.T4;
 
-/// <summary>World at War multiplayer, on Plutonium. Its agent is in <c>src/agents/t4</c>.</summary>
+/// <summary>World at War multiplayer, on Plutonium. Its agent is in <c>src/agents/t4mp</c>.</summary>
 public sealed class T4Multiplayer : T4Game
 {
     public override string Id => "t4mp";
