@@ -21,7 +21,10 @@ Set it up as if there were no proxy. Each server needs an RCON password, and IW4
 
 **CoD4x and IW4x** servers have their own bans, which also ban the address a player comes from. Behind the proxy that is the proxy's, so one such ban keeps everybody out. Ban with IW4MAdmin instead, which goes by the player's id.
 
-IW4MAdmin keeps bans itself and only has the server kick people. Temporary bans are the exception on Black Ops, CoD4x and IW4x: there it sends `tempbanclient`, which the server acts on. Whether that goes by address has not been tried.
+IW4MAdmin keeps bans itself and only has the server kick people. Temporary bans are the exception where it sends `tempbanclient`, which the server acts on:
+
+- **Black Ops and IW4x** keep the player's id for a moment, not the address, so nobody else is turned away.
+- **CoD4x** does not know that command. IW4MAdmin records the ban, but the player stays until something else removes them. That is the same without the proxy, and has to be changed in IW4MAdmin's CoD4x parser, to `clientkick` for example. Watching the network as a whole is not affected.
 
 For Modern Warfare 3, CoD4x, IW4x and Black Ops III this has only been tried with emulated players: who is on, on which server, and chat. Not bans.
 
