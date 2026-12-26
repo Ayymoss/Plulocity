@@ -62,8 +62,8 @@ networks/
 - **The folder's name is the network's**, for the control port, the log and its password: small letters, digits and dashes. `name` is what people see.
 - To copy a network, copy its folder without `state`. To move it to another proxy, take `state` along, and players who are on stay on.
 - Keys are never in these files. The listed server has them.
-- A setting that does not exist is an error, not ignored, so that a typing mistake shows. Comments (`//`) are fine.
-- **A plugin can add and remove servers here**, if it says that it is for good. It leaves the rest as you wrote it. Those that come and go are in `state/servers.json` instead.
+- A setting that does not exist is an error, not ignored, so that a typing mistake shows.
+- **A plugin can add and remove servers here**, if it says that it is for good. Your other settings stay, but the file is written anew, so do not keep comments in it. Those that come and go are in `state/servers.json` instead.
 - `rescue`, `adminView`, `announce` and `listedServer` are explained below. `capture` names a file to record raw packets to when looking for a fault. It contains login material.
 
 ### What may be a setting

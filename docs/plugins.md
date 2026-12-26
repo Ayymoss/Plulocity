@@ -112,7 +112,7 @@ await network.RemoveServerAsync(extra);
 | **Remove** | One from `network.json` is back when the network restarts. Any other stays gone | Also taken out of `network.json`, and of `rescue` there |
 
 - **Either way, players stay on when the proxy restarts.** So a server that comes and goes has to be removed by whoever added it. Until then it is there, up or not.
-- The rest of `network.json` stays as the owner wrote it, comments too. If a permanent change cannot be made, such as with a mistake in the file, you get an `InvalidOperationException` that says why, and nothing changes.
+- A permanent change writes `network.json` anew: every setting stays, but not its layout. If a permanent change cannot be made, such as with a mistake in the file, you get an `InvalidOperationException` that says why, and nothing changes.
 - This does not start or stop the servers themselves. IW4MAdmin follows by itself if it watches the network's servers [as a group](iw4madmin.md#its-servers-as-a-group).
 
 ## Permissions
