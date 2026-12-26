@@ -10,6 +10,7 @@ A proposal, nothing of it is built. Today a proxy carries one game and one group
 | **Network** | A closed group of servers that players can move between. One game, one public port, at most one listing |
 | **Listing** | The network's entry in the game's server browser |
 | **Listed server** | The game server whose entry it is. It holds the key, if the game needs one, and nobody has to play on it |
+| **Standalone server** | One server that belongs to no network, such as a small 24/7 Rust. The proxy only relays it |
 
 A network is a house with one front door. You come in by its door, and to be somewhere else you leave and go in there. So **no player is ever moved between networks**, not even of the same game. Their connection would still run through the first one's door, and neither listing could rightly count them.
 
@@ -50,6 +51,32 @@ networks/
 - A network's file replaces the shared one of the same name as a whole. Nothing is merged. `"enabled": false` in it leaves a shared plugin out.
 - Keys are never in these files. The listed server has them.
 
+### Standalone servers
+
+Someone with a network and three separate servers should have all of them in one place, not some behind the proxy and others to remember. So a standalone server goes in the same way, as a folder with one server in it:
+
+```json
+{
+  "game": "iw4x",
+  "listen": "0.0.0.0:28960",
+  "servers": { "rust": { "game": "172.16.254.20:28960", "agent": "172.16.254.20:28970" } }
+}
+```
+
+There is no `standalone` setting, and hardly any code of its own: with one server there is no `default` to name, and nowhere to move to.
+
+| | |
+|---|---|
+| **Listing** | Its own. It has its own key and announces itself, with its own name, map, players and slots, and the proxy changes none of it. IW4x is the exception: there the proxy announces it, from the public port |
+| **Plugins** | As in a network, shared ones too. Those that move players find no other server |
+| **`/server`** | Not offered |
+| **When it dies** | Players lose their connection, as they would without a proxy. Restarting the proxy still does not disconnect them |
+| **IW4MAdmin** | Watches the server itself |
+
+- **It needs the agent too.** Without it the server sees everyone at the proxy's address, so one ban by address would keep everybody out.
+- **Adding a second server makes it a network.** Then the entry has to speak for both, so it may need a listed server.
+- **To be tried:** that a server with a key can be the listed server and the one people play on. So far they were always two. It probably has to use the same port number as the proxy's public one, as listed servers do.
+
 ### What may be a setting
 
 Only what the proxy cannot find out for itself: the game, ports, addresses, and which plugins. The rest is decided, or up to plugins.
@@ -61,7 +88,7 @@ Only what the proxy cannot find out for itself: the game, ports, addresses, and 
 | Players of a server that dies are moved | Starting and stopping servers |
 | Remote control is closed to the public | What the listing says |
 
-So `slotLimit`, `networkTotals`, `forwardRcon` and the listing's `map` and `mode` go. `adminView` stays, as part of the network. If an idea seems to need another setting, the plugin API is probably missing something.
+So `slotLimit`, `networkTotals`, `forwardRcon` and the listing's `map` and `mode` go. `adminView` stays, for each network. If an idea seems to need another setting, the plugin API is probably missing something.
 
 ## Plugins
 
@@ -72,6 +99,27 @@ A plugin can say which games it is for. The proxy then says so and does not star
 **Of the proxy.** A second, smaller kind that sees all networks, for bans, statistics or Discord. It can do in each network what a plugin there could, but there is no call to move someone between them. To be built with the first plugin that needs it.
 
 People have different ids in different games' accounts, so knowing them again everywhere takes something like a `/link` plugin.
+
+## IW4MAdmin
+
+Today the admin view is the whole proxy as one server. With several networks that would mix them up, so **each network has its own view, and the proxy as a whole has none**. IW4MAdmin cannot tell the difference: to it, each is a server with an address, a password and a log.
+
+```json
+"adminView": { "listen": "172.31.0.1:28952", "name": "NukeJacked" }
+```
+
+| To watch | Add to IW4MAdmin |
+|---|---|
+| A network as a whole | Its view, as one server |
+| Single servers of a network | Those servers, as if there were no proxy |
+| A standalone server | That server |
+| Everything | One entry for each of the above |
+
+- One IW4MAdmin can have all of these, of different games, and bans then apply to all of them.
+- For each network, choose the view **or** its servers. With both in one IW4MAdmin, every command would run twice and everyone would count twice. Two instances with different command prefixes work, as today.
+- The log is `admin/games_mp.log` in the network's folder, so it needs no setting.
+- Each view has its own password, in an environment variable with the network's name: `PLULOCITY_ADMIN_PASSWORD_NUKEJACKED`. Whoever helps run one network then has no say in the others.
+- Leaving `adminView` out means there is no view of that network.
 
 ## Hubs
 
@@ -94,13 +142,14 @@ All of it is within one network. What a hub leads to shares that network's listi
 ## Order of work
 
 1. After trying CoD4x, IW4x and Black Ops III with real clients, and their server lists. Those may change what a listing needs.
-2. Networks in one proxy, with the plugins and settings of each. First T6 multiplayer and zombies together, then two networks of T6 multiplayer.
-3. One network failing without the others.
-4. Plugins of the proxy, when there is a use for one.
+2. Networks in one proxy, with the plugins, settings and admin view of each. First T6 multiplayer and zombies together, then two networks of T6 multiplayer.
+3. Standalone servers: IW4x first, which needs no key, then one with a Plutonium key.
+4. One network failing without the others.
+5. Plugins of the proxy, when there is a use for one.
 
 ## Not decided
 
-- **Lists of CoD4x, IW4x and Black Ops III.** If a list remembers where an announcement came from, the proxy may have to announce the network itself. For CoD4x it would then need the token, by the name of an environment variable.
+- **Lists of CoD4x and Black Ops III.** If a list remembers where an announcement came from, the proxy may have to announce the network itself. For IW4x it does, without a key. CoD4x takes a listed server with a token. Black Ops III has not been tried.
 - **Where players go when their server dies.** Today that is the default server, then any other that takes them, unless a plugin answers `ChoosingRescue`. That is an assumption, and which server is right depends on the game mode: someone from a Search and Destroy server may not want to end up in Gun Game. It could be said per network, such as `"rescue": ["hub", "nuke1"]` tried in that order, perhaps with a way to spread people over several. Or per server, or left to a plugin.
-- **Passwords.** The agents' secret and the password of the admin view are one each for the whole proxy today. The view's should probably be per network.
+- **The agents' secret.** One for the whole proxy today. It could stay that way, as only the owner has it.
 - **Adding and removing networks while the proxy runs.** Not at first.
