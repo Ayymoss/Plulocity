@@ -13,7 +13,8 @@ namespace Plulocity.Games.Plutonium;
 /// (2026-12-26), as a proxy cannot do without.
 /// </summary>
 /// <param name="about">What the game's browser is told besides, in the engine's \key\value form.</param>
-internal sealed partial class PlutoniumRegistration(Func<ListEntry, string> about) : IRegistration
+/// <param name="tellsVoice">Whether the game's servers say how voice chat is set. If not, they always say 0.</param>
+internal sealed partial class PlutoniumRegistration(Func<ListEntry, string> about, bool tellsVoice = true) : IRegistration
 {
     private static readonly TimeSpan Interval = TimeSpan.FromSeconds(30);
     private static readonly HttpClient Http = new() { BaseAddress = new(Environment.GetEnvironmentVariable("PLULOCITY_TEST_PLUTONIUM") ?? "https://nix.plutonium.pw"), Timeout = TimeSpan.FromSeconds(10) };
@@ -34,7 +35,7 @@ internal sealed partial class PlutoniumRegistration(Func<ListEntry, string> abou
         if (entry.Platform is null) return new("its default server has yet to say which Plutonium it runs. If this stays, its agent is too old", TimeSpan.FromSeconds(1));
         var info = entry.Answer("getinfo") is { } answer ? Encoding.Latin1.GetString([.. answer.Before, .. answer.After ?? []]) : "";
         var beat = new Heartbeat(0, about(entry), "", entry.Mode, Read(info, "hc") == 1, entry.Map, entry.Slots, false,
-            [.. entry.Players.Select(p => new Person(AccountOf(p.Id), p.Ping, p.Name))], entry.Listen.Port, Read(info, "voice"));
+            [.. entry.Players.Select(p => new Person(AccountOf(p.Id), p.Ping, p.Name))], entry.Listen.Port, tellsVoice ? Read(info, "voice") : 0);
         // Of a known length, which a JsonContent is not.
         using var content = new ByteArrayContent(JsonSerializer.SerializeToUtf8Bytes(beat, Wire.Default.Heartbeat));
         content.Headers.ContentType = new("application/json");

@@ -12,7 +12,7 @@ public sealed class IW5Multiplayer : InfinityWardGame
     // Plutonium turned away 96 for World at War but took 64. It has taken this game at 36.
     public override int ListedSlots => 64;
 
-    public override IRegistration NewRegistration() => new PlutoniumRegistration(_ => "");
+    public override IRegistration NewRegistration() => new PlutoniumRegistration(_ => "", tellsVoice: false);
 
     public override IAdminProtocol Admin { get; } = new IW5Admin();
     public override IStatusProtocol Status { get; } = new IW5Status();
