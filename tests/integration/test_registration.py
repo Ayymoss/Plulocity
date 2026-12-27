@@ -27,6 +27,8 @@ def cod4x_list(door):
 
 
 class CoD4x(Server):
+    # So that the proxy has an answer for the list before it knows the network's total, and still has it when it first tells the list.
+    def takes(self, p): return .3 if p.startswith(OOB + b"getstatus") else .2
     def answer_query(self, p):
         if p.startswith(OOB + b"TSource Engine Query "): return INFO + p.split(b" ")[-1] + REST
 

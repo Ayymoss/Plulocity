@@ -25,6 +25,8 @@ internal sealed class PublicAnswers(IGame game, OnlineServer online, ServerRegis
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        // An answer from before that would be a single server's, and it is kept for a while.
+        while (!status.IsKnown) await Task.Delay(50, stoppingToken);
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
         do
         {

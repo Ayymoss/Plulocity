@@ -63,6 +63,7 @@ class Server:
         except OSError: pass  # stopped meanwhile
 
     def answer_query(self, p): """For servers that say something of their own."""
+    def takes(self, p): """For servers that take their time: how many seconds."""
 
     def play(self, game):
         while True:
@@ -70,14 +71,18 @@ class Server:
             except ConnectionResetError: continue  # Windows says so when someone has gone
             except OSError: return
             if not p: continue  # stopping
-            if own := self.answer_query(p): self.send(game, own, sender)
-            elif p.startswith(OOB + b"getstatus") or p.startswith(OOB + b"getinfo"):
-                word = p[4:].split()[0]; text = b" ".join(p[4:].split()[1:]).decode()
-                people = [f'0 999 "bot{i}"' for i in range(self.bots)] + [f'0 50 "{x["name"]}"' for x in self.players.values()]; info = rf"\build\1154\sv_hostname\Server {self.number}\hostname\Server {self.number}\mapname\{self.map}\sv_maxclients\{self.slots}\challenge\{text}"
-                answer = f"infoResponse\n{info}\\clients\\{len(people)}" if word == b"getinfo" else "\n".join(["statusResponse", info, *people, ""])
-                game.sendto(OOB + answer.encode(), sender)
-            elif p.startswith(OOB + b"connect "): self.send(game, OOB + b"connectResponse", sender)
-            elif p[:4] != OOB and (n := struct.unpack_from("<h", p, 4)[0]) in self.players: self.first.setdefault(n, time.time()); self.send(game, struct.pack("<I", 5) + b"play", sender)
+            if wait := self.takes(p): threading.Timer(wait, self.reply, (game, p, sender)).start()
+            else: self.reply(game, p, sender)
+
+    def reply(self, game, p, sender):
+        if own := self.answer_query(p): self.send(game, own, sender)
+        elif p.startswith(OOB + b"getstatus") or p.startswith(OOB + b"getinfo"):
+            word = p[4:].split()[0]; text = b" ".join(p[4:].split()[1:]).decode()
+            people = [f'0 999 "bot{i}"' for i in range(self.bots)] + [f'0 50 "{x["name"]}"' for x in self.players.values()]; info = rf"\build\1154\sv_hostname\Server {self.number}\hostname\Server {self.number}\mapname\{self.map}\sv_maxclients\{self.slots}\challenge\{text}"
+            answer = f"infoResponse\n{info}\\clients\\{len(people)}" if word == b"getinfo" else "\n".join(["statusResponse", info, *people, ""])
+            self.send(game, OOB + answer.encode(), sender)
+        elif p.startswith(OOB + b"connect "): self.send(game, OOB + b"connectResponse", sender)
+        elif p[:4] != OOB and (n := struct.unpack_from("<h", p, 4)[0]) in self.players: self.first.setdefault(n, time.time()); self.send(game, struct.pack("<I", 5) + b"play", sender)
 
     def listen(self, door):
         while True:
