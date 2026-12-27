@@ -40,7 +40,7 @@ class Server:
     """A game server with its agent. Without `queries`, as a game that does not say who is on."""
     def __init__(self, port, number, slots=4, map="mp_castle", mode="dm"):
         self.port, self.agent, self.number, self.slots, self.map, self.mode = port, port + 1, number, slots, map, mode
-        self.stamp = int(time.time() * 1000); self.players, self.typed, self.told, self.asked, self.reported, self.up = {}, [], [], [], None, False; self.first, self.addressed = {}, {}; self.bots = 0; self.follows, self.kept, self.cuts = True, 0, 0; self.log = b"  0:01 J;1;0;Before\n"; self.start()
+        self.stamp = int(time.time() * 1000); self.players, self.typed, self.told, self.asked, self.reported, self.up = {}, [], [], [], None, False; self.first, self.addressed = {}, {}; self.bots = 0; self.follows, self.kept, self.cuts = True, 0, 0; self.version = "dev"; self.log = b"  0:01 J;1;0;Before\n"; self.start()
 
     @property
     def config(self): return {"game": f"127.0.0.1:{self.port}", "agent": f"127.0.0.1:{self.agent}"}
@@ -120,6 +120,7 @@ class Server:
             if len(self.players) >= self.slots: raise LookupError("server is full")
             self.players[n] = p; return f"{self.map} {self.mode}", b""
         if command == "release": self.players.pop(int(arg), None); return "", b""
+        if command == "version": return self.version, b""
         if command == "tell": self.told.append((number(), body.decode("latin-1"))); return "", b""
         if command == "kick": self.players.pop(number()); return "", b""
         if command == "address": n, address = arg.split(","); self.players[int(n)]["address"] = address; self.addressed.setdefault(int(n), time.time()); return "", b""

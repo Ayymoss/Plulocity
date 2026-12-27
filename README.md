@@ -28,7 +28,7 @@ A real player has joined each of them from the public server list and moved betw
 
 **[Quickstart](docs/quickstart.md)**: two servers behind one address, in one Docker Compose file.
 
-The proxy is the image `ghcr.io/ayymoss/plulocity`. Each game server also runs a small agent, which [Plutainer](https://github.com/Ayymoss/Plutainer) installs by itself. Without Docker, see [Setting up each game](docs/games.md).
+The proxy is the image `ghcr.io/ayymoss/plulocity`. Each game server also runs a small agent, which the proxy hands to servers run with [Plutainer](https://github.com/Ayymoss/Plutainer). Without Docker, see [Setting up each game](docs/games.md).
 
 ## Documentation
 

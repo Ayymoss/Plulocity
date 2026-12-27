@@ -134,7 +134,9 @@ void listen_for_proxy(int port) {
     const int yes = 1;
     setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof yes);
 #endif
-    if (bind(listener, reinterpret_cast<sockaddr*>(&address), sizeof address) || listen(listener, 128)) return;
+    // Whatever had the port before, such as what took this agent in, may need a moment to let go of it.
+    while (bind(listener, reinterpret_cast<sockaddr*>(&address), sizeof address)) std::this_thread::sleep_for(std::chrono::milliseconds(250));
+    if (listen(listener, 128)) return;
     for (;;) {
         sockaddr_in peer{};
         socklen_t size = sizeof peer;

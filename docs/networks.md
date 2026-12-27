@@ -194,6 +194,7 @@ Every network is a program within the program, with its own sockets, players, pl
 **In Docker.** The proxy comes as an image, `ghcr.io/ayymoss/plulocity`, built from the `Dockerfile` here. It holds the program and its plugins, so all there is to mount is `/config`, with `proxy.json` and `networks/`. Use the machine's own network (`network_mode: host`), as otherwise every player can seem to come from Docker's address. `deploy/demo` is a complete example.
 
 - `docker compose pull` and `docker compose up -d` update it. Players stay on, as with any restart: with four on, they heard nothing for 0.55 seconds.
+- Newer agents come with it, and each server gets its own the next time it starts. See [Setting up each game](games.md).
 - `/config` has to belong to user 1000. An empty one gets a `proxy.json` and the shared plugins, but no network.
 - It is healthy while the proxy answers and all networks run. Their game servers do not count, as restarting the proxy would not help them. `docker inspect` shows which network does not run.
 

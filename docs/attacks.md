@@ -33,5 +33,6 @@ Everyone reaches a network through one address, so that is what gets attacked. W
 
 - Keep `adminView` on a private address, as anyone who reaches it can guess at the password.
 - Do not publish the servers' own addresses, and let their ports be reached only from the proxy.
+- Keep `PLULOCITY_SECRET` long and to yourself. Whoever has it and reaches an agent's port can run their own code in that server, as its agent comes that way. The connection is not encrypted, so it belongs on a private network.
 - On Linux, give the proxy room for short bursts: `sysctl -w net.core.rmem_max=1048576`. It asks for that much itself, but the usual limit is a fifth of it.
 - Run what must stay up whatever happens to the rest on a proxy of its own, elsewhere.

@@ -1,13 +1,14 @@
-"""Several networks in one proxy, with simulated servers and players: test_networks.py [FOLDER_OF_THE_PROXY [files|isolation|listing|rescue|alone|permanent|plain]]
+"""Several networks in one proxy, with simulated servers and players: test_networks.py [FOLDER_OF_THE_PROXY [files|isolation|listing|rescue|alone|permanent|plain|logs|agents]]
 
 Each part can run at the same time as the others.
 """
-import base64, json, os, re, socket, sys, threading, time, urllib.error, urllib.parse, urllib.request
+import base64, json, os, re, shutil, socket, sys, threading, time, urllib.error, urllib.parse, urllib.request
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "support"))
 from pushed_log import PushedLog
 from simulation import *
 
-PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain", "logs"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
+PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain", "logs", "agents"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
+if PART not in (None, *PARTS): sys.exit(f"there is no part {PART}")
 SOURCE = sys.argv[1] if len(sys.argv) > 1 else "artifacts/proxy"
 # Below 32768, from where on Linux gives ports to connections, which may then have the one a server wants.
 def port(part): return 27100 + 100 * PARTS.index(part)
@@ -221,7 +222,40 @@ def plain(proxy, P):
     s[0].start(); check(until(lambda: "1 of 2" in proxy.control("networks"), 5) and joins(8) == [0], "until an agent is back"); time.sleep(1.5); said = proxy.news.count("but its agent does not answer"); check(said == 2, f"it is said once for each {said}")
 
 
-for part in (files, isolation, logs, listing, rescue, alone, permanent, plain):
+def agents(proxy, P):
+    """Servers that wait for their agent get it, and those with another are named."""
+    a, b, c = Server(P + 10, 1), Server(P + 12, 2), Server(P + 14, 3); folder = os.path.join(proxy.folder, "agents"); shutil.rmtree(folder, ignore_errors=True); code = os.urandom(700_000)
+    for name, content in {"VERSION": b"v2\n", "BUILDS": b"need t4mp x\n", "t4mp/agent.dll": code, "t6mp/agent.dll": b"other"}.items():
+        path = os.path.join(folder, name); os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as f: f.write(content)
+    a.version, b.version = "v2", "v1"; c.stop(); proxy.network("main", P + 3, {"a": a, "b": b, "c": c}, default="a"); proxy.start()
+    def waiting(game, asked, seconds=8):
+        """What Plutainer has at the agent's port before the game starts."""
+        files = {}; door = soon(lambda: socket.create_server(("127.0.0.1", c.agent))); door.settimeout(1); end = time.time() + seconds
+        while time.time() < end:
+            try: s, _ = door.accept()
+            except OSError: continue
+            with s:
+                s.settimeout(3); data = b""; command = None
+                try:
+                    while b"\n" not in data: data += more(s)
+                    head, _, body = data.partition(b"\n"); _, command, arg, size = head.decode().split(" ")
+                    while len(body) < int(size): body += more(s)
+                    asked.append(command)
+                    if command == "file": files[arg] = body
+                    if command in ("agent", "file", "done"): s.sendall(b"ok 0 " + game.encode() * (command == "agent") + b"\n")
+                except OSError: continue
+            if command == "done": door.close(); return files, arg
+        door.close(); return files, None
+    check(proxy.wait(r"b has another agent \(v1\) than this proxy \(v2\)") and "a has another" not in proxy.news, "a server with another agent is named, and only that")
+    asked = []; files, version = waiting("t4mp", asked); check(files == {"agent.dll": code, "BUILDS": b"need t4mp x\n"} and version == "v2", f"one that waits gets its agent, and what builds it works with ({sorted(files)}, {version})")
+    check("2 of 3 servers up" in proxy.control("networks"), "it does not count as up meanwhile"); check(proxy.wait("gave c its agent, version v2"), "which is said")
+    c.version = "v2"; c.start(); check(until(lambda: "3 of 3 servers up" in proxy.control("networks")), "then it comes up"); c.stop(); proxy.listen()
+    asked = []; files, version = waiting("t6mp", asked); check(not files and asked.count("agent") > 1 and proxy.news.count("it is a server for t6mp, and this network is for t4mp") == 1, f"not one for another game, which is said once ({sorted(files)})")
+    shutil.rmtree(folder); proxy.listen(); files, version = waiting("t4mp", [], 5); check(not files and proxy.wait("came without agents"), "a proxy without agents says so")
+
+
+for part in (files, isolation, logs, listing, rescue, alone, permanent, plain, agents):
     if PART not in (None, part.__name__): continue
     print("==", part.__name__); base = port(part.__name__); proxy = Proxy(SOURCE, base + 2)
     try: part(proxy, base)

@@ -1,11 +1,11 @@
 #!/bin/sh
 # Builds one game's agent, inside the plulocity-build image (tools/agent-builder), with src/agents as /work:
 #   [AGENT_VERSION=1.0.0] sh common/build.sh t4mp
-# The same source gives the same file, so anyone can check a published one. All of them at once: src/agents/Dockerfile.
+# The same source gives the same file, so anyone can check a published one. All of them at once: ../../Dockerfile.
 set -e
 game=$1; version=${AGENT_VERSION:-dev}
 cd "$(dirname "$0")/../$game"
-common="-std=c++20 -O2 -Wall -Wextra -fno-omit-frame-pointer -shared -I . -I ../common agent.cpp"
+common="-std=c++20 -O2 -Wall -Wextra -fno-omit-frame-pointer -shared -DAGENT_VERSION=$version -I . -I ../common agent.cpp"
 windows() {
   kind=$1; out=$2; shift 2
   "$kind-windres" --codepage=65001 -DGAME="$game" -DAGENT_VERSION="$version" ../common/version.rc -O coff -o /tmp/version-$game.o

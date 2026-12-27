@@ -54,6 +54,15 @@ It listens on a TCP port, for one request per connection:
 | `listing` | `<slots>` | Only for a server that clients greet: what to put in the server list. Payload: map, mode, then `<player id> <ping> <name>` lines |
 | `session` | | The same. Payload: passed to `IEnvelope.FromClient` |
 | `status` | | For people |
+| `version` | | Text: which version of the agent this is |
+
+**Before the game runs**, whatever starts it can answer at the same port to be given the agent, as Plutainer does. The proxy asks servers that are down for it once a second. Anything but these it has to hang up on, so that the server still counts as down:
+
+| Command | Argument | Answer |
+|---|---|---|
+| `agent` | | Text: for which game, by its `game` in `network.json` |
+| `file` | `<name>` | Keeps the payload as this file: those of the game's folder in `agents`, and `BUILDS` |
+| `done` | `<version>` | That was all of them |
 
 After `follow` the agent answers `ok`, and then sends `<next> <missed> <length>\n` and that many bytes, again and again: whole lines, at once when the game writes them, or none every 5 seconds as a sign of life. `<next>` is what to ask for after a lost connection. The agent keeps lines for a minute, up to 1 MB, whether they have been fetched or not. `<missed>` counts those that were too old. The lines come from the function that writes the log (`engine::hook_log`), so no file is read, and there need not be one.
 

@@ -5,6 +5,10 @@
 #include "players.h"
 #include "transport.h"
 
+// AGENT_VERSION is from build.sh.
+#define AGENT_TEXT_(x) #x
+#define AGENT_TEXT(x) AGENT_TEXT_(x)
+
 namespace {
 
 reply handle(const request& r) {
@@ -43,6 +47,7 @@ bool start(pluto::iinterface* i) {
     engine::use_number(own_number());
     if (!offer_handover()) return i->log()->error("plulocity: could not hook client messages"), false;
     offer_players();
+    requests["version"] = [](const request&) -> reply { return {true, AGENT_TEXT(AGENT_VERSION), {}}; };
     started_at = milliseconds();
     i->schedule()->on_frame(on_frame, 0);
     std::thread(listen_for_proxy, port).detach();

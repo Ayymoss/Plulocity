@@ -6,7 +6,7 @@ name: Test and publish the image
 on:
   push:
     branches: [main]
-    paths-ignore: ['**.md', 'docs/**', 'deploy/test/**', 'deploy/demo/**', 'src/agents/**', 'tools/**']
+    paths-ignore: ['**.md', 'docs/**', 'deploy/test/**', 'deploy/demo/**', 'tools/**']
   release:
     types: [published]
   workflow_dispatch:
@@ -29,6 +29,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0  # for the agents' version
 
       - uses: actions/setup-dotnet@v5
         with:
@@ -54,6 +56,12 @@ jobs:
           username: ${{ github.repository_owner }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # The same as in agents.yml, so that both images have the same files.
+      - id: agents
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: echo "version=${TAG:-$(git log -1 --abbrev=7 --format=%h -- src/agents)}" >> "$GITHUB_OUTPUT"
+
       - id: meta
         uses: docker/metadata-action@v5
         with:
@@ -70,5 +78,6 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: AGENT_VERSION=${{ steps.agents.outputs.version }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

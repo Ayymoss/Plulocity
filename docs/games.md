@@ -10,9 +10,12 @@ Every server behind the proxy runs the **agent**, a library that the game loads.
 
 `game` in a network's `network.json` says which game it is.
 
-**With Plutainer** there is nothing else to install: it has the agents, and puts the right one in place when `PLULOCITY_SECRET` is set.
+**With Plutainer** there is nothing else to install. The proxy has the agents of all games, and hands each server its own whenever that starts. So **to get newer agents, update the proxy and restart the servers.** The proxy's log names those that still run another one.
 
-**Without it**, copy the file yourself. Every release has a zip of all agents, and `ghcr.io/ayymoss/plulocity-agents` is an image with nothing else in it. To build them: `docker build --output out src/agents`. The same source and version give the same files, so you can check ours against `SHA256SUMS`.
+- A server's first start waits for the proxy. After that it has the last agent it was given, and goes on with that if the proxy does not come within 15 seconds.
+- Your own file in the agent's place is left alone. Delete it to get the proxy's.
+
+**Without it**, copy the file yourself. They are in the folder `agents` of the proxy's image. Every release has a zip of all agents, and `ghcr.io/ayymoss/plulocity-agents` is an image with nothing else in it. To build them: `docker build --target agents --output out .`. The same source and version give the same files, so you can check ours against `SHA256SUMS`.
 
 | Game | `game` | Agent | Goes in |
 |---|---|---|---|
@@ -26,13 +29,13 @@ Every server behind the proxy runs the **agent**, a library that the game loads.
 
 `deploy/test` has a complete example for each.
 
-**After an update of the game**, the agent may say `unsupported game binary`. People can still join that server through the proxy, once it has run for 20 seconds without its agent and no other server has room. Until there is a newer agent, though:
+**After an update of the game**, the agent may say `unsupported game binary`. People can still join that server through the proxy, once it has run for 20 seconds without its agent and no other server has room. Until there is a newer agent, which comes with an update of the proxy, though:
 
 - nobody can be moved to it or away, or rescued from it
 - players' addresses are not known on it, only the proxy's
 - restarting the proxy disconnects those who are on it
 
-[`src/agents/BUILDS`](../src/agents/BUILDS) lists the builds that work. Plutainer holds back an update of Plutonium that is not among them.
+[`src/agents/BUILDS`](../src/agents/BUILDS) lists the builds that work. The proxy hands that out too, and Plutainer holds back an update of Plutonium that is not among them.
 
 ## Plutonium: World at War, Black Ops, Black Ops II, Modern Warfare 3
 

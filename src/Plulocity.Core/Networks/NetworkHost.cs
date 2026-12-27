@@ -41,6 +41,7 @@ internal static class NetworkHost
             .AddHostedService(s => s.GetRequiredService<Commands>())
             .AddHostedService(s => s.GetRequiredService<Roster>())
             .AddHostedService<Rescuer>()
+            .AddHostedService<AgentSupply>()
             .AddSingleton<NetworkLog>()
             .AddHostedService<AdminView>()
             .AddHostedService<LogServer>()

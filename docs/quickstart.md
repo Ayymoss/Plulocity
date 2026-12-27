@@ -2,7 +2,7 @@
 
 Two World at War servers behind one address, on one Linux machine, with players moving between them. Another game works the same way: see [the end](#another-game).
 
-**You need** Linux with Docker and Docker Compose, and the game's server files. The servers here use [Plutainer](https://github.com/Ayymoss/Plutainer), which brings Plulocity's part for the game servers along.
+**You need** Linux with Docker and Docker Compose, and the game's server files. The servers here use [Plutainer](https://github.com/Ayymoss/Plutainer), which gets Plulocity's part for the game servers from the proxy.
 
 ## 1. Three files
 
@@ -146,7 +146,7 @@ Each network needs a key of its own. For games that are not on Plutonium, see [b
 
 | The proxy's log says | |
 |---|---|
-| Nothing of a server | The agent did not start. `docker compose logs alpha` should have a line `Plulocity agent ...`. The secret has to be the same everywhere |
+| Nothing of a server | The agent did not start. `docker compose logs alpha` should have a line `Plulocity agent ...`, and the proxy's log `gave alpha its agent`. The secret has to be the same everywhere |
 | `takes no players, because it has the same PLULOCITY_SERVER_NUMBER` | Give each server its own number |
 | `the network is not in the game's server list` | What follows says why: no key, one that is not accepted, or no server that is up |
 | `nobody new can join, because the default server ... does not answer` | Black Ops multiplayer only. What follows says why. Normal while it starts or loads a map |

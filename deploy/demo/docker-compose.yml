@@ -12,7 +12,7 @@ x-settings: &settings
   PLUTAINER_PORT: "28960"
   PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}"
   PLUTO_SERVER_KEY: plulocity-placeholder
-  # With the secret set, Plutainer puts the agent into the game by itself.
+  # With the secret set, Plutainer gets the agent from the proxy and puts it into the game.
   PLULOCITY_AGENT_PORT: "28970"
   PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}"
 

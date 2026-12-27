@@ -19,7 +19,7 @@ For working on Plulocity itself. To write a plugin you need none of this: see [W
 | `tests/integration` | Tests with emulated players on real game servers |
 | `tests/Fuzz` | Damaged packets for what reads each game's |
 | `tests/ApiProbe` | A plugin and game script that let those tests use the plugin API |
-| `Dockerfile`, `src/agents/Dockerfile` | The two images that GitHub publishes |
+| `Dockerfile` | The two images that GitHub publishes: the proxy, and just the agents |
 | `tools` | Looking at servers and traffic; `tools/reverse` is for the game itself |
 | `scripts` | Building, testing and going live |
 
@@ -42,14 +42,14 @@ scripts/push-live           # what is committed, without dropping players
 
 **The rest** needs a Linux host with Docker, the game files, and the compilers for the agents: `docker build -t plulocity-build tools/agent-builder`. `deploy/test/make-test-stack 1` makes a test stack there; more of them make the tests faster. `HOST=user@machine` says which host it is.
 
-To build just the images: `docker build -t plulocity .` and `docker build -t plulocity-agents src/agents`.
+To build just the images: `docker build -t plulocity .` and `docker build --target agents -t plulocity-agents .`. A proxy from `scripts/build.sh` has no agents to hand out, unless they are built first: `docker build --target agents --output artifacts/agents .`
 
 ## What GitHub does
 
 | | When | What |
 |---|---|---|
-| `.github/workflows/image.yml` | A push to `main` that changes the proxy | Runs the simulated tests, then publishes `ghcr.io/ayymoss/plulocity` |
-| `.github/workflows/agents.yml` | A push to `main` that changes the agents | Publishes `ghcr.io/ayymoss/plulocity-agents`, which Plutainer copies from |
+| `.github/workflows/image.yml` | A push to `main` that changes the proxy or the agents | Runs the simulated tests, then publishes `ghcr.io/ayymoss/plulocity` |
+| `.github/workflows/agents.yml` | A push to `main` that changes the agents | Publishes `ghcr.io/ayymoss/plulocity-agents`, for whoever installs them without Plutainer |
 | `.github/workflows/game-updates.yml` | Every day | Opens an issue when a game has a build that is not in `src/agents/BUILDS`. `python scripts/check_game_updates.py` does the same by hand, without the issue |
 
 A release runs both, and gets a zip of the agents. The tests on real game servers do not run there, so run `scripts/test` before a push.
