@@ -16,7 +16,7 @@ public sealed class IW4xMultiplayer : InfinityWardGame
     public override IAnnouncement? Announcement { get; } = new IW4xNodes();
 
     public override IAdminProtocol Admin { get; } = new IW4xAdmin();
-    public override IStatusProtocol Status { get; } = new Quake3Status();
+    public override IStatusProtocol Status { get; } = new IW4xStatus();
 
     // Its servers send one more line than the older games'.
     public override byte[] ChangeMap(string level) => OutOfBand.Create($"loadingnewmap\n{level.Replace(' ', '\n')}\n0\0");
