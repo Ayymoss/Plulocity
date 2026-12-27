@@ -9,6 +9,7 @@ namespace Plulocity.Core.Configuration;
 internal sealed partial record NetworkConfig
 {
     private const int LongestName = 64;
+    public const int LongestDescription = 128;
 
     /// <summary>The network's folder. Its plugins' settings, its state and its log for admin tools are in there.</summary>
     [JsonIgnore]
@@ -23,6 +24,9 @@ internal sealed partial record NetworkConfig
 
     /// <summary>What people see. Leave out to show the names the servers have.</summary>
     public string? Name { get; init; }
+
+    /// <summary>A few words on it, which the browser of Black Ops III shows. Leave out to show what the default server says.</summary>
+    public string? Description { get; init; }
 
     /// <summary>Which game the servers run, such as <c>t4mp</c>. All of them the same.</summary>
     public required string Game { get; init; }
@@ -104,10 +108,14 @@ internal sealed partial record NetworkConfig
         if (Rescue.FirstOrDefault(n => !Servers.ContainsKey(n)) is { } unknown) return $"rescue server '{unknown}' is not in servers";
         if (Servers.Values.SelectMany(s => new[] { ("game", s.Game), ("agent", s.Agent) }).GroupBy(a => a).FirstOrDefault(g => g.Count() > 1) is { } twice)
             return $"two of its servers have {twice.Key.Item2} as '{twice.Key.Item1}'";
-        if (Name is not null && (Name.Length is 0 or > LongestName || Name.Any(c => char.IsControl(c) || c is '\\' or '"' or > 'ÿ'))) return $"'name' is 1 to {LongestName} characters, without quotes and backslashes";
+        if (!IsText(Name, LongestName)) return $"'name' is 1 to {LongestName} characters, without quotes and backslashes";
+        if (!IsText(Description, LongestDescription)) return $"'description' is 1 to {LongestDescription} characters, without quotes and backslashes";
         if (Announce && Adapter.Announcement is null && Adapter.NewRegistration() is null) return $"{Adapter.Name} is put on its server list by the default server, which has the key, so 'announce' does nothing for it";
         return null;
     }
+
+    private static bool IsText(string? text, int longest) =>
+        text is null || (text.Length > 0 && text.Length <= longest && !text.Any(c => char.IsControl(c) || c is '\\' or '"' or > 'ÿ'));
 
     /// <summary>What two networks both want, and only one can have. Null if there is nothing.</summary>
     public string? FindConflict(NetworkConfig other)

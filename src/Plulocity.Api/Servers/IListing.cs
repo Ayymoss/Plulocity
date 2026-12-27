@@ -12,4 +12,7 @@ public interface IListing
 
     /// <summary>Shown as the game mode. Null for that of the default server.</summary>
     string? Mode { get; set; }
+
+    /// <summary>A few words on the network, for the browser of Black Ops III. Null for <c>description</c> in its settings, or that of the default server.</summary>
+    string? Description { get; set; }
 }

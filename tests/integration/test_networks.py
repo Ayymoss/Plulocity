@@ -23,7 +23,7 @@ def files(proxy, P):
     wrong = {}
     bad("nodefault", "'default' has to say", {"a": s[2], "b": s[3]}); bad("typo", "there is no setting 'defualt'", defualt="a"); bad("nogame", "there is no game 't9'", game="t9"); bad("elsewhere", "default server 'x' is not", default="x")
     bad("rescuer", "rescue server 'x' is not", rescue=["x"]); bad("noserver", "it has no servers", {}); bad("Upper", "small letters"); bad("twice", "two of its servers", {"a": s[2], "b": s[2]}, default="a")
-    bad("older", "there is no setting 'listedServer'", listedServer=s[3].config); bad("bo", "by the default server, which has the key", game="t5mp", announce=True); bad("longname", "'name' is 1 to 64", name="x" * 65)
+    bad("older", "there is no setting 'listedServer'", listedServer=s[3].config); bad("bo", "by the default server, which has the key", game="t5mp", announce=True); bad("longname", "'name' is 1 to 64", name="x" * 65); bad("quoted", "'description' is 1 to 128", description='a "b"')
     wrong["noserver"] = "it has no servers"; proxy.write("networks/half/network.json", {"game": "t4mp", "listen": f"127.0.0.1:{P + 4}"}); wrong["half"] = "it has to have 'servers'"; proxy.write("networks/noserver/network.json", {"game": "t4mp", "listen": f"127.0.0.1:{P + 4}", "servers": {}}); os.makedirs(proxy.path("networks/empty")); wrong["empty"] = "there is no network.json"
     bad("twin1", "twin2 also has port", {"a": s[4]}, port=P + 5); bad("twin2", "twin1 also has port", {"a": s[5]}, port=P + 5); bad("same1", "same2 also has the server at", {"a": s[6]}, port=P + 6); bad("same2", "same1 also has the server at", {"a": s[6]}, port=P + 7)
     proxy.start(); time.sleep(.5)

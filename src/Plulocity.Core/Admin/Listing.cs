@@ -20,6 +20,7 @@ internal sealed partial class Listing(IGame game, NetworkConfig config, ServerRe
 
     public string? Map { get => status.Map; set => status.Map = Check(value); }
     public string? Mode { get => status.Mode; set => status.Mode = Check(value); }
+    public string? Description { get => status.Description; set => status.Description = Check(value, NetworkConfig.LongestDescription) ?? config.Description; }
 
     protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
         config.OnlineServer is { } online ? TellAsync(new(online.Agent, secret), stoppingToken)
@@ -79,9 +80,10 @@ internal sealed partial class Listing(IGame game, NetworkConfig config, ServerRe
         }
     }
 
-    private static string? Check(string? text) =>
-        text is null || text.Length <= MaxText && !text.Any(char.IsControl) ? text
-        : throw new ArgumentException($"listing text must be one line of at most {MaxText} characters");
+    // Queries tell it to games as \key\value, in quotes for some.
+    private static string? Check(string? text, int longest = MaxText) =>
+        text is null || text.Length <= longest && !text.Any(c => char.IsControl(c) || c is '\\' or '"') ? text
+        : throw new ArgumentException($"listing text must be one line of at most {longest} characters, without quotes and backslashes");
 
     [LoggerMessage(LogLevel.Warning, "the listing is not being updated: {Reason}")]
     private partial void LogFailed(string reason);

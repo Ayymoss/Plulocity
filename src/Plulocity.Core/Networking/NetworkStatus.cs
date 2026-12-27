@@ -18,7 +18,8 @@ internal sealed partial class NetworkStatus(IGame game, NetworkConfig config, Se
     /// <summary>What plugins have the server list show, see <see cref="Admin.Listing"/>.</summary>
     public string? Map { get => _map; set => _map = value; }
     public string? Mode { get => _mode; set => _mode = value; }
-    private volatile string? _map, _mode;
+    public string? Description { get => _description; set => _description = value; }
+    private volatile string? _map, _mode, _description = config.Description;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -27,7 +28,7 @@ internal sealed partial class NetworkStatus(IGame game, NetworkConfig config, Se
         {
             ServerStatus[] all = [.. (await Task.WhenAll(servers.All.Where(s => s.SameNumberAs is null).Select(s => PollAsync(s, stoppingToken)))).OfType<ServerStatus>()];
             var total = all.Length > 0 ? new ServerStatus(all.Sum(s => s.Slots), [.. all.SelectMany(s => s.Players)]) : FromAgents();
-            _total = total is null ? null : total with { Slots = Math.Min(total.Slots, game.ListedSlots), Players = [.. total.Players.Take(CountToList(total.Players.Count, total.Slots, game.ListedSlots))], Name = config.Name, Map = Map, Mode = Mode };
+            _total = total is null ? null : total with { Slots = Math.Min(total.Slots, game.ListedSlots), Players = [.. total.Players.Take(CountToList(total.Players.Count, total.Slots, game.ListedSlots))], Name = config.Name, Map = Map, Mode = Mode, Description = Description };
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));
     }
@@ -80,7 +81,7 @@ internal sealed partial class NetworkStatus(IGame game, NetworkConfig config, Se
     /// <summary>Puts the network's numbers and name into a server's answer to a query. Returns anything else unchanged.</summary>
     public ReadOnlyMemory<byte> Rewrite(ReadOnlyMemory<byte> packet) =>
         // A server on its own speaks for itself, unless the list would not take what it says.
-        _total is not { } total || servers.All is [{ } only] && config is { Name: null, OnlineServer: null } && only.Slots <= game.ListedSlots ? packet : game.Status.Replace(packet, total);
+        _total is not { } total || servers.All is [{ } only] && config is { Name: null, OnlineServer: null } && Description is null && only.Slots <= game.ListedSlots ? packet : game.Status.Replace(packet, total);
 
     [LoggerMessage(LogLevel.Warning, "{Server} runs, but its agent does not answer. People can play there if no other server has room, but not be moved. Its own log says why: after an update of the game, it may need a newer agent")]
     private partial void LogPlain(GameServer server);

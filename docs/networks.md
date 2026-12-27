@@ -97,6 +97,7 @@ If an idea seems to need another setting, the plugin API is probably missing som
 - **A listing is full only when the network is.** With more people on than it can show, it says one less than its maximum for as long as there is room, because games do not even try to join a full server.
 - **The name** is `name`, in everything the proxy answers. Plutonium's list shows the one its key was given instead.
 - **The map and mode** are the default server's. A plugin can show something else, such as "Lobby": see [below](#a-map-and-mode-of-your-own).
+- **The description**, which only the browser of Black Ops III shows, is `description` next to `name`: up to 128 characters. Without it, it is the default server's `live_steam_server_description`. A plugin can change it with `Network.Listing.Description`.
 
 Two networks of one game are two listings, so on Plutonium that takes two keys. How Plutonium counts servers behind an entry towards its hosting limits is still an open question to them.
 
@@ -109,7 +110,7 @@ A plugin can set what the entry shows as map and mode, with `Network.Listing.Map
 | World at War, Black Ops, Black Ops II, Modern Warfare 3, CoD4x | Any text | Any text |
 | IW4x, Black Ops III | Always the real one | Any text |
 
-**Why does my text show up in other games, but not as the map in IW4x?** When someone clicks "Join", IW4x asks the server once more what map it is on, and only goes on if that map is on the player's disk. "Lobby" is not, so it would say `Missing map file Lobby` and go back to the menu. It asks this in the same way as the browser does, so the proxy cannot tell the two apart and answer them differently. The name of the network can be anything, so put the text there: `"name": "Lobby | My Network"`.
+**Why does my text show up in other games, but not as the map in IW4x and Black Ops III?** When someone clicks "Join", IW4x asks the server once more what map it is on, and only goes on if that map is on the player's disk. "Lobby" is not, so it would say `Missing map file Lobby` and go back to the menu. Black Ops III does the same, and calls it a missing usermap. They ask this in the same way as the browser does, so the proxy cannot tell the two apart and answer them differently. The name of the network can be anything, so put the text there: `"name": "Lobby | My Network"`.
 
 - Where a game has pictures of its maps, there is none for a text of your own. Modern Warfare 3 shows it in red. Both do no harm.
 - A player who filters the browser by mode does not see an entry with a mode of your own.
