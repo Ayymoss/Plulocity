@@ -26,7 +26,7 @@ internal sealed class Fuzzer(IGame game, Random random)
 {
     private static readonly string[] Commands = ["getchallenge", "getinfo", "getstatus", "connect", "rcon", "stats", "v", "dwcr", "cfl", "ihear", "mrate", "updatecmd", "HostMigrationPacket", "infoResponse\n", "statusResponse\n", "connectResponse", "loadingnewmap", "", "\u0002", "\u0003"];
     private static readonly byte[] Session = [1, 2, 3, 4, 5, 6, 7, 8];
-    private static readonly AdminNetwork Network = new("Name", "map", "mode", 64, "games.log", [new(0, "123", "Player", 5, 50, new IPEndPoint(IPAddress.Loopback, 28960), 77)]);
+    private static readonly AdminNetwork Network = new("Name", "map", "mode", 64, [new(0, "123", "Player", 5, 50, new IPEndPoint(IPAddress.Loopback, 28960), 77)]);
     private static readonly ServerStatus Status = new(64, ["5 50 \"Player\""]);
 
     private IProgress _progress = game.FollowProgress();
