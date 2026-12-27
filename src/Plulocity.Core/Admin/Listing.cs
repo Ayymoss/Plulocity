@@ -20,6 +20,14 @@ internal sealed partial class Listing(IGame game, NetworkConfig config, ServerRe
 
     public string? Map { get => status.Map; set => status.Map = Check(value); }
     public string? Mode { get => status.Mode; set => status.Mode = Check(value); }
+    public int? Round
+    {
+        get => _round is >= 0 and var round ? round : null;
+        set => _round = value is null or >= 0 ? value ?? None : throw new ArgumentOutOfRangeException(nameof(value), "a round is 0 or more");
+    }
+    private const int None = -1;
+    private volatile int _round = None;
+
     public string? Description { get => status.Description; set => status.Description = Check(value, NetworkConfig.LongestDescription) ?? config.Description; }
 
     protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
@@ -33,7 +41,7 @@ internal sealed partial class Listing(IGame game, NetworkConfig config, ServerRe
         {
             var slots = servers.All.Where(s => s.TakesPlayers).Sum(s => s.Slots);
             Player[] players = [.. roster.Players.Where(p => !p.IsEmulated).DistinctBy(p => p.Id)];
-            return new(config.Listen, Map ?? servers.Default.Map, Mode ?? servers.Default.Mode, servers.Default.Mode, Map is null ? servers.Default.More : "", servers.Default.Platform, Math.Min(slots, game.ListedSlots),
+            return new(config.Listen, Map ?? servers.Default.Map, Mode ?? servers.Default.Mode, servers.Default.Mode, Round, Map is null ? servers.Default.More : "", servers.Default.Platform, Math.Min(slots, game.ListedSlots),
                 [.. players.Take(NetworkStatus.CountToList(players.Length, slots, game.ListedSlots)).Select(p => new ListedPlayer(p.Id, p.Ping, p.Name))], answers.Find);
         }
     }

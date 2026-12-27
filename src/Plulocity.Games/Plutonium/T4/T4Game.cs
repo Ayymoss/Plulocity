@@ -40,8 +40,8 @@ public abstract class T4Game : IGame
     private static long? ReadId(ReadOnlySpan<byte> data, int at) =>
         data.Length >= at + 2 ? BinaryPrimitives.ReadInt16LittleEndian(data[at..]) : null;
 
-    // Whether it is played in rounds, and with aim assist, for the browser.
-    public IRegistration NewRegistration() => new PlutoniumRegistration(e => $"\\rounds\\{(e.PlayedMode == "zom" ? 1 : 0)}\\aimassist\\1", takesAnyMode: ShowsAnyMode);
+    // The round, which is 0 where there are none, and that there is aim assist, for the browser.
+    public IRegistration NewRegistration() => new PlutoniumRegistration(e => $"\\rounds\\{e.Round ?? (e.PlayedMode == "zom" ? 1 : 0)}\\aimassist\\1", takesAnyMode: ShowsAnyMode);
     private protected abstract bool ShowsAnyMode { get; }
 
     public IProgress FollowProgress() => new T4Progress();

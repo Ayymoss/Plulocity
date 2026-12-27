@@ -46,7 +46,7 @@ public abstract class T6Game : IGame
         data.Length >= at + 2 ? BinaryPrimitives.ReadInt16LittleEndian(data[at..]) : null;
 
     // The browser shows zombies maps by where on them people start, which is the last thing the server says of its level.
-    public IRegistration NewRegistration() => new PlutoniumRegistration(e => "\\rounds\\0\\aimassist\\1\\dof\\0" + (e.More.Split(' ')[^1] is { Length: > 0 } place ? $"\\loc\\{place}" : ""));
+    public IRegistration NewRegistration() => new PlutoniumRegistration(e => $"\\rounds\\{e.Round ?? 0}\\aimassist\\1\\dof\\0" + (e.More.Split(' ')[^1] is { Length: > 0 } place ? $"\\loc\\{place}" : ""));
 
     public IProgress FollowProgress() => new T5Progress();
 

@@ -22,6 +22,7 @@ public sealed record RegistrationResult(string? Problem, TimeSpan Again);
 /// <param name="Listen">Where players join.</param>
 /// <param name="Mode">What to show as the game mode, which can be a plugin's text.</param>
 /// <param name="PlayedMode">The one the default server plays.</param>
+/// <param name="Round">The round to show, if a plugin says so.</param>
 /// <param name="More">What else the default server says about its level, if the game has more to it than map and mode.</param>
 /// <param name="Platform">Which version of the platform the default server runs, such as 5417 for Plutonium. Null if it does not say.</param>
 /// <param name="Slots">Those of all servers together, or as many as the list takes.</param>
@@ -30,6 +31,6 @@ public sealed record RegistrationResult(string? Problem, TimeSpan Again);
 /// What the default server answered one of the game's <see cref="IStatusProtocol.PublicQueries"/>, with the network's
 /// numbers in it: the part before the asker's own text, and the part after. Null if there is no answer.
 /// </param>
-public sealed record ListEntry(IPEndPoint Listen, string Map, string Mode, string PlayedMode, string More, string? Platform, int Slots, IReadOnlyList<ListedPlayer> Players, Func<string, (byte[] Before, byte[]? After)?> Answer);
+public sealed record ListEntry(IPEndPoint Listen, string Map, string Mode, string PlayedMode, int? Round, string More, string? Platform, int Slots, IReadOnlyList<ListedPlayer> Players, Func<string, (byte[] Before, byte[]? After)?> Answer);
 
 public sealed record ListedPlayer(string Id, int Ping, string Name);
