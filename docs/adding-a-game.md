@@ -50,9 +50,12 @@ It listens on a TCP port, for one request per connection:
 | `address` | `<id>,<address>:<port>` | Where a player really connects from |
 | `register` | `<name>` | From now on, report this console command |
 | `script` | `<id or ->,<channel>` | Leaves the payload for a script to collect |
-| `log` | `<position, or -1 for the end>` | Payload: the game log from there. Text: the new position |
+| `follow` | `<start stamp>:<line>`, or `-` for now | The game log, pushed as it is written. The connection stays open, see below |
+| `log` | `<position, or -1 for the end>` | For agents that cannot `follow` yet. Payload: the game log's file from there. Text: the new position |
 | `listing` | `<slots>` | Only for a server that clients greet: what to put in the server list. Payload: map, mode, then `<player id> <ping> <name>` lines |
 | `session` | | The same. Payload: passed to `IEnvelope.FromClient` |
 | `status` | | For people |
+
+After `follow` the agent answers `ok`, and then sends `<next> <missed> <length>\n` and that many bytes, again and again: whole lines, at once when the game writes them, or none every 5 seconds as a sign of life. `<next>` is what to ask for after a lost connection. The agent keeps lines for a minute, up to 1 MB, whether they have been fetched or not. `<missed>` counts those that were too old. The lines come from the function that writes the log (`engine::hook_log`), so there need not be a file.
 
 Moving a player goes: `export` from the old server, `import` on the new one, `ChangeMap` to the client, `release` on the old. If `import` fails, the player has noticed nothing.

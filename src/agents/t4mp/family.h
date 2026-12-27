@@ -2,6 +2,7 @@
 // engine: the same functions and layouts at other addresses. Each has an engine.h that
 // defines the addresses and offsets, then includes this.
 #pragma once
+#include <cstdarg>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -241,5 +242,23 @@ inline bool hook_chat(void(__cdecl* listener)(const char*, const std::int32_t*, 
     for (const auto call : address::say_calls) all &= redirect_call(call, address::say, reinterpret_cast<const void*>(&say_hook));
     return all;
 }
+
+// G_LogPrintf(format, ...). Everything the game and its scripts log goes through it, also if there is no file.
+inline void (*log_listener)(const char* text);
+inline void(__cdecl* log_before)(const char* format, ...);
+inline void __cdecl log_hook(const char* format, ...) {
+    char text[0x400];  // the engine's own limit
+    va_list arguments;
+    va_start(arguments, format);
+    std::vsnprintf(text, sizeof text, format, arguments);
+    va_end(arguments);
+    log_listener(text);
+    log_before("%s", text);
+}
+inline bool hook_log(void (*listener)(const char*)) {
+    log_listener = listener;
+    return (log_before = reinterpret_cast<decltype(log_before)>(replace_function(address::log_print, reinterpret_cast<const void*>(&log_hook), address::log_print_start, sizeof address::log_print_start)));
+}
+inline int log_time() { return at<std::int32_t>(address::level_time); }
 
 }  // namespace engine

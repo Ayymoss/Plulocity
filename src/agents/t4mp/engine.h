@@ -42,6 +42,9 @@ constexpr std::uint32_t status_address_calls[] = {0x574478, 0x5747BE};
 constexpr std::uint32_t execute_message = 0x579170, execute_message_call = 0x57ECD8;
 // G_Say and its calls for "say" and "say_team".
 constexpr std::uint32_t say = 0x4F0310, say_calls[] = {0x4F15B0, 0x4F0514};
+// G_LogPrintf, how it starts (sub esp), and what it reads the time from.
+constexpr std::uint32_t log_print = 0x4FFAB0, level_time = 0x21F13B4, log_in_seconds = 0x205A310;
+constexpr std::uint8_t log_print_start[] = {0x81, 0xEC, 0x08, 0x08, 0, 0};
 }  // namespace address
 
 }  // namespace engine
@@ -56,6 +59,9 @@ constexpr std::uint32_t carried_magic = 0x34433454;  // "T4C4"
 inline void execute_client_message(void* message, std::uint8_t* c) {
     call_eax_stack(address::execute_message, reinterpret_cast<std::uint32_t>(message), reinterpret_cast<std::uint32_t>(c));
 }
+// g_logTimeStampInSeconds
+inline bool log_has_real_time() { return at<dvar*>(address::log_in_seconds) && at<dvar*>(address::log_in_seconds)->current.enabled; }
+
 extern "C" __attribute__((naked, used)) inline void message_hook() {
     asm volatile("pushl 4(%%esp)\n\tpushl %%eax\n\tcall *%0\n\taddl $8, %%esp\n\tret" : : "m"(message_target));
 }

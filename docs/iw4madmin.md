@@ -86,7 +86,7 @@ Bans have been tried with a real player on Modern Warfare 3, CoD4x, IW4x and Bla
 A view passes for one ordinary server, but tells more to a tool that asks. Its `status` ends with a line `plulocity: 1`, the version. Then `plulocity` is an RCON command. It answers with one JSON object per line, first the network with how many servers it has, then each server. No line is split over packets:
 
 ```json
-{"plulocity":1,"name":"NukeJacked","game":"t6mp","port":28958,"servers":1,"can":["move","say","id","where","log"]}
+{"plulocity":1,"name":"NukeJacked","game":"t6mp","port":28958,"servers":1,"can":["move","say","id","where","log","follow"]}
 {"server":"hub","map":"mp_nuketown_2020","mode":"tdm","slots":18,"online":true,"open":true,"default":true,"game":"172.16.249.11:28960","proxy":"172.16.249.1","players":[0,3],"ids":["735575","1004"]}
 {"moves":[{"id":"735575","from":"nuke1","to":"hub","seconds":2,"rescued":false}]}
 ```
@@ -103,24 +103,38 @@ Moves and messages answer `{"ok":true}`, or `{"ok":false,"reason":"bravo: server
 
 ### Each server's log
 
-A tool that watches the servers themselves can get their logs from the proxy too, and needs no access to their files. The agents send them. They are on the view's address and port, but over TCP, as HTTP:
+A tool that watches the servers themselves can get their logs from the proxy too, and needs no access to their files. The proxy pushes every line as the game writes it. IW4MAdmin has it within milliseconds. This is on the view's address and port, but over TCP, as one HTTP answer that does not end:
 
 ```
 GET /log/<the server's name in base64>/<key>
+Accept: application/x-ndjson
 Authorization: Basic <base64 of any user name, a colon and the view's password>
 ```
 
-The key is `next` to begin at the end of the log, and then the `next_key` of the last answer:
+Each line of the answer is one message:
 
 ```json
-{"success":true,"length":30,"data":"  0:15 J;735575;0;Ayymoss\r\n","next_key":"4711"}
+{"type":"log","next_key":"384884652:1402","missed":0,"data":"  0:15 J;735575;0;Ayymoss\n"}
 ```
 
-- It is the server's own log, whole lines at a time, with that server's slots and everything its scripts write. That is not the network's log in `admin/`.
-- `success` is false while the server is down or not in the network. Go on asking with the `next_key` it gives.
-- `can` of the network has `log` if they are to be had.
-- The game has to write its log at once, with `g_logSync` at 1 or more. At 0, its default in some games, lines come late or only when the match ends. IW4MAdmin sets it on servers it learns of from the network.
+- The key is `next` to begin with the next line of the log. After a lost connection, ask with the last `next_key`, and nothing is lost or repeated.
+- Lines are kept for a minute. `missed` says how many were too old when you came back.
+- An empty line comes every 5 seconds if there is nothing else. Without one for 15 seconds, connect again.
+- The answer goes on while the server is down or not in the network, and through its restarts.
+- Skip messages of a `type` that you do not know.
+- It is the server's own log, with that server's slots and everything its scripts write. That is not the network's log in `admin/`.
+- `can` of the network has `follow` if this is to be had.
 - Logs hold what people write. Keep the address private, as you would for RCON: the password is sent as it is.
+
+To watch a log by hand:
+
+```bash
+curl -N -u ":$PASSWORD" -H "Accept: application/x-ndjson" "http://172.16.0.1:28952/log/$(printf alpha | base64)/next"
+```
+
+Without that `Accept`, the same address answers at once with what there is, as IW4MAdmin's own log servers do. Go on asking with the `next_key` of the last answer.
+
+So far, World at War's agents take the lines from the game itself. The others still read the log's file, up to 4 times a second, so there the game has to write it at once: `g_logSync` at 1 or more. IW4MAdmin sets that on servers it learns of from the network.
 
 ## Example
 

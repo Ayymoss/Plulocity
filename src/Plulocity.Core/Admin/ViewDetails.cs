@@ -87,7 +87,7 @@ internal sealed partial class ViewDetails(NetworkConfig config, ServerRegistry s
     {
         var all = servers.All;
         yield return JsonSerializer.Serialize(new(Version, config.PublicName, config.Adapter.Id,
-            config.Listen.Address.Equals(IPAddress.Any) ? null : config.Listen.Address.ToString(), config.Listen.Port, all.Count, ["move", "say", "id", "where", .. OffersLogs ? ["log"] : Array.Empty<string>()]), Lines.Default.NetworkLine);
+            config.Listen.Address.Equals(IPAddress.Any) ? null : config.Listen.Address.ToString(), config.Listen.Port, all.Count, ["move", "say", "id", "where", .. OffersLogs ? ["log", "follow"] : Array.Empty<string>()]), Lines.Default.NetworkLine);
         foreach (var server in all)
         {
             KeyValuePair<int, Player>[] on = [.. bySlot.Where(p => p.Value.Server == server).OrderBy(p => p.Key)];

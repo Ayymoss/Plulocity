@@ -31,6 +31,11 @@ internal sealed class AgentClient(IPEndPoint address, string secret)
     // no system: a container that has stopped, or a machine that is off. Waiting to be told takes 3 seconds or more.
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(1);
 
+    public IPEndPoint Address => address;
+
+    /// <summary>What a request starts with. After it comes the payload.</summary>
+    public byte[] Request(string command, string arg, int length = 0) => Encoding.ASCII.GetBytes($"{secret} {command} {arg} {length}\n");
+
     public async Task<AgentReply> SendAsync(string command, CancellationToken ct, string arg = "-", ReadOnlyMemory<byte> payload = default, TimeSpan? timeout = null)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -46,7 +51,7 @@ internal sealed class AgentClient(IPEndPoint address, string secret)
             }
             connected = true;
             await using var stream = tcp.GetStream();
-            await stream.WriteAsync(Encoding.ASCII.GetBytes($"{secret} {command} {arg} {payload.Length}\n"), limit.Token);
+            await stream.WriteAsync(Request(command, arg, payload.Length), limit.Token);
             await stream.WriteAsync(payload, limit.Token);
 
             // The agent closes the connection after replying.

@@ -48,6 +48,33 @@ inline std::uintptr_t stepping_stone(std::uintptr_t near_to, const void* target)
 inline std::uintptr_t stepping_stone(std::uintptr_t, const void* target) { return reinterpret_cast<std::uintptr_t>(target); }
 #endif
 
+#ifndef _WIN64
+// Has a function go to another one, which can still call it through what this returns. Its first instructions have to be
+// the expected ones, five bytes or more, and must not depend on where they are. Null if that is not so.
+inline void* replace_function(std::uintptr_t function, const void* replacement, const std::uint8_t* first, std::size_t size) {
+    constexpr std::size_t jump_size = 5;
+    if (size < jump_size || std::memcmp(reinterpret_cast<const void*>(function), first, size)) return nullptr;
+#ifdef _WIN32
+    auto* const original = static_cast<std::uint8_t*>(VirtualAlloc(nullptr, 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+    if (!original) return nullptr;
+#else
+    void* const page = mmap(nullptr, 0x1000, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (page == MAP_FAILED) return nullptr;
+    auto* const original = static_cast<std::uint8_t*>(page);
+#endif
+    const auto jump = [](std::uint8_t* out, std::uintptr_t at, std::uintptr_t to) {
+        const auto distance = static_cast<std::uint32_t>(to - (at + jump_size));
+        out[0] = 0xE9;
+        std::memcpy(out + 1, &distance, sizeof distance);
+    };
+    std::memcpy(original, first, size);
+    jump(original + size, reinterpret_cast<std::uintptr_t>(original) + size, function + size);
+    std::uint8_t there[jump_size];
+    jump(there, function, reinterpret_cast<std::uintptr_t>(replacement));
+    return write_code(function, there, sizeof there) ? original : nullptr;
+}
+#endif
+
 // Points an existing call or jump instruction somewhere else, if it is the one expected.
 inline bool redirect_call(std::uintptr_t call, std::uintptr_t expected, const void* replacement) {
     const auto operand = call + 1;

@@ -15,6 +15,7 @@ constexpr char separator = '\\';
 constexpr int no_signal = 0;
 #else
 #include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <sys/mman.h>
 #include <sys/select.h>
 #include <sys/socket.h>

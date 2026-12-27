@@ -40,7 +40,7 @@ class Server:
     """A game server with its agent. Without `queries`, as a game that does not say who is on."""
     def __init__(self, port, number, slots=4, map="mp_castle", mode="dm"):
         self.port, self.agent, self.number, self.slots, self.map, self.mode = port, port + 1, number, slots, map, mode
-        self.stamp = int(time.time() * 1000); self.players, self.typed, self.told, self.asked, self.reported, self.up = {}, [], [], [], None, False; self.first, self.addressed = {}, {}; self.bots = 0; self.log = b"  0:01 J;1;0;Before\n"; self.start()
+        self.stamp = int(time.time() * 1000); self.players, self.typed, self.told, self.asked, self.reported, self.up = {}, [], [], [], None, False; self.first, self.addressed = {}, {}; self.bots = 0; self.follows, self.kept, self.cuts = True, 0, 0; self.log = b"  0:01 J;1;0;Before\n"; self.start()
 
     @property
     def config(self): return {"game": f"127.0.0.1:{self.port}", "agent": f"127.0.0.1:{self.agent}"}
@@ -89,10 +89,24 @@ class Server:
                     while b"\n" not in data: data += more(s)
                     head, _, body = data.partition(b"\n"); _, command, arg, size = head.decode().split(" ")
                     while len(body) < int(size): body += more(s)
+                    if command == "follow": threading.Thread(target=self.follow, args=(s.dup(), arg), daemon=True).start(); continue
                     try: text, payload = self.answer(command, arg, body); ok = "ok"
                     except LookupError as e: ok, text, payload = "err", str(e.args[0]), b""
                     s.sendall(f"{ok} {len(payload)} {text}\n".encode() + payload)
             except OSError: pass
+
+    def follow(self, s, arg):
+        """Sends the log as it grows. For the test it counts bytes, not lines, and keeps what is after self.kept."""
+        if not self.follows: s.sendall(b"err 0 unknown command\n"); s.close(); return
+        self.asked.append(f"follow {arg}"); at = len(self.log) if ":" not in arg else int(arg.split(":")[1]) if arg.startswith(f"{self.stamp}:") else 0; first = True; cut = self.cuts
+        try:
+            s.sendall(b"ok 0 log\n")
+            while self.up and self.cuts == cut:
+                missed = max(0, self.kept - at); at = max(at, self.kept); new = self.log[at:]; at += len(new)
+                if new or missed or first: s.sendall(f"{self.stamp}:{at} {missed} {len(new)}\n".encode() + new)
+                first = False; time.sleep(.02)
+        except OSError: pass
+        s.close()
 
     def answer(self, command, arg, body):
         self.asked.append(command); number = lambda: int(arg) if int(arg) in self.players else (_ for _ in ()).throw(LookupError("no such client"))

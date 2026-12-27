@@ -44,6 +44,9 @@ constexpr std::uint32_t status_address_calls[] = {0x62C8F8};
 constexpr std::uint32_t execute_message = 0x630F70, execute_message_call = 0x6357AA;
 // G_Say and its call for "say". There is no team chat.
 constexpr std::uint32_t say = 0x4F4CD0, say_calls[] = {0x4F4EBA};
+// G_LogPrintf, how it starts (sub esp), and what it reads the time from.
+constexpr std::uint32_t log_print = 0x67D3D0, level_time = 0x18F6DC8;
+constexpr std::uint8_t log_print_start[] = {0x81, 0xEC, 0, 0x08, 0, 0};
 }  // namespace address
 
 }  // namespace engine
@@ -59,6 +62,8 @@ inline void execute_client_message(void* message, std::uint8_t* c) {
     std::uint32_t eax = reinterpret_cast<std::uint32_t>(message), ecx = reinterpret_cast<std::uint32_t>(c), edx = address::execute_message;
     asm volatile("call *%%edx" : "+a"(eax), "+c"(ecx), "+d"(edx) : : "ebx", "esi", "edi", T4_CLOBBERS);
 }
+inline bool log_has_real_time() { return false; }  // not in this one
+
 extern "C" __attribute__((naked, used)) inline void message_hook() {
     asm volatile("pushl %%ecx\n\tpushl %%eax\n\tcall *%0\n\taddl $8, %%esp\n\tret" : : "m"(message_target));
 }

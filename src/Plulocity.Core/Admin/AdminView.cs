@@ -119,19 +119,9 @@ internal sealed partial class AdminView(
     /// <summary>Copies one server's log lines into the shared log, with network slots.</summary>
     private async Task FollowLogAsync(GameServer server, CancellationToken ct)
     {
-        var (position, stamp, rest) = ("-1", server.StartStamp, "");
-        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(250));
-        while (await timer.WaitForNextTickAsync(ct))
-        {
-            // A restarted server begins a new log position.
-            if (stamp != server.StartStamp) (position, stamp, rest) = ("-1", server.StartStamp, "");
-            if (server.Health.IsDown || await server.Agent.SendAsync("log", ct, position) is not AgentOk read) continue;
-            position = read.Text;
-            var lines = (rest + Encoding.Latin1.GetString(read.Payload)).Split('\n');
-            rest = lines[^1];
-            foreach (var line in lines.SkipLast(1))
+        await foreach (var part in GameLog.FollowAsync(server, GameLog.FromNow, ct))
+            foreach (var line in Encoding.Latin1.GetString(part.Text).Split('\n', StringSplitOptions.RemoveEmptyEntries))
                 if (game.Admin.Translate(line.TrimEnd('\r'), SlotOf) is { } translated) WriteLog(translated);
-        }
     }
 
     private void WriteLog(string text)

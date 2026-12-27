@@ -61,12 +61,13 @@ bool read_exact(socket_t s, char* out, int length) {
     return true;
 }
 
-void send_all(socket_t s, const char* data, int length) {
+bool send_all(socket_t s, const char* data, int length) {
     while (length > 0) {
         const int n = send(s, data, length, no_signal);
-        if (n <= 0) return;
+        if (n <= 0) return false;
         data += n; length -= n;
     }
+    return true;
 }
 
 // Senders keep their side open until they have the reply, so a closed one has left.
@@ -79,7 +80,28 @@ bool abandoned(socket_t s) {
     return select(static_cast<int>(s) + 1, &readable, nullptr, nullptr, &none) == 1 && recv(s, &byte, 1, MSG_PEEK) <= 0;
 }
 
-void serve(socket_t s, const std::string& from) {
+// ---- connections that stay open ----
+
+void (*follow_log)(socket_t s, const std::string& from);  // set by those who can
+std::atomic<int> followers;
+
+// Has a thread of its own, as it neither ends nor needs the game's.
+bool start_following(socket_t s, const std::string& from) {
+    constexpr int most = 16;
+    if (!follow_log || followers >= most) return false;
+    ++followers;
+    const int yes = 1;
+    setsockopt(s, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char*>(&yes), sizeof yes);
+    std::thread([s, from] {
+        follow_log(s, from);
+        close_socket(s);
+        --followers;
+    }).detach();
+    return true;
+}
+
+// Returns true if the connection stays open.
+bool serve(socket_t s, const std::string& from) {
     // Both ways: this thread serves everyone, and a peer that has gone would hold it forever.
     limit_waiting(s, 2);
     std::string line;
@@ -87,17 +109,19 @@ void serve(socket_t s, const std::string& from) {
 
     char key[129] = {}, command[33] = {}, arg[65] = {};
     unsigned length = 0;
-    if (std::sscanf(line.c_str(), "%128s %32s %64s %u", key, command, arg, &length) != 4 || secret != key || length > max_payload) return;
+    if (std::sscanf(line.c_str(), "%128s %32s %64s %u", key, command, arg, &length) != 4 || secret != key || length > max_payload) return false;
 
     request r{command, arg, std::vector<std::uint8_t>(length), from};
-    if (length && !read_exact(s, reinterpret_cast<char*>(r.payload.data()), static_cast<int>(length))) return;
+    if (length && !read_exact(s, reinterpret_cast<char*>(r.payload.data()), static_cast<int>(length))) return false;
+    if (r.command == "follow" && start_following(s, r.arg)) return true;
     // After a freeze there is a queue of requests whose senders gave up. Acting on those
     // late does harm, and answering them keeps live ones waiting.
-    if (abandoned(s)) return;
+    if (abandoned(s)) return false;
     const auto out = run_on_main_thread(r);
     const auto head = std::string(out.ok ? "ok " : "err ") + std::to_string(out.payload.size()) + " " + out.text + "\n";
     send_all(s, head.data(), static_cast<int>(head.size()));
     send_all(s, reinterpret_cast<const char*>(out.payload.data()), static_cast<int>(out.payload.size()));
+    return false;
 }
 
 void listen_for_proxy(int port) {
@@ -117,8 +141,7 @@ void listen_for_proxy(int port) {
         const socket_t s = accept(listener, reinterpret_cast<sockaddr*>(&peer), &size);
         if (s == no_socket) { std::this_thread::sleep_for(std::chrono::milliseconds(100)); continue; }
         const auto* const ip = reinterpret_cast<const std::uint8_t*>(&peer.sin_addr);
-        serve(s, std::to_string(ip[0]) + "." + std::to_string(ip[1]) + "." + std::to_string(ip[2]) + "." + std::to_string(ip[3]));
-        close_socket(s);
+        if (!serve(s, std::to_string(ip[0]) + "." + std::to_string(ip[1]) + "." + std::to_string(ip[2]) + "." + std::to_string(ip[3]))) close_socket(s);
     }
 }
 
