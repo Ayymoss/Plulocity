@@ -137,8 +137,11 @@ inline void drop_client(std::uint8_t* c, const char* reason) { call<void>(where:
 inline void userinfo_changed(std::uint8_t* c) { call<void>(where::userinfo_changed, c); }
 inline void send_map_state(std::uint8_t* c) { call<void>(where::map_state, c); }
 // 1: may not be left out, as other commands are for someone who is still loading.
-// U is what the game itself says chat with, V that of a team. An empty line shows nothing, so nothing is sent.
-inline void print(std::uint8_t* c, const std::string& text) { if (!text.empty()) call<void>(where::send_command, c, 1, "%s", ("U \"\x15" + text + "\"").c_str()); }
+// U is what the game itself says chat with, V that of a team. The client does nothing for h, but has the text then, which
+// is what an empty line is for.
+inline void print(std::uint8_t* c, const std::string& text) {
+    call<void>(where::send_command, c, 1, "%s", (text.empty() ? std::string("h \"\"") : "U \"\x15" + text + "\"").c_str());
+}
 
 // The only place SV_ExecuteClientMessage is called from. IW4x has its own function called
 // there, so whatever is found is what gets called.
