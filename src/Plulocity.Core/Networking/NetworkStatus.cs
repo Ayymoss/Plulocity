@@ -42,7 +42,16 @@ internal sealed partial class NetworkStatus(IGame game, NetworkConfig config, Se
     {
         var (answered, status) = await AskAsync(server, ct);
         if (server.HeardFromGame(answered, status)) LogPlain(server);
-        return status;
+        return status is null ? null : status with { Players = WithoutBots(status.Players, server) };
+    }
+
+    // Some games count bots as players, and do not say which they are. The agent knows how many of them are people.
+    private static IReadOnlyList<string> WithoutBots(IReadOnlyList<string> players, GameServer server)
+    {
+        if (server is not { IsOnline: true, Bots: > 0 }) return players;
+        var people = server.Players;
+        return people.Count >= players.Count ? players
+            : [.. players.OrderByDescending(line => people.Any(p => line.Contains($"\"{p.Name}\"", StringComparison.Ordinal))).Take(people.Count)];
     }
 
     private async Task<(bool Answered, ServerStatus? Status)> AskAsync(GameServer server, CancellationToken ct)

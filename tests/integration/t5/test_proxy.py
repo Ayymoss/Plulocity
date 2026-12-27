@@ -39,6 +39,8 @@ class OnlineServer:
     def greet(self):
         while True:
             data, self.last = self.sock.recvfrom(4096); self.got.append(data)
+            if data[:5] == OOB + b"\6": self.sock.sendto(OOB + b"\7" + data[5:] + b"1 9 500 5 4 3 50 [TAG]Person0\n2 1 90 1 1 1 0 bot1\n", self.last); continue
+            if data[:4] == OOB and data[4] in (4, 8): self.sock.sendto(OOB + bytes([data[4] + 1]) + data[5:] + b"\\com_maxclients\\7\\sv_maxclients\\7", self.last); continue
             if data[:5] == OOB + b"\2": self.sock.sendto(OOB + b"\3" + data[5:] + b"\\protocol\\4738\\sv_maxclients\\7\\hw\\2\0", self.last); continue
             if data[:4] == OOB: self.sock.sendto(OOB + b"infoResponse\nhostname\\Test\\mapname\\mp_nuked\\clients\\0\\com_maxclients\\18\\pure\\0", self.last); continue
             if data[0] not in (1, 3, 13): continue
@@ -153,6 +155,10 @@ def listing(online):
     check(t.ZOMBIES or slots == SLOTS and len(names) == len(set(names)) == sum(CROWD), f"{sum(CROWD)} people are listed on {SLOTS} slots ({len(names)} of {slots})"); check(b"\\clients\\%d\\com_maxclients\\%d\\" % (sum(CROWD), SLOTS) in query(), "a query gets the same numbers")
     if not t.ZOMBIES:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s: s.settimeout(1); s.sendto(OOB + b"\2" + SESSION, PROXY); r = s.recv(900)
+        def browser(kind):
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s: s.settimeout(1); s.sendto(OOB + bytes([kind]) + SESSION, PROXY); a = s.recv(9000); return a[13:] if a[:13] == OOB + bytes([kind + 1]) + SESSION else b""
+        check(browser(4) == browser(8) == b"\\com_maxclients\\%d\\sv_maxclients\\%d" % (SLOTS, SLOTS), "so are its server info and quick match")
+        board = browser(6).decode().splitlines(); check(board[0] == "1 9 500 5 4 3 50 [TAG]Person0" and len(board) == sum(CROWD) and sorted(l.split(" ", 7)[7] for l in board[1:]) == sorted(names)[1:], f"its scoreboard has everyone on the network once, and no bots ({len(board)})")
         check(r == OOB + b"\3" + SESSION + b"\\protocol\\4738\\sv_maxclients\\%d\\hw\\2\0" % SLOTS, "the game's own browser is told the same number of slots")
     for p in crowd[3:]: gone(p)
     del crowd[3:]; run(12); slots, lines = online.listing or (SLOTS, []); check(t.ZOMBIES or slots == SLOTS and sorted(l.split(" ", 2)[2] for l in lines) == ["Person0", "Person1", "Person2"], f"after most leave, only those still on ({len(lines)})"); check(b"\\clients\\3\\" in query(), "and so does a query")

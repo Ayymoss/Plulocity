@@ -84,6 +84,10 @@ def listing(proxy, P):
     proxy.network("big", P + 3, {"one": s[0], "two": s[1]}, default="two", name="The Big One"); proxy.network("lone", P + 4, {"it": lone}); proxy.network("same", P + 5, dict(zip("abc", same)), default="a"); proxy.start(); time.sleep(1.5)
     info, who = query(P + 3); check(info["sv_hostname"] == "The Big One" and info["sv_maxclients"] == "64" and not who and info["mapname"] == "mp_makin", f"name, slots up to the most, and the default server's map: {info}")
     info, _ = query(P + 4); check(info["sv_hostname"] == "Server 1" and info["sv_maxclients"] == "30" and info["mapname"] == "mp_castle", "a server on its own speaks for itself")
+    s[0].bots = 9; few = [Player(f"R{i}", 90 + i, s[i % 2], P + 3) for i in range(3)]
+    check(until(lambda: sorted(re.findall('"(.*?)"', "".join(query(P + 3)[1]))) == ["R0", "R1", "R2"], 6) and query(P + 3, "getinfo")[0]["clients"] == "3", f"three people and nine bots: only the people are told of {query(P + 3)[1]}")
+    for p in few: p.leave(); [x.players.pop(p.number, None) for x in s]
+    s[0].bots = 0
     everyone = [Player(f"P{i}", 100 + i, s[i % 2], P + 3) for i in range(72)]
     check(until(lambda: len(query(P + 3)[1]) == 63, 6), f"72 on 80 slots: {len(query(P + 3)[1])} shown, so that people can still join")
     everyone += [Player(f"P{i}", 100 + i, s[i % 2], P + 3) for i in range(72, 80)]; check(until(lambda: len(query(P + 3)[1]) == 64, 6), "80 on: full")

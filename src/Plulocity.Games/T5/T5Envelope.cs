@@ -18,10 +18,9 @@ internal sealed class T5Envelope : IEnvelope
     private const byte Version = 2;
     private const int Header = 16, KeySize = 8;
 
-    // What the game's own server browser asks, followed by the session id it looked up. Only the server with that session
-    // answers, and the browser hides those that do not.
-    private const byte BrowserProbe = 2;
-    private const int BrowserProbeSize = 1 + KeySize;
+    // What the game's own server browser asks, followed by the session id it looked up: for the list, for "Server info",
+    // for its scoreboard, and to find a quick match. Only the server with that session answers.
+    private const int BrowserQuerySize = 1 + KeySize;
     private enum Kind : byte { Init = 1, InitReply = 2, Echo = 3, EchoReply = 4, Error = 5, Data = 6, Probe = 13 }
 
     private ulong _key;
@@ -86,7 +85,7 @@ internal sealed class T5Envelope : IEnvelope
         }
     }
 
-    private static bool IsQuery(ReadOnlySpan<byte> query) => query is [BrowserProbe, ..] ? query.Length == BrowserProbeSize
+    private static bool IsQuery(ReadOnlySpan<byte> query) => query is [2 or 4 or 6 or 8, ..] ? query.Length == BrowserQuerySize
         : OutOfBand.TryReadCommand(query, out var name, out _) && (OutOfBand.Same(name, "getinfo"u8) || OutOfBand.Same(name, "getstatus"u8) || OutOfBand.Same(name, "ping"u8));
 
     private Opened Unwrap(Span<byte> packet)

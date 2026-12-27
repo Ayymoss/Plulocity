@@ -40,7 +40,7 @@ class Server:
     """A game server with its agent. Without `queries`, as a game that does not say who is on."""
     def __init__(self, port, number, slots=4, map="mp_castle", mode="dm"):
         self.port, self.agent, self.number, self.slots, self.map, self.mode = port, port + 1, number, slots, map, mode
-        self.stamp = int(time.time() * 1000); self.players, self.typed, self.told, self.asked, self.reported, self.up = {}, [], [], [], None, False; self.first, self.addressed = {}, {}; self.log = b"  0:01 J;1;0;Before\n"; self.start()
+        self.stamp = int(time.time() * 1000); self.players, self.typed, self.told, self.asked, self.reported, self.up = {}, [], [], [], None, False; self.first, self.addressed = {}, {}; self.bots = 0; self.log = b"  0:01 J;1;0;Before\n"; self.start()
 
     @property
     def config(self): return {"game": f"127.0.0.1:{self.port}", "agent": f"127.0.0.1:{self.agent}"}
@@ -73,7 +73,7 @@ class Server:
             if own := self.answer_query(p): self.send(game, own, sender)
             elif p.startswith(OOB + b"getstatus") or p.startswith(OOB + b"getinfo"):
                 word = p[4:].split()[0]; text = b" ".join(p[4:].split()[1:]).decode()
-                people = [f'0 50 "{x["name"]}"' for x in self.players.values()]; info = rf"\build\1154\sv_hostname\Server {self.number}\hostname\Server {self.number}\mapname\{self.map}\sv_maxclients\{self.slots}\challenge\{text}"
+                people = [f'0 999 "bot{i}"' for i in range(self.bots)] + [f'0 50 "{x["name"]}"' for x in self.players.values()]; info = rf"\build\1154\sv_hostname\Server {self.number}\hostname\Server {self.number}\mapname\{self.map}\sv_maxclients\{self.slots}\challenge\{text}"
                 answer = f"infoResponse\n{info}\\clients\\{len(people)}" if word == b"getinfo" else "\n".join(["statusResponse", info, *people, ""])
                 game.sendto(OOB + answer.encode(), sender)
             elif p.startswith(OOB + b"connect "): self.send(game, OOB + b"connectResponse", sender)
@@ -98,7 +98,7 @@ class Server:
         self.asked.append(command); number = lambda: int(arg) if int(arg) in self.players else (_ for _ in ()).throw(LookupError("no such client"))
         if command == "roster":
             lines = "".join(f"{p['id']} 50 {n} {p.get('emulated', 0)} 0 0 {p['address']} {p['name']}\n" for n, p in self.players.items())
-            return f"{self.slots} {self.stamp} {self.map} {self.mode} 1 0 {self.slots - len(self.players)} 0 {self.number}", lines.encode()
+            return f"{self.slots} {self.stamp} {self.map} {self.mode} 1 0 {self.slots - len(self.players) - self.bots} {self.bots} {self.number}", lines.encode()
         if command == "events": typed, self.typed = self.typed, []; return "", "".join(l + "\n" for l in typed).encode()
         if command == "export": return "", json.dumps([number(), self.players[int(arg)]]).encode()
         if command == "import":
