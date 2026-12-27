@@ -12,4 +12,5 @@ public sealed class T4Zombies : T4Game
     public override int ListedSlots => 64;
 
     public override IAdminProtocol Admin { get; } = new T4Admin("Plutonium T4 Co-Op (Plulocity)", "PT4SP");
+    private protected override bool ShowsAnyMode => false;
 }

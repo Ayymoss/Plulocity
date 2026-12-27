@@ -33,7 +33,7 @@ internal sealed partial class Listing(IGame game, NetworkConfig config, ServerRe
         {
             var slots = servers.All.Where(s => s.TakesPlayers).Sum(s => s.Slots);
             Player[] players = [.. roster.Players.Where(p => !p.IsEmulated).DistinctBy(p => p.Id)];
-            return new(config.Listen, Map ?? servers.Default.Map, Mode ?? servers.Default.Mode, Map is null ? servers.Default.More : "", servers.Default.Platform, Math.Min(slots, game.ListedSlots),
+            return new(config.Listen, Map ?? servers.Default.Map, Mode ?? servers.Default.Mode, servers.Default.Mode, Map is null ? servers.Default.More : "", servers.Default.Platform, Math.Min(slots, game.ListedSlots),
                 [.. players.Take(NetworkStatus.CountToList(players.Length, slots, game.ListedSlots)).Select(p => new ListedPlayer(p.Id, p.Ping, p.Name))], answers.Find);
         }
     }

@@ -12,4 +12,5 @@ public sealed class T4Multiplayer : T4Game
     public override int ListedSlots => 64;
 
     public override IAdminProtocol Admin { get; } = new T4Admin("Plutonium T4 Multiplayer (Plulocity)", "PT4MP");
+    private protected override bool ShowsAnyMode => true;
 }
