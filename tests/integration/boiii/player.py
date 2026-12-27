@@ -45,7 +45,7 @@ class Player:
     def __init__(s, number, port, server_id, out=500, inc=900):
         s.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.go(port); s.login_number, s.qport, s.server_id, s.sequence, s.ack = number, account(number), server_id, inc + 1, out - 1
         s.reliable, s.sent, s.server_ack = 0, {0: b""}, 0  # what it has of the server's text commands, and has sent
-        s.newest, s.parts, s.states, s.log, s.packets, s.unreadable, s.old = (1, 1), {}, 0, [], 0, 0, 0
+        s.newest, s.parts, s.states, s.log, s.packets, s.unreadable, s.old, s.commands = (1, 1), {}, 0, [], 0, 0, 0, {}
 
     def go(s, port): s.sock.connect(HOSTS.get(port, ("127.0.0.1", port))); s.sock.setblocking(False)
 
@@ -86,8 +86,8 @@ class Player:
         while at < len(body):
             kind = body[at]; at += 1
             if kind == 0x0A:
-                number, = struct.unpack_from("<i", body, at); end = body.find(b"\0", at + 4); at = end + 1
-                if number == s.reliable + 1: s.reliable = number
+                number, = struct.unpack_from("<i", body, at); at_text = at + 4; end = body.find(b"\0", at + 4); at = end + 1
+                if number == s.reliable + 1: s.reliable = number; s.commands[number] = body[at_text:end]
                 elif number > s.reliable: s.unreadable += 1; s.log.append(b"missed a command")
             elif kind == 1: s.reliable, = struct.unpack_from("<i", body, at); s.states += 1; s.log.append(f"map state of {len(message)} bytes".encode()); return
             else: return
@@ -109,3 +109,4 @@ def special(crowd, p, query, events, check):
     check(len(events("ScriptMessage")) > ran, "a command from the chat runs"); check(len(events("PlayerChat")) == seen, "and nobody sees it")
     # Players put a slash before commands of IW4MAdmin to keep them out of the chat. It has to get those as they are.
     crowd.type(p, "chat 0 /!setpassword example"); crowd.run(1); check(any("/!setpassword example" in e for e in events("PlayerChat")), "but not what is for another tool")
+    crowd.type(p, "chat 0 /server list"); crowd.run(2); check(any(c.startswith(b'v "18446744073709551615 0 0 ') and b"alpha" in c for c in p.commands.values()), "what the proxy says is in the chat, not among the kills")
