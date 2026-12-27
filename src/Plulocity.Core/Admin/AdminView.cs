@@ -21,8 +21,7 @@ internal sealed partial class AdminView(
     private static readonly TimeSpan LockOut = TimeSpan.FromSeconds(1);
     private const int LongestChallenge = 128;
 
-    private readonly ConcurrentDictionary<int, Player> _bySlot = new();
-    private readonly Lock _slots = new();
+    private Slots _slots = new(new Dictionary<string, Slots.Remembered>());
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -33,9 +32,10 @@ internal sealed partial class AdminView(
             return;
         }
         // Tools ask how big the network is once, when they start. So there is no view until a server has answered.
-        while (Slots == 0) await Task.Delay(100, stoppingToken);
-        _remembered = StateFile.Load<Dictionary<string, Remembered>>(StatePath) ?? [];
-        if (_remembered.Count == 0)
+        while (Size == 0) await Task.Delay(100, stoppingToken);
+        var before = StateFile.Load<Dictionary<string, Slots.Remembered>>(StatePath) ?? [];
+        _slots = new(before);
+        if (before.Count == 0)
             WriteLog(game.Admin.LogStart(Describe()));
 
         // Before plugins, whose names sort after nothing.
@@ -48,73 +48,65 @@ internal sealed partial class AdminView(
         // After a crash it is not known which lines were passed on, and twice is worse than not at all.
         _logsAt = new(StateFile.Load<Dictionary<string, string>>(LogsPath) ?? []);
         if (File.Exists(LogsPath)) File.Delete(LogsPath);
-        try { await Together.RunAsync(ListenAsync(view, Encoding.UTF8.GetBytes(password), stoppingToken), ForgetAbsentAsync(stoppingToken), servers.ForEachAsync(FollowLogAsync, stoppingToken)); }
+        try { await Together.RunAsync(ListenAsync(view, Encoding.UTF8.GetBytes(password), stoppingToken), ForgetAbsentAsync(stoppingToken), SaveSlotsAsync(stoppingToken), servers.ForEachAsync(FollowLogAsync, stoppingToken)); }
         finally { StateFile.Save(LogsPath, new Dictionary<string, string>(_logsAt)); }
     }
 
-    private AdminNetwork Describe() => new(config.PublicName, Word(listing.Map), Word(listing.Mode), Slots,
-        [.. _bySlot.OrderBy(p => p.Key).Select(p => new AdminPlayer(p.Key, p.Value.Id, p.Value.Name, p.Value.Score, p.Value.Ping, p.Value.Session.Client, p.Value.Session.ConnectionId ?? 0))]);
+    private AdminNetwork Describe() => new(config.PublicName, Word(listing.Map), Word(listing.Mode), Size,
+        [.. _slots.Players.OrderBy(p => p.Key).Select(p => new AdminPlayer(p.Key, p.Value.Id, p.Value.Name, p.Value.Score, p.Value.Ping, p.Value.Session.Client, p.Value.Session.ConnectionId ?? 0))]);
 
-    private int Slots => servers.All.Where(s => s.TakesPlayers).Sum(s => s.Slots);
+    private int Size => servers.All.Where(s => s.TakesPlayers).Sum(s => s.Slots);
 
     // Tools expect these to look like the game's own internal names. There is no one map, unless a plugin says so.
     private static string Word(string? text) => string.Concat((text ?? "network").ToLowerInvariant().Select(c => char.IsAsciiLetterOrDigit(c) ? c : '_'));
 
     // ---- slots ----
 
-    /// <summary>Slots from before the proxy restarted, so admin tools do not notice that it did.</summary>
-    private sealed record Remembered(int Slot, string Name);
-    private Dictionary<string, Remembered> _remembered = [];
+    private readonly SemaphoreSlim _changed = new(0, 1);
     private string StatePath => config.StatePath("admin-view.json");
 
     private void Join(Player player)
     {
-        lock (_slots)
-        {
-            if (_bySlot.Values.Contains(player)) return;
-            var known = _remembered.Remove(player.Id, out var before);
-            var slot = known ? before!.Slot : 0;
-            while (_bySlot.ContainsKey(slot) || _remembered.Values.Any(r => r.Slot == slot)) slot++;
-            _bySlot[slot] = player;
-            SaveSlots();
-            if (!known) WriteLog(game.Admin.LogJoined(slot, player.Id, player.Name));
-        }
+        if (_slots.Add(player, slot => WriteLog(game.Admin.LogJoined(slot, player.Id, player.Name))) is not null) NoteChange();
     }
 
     private void Leave(Player player)
     {
-        lock (_slots)
-        {
-            if (_bySlot.Where(p => p.Value == player).Select(p => (int?)p.Key).FirstOrDefault() is not { } slot) return;
-            _bySlot.TryRemove(slot, out _);
-            SaveSlots();
-            WriteLog(game.Admin.LogLeft(slot, player.Id, player.Name));
-        }
+        if (_slots.Remove(player, slot => WriteLog(game.Admin.LogLeft(slot, player.Id, player.Name)))) NoteChange();
     }
 
-    private void SaveSlots()
+    private void NoteChange()
     {
-        var all = new Dictionary<string, Remembered>(_remembered);
-        foreach (var (slot, player) in _bySlot) all[player.Id] = new Remembered(slot, player.Name);
-        StateFile.Save(StatePath, all);
+        try { _changed.Release(); }
+        catch (SemaphoreFullException) { } // about to be saved anyway
+    }
+
+    /// <summary>Saves who has which slot at once, but not for each of thousands who arrive together.</summary>
+    private async Task SaveSlotsAsync(CancellationToken ct)
+    {
+        try
+        {
+            while (true)
+            {
+                await _changed.WaitAsync(ct);
+                Save();
+                await Task.Delay(TimeSpan.FromMilliseconds(200), ct);
+            }
+        }
+        finally { Save(); }
+
+        void Save()
+        {
+            try { StateFile.Save(StatePath, _slots.ToRemember()); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { LogNotSaved(e.Message); }
+        }
     }
 
     /// <summary>Those who were on before a restart and did not come back with it have left.</summary>
     private async Task ForgetAbsentAsync(CancellationToken ct)
     {
         await Task.Delay(TimeSpan.FromSeconds(20), ct);
-        lock (_slots)
-        {
-            if (_remembered.Count == 0) return;
-            foreach (var (id, was) in _remembered) WriteLog(game.Admin.LogLeft(was.Slot, id, was.Name));
-            _remembered.Clear();
-            SaveSlots();
-        }
-    }
-
-    private int? SlotOf(string id)
-    {
-        lock (_slots) return _bySlot.Where(p => p.Value.Id == id).Select(p => (int?)p.Key).FirstOrDefault() ?? _remembered.GetValueOrDefault(id)?.Slot;
+        if (_slots.Forget((slot, id, name) => WriteLog(game.Admin.LogLeft(slot, id, name)))) NoteChange();
     }
 
     // ---- game log ----
@@ -129,7 +121,7 @@ internal sealed partial class AdminView(
         await foreach (var part in GameLog.FollowAsync(server, _logsAt.GetValueOrDefault(server.Name, GameLog.FromNow), log, ct))
         {
             foreach (var line in Encoding.Latin1.GetString(part.Text).Split('\n', StringSplitOptions.RemoveEmptyEntries))
-                if (game.Admin.Translate(line.TrimEnd('\r'), SlotOf) is { } translated) WriteLog(translated);
+                if (game.Admin.Translate(line.TrimEnd('\r'), _slots.Of) is { } translated) WriteLog(translated);
             _logsAt[server.Name] = part.Next;
         }
     }
@@ -183,7 +175,7 @@ internal sealed partial class AdminView(
     }
 
     private async Task<IReadOnlyList<string>> RunAsync(string text, CancellationToken ct) =>
-        await details.AnswerAsync(text, _bySlot, ct) ?? [await RunAsGameAsync(text, ct)];
+        await details.AnswerAsync(text, _slots.Players, ct) ?? [await RunAsGameAsync(text, ct)];
 
     private async Task<string> RunAsGameAsync(string text, CancellationToken ct)
     {
@@ -193,7 +185,7 @@ internal sealed partial class AdminView(
             case ShowStatus: return ViewDetails.Mark(game.Admin.Status(network));
             case AnswerWith answer: return answer.Text;
             case SayToAll say:
-                await Task.WhenAll(_bySlot.Values.Select(p => p.SendMessageAsync(say.Text, ct)));
+                await Task.WhenAll(_slots.Players.Values.Select(p => p.SendMessageAsync(say.Text, ct)));
                 return "";
             case SayTo tell:
                 return Find(tell.Slot) is not { } listener ? NoClient(tell.Slot) : await listener.SendMessageAsync(tell.Text, ct) ? "" : "Client is not ready\n";
@@ -205,11 +197,13 @@ internal sealed partial class AdminView(
         }
     }
 
-    private Player? Find(string slot) => int.TryParse(slot, CultureInfo.InvariantCulture, out var number) ? _bySlot.GetValueOrDefault(number) : null;
+    private Player? Find(string slot) => int.TryParse(slot, CultureInfo.InvariantCulture, out var number) ? _slots.Players.GetValueOrDefault(number) : null;
     private static string NoClient(string slot) => $"Client {slot} is not active\n";
 
     [LoggerMessage(LogLevel.Information, "admin view of the whole network on {Address}")]
     private partial void LogListening(IPEndPoint address);
+    [LoggerMessage(LogLevel.Warning, "who has which slot could not be saved, so admin tools will notice the next restart: {Reason}")]
+    private partial void LogNotSaved(string reason);
     [LoggerMessage(LogLevel.Error, "there is no admin view, because {Variable} is not set")]
     private partial void LogNoPassword(string variable);
     [LoggerMessage(LogLevel.Warning, "admin view: wrong password from {Address}")]

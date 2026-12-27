@@ -17,7 +17,7 @@ namespace Plulocity.Core.Admin;
 /// </summary>
 internal sealed partial class LogServer(NetworkConfig config, ServerRegistry servers, NetworkLog network, ViewDetails details, ILogger<LogServer> log) : BackgroundService
 {
-    private const int LongestRequest = 8 * 1024, MostAtOnce = 32, MostFollowing = 256;
+    private const int LongestRequest = 8 * 1024, MostAtOnce = 32, MostFollowing = 2048;
     private const string Lines = "application/x-ndjson";
     private const string FromTheEnd = "next";
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(10), Penalty = TimeSpan.FromSeconds(1),
