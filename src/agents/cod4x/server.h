@@ -13,6 +13,9 @@ struct plugin_info { std::int32_t handler_major, handler_minor, major, minor; ch
 extern "C" {
 extern std::uint8_t svs[], sv[];
 extern dvar* sv_serverid;
+extern dvar* g_logTimeStampInSeconds;
+extern std::uint8_t level[];
+void G_LogPrintf(const char* format, ...);
 
 // Its plugin interface.
 void Plugin_Printf(const char* format, ...);

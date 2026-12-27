@@ -4,6 +4,7 @@
 // anyway but only asks a single, unimportant question of, about the computer's power settings.
 #define NOT_PLUTONIUM
 #include "console.h"
+#include "log.h"
 #include "own_host.h"
 #include "scripts.h"
 #include "startup.h"
@@ -84,6 +85,7 @@ void wait_and_start() {
     for (int i = 0; i < 1200 && !ready(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(25));
     if (!start(&server)) return;
     offer_console();
+    offer_log();
     offer_scripts();
     if (!step_in(engine::where::typed_call, typed_before, &on_typed)) server.logging.warn("plulocity: players cannot type proxy commands, and plugins will not see chat");
     if (!step_in(engine::where::function_call, function_before, &find_function) || !step_in(engine::where::method_call, method_before, &find_method)) server.logging.warn("plulocity: scripts cannot reach plugins");

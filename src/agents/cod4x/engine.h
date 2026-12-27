@@ -17,6 +17,7 @@
 #include <cstring>
 #include <string>
 
+#include "log_hook.h"
 #include "patch.h"
 #include "server.h"
 
@@ -387,5 +388,13 @@ inline bool hook_chat(void (*listener)(const char*, const std::int32_t*, int)) {
 
 // Text commands that players type, which the server itself has no use for.
 inline bool hook_commands(void (*target)(int slot)) { return redirect_calls(&SV_ExecuteClientCommand, &ClientCommand, target) == 1; }
+
+// push ebp, mov ebp esp, push edi, push esi
+inline bool hook_log(void (*listener)(const char*)) {
+    constexpr std::uint8_t first[] = {0x55, 0x89, 0xE5, 0x57, 0x56};
+    return hook_log_function(address_of(&G_LogPrintf), first, listener);
+}
+inline int log_time() { return *reinterpret_cast<const std::int32_t*>(level + 0x1EC); }
+inline bool log_has_real_time() { return g_logTimeStampInSeconds && reinterpret_cast<const std::uint8_t*>(g_logTimeStampInSeconds)[0xC]; }
 
 }  // namespace engine

@@ -12,6 +12,7 @@
 #include <cstring>
 #include <string>
 
+#include "log_hook.h"
 #include "patch.h"
 #include "plutonium.h"
 
@@ -47,6 +48,8 @@ constexpr std::uintptr_t connect_call = 0x1402362C6, execute_call = 0x14023B498,
 constexpr std::uintptr_t function_call = 0x1401A734A, method_call = 0x1401A743A, register_function = 0x14021B210;
 constexpr std::uintptr_t script_string = 0x1402289A0, script_add_string = 0x140227A00, script_add_integer = 0x140227840, server_commands = 0x141BBD618;
 constexpr std::uintptr_t text_new_map = 0x14039D188, text_transmit_error = 0x14039CF50;
+// G_LogPrintf, where the client has a jump of its own, and what it reads the time from.
+constexpr std::uintptr_t log_print = 0x14019D7C0, level_time = 0x141865268;
 }  // namespace where
 
 struct netadr { std::int32_t type; std::uint8_t ip[4]; std::uint16_t port; std::uint8_t rest[10]; };  // type 4 is a real address
@@ -277,5 +280,9 @@ inline bool hook_chat(void (*listener)(const char*, const std::int32_t*, int)) {
     say_listener = listener;
     return true;
 }
+
+inline bool hook_log(void (*listener)(const char*)) { return hook_log_jump(where::log_print, listener); }
+inline int log_time() { return memory<std::int32_t>(where::level_time); }
+inline bool log_has_real_time() { return false; }
 
 }  // namespace engine

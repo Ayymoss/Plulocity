@@ -43,6 +43,9 @@ constexpr std::uint32_t client_connect_call = 0x4597CF, change_map_text = 0xA0A3
 constexpr std::uint32_t execute_message_call = 0x5C03E1, status_address_call = 0x87CE02;
 // G_Say and its call for "say". There is no team chat.
 constexpr std::uint32_t say = 0x49A790, say_calls[] = {0x4AF7FB};
+// G_LogPrintf, how it starts (sub esp), and what it reads the time from.
+constexpr std::uint32_t log_print = 0x69EA30, level_time = 0x1C04890;
+constexpr std::uint8_t log_print_start[] = {0x81, 0xEC, 0, 0x08, 0, 0};
 constexpr std::uint32_t session_id = 0x1112A9C;
 }  // namespace address
 
@@ -56,5 +59,7 @@ namespace engine {
 
 inline void prepare_slot(int) {}
 inline void moved_from(std::uint8_t*, std::uint32_t) {}  // commands are kept in place here
+
+inline bool log_has_real_time() { return false; }  // not in this one
 
 }  // namespace engine

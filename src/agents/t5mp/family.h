@@ -10,6 +10,7 @@
 #include <cstring>
 #include <string>
 
+#include "../common/log_hook.h"
 #include "../common/patch.h"
 #include "../common/plutonium.h"
 
@@ -219,5 +220,8 @@ inline bool hook_chat(void(__cdecl* listener)(const char*, const std::int32_t*, 
 
 // What clients wrap their packets with, once this server has greeted them.
 inline const std::uint8_t* session_id() { return &at<std::uint8_t>(address::session_id); }
+
+inline bool hook_log(void (*listener)(const char*)) { return hook_log_function(address::log_print, address::log_print_start, listener); }
+inline int log_time() { return at<std::int32_t>(address::level_time); }
 
 }  // namespace engine

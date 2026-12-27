@@ -10,6 +10,7 @@
 #include <cstring>
 #include <string>
 
+#include "log_hook.h"
 #include "patch.h"
 #include "plutonium.h"
 
@@ -50,6 +51,9 @@ constexpr std::uint32_t team_view = 0x5707B0;  // who a player hears
 constexpr std::uint32_t script_string = 0x56A3D0, script_add_string = 0x56AC00, script_add_integer = 0x56AA20;
 constexpr std::uint32_t say = 0x502B60, typed_call = 0x57192A;
 constexpr std::uint32_t text_new_map = 0x80B94C, text_connected = 0x80AC50;
+// The game has no G_LogPrintf of its own any more. Plutonium has one, which the game calls here.
+constexpr std::uint32_t log_print_call = 0x50ACCE, level_time = 0x1C6D980;
+constexpr std::uint8_t log_print_start[] = {0x55, 0x8B, 0xEC, 0x6A, 0xFF};
 }  // namespace where
 
 struct netadr { std::int32_t type; std::uint8_t ip[4]; std::uint16_t port; std::uint8_t rest[14]; };  // type 4 is a real address
@@ -272,5 +276,12 @@ inline bool hook_chat(void(__cdecl* listener)(const char*, const std::int32_t*, 
     std::memcpy(jump + 1, &distance, sizeof distance);
     return write_code(where::say, jump, sizeof jump);
 }
+
+inline bool hook_log(void (*listener)(const char*)) {
+    if (memory<std::uint8_t>(where::log_print_call) != 0xE8) return false;
+    return hook_log_function(where::log_print_call + 5 + memory<std::int32_t>(where::log_print_call + 1), where::log_print_start, listener);
+}
+inline int log_time() { return memory<std::int32_t>(where::level_time); }
+inline bool log_has_real_time() { return false; }
 
 }  // namespace engine

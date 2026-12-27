@@ -45,6 +45,9 @@ constexpr std::uint32_t client_connect_call = 0x48B630, change_map_text = 0xA464
 constexpr std::uint32_t execute_message_call = 0x55B2A8, status_address_call = 0x876242;
 // G_Say and its calls for "say" and "say_team".
 constexpr std::uint32_t say = 0x51BBD0, say_calls[] = {0x63DBE2, 0x63DC2A};
+// G_LogPrintf, how it starts (sub esp), and what it reads the time from.
+constexpr std::uint32_t log_print = 0x5CD250, level_time = 0x3443F4C, log_in_seconds = 0x33A3688;
+constexpr std::uint8_t log_print_start[] = {0x81, 0xEC, 0, 0x08, 0, 0};
 constexpr std::uint32_t session_id = 0x295C9A4;
 // Where the server's part of the engine takes packets in, and where all of it sends them.
 constexpr std::uint32_t receive_packet = 0x694B30, receive_calls[] = {0x586918, 0x58696B}, send_packet = 0x4128A0, send_call = 0x41B806;
@@ -69,6 +72,9 @@ inline void moved_from(std::uint8_t* c, std::uint32_t old) {
         if (text) text += reinterpret_cast<std::uint32_t>(c) - old;
     }
 }
+
+// g_logTimeStampInSeconds
+inline bool log_has_real_time() { return at<dvar*>(address::log_in_seconds) && at<dvar*>(address::log_in_seconds)->current.enabled; }
 
 }  // namespace engine
 

@@ -12,6 +12,7 @@
 #include <cstring>
 #include <string>
 
+#include "log_hook.h"
 #include "patch.h"
 #include "plutonium.h"
 
@@ -239,5 +240,9 @@ inline bool hook_chat(void(__cdecl* listener)(const char*, const std::int32_t*, 
     for (const auto address : {where::say_call, where::say_team_call}) all &= redirect_call(address, where::say, reinterpret_cast<const void*>(&say_hook));
     return all;
 }
+
+inline bool hook_log(void (*listener)(const char*)) { return hook_log_function(where::log_print, where::log_print_start, listener); }
+inline int log_time() { return at<std::int32_t>(where::level_time); }
+inline bool log_has_real_time() { return dvar_enabled(where::log_in_seconds); }  // g_logTimeStampInSeconds
 
 }  // namespace engine

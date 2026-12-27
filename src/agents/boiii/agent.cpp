@@ -1,6 +1,7 @@
 // Plulocity agent for Black Ops III servers with Ezz BOIII, as one of its plugins.
 #define NOT_PLUTONIUM
 #include "console.h"
+#include "log.h"
 #include "own_host.h"
 #include "scripts.h"
 #include "startup.h"
@@ -101,6 +102,7 @@ void first_frame(int now) {
         started = true;
         if (start(&server)) {
             offer_console();
+            offer_log();
             if (!step_in(engine::where::typed_call, typed_before, &on_typed)) server.logging.warn("plulocity: players cannot type proxy commands");
         }
     }

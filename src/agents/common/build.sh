@@ -11,9 +11,11 @@ windows() {
   "$kind-windres" --codepage=65001 -DGAME="$game" -DAGENT_VERSION="$version" ../common/version.rc -O coff -o /tmp/version-$game.o
   "$kind-g++-posix" -s -static $common /tmp/version-$game.o "$@" -o "$out" -lws2_32 -Wl,--no-insert-timestamp
 }
+# The 32-bit games align their stack to 4 bytes only, and our functions are called from theirs.
+old="-msse2 -mstackrealign"
 case $game in
-  cod4x) g++ -m32 -msse2 -fPIC -fvisibility=hidden -static-libstdc++ -static-libgcc -pthread $common -o plulocity-agent.so -ldl ;;
+  cod4x) g++ -m32 $old -fPIC -fvisibility=hidden -static-libstdc++ -static-libgcc -pthread $common -o plulocity-agent.so -ldl ;;
   iw4x) windows x86_64-w64-mingw32 powrprof.dll agent.def ;;
   boiii) windows x86_64-w64-mingw32 plulocity-agent.dll ;;
-  *) windows i686-w64-mingw32 plulocity-agent.dll -msse2 ;;
+  *) windows i686-w64-mingw32 plulocity-agent.dll $old ;;
 esac

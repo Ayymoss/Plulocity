@@ -1,6 +1,7 @@
 // Plulocity agent for Call of Duty 4 with the CoD4x server, as a plugin of that.
 #define NOT_PLUTONIUM
 #include "console.h"
+#include "log.h"
 #include "own_host.h"
 #include "scripts.h"
 #include "startup.h"
@@ -34,6 +35,7 @@ FROM_SERVER int OnInit() {
     if (!start(&server)) return -1;
     not_now = engine::busy;
     offer_console();
+    offer_log();
     offer_scripts();
     if (!engine::hook_commands(on_typed)) server.logging.warn("plulocity: players cannot type proxy commands");
     return 0;
