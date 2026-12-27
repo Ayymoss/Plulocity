@@ -3,6 +3,7 @@ import json, os, random, re, socket, struct, subprocess, time, urllib.request
 from fake_player import ask
 import player as t
 from place import *
+from pushed_log import PushedLog
 from test_proxy import OOB, OnlineServer, Wrapped, check, drive, failures, join, say, settle
 
 PASSWORD = os.environ["RCON_PASSWORD"]
@@ -33,7 +34,7 @@ def main():
     online = OnlineServer(); time.sleep(2.5); crowd = []
     run = lambda seconds: drive(crowd, seconds)
     def type_(p, text): numbers[p.qport] = numbers.get(p.qport, 0) + 1; say(p, numbers[p.qport], text); run(.6)
-    join(crowd, ALPHA, ["Tool0", "Tool1"], random.randrange(1000, 30000))
+    written = PushedLog(VIEW); join(crowd, ALPHA, ["Tool0", "Tool1"], random.randrange(1000, 30000))
     a, b = crowd; check(settle(crowd, ALPHA), f"both in the game on {FIRST}"); run(2)
 
     heard = events("ScriptMessage"); check(all(f"{FIRST} Tool{i} hello Tool{i}" in heard for i in range(2)), f"scripts can speak to plugins {heard[:3]}")
@@ -56,7 +57,7 @@ def main():
     text = rcon(VIEW, "status"); rows = [l for l in text.split("\n") if "Tool" in l]; check(len(rows) == 2 and f"{PROXY[0]}:{port}" in text and "democlient" not in text, "the network's status shows both, and only people")
     pattern = r"^ *([0-9]+) +-?([0-9]+) +((?:[A-Z]+|[0-9]+)) +((?:[a-z]|[0-9]){8,32}|(?:[a-z]|[0-9]){8,32}|bot[0-9]+|(?:[0-9]+)) *(.{0,32}) +([0-9]+) +(\d+\.\d+\.\d+.\d+\:-*\d{1,5}|0+.0+:-*\d{1,5}|loopback|unknown|bot) +(-*[0-9]+) +([0-9]+) *$"
     check(all(re.match(pattern, r) for r in rows), "in the form IW4MAdmin reads"); check(NETWORK in rcon(VIEW, "sv_hostname"), "settings can be asked for"); check("Invalid password" in rcon(VIEW, "status", "wrong"), "not without the password"); time.sleep(5.5)
-    log = lambda: subprocess.run(["sudo", "cat", "config/networks/main/admin/games_mp.log"], capture_output=True).stdout.decode("latin-1")
+    log = lambda: written.text
     slot = {r.split()[4].removesuffix("^7"): r.split()[0] for r in rows}
     check(re.search(rf"say;\d+;{slot['Tool1']};Tool1;.?hello everyone", log()), "chat reaches the network's log, with the network's slot")
 

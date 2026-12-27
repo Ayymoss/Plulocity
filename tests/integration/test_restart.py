@@ -2,6 +2,7 @@
 import random, re, socket, struct, subprocess, sys, threading, time
 from stack import GATEWAY, O, PREFIX
 from bot_player import Bot, Crowd, ask, blob, slots
+from pushed_log import PushedLog
 from rcon import LINE, rcon
 
 AGENT = {"alpha": O + 28971, "bravo": O + 28972, "charlie": O + 28975}; MAP = {"alpha": "mp_castle", "bravo": "mp_airfield", "charlie": "mp_makin"}
@@ -17,7 +18,8 @@ def where(b): return [n for n, a in AGENT.items() if now[n].get(b.qport, 0) > 1]
 def look():
     global now; now = {n: slots(a) for n, a in AGENT.items()}
 def view(): return {m[5].strip().removesuffix("^7"): int(m[1]) for m in map(LINE.match, rcon((GATEWAY, O + 28952), "status").splitlines()) if m}
-def log(): return open("config/networks/main/admin/games_mp.log", encoding="latin-1").read().splitlines()
+written = PushedLog((GATEWAY, O + 28952))
+def log(): return written.lines
 def fresh():
     for b in crowd.bots: b.longest_gap = 0; b.last_packet = time.time(); b.before = b.maps
 def alive(): return [b for b in crowd.bots if not b.dead and time.time() - b.last_packet < 1]

@@ -2,6 +2,7 @@
 from stack import GATEWAY, O, PREFIX
 import random, socket, sys, time
 from bot_player import Bot, Crowd, ask, blob
+from pushed_log import PushedLog
 
 source = sys.argv[1]; base = random.randrange(1000, 30000); crowd = Crowd(); failed = 0
 def check(name, ok, detail=""):
@@ -24,7 +25,7 @@ def enter(qport, old=None):
 try:
     first = enter(base); check("commands work at first", len(commands(first)) >= 3)
     # A frozen game is not someone leaving.
-    read = lambda: open("config/networks/main/admin/games_mp.log", encoding="latin-1").readlines()
+    written = PushedLog((GATEWAY, O + 28952)); read = lambda: written.lines
     lines = len(read()); end = time.time() + 9
     while time.time() < end: time.sleep(0.1)
     crowd.run(1.5); left = [l for l in read()[lines:] if " Q;" in l and "Rejoin" in l]

@@ -2,13 +2,15 @@
 from stack import AGENT, FIRST, GATEWAY, LAST, O, PROXY, SECOND
 import json, os, random, re, socket, subprocess, sys, time
 from bot_player import Bot, Crowd, ask, blob
+from pushed_log import PushedLog
 from rcon import LINE, rcon
 
 VIEW = (GATEWAY, (O + 28952)); source = sys.argv[1]; base = random.randrange(1000, 30000); crowd = Crowd(); failed = 0
 def check(name, ok, detail=""):
     global failed; failed += not ok; print("PASS" if ok else "FAIL", name, detail)
 def status(): return {m[5].strip().removesuffix("^7"): (int(m[1]), m[7]) for m in map(LINE.match, rcon(VIEW, "status").splitlines()) if m}
-def log(): return open("config/networks/main/admin/games_mp.log", encoding="latin-1").read().splitlines()
+written = PushedLog(VIEW)
+def log(): return written.lines
 def since(b, mark): return [c for n, c in b.commands.items() if n > mark]
 begin = len(log())
 try:

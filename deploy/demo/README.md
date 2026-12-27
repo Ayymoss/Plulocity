@@ -33,14 +33,12 @@ Players stay on. Four of them heard nothing for 0.55 seconds.
 
 ## Logs
 
-IW4MAdmin has no access to the servers' files. Each line takes this way:
+IW4MAdmin has no access to the servers' files. Every line is pushed to it as the game logs it:
 
-1. The game writes `servers/<name>/logs/games_mp.log` (`games_zm.log` for zombies).
-2. Plulocity's agent inside the game server reads it, and the proxy fetches what is new.
-3. The proxy hands it out at the address and port of the network's view, over HTTP, with the view's password.
-4. IW4MAdmin asks there for each server's log. The plugin sets that up when it finds the servers.
+1. Plulocity's agent inside the game server takes the line from the game itself, not from its log file, and sends it to the proxy.
+2. The proxy sends it on over a connection that IW4MAdmin opened, at the address and port of the network's view, with the view's password.
 
-So a server's log needs no mount, no log server and no path in IW4MAdmin. To read a log from somewhere else, give the server `ManualLogPath` or `GameLogServerUrl` in the plugin's settings.
+After a lost connection both go on where they were. So a server's log needs no mount, no log server, no path in IW4MAdmin, and not even a file. The plugin sets this up when it finds the servers.
 
 The views listen on `172.16.238.1`, which only this machine and its containers reach. Logs hold chat and addresses, so keep it that way: use a private network or VPN between machines, as this is not encrypted.
 

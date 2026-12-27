@@ -47,18 +47,20 @@ class OnlineServer:
             if data[0] == 1: self.receiver += 1
             self.sock.sendto(bytes([{1: 2, 3: 4, 13: 12}[data[0]], 2]) + self.receiver.to_bytes(2, "little") + b"hi", self.last)
     def answer(self):
-        while True:
-            with self.agent.accept()[0] as s:
-                try:
-                    data = s.recv(65536); head, _, body = data.partition(b"\n"); _, command, argument, size = head.decode().split(" ")
-                    while len(body) < int(size): body += s.recv(65536)
-                    if command == "session": self.asked += 1; s.sendall(b"ok 8 \n" + (SESSION if self.asked > 1 else bytes(8)))  # none at first
-                    elif command == "listing": self.listing = int(argument), body.decode().split("\n")[2:-1]; s.sendall(b"ok 0 \n")
-                    else:
-                        with socket.create_connection(("127.0.0.1", ALPHA[1]), 3) as real:
-                            real.sendall(head + b"\n" + body)
-                            while answer := real.recv(65536): s.sendall(answer)
-                except (OSError, ValueError): pass
+        """The log's connection stays open, while others come and go."""
+        while True: threading.Thread(target=self.answer_one, args=(self.agent.accept()[0],), daemon=True).start()
+    def answer_one(self, connection):
+        with connection as s:
+            try:
+                data = s.recv(65536); head, _, body = data.partition(b"\n"); _, command, argument, size = head.decode().split(" ")
+                while len(body) < int(size): body += s.recv(65536)
+                if command == "session": self.asked += 1; s.sendall(b"ok 8 \n" + (SESSION if self.asked > 1 else bytes(8)))  # none at first
+                elif command == "listing": self.listing = int(argument), body.decode().split("\n")[2:-1]; s.sendall(b"ok 0 \n")
+                else:
+                    with socket.create_connection(("127.0.0.1", ALPHA[1]), 3) as real:
+                        real.sendall(head + b"\n" + body)
+                        while answer := real.recv(65536): s.sendall(answer)
+            except (OSError, ValueError): pass
 
 
 class Wrapped:

@@ -104,8 +104,6 @@ inline std::string player_id(std::uint8_t* c) {
     return *text ? std::string(text, strnlen(text, 16)) : "0";
 }
 
-constexpr const char* home_path_dvar = "fs_homepath";
-constexpr const char* log_folder = "userraw";  // where it keeps its logs without a mod
 
 inline typed_words& typed() { return at<typed_words>(where::commands); }
 inline int argc() { return typed().count[typed().nesting]; }

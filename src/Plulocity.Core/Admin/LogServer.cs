@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
@@ -12,11 +11,11 @@ using Microsoft.Extensions.Logging;
 namespace Plulocity.Core.Admin;
 
 /// <summary>
-/// Hands tools that watch the servers themselves each server's own game log, so that they need no access to its files:
-/// <c>GET /log/{base64 of the server's name}/{key}</c>, as IW4MAdmin's log servers do. Whoever accepts <see cref="Lines"/> gets an
-/// answer that does not end, with every line as the game writes it. The same address and password as the admin view.
+/// Sends the game logs to tools as they are written, so that they need no access to files: <c>GET /log/{base64 of the
+/// server's name}/{key}</c> gets an answer that does not end. Without a name, it is the log of the network as one server.
+/// The same address and password as the admin view.
 /// </summary>
-internal sealed partial class LogServer(NetworkConfig config, ServerRegistry servers, ViewDetails details, ILogger<LogServer> log) : BackgroundService
+internal sealed partial class LogServer(NetworkConfig config, ServerRegistry servers, NetworkLog network, ViewDetails details, ILogger<LogServer> log) : BackgroundService
 {
     private const int LongestRequest = 8 * 1024, MostAtOnce = 32, MostFollowing = 256;
     private const string Lines = "application/x-ndjson";
@@ -29,8 +28,6 @@ internal sealed partial class LogServer(NetworkConfig config, ServerRegistry ser
 
     private readonly SemaphoreSlim _places = new(MostAtOnce);
     private int _following;
-
-    internal sealed record Part(bool Success, int Length, string Data, string NextKey);
 
     /// <summary>One line of an answer that does not end. There may be other types than "log" one day.</summary>
     internal sealed record Message(string Type, string NextKey, long Missed, string Data);
@@ -69,7 +66,7 @@ internal sealed partial class LogServer(NetworkConfig config, ServerRegistry ser
             patience.CancelAfter(Patience);
             var stream = client.GetStream();
             var request = await ReadAsync(stream, patience.Token);
-            var (status, body, follow) = await AnswerAsync(request, expected, ((IPEndPoint)client.Client.RemoteEndPoint!).Address, patience.Token);
+            var (status, follow) = await AnswerAsync(request, expected, ((IPEndPoint)client.Client.RemoteEndPoint!).Address, patience.Token);
             if (follow is { } log)
             {
                 _places.Release();
@@ -78,8 +75,7 @@ internal sealed partial class LogServer(NetworkConfig config, ServerRegistry ser
                 await SendAllAsync(stream, log.Server, log.Key, stopping);
                 return;
             }
-            await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 {status}\r\nWWW-Authenticate: Basic realm=\"Plulocity\"\r\nContent-Type: application/json\r\nContent-Length: {body.Length}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"), patience.Token);
-            await stream.WriteAsync(body, patience.Token);
+            await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 {status}\r\nWWW-Authenticate: Basic realm=\"Plulocity\"\r\nContent-Length: 0\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"), patience.Token);
         }
         catch (Exception e) when (e is IOException or SocketException or OperationCanceledException) { }
         finally { if (hasPlace) _places.Release(); }
@@ -127,6 +123,11 @@ internal sealed partial class LogServer(NetworkConfig config, ServerRegistry ser
 
     private async Task FollowAsync(string name, string key, ChannelWriter<LogPart> to, CancellationToken ct)
     {
+        if (name.Length == 0)
+        {
+            await foreach (var part in network.FollowAsync(key, ct)) await to.WriteAsync(part, ct);
+            return;
+        }
         var told = false;
         while (true)
         {
@@ -135,7 +136,7 @@ internal sealed partial class LogServer(NetworkConfig config, ServerRegistry ser
                 using var here = CancellationTokenSource.CreateLinkedTokenSource(ct, server.Removed);
                 try
                 {
-                    await foreach (var part in GameLog.FollowAsync(server, key, here.Token))
+                    await foreach (var part in GameLog.FollowAsync(server, key, log, here.Token))
                     {
                         key = part.Next;
                         if (told && part.Text.Length == 0 && part.Missed == 0) continue;
@@ -161,37 +162,20 @@ internal sealed partial class LogServer(NetworkConfig config, ServerRegistry ser
         return [];
     }
 
-    private async Task<(string Status, byte[] Body, (string Server, string Key)? Follow)> AnswerAsync(string[] request, byte[] expected, IPAddress from, CancellationToken ct)
+    private async Task<(string Status, (string Server, string Key)? Follow)> AnswerAsync(string[] request, byte[] expected, IPAddress from, CancellationToken ct)
     {
-        if (request is not [var first, .. var headers] || first.Split(' ') is not ["GET", var path, _]) return ("400 Bad Request", [], null);
+        if (request is not [var first, .. var headers] || first.Split(' ') is not ["GET", var path, _]) return ("400 Bad Request", null);
         if (!CryptographicOperations.FixedTimeEquals(ReadPassword(headers), expected))
         {
             LogRefused(from);
             await Task.Delay(Penalty, ct);
-            return ("401 Unauthorized", [], null);
+            return ("401 Unauthorized", null);
         }
-        if (path.Split('/') is not ["", "log", var name, var key] || ReadBase64(name) is not { } bytes) return ("404 Not Found", [], null);
-        var wanted = Encoding.UTF8.GetString(bytes).TrimStart('/');
-        if (Header(headers, "Accept").Contains(Lines, StringComparison.OrdinalIgnoreCase))
-        {
-            if (Interlocked.Increment(ref _following) <= MostFollowing) return ("", [], (wanted, key == FromTheEnd ? GameLog.FromNow : Uri.UnescapeDataString(key)));
-            Interlocked.Decrement(ref _following);
-            return ("503 Service Unavailable", [], null);
-        }
-        // One that is not in the network may join it later, so asking goes on.
-        var part = servers.TryGet(wanted, out var server) ? await ReadLogAsync(server, key, ct) : new(false, 0, "", FromTheEnd);
-        return ("200 OK", JsonSerializer.SerializeToUtf8Bytes(part, Json.Default.Part), null);
-    }
-
-    /// <summary>Whole lines only. If there is nothing to be had, the same key is good for the next try.</summary>
-    private static async Task<Part> ReadLogAsync(GameServer server, string key, CancellationToken ct)
-    {
-        var position = long.TryParse(key, NumberStyles.None, CultureInfo.InvariantCulture, out var at) ? at : -1;
-        if (server.Health.IsDown || await server.Agent.SendAsync("log", ct, position.ToString(CultureInfo.InvariantCulture)) is not AgentOk read)
-            return new(false, 0, "", position < 0 ? FromTheEnd : key);
-        var whole = read.Payload.AsSpan().LastIndexOf((byte)'\n') + 1;
-        var next = long.Parse(read.Text, CultureInfo.InvariantCulture) - (read.Payload.Length - whole);
-        return new(true, whole, GameText.GetString(read.Payload, 0, whole), next.ToString(CultureInfo.InvariantCulture));
+        if (path.Split('/') is not ["", "log", var name, var key] || ReadBase64(name) is not { } bytes) return ("404 Not Found", null);
+        if (Interlocked.Increment(ref _following) <= MostFollowing)
+            return ("", (Encoding.UTF8.GetString(bytes).TrimStart('/'), key == FromTheEnd ? GameLog.FromNow : Uri.UnescapeDataString(key)));
+        Interlocked.Decrement(ref _following);
+        return ("503 Service Unavailable", null);
     }
 
     private static string Header(string[] headers, string name) =>
@@ -215,7 +199,7 @@ internal sealed partial class LogServer(NetworkConfig config, ServerRegistry ser
     }
 
     [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower)]
-    [JsonSerializable(typeof(Part)), JsonSerializable(typeof(Message))]
+    [JsonSerializable(typeof(Message))]
     private sealed partial class Json : JsonSerializerContext;
 
     [LoggerMessage(LogLevel.Error, "tools cannot get the servers' logs, because {Address} cannot be used for TCP: {Error}")]

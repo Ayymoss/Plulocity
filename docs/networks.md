@@ -39,7 +39,6 @@ networks/
     network.json
     plugins/*.json            this network's own plugins, with their settings
     state/                    what the proxy remembers. Do not edit
-    admin/games_mp.log        for IW4MAdmin, if it watches the network as one server
   rust/
     network.json              a standalone server
 ```

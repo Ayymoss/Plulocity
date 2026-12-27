@@ -40,7 +40,7 @@ internal class T4Admin(string version, string gameName) : IAdminProtocol
             "mapname" => network.Map,
             "g_gametype" => network.Mode,
             "sv_maxclients" or "com_maxclients" => network.Slots.ToString(CultureInfo.InvariantCulture),
-            "g_log" => network.LogFile,
+            "g_log" => "games_mp.log", // there is none, but tools want one
             "g_logsync" => "1",
             "logfile" => "2",
             "sv_privateclients" => "0",

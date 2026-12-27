@@ -61,7 +61,6 @@ internal sealed partial record NetworkConfig
     public string PasswordVariable => "PLULOCITY_ADMIN_PASSWORD_" + Id.ToUpperInvariant().Replace('-', '_');
     /// <summary>Where the key for the game's server list is, if it asks for one.</summary>
     public string KeyVariable => "PLULOCITY_LISTING_KEY_" + Id.ToUpperInvariant().Replace('-', '_');
-    public string AdminLog => Path.Combine(Directory, "admin", "games_mp.log");
     public string StatePath(string file) => Path.Combine(Directory, "state", file);
 
     /// <exception cref="InvalidDataException">There are mistakes in it.</exception>

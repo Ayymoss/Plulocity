@@ -1,6 +1,6 @@
 # Setting up each game
 
-Every server behind the proxy runs the **agent**, a library that the game loads. It hands players over, tells the server their real addresses, and reads its log. It needs these in the server's environment:
+Every server behind the proxy runs the **agent**, a library that the game loads. It hands players over, tells the server their real addresses, and passes on its log. It needs these in the server's environment:
 
 | | |
 |---|---|

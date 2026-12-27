@@ -17,7 +17,7 @@ All in `namespace engine`, for one exact game binary. T4 passes some arguments i
 
 Two builds of one engine, such as multiplayer and zombies, can share most of this: `t4mp/family.h` and `t5mp/family.h` have everything but the addresses, offsets and a few steps.
 
-Then an `agent.cpp` derived from `agent_base` calls `start` and adds what the game has: `offer_console` (needs `hook_chat`, `argc`, `argv`, `dvar_text`, `home_path_dvar`, `log_folder`), `offer_log` (needs `hook_log`, `log_time`, `log_has_real_time`), `offer_scripts` (needs `script_argument`, `script_return`).
+Then an `agent.cpp` derived from `agent_base` calls `start` and adds what the game has: `offer_console` (needs `hook_chat`, `argc`, `argv`, `dvar_text`), `offer_log` (needs `hook_log`, `log_time`, `log_has_real_time`), `offer_scripts` (needs `script_argument`, `script_return`).
 
 An agent can set `not_now` to say why a player cannot be handed over at the moment, if the game has reasons of its own.
 

@@ -124,7 +124,6 @@ class Server:
         if command == "kick": self.players.pop(number()); return "", b""
         if command == "address": n, address = arg.split(","); self.players[int(n)]["address"] = address; self.addressed.setdefault(int(n), time.time()); return "", b""
         if command == "listing": self.reported = (int(arg), body.decode("latin-1").split("\n")); return "", b""
-        if command == "log": at = len(self.log) if int(arg) < 0 else int(arg) if int(arg) <= len(self.log) else 0; return str(len(self.log)), self.log[at:]
         return "", b""
 
 

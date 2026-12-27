@@ -9,10 +9,10 @@ There are three ways, and one IW4MAdmin can use a different one for each network
 | **A player switching** | Moves. No new visit, no second welcome | Stays put, in the same slot | Leaves one server and joins another |
 | **Statistics** | For each server | For the network | For each server |
 | **Map changes, map commands** | Work as usual | Not available: there is no single map | Work as usual |
-| **Setting it up** | The view's address and two passwords | One server and a log file | Every server and its log |
-| **IW4MAdmin** | With support for Plulocity | Any. With support, it also shows the servers | Any |
+| **Setting it up** | The view's address and two passwords | One server, with the view as its log server | Every server and its log |
+| **IW4MAdmin** | With support for Plulocity | With support for Plulocity | Any |
 
-**Support for Plulocity in IW4MAdmin is not released yet.** It is being added in [IW4M-Admin#427](https://github.com/RaidMax/IW4M-Admin/pull/427). Until then, use one of the other two.
+**Support for Plulocity in IW4MAdmin is not released yet.** It is being added in [IW4M-Admin#427](https://github.com/RaidMax/IW4M-Admin/pull/427). Until then, use the last one.
 
 **Choose one way for each network.** With two at once in one IW4MAdmin, everyone counts twice and every command runs twice.
 
@@ -49,7 +49,7 @@ That is all. IW4MAdmin asks the proxy which servers there are, watches each, and
 }
 ```
 
-`Rules`, `AutoMessages`, `ReservedSlotNumber`, `Password`, `ManualLogPath` and `GameLogServerUrl` work as in IW4MAdmin's own settings. `Address` is for when IW4MAdmin reaches the server at another address than the proxy does.
+`Rules`, `AutoMessages`, `ReservedSlotNumber` and `Password` work as in IW4MAdmin's own settings. `Address` is for when IW4MAdmin reaches the server at another address than the proxy does.
 
 Moderators also get `!moveplayer <player> <server>` and `!sayserver <server> <message>`.
 
@@ -57,9 +57,15 @@ Moderators also get `!moveplayer <player> <server>` and `!sayserver <server> <me
 
 ## The network as one server
 
-Give the network a view with a password, as in steps 1 and 2 above. Then add one server in IW4MAdmin with that address and password, `ManualLogPath` set to `admin/games_mp.log` in the network's folder, and the parser for your game: `Plutonium T4 MP Parser`, `Plutonium T5 Parser (2025)`, `Plutonium T6 Parser (2024)`, `Plutonium IW5 Parser`, `CoD4x Parser`, `IW4x Parser` or `BOIII Parser`. Zombies have [others](co-op.md#for-scripts-and-admin-tools). No RCON or log access to the servers behind the proxy is needed.
+Give the network a view with a password, as in steps 1 and 2 above. Then add one server in IW4MAdmin with that address and password, and the parser for your game: `Plutonium T4 MP Parser`, `Plutonium T5 Parser (2025)`, `Plutonium T6 Parser (2024)`, `Plutonium IW5 Parser`, `CoD4x Parser`, `IW4x Parser` or `BOIII Parser`. Zombies have [others](co-op.md#for-scripts-and-admin-tools). No RCON access to the servers behind the proxy is needed. The log comes from the view as well, which takes these two in the server's settings:
 
-- The proxy only appends to the log. Rotate it as you would a game server's, by emptying it in place.
+```json
+"ManualLogPath": "file:///",
+"GameLogServerUrl": "http+stream://:PASSWORD@10.77.0.1:28952/"
+```
+
+Write characters such as `@`, `:` and `/` in the password as in any address: `%40`, `%3A`, `%2F`.
+
 - After IW4MAdmin itself restarts, it can take about two minutes to show who is on. That is the same for servers it watches directly (seen with Black Ops II).
 - Score is the player's score on their current server, so it starts again when they move.
 - There is no one map or mode, so both say `network`, unless a plugin sets the listing's.
@@ -86,7 +92,7 @@ Bans have been tried with a real player on Modern Warfare 3, CoD4x, IW4x and Bla
 A view passes for one ordinary server, but tells more to a tool that asks. Its `status` ends with a line `plulocity: 1`, the version. Then `plulocity` is an RCON command. It answers with one JSON object per line, first the network with how many servers it has, then each server. No line is split over packets:
 
 ```json
-{"plulocity":1,"name":"NukeJacked","game":"t6mp","port":28958,"servers":1,"can":["move","say","id","where","log","follow"]}
+{"plulocity":1,"name":"NukeJacked","game":"t6mp","port":28958,"servers":1,"can":["move","say","id","where","follow"]}
 {"server":"hub","map":"mp_nuketown_2020","mode":"tdm","slots":18,"online":true,"open":true,"default":true,"game":"172.16.249.11:28960","proxy":"172.16.249.1","players":[0,3],"ids":["735575","1004"]}
 {"moves":[{"id":"735575","from":"nuke1","to":"hub","seconds":2,"rescued":false}]}
 ```
@@ -107,7 +113,6 @@ A tool that watches the servers themselves can get their logs from the proxy too
 
 ```
 GET /log/<the server's name in base64>/<key>
-Accept: application/x-ndjson
 Authorization: Basic <base64 of any user name, a colon and the view's password>
 ```
 
@@ -122,19 +127,17 @@ Each line of the answer is one message:
 - An empty line comes every 5 seconds if there is nothing else. Without one for 15 seconds, connect again.
 - The answer goes on while the server is down or not in the network, and through its restarts.
 - Skip messages of a `type` that you do not know.
-- It is the server's own log, with that server's slots and everything its scripts write. That is not the network's log in `admin/`.
+- It is the server's own log, with that server's slots and everything its scripts write. For the log of the network as one server, ask for `/`, which is `Lw==`.
 - `can` of the network has `follow` if this is to be had.
 - Logs hold what people write. Keep the address private, as you would for RCON: the password is sent as it is.
 
 To watch a log by hand:
 
 ```bash
-curl -N -u ":$PASSWORD" -H "Accept: application/x-ndjson" "http://172.16.0.1:28952/log/$(printf alpha | base64)/next"
+curl -N -u ":$PASSWORD" "http://172.16.0.1:28952/log/$(printf alpha | base64)/next"
 ```
 
-Without that `Accept`, the same address answers at once with what there is, as IW4MAdmin's own log servers do. Go on asking with the `next_key` of the last answer.
-
-So far, World at War's agents take the lines from the game itself. The others still read the log's file, up to 4 times a second, so there the game has to write it at once: `g_logSync` at 1 or more. IW4MAdmin sets that on servers it learns of from the network.
+The game need not write a log file for any of this, so `g_log`, `logfile` and `g_logSync` do not matter here.
 
 ## Example
 

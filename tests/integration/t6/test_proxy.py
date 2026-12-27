@@ -7,6 +7,7 @@ have done for a few minutes: it shows nobody just after it starts.
 import json, os, random, re, socket, struct, subprocess, time, urllib.request
 import player as t
 from player import ask
+from pushed_log import PushedLog
 
 ALPHA, BRAVO, PROXY, VIEW, PASSWORD = t.ALPHA, t.BRAVO, ("127.0.0.1", t.O + 29850), (t.GATEWAY, t.O + 29852), os.environ["RCON_PASSWORD"]
 MAPS, STACK = t.MAPS, t.STACK; OOB = b"\xff" * 4; failures = []
@@ -107,6 +108,7 @@ def main():
     crowd = Crowd(); info = query(b"getinfo x"); check(b"infoResponse" in info and b"\0" not in info.rstrip(b"\0"), "server browsers get an answer they can read to the end"); check(not query(b"rcon x status"), "remote control is closed to the public")
     if getattr(t, "COUNTS", True): check(all(b"\\sv_maxclients\\" in query(b"getstatus\n", t.game_address(s)) for s in (ALPHA, BRAVO)), "the servers tell the proxy how many are on")
     if hasattr(t, "progress"): old_copy(crowd)
+    written = PushedLog(VIEW)
     a, b = crowd.join("Tool0"), crowd.join("Tool1"); check(crowd.settle(ALPHA), "both in the game on alpha"); crowd.run(2)
     if steam := getattr(a, "steam", None): check(steam[0] == b"reset", f"told to get a new Steam ticket first {steam[:3]}")
     roster = ask(ALPHA[1], "roster")[2]; check(roster.count(b"\n") == 2, "the roster has people only")
@@ -131,7 +133,7 @@ def main():
     text = rcon(VIEW, "status"); rows = [l for l in text.split("\n") if "Tool" in l]; check(len(rows) == 2 and f"127.0.0.1:{port}" in text, "the network's status shows both")
     own = next((l for l in rcon(t.game_address(ALPHA), "status").split("\n") if "Tool0" in l), "?"); mine = next((l for l in rows if "Tool0" in l), "!"); check(any(len(f(own.rstrip())) == len(f(mine.rstrip())) for f in (str, lambda row: row.rpartition(" ")[0])) and own.split()[4] == mine.split()[4], "laid out as the game does, with the same id")
     check("Invalid password" in rcon(VIEW, "status", "wrong"), "not without the password"); time.sleep(5.2); crowd.run(1)
-    log = lambda: subprocess.run(["sudo", "cat", "config/networks/main/admin/games_mp.log"], capture_output=True).stdout.decode("latin-1")
+    log = lambda: written.text
     slot = {r.split()[t.NAME_AT].removesuffix("^7"): r.split()[0] for r in rows}; check(re.search(rf"{getattr(t, 'CHAT_LINE', 'say')};\w+;{slot['Tool1']};Tool1;.?hello everyone", log()), "chat reaches the network's log, with the network's slot")
 
     try: servers = json.load(urllib.request.urlopen(f"http://{t.IW4MADMIN}/api/server", timeout=5))

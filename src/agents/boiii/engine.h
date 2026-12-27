@@ -101,8 +101,6 @@ inline std::string player_id(std::uint8_t* c) {
     return text;
 }
 
-constexpr const char* home_path_dvar = "fs_homepath";
-constexpr const char* log_folder = "../..";  // where it keeps its logs: next to the game, and this is further in
 
 inline typed_words& typed_line() { return at<typed_words>(where::commands); }
 inline int argc() { return typed_line().count[typed_line().nesting]; }

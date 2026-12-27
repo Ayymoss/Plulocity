@@ -7,8 +7,7 @@ namespace Plulocity.Core.Games;
 public sealed record AdminPlayer(int Slot, string Id, string Name, int Score, int Ping, IPEndPoint Address, long ConnectionId);
 
 /// <summary>The network, as admin tools see it: one server.</summary>
-/// <param name="LogFile">The name of the game log.</param>
-public sealed record AdminNetwork(string Name, string Map, string Mode, int Slots, string LogFile, IReadOnlyList<AdminPlayer> Players);
+public sealed record AdminNetwork(string Name, string Map, string Mode, int Slots, IReadOnlyList<AdminPlayer> Players);
 
 /// <summary>A command with a password.</summary>
 public sealed record AdminRequest(string Password, string Command);

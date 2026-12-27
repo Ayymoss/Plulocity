@@ -99,7 +99,7 @@ void send_log(socket_t s, const std::string& from) {
 
 void offer_log() {
     if (engine::hook_log(on_log)) follow_log = send_log;
-    else host->log()->warn("plulocity: could not hook the game's log, so it is read from its file");
+    else host->log()->warn("plulocity: could not hook the game's log, so nobody gets it");
 }
 
 }  // namespace

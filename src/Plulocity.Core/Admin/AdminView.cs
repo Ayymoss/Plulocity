@@ -16,14 +16,13 @@ namespace Plulocity.Core.Admin;
 /// For networks where players think of it as one place. Otherwise point tools at each server.
 /// </summary>
 internal sealed partial class AdminView(
-    IGame game, NetworkConfig config, ServerRegistry servers, Roster roster, Listing listing, ViewDetails details, EventBus events, ILogger<AdminView> log) : BackgroundService
+    IGame game, NetworkConfig config, ServerRegistry servers, Roster roster, Listing listing, ViewDetails details, NetworkLog written, EventBus events, ILogger<AdminView> log) : BackgroundService
 {
     private static readonly TimeSpan LockOut = TimeSpan.FromSeconds(1);
     private const int LongestChallenge = 128;
 
     private readonly ConcurrentDictionary<int, Player> _bySlot = new();
-    private readonly Lock _slots = new(), _file = new();
-    private StreamWriter? _log;
+    private readonly Lock _slots = new();
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -33,11 +32,8 @@ internal sealed partial class AdminView(
             LogNoPassword(config.PasswordVariable);
             return;
         }
-        Directory.CreateDirectory(Path.GetDirectoryName(config.AdminLog)!);
-        await using var file = new StreamWriter(new FileStream(config.AdminLog, FileMode.Append, FileAccess.Write, FileShare.ReadWrite), Encoding.Latin1) { AutoFlush = true };
         // Tools ask how big the network is once, when they start. So there is no view until a server has answered.
         while (Slots == 0) await Task.Delay(100, stoppingToken);
-        _log = file;
         _remembered = StateFile.Load<Dictionary<string, Remembered>>(StatePath) ?? [];
         if (_remembered.Count == 0)
             WriteLog(game.Admin.LogStart(Describe()));
@@ -49,10 +45,14 @@ internal sealed partial class AdminView(
         using var left = events.Subscribe<PlayerLeft>("", (e, _) => { Leave((Player)e.Player); return ValueTask.CompletedTask; });
         foreach (var player in roster.Players) Join(player);
 
-        await Together.RunAsync(ListenAsync(view, Encoding.UTF8.GetBytes(password), stoppingToken), ForgetAbsentAsync(stoppingToken), servers.ForEachAsync(FollowLogAsync, stoppingToken));
+        // After a crash it is not known which lines were passed on, and twice is worse than not at all.
+        _logsAt = new(StateFile.Load<Dictionary<string, string>>(LogsPath) ?? []);
+        if (File.Exists(LogsPath)) File.Delete(LogsPath);
+        try { await Together.RunAsync(ListenAsync(view, Encoding.UTF8.GetBytes(password), stoppingToken), ForgetAbsentAsync(stoppingToken), servers.ForEachAsync(FollowLogAsync, stoppingToken)); }
+        finally { StateFile.Save(LogsPath, new Dictionary<string, string>(_logsAt)); }
     }
 
-    private AdminNetwork Describe() => new(config.PublicName, Word(listing.Map), Word(listing.Mode), Slots, Path.GetFileName(config.AdminLog),
+    private AdminNetwork Describe() => new(config.PublicName, Word(listing.Map), Word(listing.Mode), Slots,
         [.. _bySlot.OrderBy(p => p.Key).Select(p => new AdminPlayer(p.Key, p.Value.Id, p.Value.Name, p.Value.Score, p.Value.Ping, p.Value.Session.Client, p.Value.Session.ConnectionId ?? 0))]);
 
     private int Slots => servers.All.Where(s => s.TakesPlayers).Sum(s => s.Slots);
@@ -112,22 +112,29 @@ internal sealed partial class AdminView(
         }
     }
 
-    private int? SlotOf(string id) => _bySlot.Where(p => p.Value.Id == id).Select(p => (int?)p.Key).FirstOrDefault();
+    private int? SlotOf(string id)
+    {
+        lock (_slots) return _bySlot.Where(p => p.Value.Id == id).Select(p => (int?)p.Key).FirstOrDefault() ?? _remembered.GetValueOrDefault(id)?.Slot;
+    }
 
     // ---- game log ----
+
+    /// <summary>Where each server's log was, so that a restart of the proxy loses nothing.</summary>
+    private ConcurrentDictionary<string, string> _logsAt = [];
+    private string LogsPath => config.StatePath("logs.json");
 
     /// <summary>Copies one server's log lines into the shared log, with network slots.</summary>
     private async Task FollowLogAsync(GameServer server, CancellationToken ct)
     {
-        await foreach (var part in GameLog.FollowAsync(server, GameLog.FromNow, ct))
+        await foreach (var part in GameLog.FollowAsync(server, _logsAt.GetValueOrDefault(server.Name, GameLog.FromNow), log, ct))
+        {
             foreach (var line in Encoding.Latin1.GetString(part.Text).Split('\n', StringSplitOptions.RemoveEmptyEntries))
                 if (game.Admin.Translate(line.TrimEnd('\r'), SlotOf) is { } translated) WriteLog(translated);
+            _logsAt[server.Name] = part.Next;
+        }
     }
 
-    private void WriteLog(string text)
-    {
-        lock (_file) _log?.Write($"{DateTimeOffset.UtcNow.ToUnixTimeSeconds()} {text}\n");
-    }
+    private void WriteLog(string text) => written.Write($"{DateTimeOffset.UtcNow.ToUnixTimeSeconds()} {text}");
 
     // ---- RCON ----
 
