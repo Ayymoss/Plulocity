@@ -4,8 +4,8 @@ using System.Net.Sockets;
 namespace Plulocity.Core.Networking;
 
 /// <summary>One client address, and the backend its traffic goes to.</summary>
-/// <param name="becameKnown">Called when <see cref="IsKnown"/> may have become true. May be called again.</param>
-internal sealed class Session(int id, SocketAddress client, Socket upstream, GameServer server, IProgress progress, IEnvelope? envelope, Action<Session> becameKnown) : IDisposable
+/// <param name="changed">Called when who this is, whether a server knows them, or their server may have changed.</param>
+internal sealed class Session(int id, SocketAddress client, Socket door, Socket upstream, GameServer server, IProgress progress, IEnvelope? envelope, Action<Session> changed) : IDisposable
 {
     private static readonly IPEndPoint AnyAddress = new(IPAddress.Any, 0);
 
@@ -21,6 +21,8 @@ internal sealed class Session(int id, SocketAddress client, Socket upstream, Gam
     public int Id => id;
     public SocketAddress ClientAddress => client;
     public IPEndPoint Client { get; } = (IPEndPoint)AnyAddress.Create(client);
+    /// <summary>Where they reach the proxy. Shared with others.</summary>
+    public Socket Door => door;
     public Socket Upstream => upstream;
     public GameServer Server => _server;
 
@@ -31,10 +33,10 @@ internal sealed class Session(int id, SocketAddress client, Socket upstream, Gam
     public long? ConnectionId { get; set; }
 
     /// <summary>True if the server accepted a login on this session, so it is a fresh join.</summary>
-    public bool LoggedIn { get; private set { field = value; becameKnown(this); } }
+    public bool LoggedIn { get; private set { field = value; changed(this); } }
 
     /// <summary>Set once it is certain who this is. Until then no in-game traffic is passed on.</summary>
-    public bool Identified { get; set { field = value; becameKnown(this); } }
+    public bool Identified { get; set { field = value; changed(this); } }
 
     /// <summary>True once a server knows them, so that they are not just anyone sending packets.</summary>
     public bool IsKnown => Identified || LoggedIn || Player is not null;
@@ -56,7 +58,7 @@ internal sealed class Session(int id, SocketAddress client, Socket upstream, Gam
     public PlayerCopy? LastCopy { get; set; }
 
     /// <summary>Who this is, once a server has said.</summary>
-    public Player? Player { get; set { field = value; becameKnown(this); } }
+    public Player? Player { get; set { field = value; changed(this); } }
 
     /// <summary>Their connection to the online server, if the game has such a thing.</summary>
     public IEnvelope? Envelope { get; set; } = envelope;
@@ -110,6 +112,7 @@ internal sealed class Session(int id, SocketAddress client, Socket upstream, Gam
     {
         _server = target;
         LastListed = Environment.TickCount64; // it has yet to say so
+        changed(this);
     }
 
     /// <summary>When their server last said that it has them.</summary>

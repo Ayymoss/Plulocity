@@ -35,18 +35,18 @@ internal sealed partial class Switcher(IGame game, Relay relay, EventBus events,
     {
         server.IsOpen = false;
         // More than once, for those who were loading or on their way in. A server only lets go of them once they have loaded.
-        for (var round = 0; round < 45 && relay.Sessions.Any(IsOn); round++)
+        for (var round = 0; round < 45 && relay.Known.On(server).Any(IsOn); round++)
         {
-            await Task.WhenAll(relay.Sessions.Where(IsOn).Select(async s =>
+            await Task.WhenAll(relay.Known.On(server).Where(IsOn).Select(async s =>
             {
                 foreach (var target in others.Where(o => o != server && o.TakesPlayers).OrderByDescending(o => o.FreeSlots))
                     if (await SwitchAsync(s, target, ct) is Switched) return;
             }));
-            if (relay.Sessions.Any(IsOn)) await Task.Delay(1000, ct);
+            if (relay.Known.On(server).Any(IsOn)) await Task.Delay(1000, ct);
         }
-        return relay.Sessions.Count(IsOn);
+        return relay.Known.On(server).Count(IsOn);
 
-        bool IsOn(Session s) => s.Server == server && s.Identified && s.IsThere(TimeSpan.FromSeconds(3));
+        bool IsOn(Session s) => s.Identified && s.IsThere(TimeSpan.FromSeconds(3));
     }
 
     /// <summary>

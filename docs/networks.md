@@ -217,6 +217,8 @@ Every network is a program within the program, with its own sockets, players, pl
 - `/config` has to belong to user 1000. An empty one gets a `proxy.json` and the shared plugins, but no network.
 - It is healthy while the proxy answers and all networks run. Their game servers do not count, as restarting the proxy would not help them. `docker inspect` shows which network does not run.
 
+**How many players.** One proxy passed on everything for 2000 simulated players in one network, and lost 0.4% of what 5000 sent. That took three and about four and a half processor cores. Use Linux for large networks: there, several threads share the public port, and Windows has only one for it. How many that one manages has not been measured. Copies of players for rescues come on top, with up to 170 KB for each player every 3 seconds. Between machines that is about 7 Mbit/s for 20 players.
+
 **Control port.** A line of text on the address in `proxy.json`, from the same machine:
 
 ```bash

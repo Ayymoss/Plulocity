@@ -23,7 +23,7 @@ internal sealed partial class Rescuer(Relay relay, ServerRegistry servers, Netwo
         using var timer = new PeriodicTimer(CopyInterval);
         while (await timer.WaitForNextTickAsync(ct))
         {
-            foreach (var session in relay.Sessions.Where(s => s.Server == server && s is { Identified: true, Paused: false })) // anyone can claim to be a player
+            foreach (var session in relay.Known.On(server).Where(s => s is { Identified: true, Paused: false }).OrderBy(s => s.Id)) // anyone can claim to be a player
             {
                 if (server.Health.IsDown) break;
                 // Refused while loading a map; the previous copy still serves then.
@@ -40,7 +40,7 @@ internal sealed partial class Rescuer(Relay relay, ServerRegistry servers, Netwo
         {
             // Bounded by each target's arrival limit. Those with nowhere to go are retried on
             // the next tick, which also covers a lone server coming back after a restart.
-            await Task.WhenAll(relay.Sessions
+            await Task.WhenAll(relay.Known.All
                 .Where(s => IsLost(s) && s.IsThere(TimeSpan.FromSeconds(5)))
                 .Select(s => RescueAsync(s, ct)));
         }

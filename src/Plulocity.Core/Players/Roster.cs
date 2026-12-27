@@ -20,7 +20,7 @@ internal sealed partial class Roster(Relay relay, ServerRegistry servers, Switch
     // Longer than a server takes to list someone it was just given.
     private static readonly TimeSpan DroppedAfter = TimeSpan.FromSeconds(10);
 
-    public IReadOnlyCollection<Player> Players => [.. relay.Sessions.Select(s => s.Player).OfType<Player>()];
+    public IReadOnlyCollection<Player> Players => [.. relay.Known.All.Select(s => s.Player).OfType<Player>()];
 
     protected override Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -95,7 +95,7 @@ internal sealed partial class Roster(Relay relay, ServerRegistry servers, Switch
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
         while (await timer.WaitForNextTickAsync(ct))
         {
-            foreach (var session in relay.Sessions)
+            foreach (var session in relay.Known.All)
             {
                 if (session is not { Player: { } player, Paused: false }) continue;
                 var dropped = WasDropped(session);
