@@ -3,7 +3,7 @@ using System.Text;
 using Plulocity.Core.Games;
 using Plulocity.Games.Quake3;
 
-namespace Plulocity.Games.T5;
+namespace Plulocity.Games.Plutonium.T5;
 
 /// <summary>
 /// The <c>getinfo</c> query, which is the only one T5 answers. It gives a number of players and

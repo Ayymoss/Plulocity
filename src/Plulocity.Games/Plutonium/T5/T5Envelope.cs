@@ -2,7 +2,7 @@ using System.Buffers.Binary;
 using Plulocity.Core.Games;
 using Plulocity.Games.Quake3;
 
-namespace Plulocity.Games.T5;
+namespace Plulocity.Games.Plutonium.T5;
 
 /// <summary>
 /// DemonWare's connection to the online server. After its handshake every packet has a header,

@@ -1,5 +1,5 @@
 using Plulocity.Core.Games;
-using Plulocity.Games.IW5;
+using Plulocity.Games.Plutonium.IW5;
 using Plulocity.Games.Quake3;
 
 namespace Plulocity.Games.IW4x;

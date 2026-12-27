@@ -1,18 +1,24 @@
 using System.Buffers.Binary;
 using Plulocity.Core.Games;
-using Plulocity.Games.Plutonium;
+using Plulocity.Games.Plutonium.T4;
 using Plulocity.Games.Quake3;
 
-namespace Plulocity.Games.T4;
+namespace Plulocity.Games.Plutonium.IW5;
 
-/// <summary>What World at War multiplayer and zombies share, which is nearly everything: they are two builds of one engine.</summary>
-public abstract class T4Game : IGame
+/// <summary>The packets of Infinity Ward's branch of the engine, from Modern Warfare 2 on.</summary>
+/// <remarks>
+/// In the game they are World at War's. Only what is scrambled into them differs, which the proxy
+/// does not look at.
+/// </remarks>
+public abstract class InfinityWardGame : IGame
 {
     public abstract string Id { get; }
     public abstract string Name { get; }
     public abstract int ListedSlots { get; }
+    public virtual IRegistration? NewRegistration() => null;
+    public virtual IAnnouncement? Announcement => null;
     public abstract IAdminProtocol Admin { get; }
-    public IStatusProtocol Status { get; } = new Quake3Status();
+    public abstract IStatusProtocol Status { get; }
 
     // In game: sequence (4 bytes), connection id (2), then what T4Progress reads.
     public ClientPacket ReadClient(ReadOnlySpan<byte> packet)
@@ -22,12 +28,16 @@ public abstract class T4Game : IGame
 
         if (!OutOfBand.TryReadCommand(body, out var name, out var rest)) return default;
         var command = OutOfBand.Printable(name);
-        // Statistics and voice name a player, and the server believes them.
-        if (OutOfBand.Same(name, "stats"u8) || OutOfBand.Same(name, "v"u8))
-            return rest is [0, ..] && ReadId(rest, 1) is { } id ? new(ClientPacketKind.PlayerData, id, command) : default;
+        if (NamesPlayer(name)) return rest is [0, ..] && ReadId(rest, 1) is { } id ? new(ClientPacketKind.PlayerData, id, command) : default;
         return new(OutOfBand.Same(name, "getchallenge"u8) ? ClientPacketKind.LoginStart
             : OutOfBand.Same(name, "rcon"u8) ? ClientPacketKind.RemoteControl : ClientPacketKind.Query, Command: command);
     }
+
+    // Statistics, who hears whom, and tests of who could take the match over. The server believes them,
+    // and from then on sends that player's packets to wherever this one came from.
+    private static bool NamesPlayer(ReadOnlySpan<byte> name) =>
+        OutOfBand.Same(name, "stats"u8) || OutOfBand.Same(name, "v"u8) || OutOfBand.Same(name, "ihear"u8) || OutOfBand.Same(name, "icanthear"u8)
+        || OutOfBand.Same(name, "mrate"u8) || OutOfBand.Same(name, "mack"u8) || OutOfBand.Same(name, "mhack"u8) || OutOfBand.Same(name, "mtoack"u8) || OutOfBand.Same(name, "mbndres"u8);
 
     public ServerPacket ReadServer(ReadOnlySpan<byte> packet)
     {
@@ -41,13 +51,10 @@ public abstract class T4Game : IGame
     private static long? ReadId(ReadOnlySpan<byte> data, int at) =>
         data.Length >= at + 2 ? BinaryPrimitives.ReadInt16LittleEndian(data[at..]) : null;
 
-    // Whether it is played in rounds, and with aim assist, for the browser.
-    public IRegistration NewRegistration() => new PlutoniumRegistration(e => $"\\rounds\\{(e.Mode == "zom" ? 1 : 0)}\\aimassist\\1");
-
     public IProgress FollowProgress() => new T4Progress();
 
     /// <param name="level">The map and game type.</param>
-    public byte[] ChangeMap(string level) => OutOfBand.Create($"loadingnewmap\n{level.Replace(' ', '\n')}");
+    public virtual byte[] ChangeMap(string level) => OutOfBand.Create($"loadingnewmap\n{level.Replace(' ', '\n')}");
 
     public byte[] Disconnect() => OutOfBand.Create("disconnect");
 }

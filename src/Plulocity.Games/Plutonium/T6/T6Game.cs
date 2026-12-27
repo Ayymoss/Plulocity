@@ -1,10 +1,9 @@
 using System.Buffers.Binary;
 using Plulocity.Core.Games;
-using Plulocity.Games.Plutonium;
+using Plulocity.Games.Plutonium.T5;
 using Plulocity.Games.Quake3;
-using Plulocity.Games.T5;
 
-namespace Plulocity.Games.T6;
+namespace Plulocity.Games.Plutonium.T6;
 
 /// <summary>What Black Ops II multiplayer and zombies share. In the game it is Black Ops' netcode, but servers take plain traffic, so they need no online server to play.</summary>
 public abstract class T6Game : IGame

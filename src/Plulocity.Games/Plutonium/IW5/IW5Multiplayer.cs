@@ -1,8 +1,7 @@
 using Plulocity.Core.Games;
-using Plulocity.Games.Plutonium;
 using Plulocity.Games.Quake3;
 
-namespace Plulocity.Games.IW5;
+namespace Plulocity.Games.Plutonium.IW5;
 
 /// <summary>Modern Warfare 3 multiplayer, on Plutonium. Its agent is in <c>src/agents/iw5mp</c>.</summary>
 public sealed class IW5Multiplayer : InfinityWardGame

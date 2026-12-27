@@ -1,6 +1,6 @@
 using Plulocity.Core.Games;
 
-namespace Plulocity.Games.T4;
+namespace Plulocity.Games.Plutonium.T4;
 
 /// <summary>World at War zombies, on Plutonium. Its agent is in <c>src/agents/t4sp</c>.</summary>
 public sealed class T4Zombies : T4Game

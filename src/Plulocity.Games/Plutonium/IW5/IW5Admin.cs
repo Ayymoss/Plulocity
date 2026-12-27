@@ -1,10 +1,10 @@
 using System.Globalization;
 using System.Text;
 using Plulocity.Core.Games;
+using Plulocity.Games.Plutonium.T4;
 using Plulocity.Games.Quake3;
-using Plulocity.Games.T4;
 
-namespace Plulocity.Games.IW5;
+namespace Plulocity.Games.Plutonium.IW5;
 
 /// <summary>What IW4MAdmin and similar tools expect of a Plutonium Modern Warfare 3 server.</summary>
 /// <remarks>The version is the game's own, because tools know it by exactly that.</remarks>

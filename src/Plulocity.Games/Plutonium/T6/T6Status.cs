@@ -3,7 +3,7 @@ using System.Text;
 using Plulocity.Core.Games;
 using Plulocity.Games.Quake3;
 
-namespace Plulocity.Games.T6;
+namespace Plulocity.Games.Plutonium.T6;
 
 /// <summary>The <c>getstatus</c> and <c>getinfo</c> queries. Slots are in them under two names.</summary>
 internal sealed class T6Status() : OutOfBandStatus("getinfo", "getstatus")

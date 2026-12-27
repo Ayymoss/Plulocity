@@ -1,6 +1,6 @@
 using Plulocity.Core.Games;
 
-namespace Plulocity.Games.T5;
+namespace Plulocity.Games.Plutonium.T5;
 
 /// <summary>Black Ops multiplayer, on Plutonium. Its agent is in <c>src/agents/t5mp</c>.</summary>
 public sealed class T5Multiplayer : T5Game

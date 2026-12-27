@@ -1,7 +1,6 @@
 using Plulocity.Core.Games;
-using Plulocity.Games.Plutonium;
 
-namespace Plulocity.Games.T5;
+namespace Plulocity.Games.Plutonium.T5;
 
 /// <summary>Black Ops zombies, on Plutonium. Its agent is in <c>src/agents/t5sp</c>.</summary>
 public sealed class T5Zombies : T5Game

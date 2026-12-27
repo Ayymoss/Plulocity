@@ -3,7 +3,7 @@ using System.Text;
 using Plulocity.Core.Games;
 using Plulocity.Games.Quake3;
 
-namespace Plulocity.Games.T4;
+namespace Plulocity.Games.Plutonium.T4;
 
 /// <summary>What IW4MAdmin and similar tools expect of a Plutonium World at War server.</summary>
 /// <param name="version">What the <c>version</c> command answers. Tools pick their parser by it.</param>

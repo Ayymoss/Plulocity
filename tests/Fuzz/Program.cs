@@ -7,10 +7,10 @@ using Plulocity.Core.Games;
 using Plulocity.Games.BOIII;
 using Plulocity.Games.CoD4x;
 using Plulocity.Games.IW4x;
-using Plulocity.Games.IW5;
-using Plulocity.Games.T4;
-using Plulocity.Games.T5;
-using Plulocity.Games.T6;
+using Plulocity.Games.Plutonium.IW5;
+using Plulocity.Games.Plutonium.T4;
+using Plulocity.Games.Plutonium.T5;
+using Plulocity.Games.Plutonium.T6;
 
 // Feeds every game's packet readers damaged packets, and fails if one throws or takes long:
 //   dotnet run -c Release --project tests/Fuzz [packets per game] [seed]
@@ -64,7 +64,7 @@ internal sealed class Fuzzer(IGame game, Random random)
             var opened = _envelope.FromClient(copy, [Session]);
             Note($"envelope {opened.Kind}");
             if (opened.Kind == EnvelopeKind.Packet) ReadClient(copy.AsSpan(opened.Content));
-            _envelope.FromListedServer(packet);
+            _envelope.FromOnlineServer(packet);
             var into = new byte[packet.Length + _envelope.Overhead];
             _envelope.Wrap(packet, into);
             if (_envelope.Save() is { } state && game.RestoreEnvelope(state) is null) throw new InvalidDataException("what was saved could not be restored");

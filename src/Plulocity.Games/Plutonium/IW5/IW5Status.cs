@@ -1,7 +1,7 @@
 using Plulocity.Core.Games;
 using Plulocity.Games.Quake3;
 
-namespace Plulocity.Games.IW5;
+namespace Plulocity.Games.Plutonium.IW5;
 
 /// <summary>The <c>getinfo</c> query, which is the only one Modern Warfare 3 answers.</summary>
 internal sealed class IW5Status() : OutOfBandStatus("getinfo")

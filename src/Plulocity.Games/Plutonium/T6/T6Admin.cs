@@ -1,10 +1,10 @@
 using System.Globalization;
 using System.Text;
 using Plulocity.Core.Games;
+using Plulocity.Games.Plutonium.T4;
 using Plulocity.Games.Quake3;
-using Plulocity.Games.T4;
 
-namespace Plulocity.Games.T6;
+namespace Plulocity.Games.Plutonium.T6;
 
 /// <summary>What IW4MAdmin and similar tools expect of a Plutonium Black Ops II server.</summary>
 internal sealed class T6Admin(string version, string gameName) : T4Admin(version, gameName)
