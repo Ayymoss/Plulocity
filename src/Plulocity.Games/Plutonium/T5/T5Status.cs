@@ -27,7 +27,7 @@ internal sealed class T5Status() : OutOfBandStatus("getinfo")
         if (!OutOfBand.Is(packet.Span, out var body)) return packet;
         if (body.Length >= BrowserHeader)
         {
-            if ((BrowserAnswer)body[0] is BrowserAnswer.Summary or BrowserAnswer.Settings or BrowserAnswer.QuickMatch) return ReplaceSlots(body, status);
+            if ((BrowserAnswer)body[0] is BrowserAnswer.Summary or BrowserAnswer.Settings or BrowserAnswer.QuickMatch) return ReplaceSettings(body, status);
             if ((BrowserAnswer)body[0] is BrowserAnswer.Scoreboard) return ReplacePlayers(body, status);
         }
         if (!body.StartsWith("infoResponse\n"u8)) return packet;
@@ -38,11 +38,18 @@ internal sealed class T5Status() : OutOfBandStatus("getinfo")
         return OutOfBand.Create(Header + info[1..]);
     }
 
-    private static byte[] ReplaceSlots(ReadOnlySpan<byte> body, ServerStatus status)
+    private static byte[] ReplaceSettings(ReadOnlySpan<byte> body, ServerStatus status)
     {
         var slots = status.Slots.ToString(CultureInfo.InvariantCulture);
         var info = InfoString.Set(Encoding.Latin1.GetString(body[BrowserHeader..]), "sv_maxclients", slots);
-        return OutOfBand.Create(Encoding.Latin1.GetString(body[..BrowserHeader]) + InfoString.Replace(info, "com_maxclients", slots));
+        info = InfoString.Replace(info, "com_maxclients", slots);
+        // A quick match is picked by these, so they stay the real ones there.
+        if ((BrowserAnswer)body[0] is not BrowserAnswer.QuickMatch)
+        {
+            foreach (var key in (ReadOnlySpan<string>)["mapname", "ui_mapname"]) info = InfoString.Replace(info, key, status.Map);
+            foreach (var key in (ReadOnlySpan<string>)["g_gametype", "gametype", "ui_gametype"]) info = InfoString.Replace(info, key, status.Mode);
+        }
+        return OutOfBand.Create(Encoding.Latin1.GetString(body[..BrowserHeader]) + info);
     }
 
     // Seven numbers, of which the first is their team, and their name, with their clan's before it in brackets.

@@ -6,7 +6,9 @@ namespace Plulocity.Core.Games;
 /// <param name="Slots">How many it has.</param>
 /// <param name="Players">Its players, in the form the query gives them.</param>
 /// <param name="Name">What to call it. Null to leave the name as it is.</param>
-public sealed record ServerStatus(int Slots, IReadOnlyList<string> Players, string? Name = null);
+/// <param name="Map">A plugin's text for the map in the server list, or null. Only for answers that no game goes by when someone joins.</param>
+/// <param name="Mode">The same for the game mode.</param>
+public sealed record ServerStatus(int Slots, IReadOnlyList<string> Players, string? Name = null, string? Map = null, string? Mode = null);
 
 /// <summary>A game's server queries, as in server browsers.</summary>
 public interface IStatusProtocol

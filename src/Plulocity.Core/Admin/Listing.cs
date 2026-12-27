@@ -17,10 +17,9 @@ internal sealed partial class Listing(IGame game, NetworkConfig config, ServerRe
     private const int MaxText = 64;
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(10);
     private const string NoneUp = "none of its servers is up";
-    private volatile string? _map, _mode;
 
-    public string? Map { get => _map; set => _map = Check(value); }
-    public string? Mode { get => _mode; set => _mode = Check(value); }
+    public string? Map { get => status.Map; set => status.Map = Check(value); }
+    public string? Mode { get => status.Mode; set => status.Mode = Check(value); }
 
     protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
         config.OnlineServer is { } online ? TellAsync(new(online.Agent, secret), stoppingToken)

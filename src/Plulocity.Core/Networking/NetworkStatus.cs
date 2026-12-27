@@ -15,6 +15,11 @@ internal sealed partial class NetworkStatus(IGame game, NetworkConfig config, Se
     /// <summary>False until servers have said who is on. Until then their answers are passed on as they are.</summary>
     public bool IsKnown => _total is not null;
 
+    /// <summary>What plugins have the server list show, see <see cref="Admin.Listing"/>.</summary>
+    public string? Map { get => _map; set => _map = value; }
+    public string? Mode { get => _mode; set => _mode = value; }
+    private volatile string? _map, _mode;
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
@@ -22,7 +27,7 @@ internal sealed partial class NetworkStatus(IGame game, NetworkConfig config, Se
         {
             ServerStatus[] all = [.. (await Task.WhenAll(servers.All.Where(s => s.SameNumberAs is null).Select(s => PollAsync(s, stoppingToken)))).OfType<ServerStatus>()];
             var total = all.Length > 0 ? new ServerStatus(all.Sum(s => s.Slots), [.. all.SelectMany(s => s.Players)]) : FromAgents();
-            _total = total is null ? null : total with { Slots = Math.Min(total.Slots, game.ListedSlots), Players = [.. total.Players.Take(CountToList(total.Players.Count, total.Slots, game.ListedSlots))], Name = config.Name };
+            _total = total is null ? null : total with { Slots = Math.Min(total.Slots, game.ListedSlots), Players = [.. total.Players.Take(CountToList(total.Players.Count, total.Slots, game.ListedSlots))], Name = config.Name, Map = Map, Mode = Mode };
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));
     }
