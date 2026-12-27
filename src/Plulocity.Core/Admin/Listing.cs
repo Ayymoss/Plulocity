@@ -11,7 +11,7 @@ namespace Plulocity.Core.Admin;
 /// game that cannot do without one, what to report in place of its own figures. Only ever real ones: players the proxy
 /// knows, never emulated ones, and slots of servers that run.
 /// </summary>
-internal sealed partial class Listing(IGame game, NetworkConfig config, ServerRegistry servers, Roster roster, PublicAnswers answers, string secret, ILogger<Listing> log) : BackgroundService, IListing
+internal sealed partial class Listing(IGame game, NetworkConfig config, ServerRegistry servers, Roster roster, PublicAnswers answers, NetworkStatus status, string secret, ILogger<Listing> log) : BackgroundService, IListing
 {
     private const int MaxText = 64;
     private const string NoneUp = "none of its servers is up";
@@ -47,7 +47,8 @@ internal sealed partial class Listing(IGame game, NetworkConfig config, ServerRe
         while (true)
         {
             // One whose servers are all down, or have yet to say how many slots they have, is not there to be joined.
-            var result = Entry is { Slots: > 0 } entry ? await registration.RegisterAsync(entry, key, ct) : new(NoneUp, TimeSpan.FromSeconds(1));
+            // And without the total, an entry could be a single server's.
+            var result = status.IsKnown && Entry is { Slots: > 0 } entry ? await registration.RegisterAsync(entry, key, ct) : new(NoneUp, TimeSpan.FromSeconds(1));
             if (result.Problem != said)
             {
                 if (result.Problem is null) LogListed(); else LogNotListed(result.Problem);

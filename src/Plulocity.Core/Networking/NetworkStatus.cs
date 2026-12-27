@@ -12,6 +12,9 @@ internal sealed partial class NetworkStatus(IGame game, NetworkConfig config, Se
 {
     private volatile ServerStatus? _total;
 
+    /// <summary>False until servers have said who is on. Until then their answers are passed on as they are.</summary>
+    public bool IsKnown => _total is not null;
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
