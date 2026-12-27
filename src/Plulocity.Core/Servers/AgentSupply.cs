@@ -1,3 +1,4 @@
+using System.Text;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -19,7 +20,7 @@ internal sealed partial class AgentSupply(ServerRegistry servers, NetworkConfig 
     {
         string? said = null, compared = null;
         using var timer = new PeriodicTimer(Interval);
-        while (await timer.WaitForNextTickAsync(ct))
+        do
         {
             if (server.Health.IsDown)
             {
@@ -31,6 +32,7 @@ internal sealed partial class AgentSupply(ServerRegistry servers, NetworkConfig 
             }
             else if (server.CurrentStart is { } start && start != compared && await CompareAsync(server, ct)) compared = start;
         }
+        while (await timer.WaitForNextTickAsync(ct));
     }
 
     /// <summary>Returns what went wrong, or null.</summary>
@@ -51,17 +53,19 @@ internal sealed partial class AgentSupply(ServerRegistry servers, NetworkConfig 
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return e.Message; }
     }
 
-    /// <summary>Says so if a server runs another agent than this proxy has. False if it cannot be told yet.</summary>
+    /// <summary>Asks which agent a server runs, on what, and says so if it is another than this proxy has. False if it cannot be told yet.</summary>
     private async Task<bool> CompareAsync(GameServer server, CancellationToken ct)
     {
-        if (Version() is not { } ours) return true;
-        var theirs = await server.Agent.SendAsync("version", ct) switch
+        var reply = await server.Agent.SendAsync("version", ct);
+        if (reply is AgentOk { Payload: { Length: > 0 } platform }) server.Platform = Encoding.ASCII.GetString(platform);
+        var ours = Version();
+        var theirs = reply switch
         {
             AgentOk said => said.Text,
             AgentError { Reason: "unknown command" } => "from before they said their version",
             _ => null,
         };
-        if (theirs is not null && theirs != ours) LogOther(server, theirs, ours);
+        if (theirs is not null && ours is not null && theirs != ours) LogOther(server, theirs, ours);
         return theirs is not null;
     }
 

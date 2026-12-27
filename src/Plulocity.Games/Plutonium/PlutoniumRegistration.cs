@@ -30,6 +30,8 @@ internal sealed partial class PlutoniumRegistration(Func<ListEntry, string> abou
 
     public async Task<RegistrationResult> RegisterAsync(ListEntry entry, string key, CancellationToken ct)
     {
+        // Without it the list takes the entry, but no game shows it to anyone.
+        if (entry.Platform is null) return new("its default server has yet to say which Plutonium it runs. If this stays, its agent is too old", TimeSpan.FromSeconds(1));
         var info = entry.Answer("getinfo") is { } answer ? Encoding.Latin1.GetString([.. answer.Before, .. answer.After ?? []]) : "";
         var beat = new Heartbeat(0, about(entry), "", entry.Mode, Read(info, "hc") == 1, entry.Map, entry.Slots, false,
             [.. entry.Players.Select(p => new Person(AccountOf(p.Id), p.Ping, p.Name))], entry.Listen.Port, Read(info, "voice"));
@@ -41,6 +43,7 @@ internal sealed partial class PlutoniumRegistration(Func<ListEntry, string> abou
         // The service only lets in what calls itself by this name. So that they can still tell, the other says who it is.
         request.Headers.TryAddWithoutValidation("User-Agent", "Nix/3.0");
         request.Headers.TryAddWithoutValidation("X-Proxy", "Plulocity");
+        request.Headers.TryAddWithoutValidation("X-Plutonium-Revision", entry.Platform);
         try
         {
             using var response = await Http.SendAsync(request, ct);

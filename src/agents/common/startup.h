@@ -11,6 +11,27 @@
 
 namespace {
 
+// Which Plutonium this is, such as 5417, or empty. In what it says when it starts, which is at the same place in no two
+// releases, but always in the memory it is loaded to.
+std::string plutonium_revision() {
+#ifndef NOT_PLUTONIUM
+    constexpr char before[] = "running version r";
+    constexpr std::size_t length = sizeof before - 1;
+    MEMORY_BASIC_INFORMATION m;
+    for (std::uintptr_t at = 0x12400000; at < 0x13000000 && VirtualQuery(reinterpret_cast<void*>(at), &m, sizeof m); at = reinterpret_cast<std::uintptr_t>(m.BaseAddress) + m.RegionSize) {
+        if (m.State != MEM_COMMIT || m.Protect & (PAGE_NOACCESS | PAGE_GUARD)) continue;
+        const auto* const from = reinterpret_cast<const char*>(at);
+        const auto* const to = reinterpret_cast<const char*>(m.BaseAddress) + m.RegionSize;
+        const auto* const found = std::search(from, to, before, before + length);
+        if (to - found < static_cast<std::ptrdiff_t>(length + 8)) continue;
+        std::string digits;
+        for (const char* c = found + length; *c >= '0' && *c <= '9' && digits.size() < 8; ++c) digits += *c;
+        if (!digits.empty()) return digits;
+    }
+#endif
+    return "";
+}
+
 reply handle(const request& r) {
     if (!engine::running()) return fail("no map running");
     const auto found = requests.find(r.command);
@@ -47,7 +68,8 @@ bool start(pluto::iinterface* i) {
     engine::use_number(own_number());
     if (!offer_handover()) return i->log()->error("plulocity: could not hook client messages"), false;
     offer_players();
-    requests["version"] = [](const request&) -> reply { return {true, AGENT_TEXT(AGENT_VERSION), {}}; };
+    static const std::string revision = plutonium_revision();
+    requests["version"] = [](const request&) -> reply { return {true, AGENT_TEXT(AGENT_VERSION), {revision.begin(), revision.end()}}; };
     started_at = milliseconds();
     i->schedule()->on_frame(on_frame, 0);
     std::thread(listen_for_proxy, port).detach();

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using Microsoft.Extensions.Hosting;
@@ -14,6 +15,7 @@ namespace Plulocity.Core.Admin;
 internal sealed partial class Listing(IGame game, NetworkConfig config, ServerRegistry servers, Roster roster, PublicAnswers answers, NetworkStatus status, string secret, ILogger<Listing> log) : BackgroundService, IListing
 {
     private const int MaxText = 64;
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(10);
     private const string NoneUp = "none of its servers is up";
     private volatile string? _map, _mode;
 
@@ -31,7 +33,7 @@ internal sealed partial class Listing(IGame game, NetworkConfig config, ServerRe
         {
             var slots = servers.All.Where(s => s.TakesPlayers).Sum(s => s.Slots);
             Player[] players = [.. roster.Players.Where(p => !p.IsEmulated).DistinctBy(p => p.Id)];
-            return new(config.Listen, Map ?? servers.Default.Map, Mode ?? servers.Default.Mode, servers.Default.More, Math.Min(slots, game.ListedSlots),
+            return new(config.Listen, Map ?? servers.Default.Map, Mode ?? servers.Default.Mode, servers.Default.More, servers.Default.Platform, Math.Min(slots, game.ListedSlots),
                 [.. players.Take(NetworkStatus.CountToList(players.Length, slots, game.ListedSlots)).Select(p => new ListedPlayer(p.Id, p.Ping, p.Name))], answers.Find);
         }
     }
@@ -44,12 +46,16 @@ internal sealed partial class Listing(IGame game, NetworkConfig config, ServerRe
             return;
         }
         string? said = NoneUp; // at first that is normal
+        long? waiting = null; // since when it only takes a moment
         while (true)
         {
             // One whose servers are all down, or have yet to say how many slots they have, is not there to be joined.
             // And without the total, an entry could be a single server's.
             var result = status.IsKnown && Entry is { Slots: > 0 } entry ? await registration.RegisterAsync(entry, key, ct) : new(NoneUp, TimeSpan.FromSeconds(1));
-            if (result.Problem != said)
+            // What is tried again at once is about to be over, as when a server has just started.
+            var passing = result.Problem is not (null or NoneUp) && result.Again <= TimeSpan.FromSeconds(1);
+            waiting = passing ? waiting ?? Stopwatch.GetTimestamp() : null;
+            if (result.Problem != said && !(passing && Stopwatch.GetElapsedTime(waiting!.Value) < Patience))
             {
                 if (result.Problem is null) LogListed(); else LogNotListed(result.Problem);
                 said = result.Problem;

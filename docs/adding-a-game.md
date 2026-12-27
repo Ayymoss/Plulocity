@@ -54,7 +54,7 @@ It listens on a TCP port, for one request per connection:
 | `listing` | `<slots>` | Only for a server that clients greet: what to put in the server list. Payload: map, mode, then `<player id> <ping> <name>` lines |
 | `session` | | The same. Payload: passed to `IEnvelope.FromClient` |
 | `status` | | For people |
-| `version` | | Text: which version of the agent this is |
+| `version` | | Text: which version of the agent this is. Payload: which version of its platform it runs, such as `5417` for Plutonium, if the server list wants to know |
 
 **Before the game runs**, whatever starts it can answer at the same port to be given the agent, as Plutainer does. The proxy asks servers that are down for it once a second. Anything but these it has to hang up on, so that the server still counts as down:
 

@@ -84,6 +84,9 @@ internal sealed class GameServer(string name, ServerConfig config, IPEndPoint? d
     /// </summary>
     public string? ProxyAddress { get; set; }
 
+    /// <summary>Which version of its platform it runs, for a server list that asks. Null if it does not say.</summary>
+    public string? Platform { get; set; }
+
     /// <summary>What there is to its level besides map and mode, in games that have more. Empty if nothing.</summary>
     public string More { get; set; } = "";
 
