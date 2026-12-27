@@ -48,7 +48,7 @@ Every server behind the proxy runs the **agent**, a library that the game loads.
 
 ## CoD4x
 
-- For server release 21.2 on Linux, 32-bit, which is build 1154 and what Plutainer installs. **Not for 21.3** (build 1231) yet.
+- For server releases 21.2 (build 1154, which Plutainer installs) and 21.3 (build 1231), on Linux, 32-bit. A network can have both.
 - The agent is a CoD4x plugin, and calls many functions of the server that its plugin interface does not offer. Both are under the AGPL.
 - CoD4x has [conditions for hosts](https://github.com/callofduty4x/CoD4x_Server#usage-conditions-for-server-hosters). They ask for the source of server plugins, and for content connected to the server when its developers request it. Plugins of the proxy do not run in CoD4x, so we do not think they are meant, but the wording is broad. Read it if you use closed ones.
 - Give each server its slots on the command line, `+set sv_maxclients 32`. CoD4x ignores the number in its settings file and has 16. Plutainer takes it from there for you.

@@ -12,6 +12,7 @@ need t6mp plutonium games/t6mp.exe f101e28c3a18ce1ffe37a40d23cd04f7f57925d3
 need t6zm plutonium games/t6zm.exe 8be38c2acd6f084badbb953214079f3c5176910b
 need iw5mp plutonium games/iw5mp.exe 58a31e648b2f7232025aa009b1ea3112ac85a3d2
 need cod4x github callofduty4x/CoD4x_Server 21.2
+need cod4x github callofduty4x/CoD4x_Server 21.3
 # "try": it may well work with another, as the game's program is a file of its own, but that has to be tried.
 # Of Plutonium, Black Ops multiplayer's entry in the server list and players' addresses in some statuses depend on this file.
 try plutonium plutonium bin/plutonium-bootstrapper-win32.exe 25f325002ee49a993087691a26c198d305e87fe9

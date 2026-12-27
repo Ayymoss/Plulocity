@@ -3,7 +3,7 @@
 //
 // CoD4x is open source (github.com/callofduty4x/CoD4x_Server), and its Linux program names all of its
 // functions. So unlike for the other games there are no addresses here, only offsets, which are the
-// same in the official build 1154 and in the source since.
+// same in the official builds 1154 (release 21.2) and 1231 (21.3).
 //
 // Two things differ from the games it is a relative of. The server says that a new map is coming
 // with one of its numbered text commands, not a loose packet. And everything about the map, like
@@ -207,8 +207,9 @@ inline void forget_old_settings(std::uint8_t* c) {
 inline void execute_client_message(void* message, std::uint8_t* c) { SV_ExecuteClientMessage(c, message); }
 
 inline bool is_supported() {
-    // Only the build these offsets are from: another one can have moved anything.
-    return Plugin_Cvar_VariableIntegerValue("protocol") >= 0 && !std::strncmp(dvar_text("version"), "CoD4 X", 6) && std::strstr(dvar_text("version"), " build 1154 ");
+    // Only builds these offsets are known to be right for: another one can have moved anything.
+    const char* version = dvar_text("version");
+    return !std::strncmp(version, "CoD4 X", 6) && (std::strstr(version, " build 1154 ") || std::strstr(version, " build 1231 "));
 }
 
 // ---- moving a player ----
