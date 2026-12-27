@@ -96,7 +96,7 @@ If an idea seems to need another setting, the plugin API is probably missing som
 - **With none of its servers up**, the network is taken out of the list.
 - **A listing is full only when the network is.** With more people on than it can show, it says one less than its maximum for as long as there is room, because games do not even try to join a full server.
 - **The name** is `name`, in everything the proxy answers. Plutonium's list shows the one its key was given instead.
-- **The map and mode** are the default server's. On Plutonium, a plugin can show something else.
+- **The map and mode** are the default server's. For Plutonium's games and CoD4x, a plugin can show something else, such as "Lobby".
 
 Two networks of one game are two listings, so on Plutonium that takes two keys. How Plutonium counts servers behind an entry towards its hosting limits is still an open question to them.
 

@@ -83,7 +83,7 @@ And:
 | `player.SendToScriptsAsync(channel, text)`, `server.SendToScriptsAsync(channel, text)` | Talk to game scripts, see below |
 | `Network.RegisterCommand(name, description, handler, permission)` | Add a command on every server, for the chat (`/hello`) and the console. `/commands` lists those a player may use |
 | `player.HasPermission(name)`, `Network.AddPermissionSource(...)` | Ask what a player may do, or help decide it |
-| `Network.Listing.Map`, `.Mode` | Set the text of the server list entry, on Plutonium. Counts are always real |
+| `Network.Listing.Map`, `.Mode` | Set the text of the server list entry, for Plutonium's games and CoD4x. Counts are always real |
 | `Network.Subscribe<T>(handler)` | React to `ChoosingServer`, `ChoosingRescue`, `PlayerJoined`, `PlayerChat`, `PlayerMoving`, `PlayerMoved`, `PlayerLeft`, `PlayerRestored`, `MatchEnded`, `MatchStarted`, `ScriptMessage`, `ServerAdded`, `ServerRemoved`, `ServerDown`, `ServerUp` |
 
 `ChoosingServer` decides where someone new goes. `PlayerMoving` can refuse a move. `ChoosingRescue` decides where players go when their server dies. `PlayerChat` tells you what was said, after the game has shown it, so it cannot hide a message.

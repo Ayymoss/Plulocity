@@ -2,8 +2,8 @@ namespace Plulocity.Api.Servers;
 
 /// <summary>
 /// The text of the network's server list entry. Player and slot counts are always the real
-/// ones and cannot be set. Changes show up within about a minute. Only for Plutonium's
-/// games: elsewhere, people's games go by the map in the list when they join.
+/// ones and cannot be set. Changes show up within about a minute. For Plutonium's games
+/// and CoD4x. In IW4x and Black Ops III it does nothing, as people's games go by the map they are told when they join.
 /// </summary>
 public interface IListing
 {
