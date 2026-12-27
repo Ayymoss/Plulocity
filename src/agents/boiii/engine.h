@@ -204,20 +204,23 @@ inline message* find_message(std::uintptr_t direction, int channel, std::int64_t
 inline std::uint16_t session_by_clock() { return static_cast<std::uint16_t>(std::time(nullptr) / 15 % 0xFFFF + 1); }
 
 // For each frame. Raises the session of those who have just logged in, and again, for a while, if they stay silent.
+// Someone who is back before the server has let go of them has the same slot and account, but another time of login.
 inline void raise_sessions() {
-    struct arrival { std::int64_t account; std::int32_t since; int tries; };
+    struct arrival { std::int64_t account; std::int32_t login, since; int tries; };
     static arrival known[64];
     for (int i = 0; i < max_clients(); ++i) {
         auto* c = client(i);
         auto& a = known[i];
         if (field<int>(c, cl::state) < cs_connected || !connection_id(c)) { a = {}; continue; }
-        if (a.account == connection_id(c) && (a.tries > 10 || time() - a.since < 3000)) continue;
+        const bool known_login = a.account == connection_id(c) && a.login == field<int>(c, cl::last_connect_time);
+        if (known_login && (a.tries > 10 || time() - a.since < 3000)) continue;
         message_guard guard;
         auto* to = find_message(where::outgoing, to_client, connection_id(c));
         if (!to) continue;
-        if (a.account != connection_id(c)) {
-            a = {connection_id(c), time(), 0};
-            if (to->session < session_by_clock()) to->session = session_by_clock();
+        if (!known_login) {
+            const bool is_back = a.account == connection_id(c);
+            a = {connection_id(c), field<int>(c, cl::last_connect_time), time(), 0};
+            to->session = std::max(static_cast<std::uint16_t>(is_back ? to->session + 1 : to->session), session_by_clock());
             continue;
         }
         const auto* from = find_message(where::incoming, from_client, a.account);
