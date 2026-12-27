@@ -61,7 +61,9 @@ class Crowd(list):
         """Loads the map as a client does, again if it restarts meanwhile, as in zombies once a server is empty. True if all are playing there."""
         for attempt in range(5):
             if self.load(server, who or list(self)): return True
-            if not any(t.me(server, p.qport) for p in who or self): return False  # moved elsewhere meanwhile
+            if not any(t.me(server, p.qport) for p in who or self):
+                self.run(3)  # a server that is loading its next game does not say who is on
+                if not any(t.me(server, p.qport) for p in who or self): return False  # moved elsewhere meanwhile
             print("   not yet, try", attempt + 1, [(t.me(server, p.qport), p.states, p.log[-1:]) for p in who or self])
         return False
 
@@ -72,7 +74,9 @@ class Crowd(list):
         without = [p for p in who if (engine := t.me(server, p.qport)) and engine["state"] == "3"]
         for p in without: p.seen = p.states; p.server_id = t.ident(server) ^ 0x10
         if without: self.run(2); return False
-        for p in who: p.seen = p.states; p.server_id = t.ident(server); p.synchronise(t.me(server, p.qport))
+        try: ident = t.ident(server)
+        except TypeError: self.run(3); return False  # loading its next game
+        for p in who: p.seen = p.states; p.server_id = ident; p.synchronise(t.me(server, p.qport))
         self.run(1)
         for _ in range(2):
             for p in who: p.server_id ^= 8

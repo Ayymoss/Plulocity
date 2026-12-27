@@ -45,6 +45,7 @@ constexpr std::uint32_t execute_message = 0x630F70, execute_message_call = 0x635
 // G_Say and its call for "say". There is no team chat.
 constexpr std::uint32_t say = 0x4F4CD0, say_calls[] = {0x4F4EBA};
 // G_LogPrintf, how it starts (sub esp), and what it reads the time from.
+constexpr std::uint32_t typed_call = 0x63099D;
 constexpr std::uint32_t log_print = 0x67D3D0, level_time = 0x18F6DC8;
 constexpr std::uint8_t log_print_start[] = {0x81, 0xEC, 0, 0x08, 0, 0};
 }  // namespace address

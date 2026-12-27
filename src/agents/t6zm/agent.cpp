@@ -19,6 +19,7 @@ struct agent final : agent_base {
         more_about_level = start_location;
         offer_console();
         offer_log();
+        if (!engine::hook_typed(is_repeated)) i->log()->warn("plulocity: what someone typed just before a crash may run again");
         offer_scripts();
     }
 } instance;

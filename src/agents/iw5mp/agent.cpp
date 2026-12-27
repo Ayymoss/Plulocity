@@ -11,7 +11,7 @@ struct agent final : agent_base {
         if (!start(i)) return;
         offer_console();
         offer_log();
-        if (!engine::hook_typed(take_command_from_say)) i->log()->warn("plulocity: players cannot type proxy commands in the chat");
+        if (!engine::hook_typed([](int slot) { return is_repeated(slot) || take_command_from_say(slot); })) i->log()->warn("plulocity: players cannot type proxy commands in the chat");
         offer_scripts();
     }
 } instance;

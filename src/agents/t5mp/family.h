@@ -214,6 +214,16 @@ inline bool hook_chat(void(__cdecl* listener)(const char*, const std::int32_t*, 
     return all;
 }
 
+// ClientCommand, which gets whatever someone types, at the only place it is called from.
+inline bool(__cdecl* typed_listener)(int slot);
+inline std::uint32_t act_on_typed;
+inline void __cdecl typed_hook(int slot) { if (!typed_listener(slot)) call<void>(act_on_typed, slot); }
+inline bool hook_typed(bool(__cdecl* listener)(int)) {
+    typed_listener = listener;
+    act_on_typed = address::typed_call + 5 + at<std::int32_t>(address::typed_call + 1);
+    return at<std::uint8_t>(address::typed_call) == 0xE8 && redirect_call(address::typed_call, act_on_typed, reinterpret_cast<const void*>(&typed_hook));
+}
+
 // ---- a server that is logged in to the online service ----
 
 // What clients wrap their packets with, once this server has greeted them.

@@ -46,6 +46,7 @@ constexpr std::uint32_t execute_message_call = 0x55B2A8, status_address_call = 0
 // G_Say and its calls for "say" and "say_team".
 constexpr std::uint32_t say = 0x51BBD0, say_calls[] = {0x63DBE2, 0x63DC2A};
 // G_LogPrintf, how it starts (sub esp), and what it reads the time from.
+constexpr std::uint32_t typed_call = 0x58DA1C;
 constexpr std::uint32_t log_print = 0x5CD250, level_time = 0x3443F4C, log_in_seconds = 0x33A3688;
 constexpr std::uint8_t log_print_start[] = {0x81, 0xEC, 0, 0x08, 0, 0};
 constexpr std::uint32_t session_id = 0x295C9A4;

@@ -43,6 +43,7 @@ constexpr std::uint32_t
     text_new_map = 0xC47030,
     text_qport = 0xC408C0;
 // G_LogPrintf, how it starts (sub esp), and what it reads the time from.
+constexpr std::uint32_t typed_call = 0x45A35A;
 constexpr std::uint32_t log_print = 0x5BFAC0, level_time = 0x2367318, log_in_seconds = 0x22B6808;
 constexpr std::uint8_t log_print_start[] = {0x81, 0xEC, 0, 0x08, 0, 0};
 }  // namespace where

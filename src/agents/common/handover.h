@@ -24,8 +24,14 @@ struct blob {
 // A server may also start its next game while someone is on their way in, perhaps with half of
 // the last one sent. A client that gets a map it was not told to expect goes silent for good, so
 // what is left of the old one is dropped, and the new one waits until the proxy has announced it.
-struct arrival { bool pending; int gamestate_reliable, imported_at, old_id, new_id; bool unannounced; std::uint32_t restarted_at; };
+struct arrival { bool pending; int gamestate_reliable, imported_at, old_id, new_id; bool unannounced; std::uint32_t restarted_at; bool rescued; };
 arrival arrivals[64];
+
+// Whatever a server had not confirmed when it died, the client sends again to the next one: what was typed last, and may
+// be what it died of. The first message of someone rescued has all of it, and nothing in there reaches the game. What
+// they type on the way in is lost with it.
+int repeating = -1;  // whose message is being read
+bool is_repeated(int slot) { return slot == repeating; }
 
 // The proxy may have given up on an import that ran late, leaving the player elsewhere.
 // Or it has died, and the next one will want to finish the move.
@@ -77,6 +83,7 @@ void watch_arrival(int slot) {
 
 void on_client_message(void* message, std::uint8_t* c) {
     using namespace engine;
+    repeating = -1;  // here, as the game can jump out of a message
     const auto slot = static_cast<std::size_t>(slot_of(c));
     if (slot >= std::size(arrivals) || !arrivals[slot].pending) return execute_client_message(message, c);
 
@@ -88,7 +95,10 @@ void on_client_message(void* message, std::uint8_t* c) {
                                                        : field<int>(c, cl::reliable_acknowledge) >= a.gamestate_reliable;
     if (field<int>(c, cl::state) == cs_loading && has_map_state) {
         a.pending = false;
-        return execute_client_message(message, c);
+        if (a.rescued) repeating = static_cast<int>(slot);
+        execute_client_message(message, c);
+        repeating = -1;
+        return;
     }
     // Nothing in the message matters until then. It is not even readable for a rescued
     // player, whose last server took the text it is scrambled with down with it.
@@ -155,7 +165,7 @@ reply import_client(const request& r) {
     // with the last one, and what a server said just before it died is not in the copy of someone being rescued.
     if (field<int>(c, cl::reliable_sequence) == restored_reliable) print(c, "");
     moved_on[slot] = false;
-    arrivals[slot] = {true, 0, time(), b.player.server_id, server_id(), false, 0};
+    arrivals[slot] = {true, 0, time(), b.player.server_id, server_id(), false, 0, r.arg != "-"};
     synthetic[slot] = b.synthetic != 0;
     std::memcpy(real_address[slot], b.real_address, sizeof b.real_address);
     real_address[slot][sizeof b.real_address - 1] = 0;

@@ -52,6 +52,7 @@ void on_server_frame(int now) {
 }
 
 void on_typed(int slot) {
+    if (is_repeated(slot)) return;
     const std::string name = engine::argv(0);
     std::string text;
     for (int i = 1; i < engine::argc(); ++i) text += (i > 1 ? " " : "") + std::string(engine::argv(i));
