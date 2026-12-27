@@ -14,14 +14,14 @@ services:
     <<: *cod4
     container_name: plucod4-alpha
     networks: { default: { ipv4_address: 172.16.253.11 } }
-    volumes: ["/opt/game-files/IW3ServerFiles:/home/plutainer/gamefiles:ro", "./alpha:/home/plutainer/app"]
+    volumes: ["/mnt/gamefiles/IW3ServerFiles:/home/plutainer/gamefiles:ro", "./alpha:/home/plutainer/app"]
     environment: { PLUTAINER_GAME: cod4x, PLUTAINER_EXTRA_ARGS: "+set sv_maxclients ${SLOTS:-16}", PLUTAINER_CONFIG_FILE: server.cfg, PLUTAINER_PORT: "28960", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLULOCITY_AGENT_PORT: "28970", PLULOCITY_SERVER_NUMBER: "1", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
 
   bravo:
     <<: *cod4
     container_name: plucod4-bravo
     networks: { default: { ipv4_address: 172.16.253.12 } }
-    volumes: ["/opt/game-files/IW3ServerFiles:/home/plutainer/gamefiles:ro", "./bravo:/home/plutainer/app"]
+    volumes: ["/mnt/gamefiles/IW3ServerFiles:/home/plutainer/gamefiles:ro", "./bravo:/home/plutainer/app"]
     environment: { PLUTAINER_GAME: cod4x, PLUTAINER_EXTRA_ARGS: "+set sv_maxclients ${SLOTS:-16}", PLUTAINER_CONFIG_FILE: server.cfg, PLUTAINER_PORT: "28960", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLULOCITY_AGENT_PORT: "28970", PLULOCITY_SERVER_NUMBER: "2", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
 
   # Give it a build of the proxy in ./proxy.

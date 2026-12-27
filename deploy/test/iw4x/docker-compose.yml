@@ -12,14 +12,14 @@ services:
     <<: *iw4
     container_name: pluiw4-alpha
     networks: { default: { ipv4_address: 172.16.254.11 } }
-    volumes: ["/opt/game-files/IW4xServerFiles:/home/plutainer/gamefiles:ro", "./alpha:/home/plutainer/app"]
+    volumes: ["/mnt/gamefiles/IW4xServerFiles:/home/plutainer/gamefiles:ro", "./alpha:/home/plutainer/app"]
     environment: { PLUTAINER_GAME: iw4x, PLUTAINER_CONFIG_FILE: server.cfg, PLUTAINER_PORT: "28960", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLULOCITY_AGENT_PORT: "28970", PLULOCITY_SERVER_NUMBER: "1", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}", WINEDLLOVERRIDES: "powrprof=n,b" }
 
   bravo:
     <<: *iw4
     container_name: pluiw4-bravo
     networks: { default: { ipv4_address: 172.16.254.12 } }
-    volumes: ["/opt/game-files/IW4xServerFiles:/home/plutainer/gamefiles:ro", "./bravo:/home/plutainer/app"]
+    volumes: ["/mnt/gamefiles/IW4xServerFiles:/home/plutainer/gamefiles:ro", "./bravo:/home/plutainer/app"]
     environment: { PLUTAINER_GAME: iw4x, PLUTAINER_CONFIG_FILE: server.cfg, PLUTAINER_PORT: "28960", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLULOCITY_AGENT_PORT: "28970", PLULOCITY_SERVER_NUMBER: "2", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}", WINEDLLOVERRIDES: "powrprof=n,b" }
 
   # Give it a build of the proxy in ./proxy.

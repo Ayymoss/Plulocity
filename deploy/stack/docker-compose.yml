@@ -10,7 +10,7 @@ services:
     container_name: plulocity-alpha
     ports: ["127.0.0.1:28961:28961/udp", "127.0.0.1:28971:28971/tcp"]
     volumes:
-      - /opt/game-files/T4ServerFiles:/home/plutainer/gamefiles:ro
+      - /mnt/gamefiles/T4ServerFiles:/home/plutainer/gamefiles:ro
       - ./alpha:/home/plutainer/app
     environment:
       PLUTAINER_GAME: t4mp
@@ -27,7 +27,7 @@ services:
     container_name: plulocity-bravo
     ports: ["127.0.0.1:28962:28962/udp", "127.0.0.1:28972:28972/tcp"]
     volumes:
-      - /opt/game-files/T4ServerFiles:/home/plutainer/gamefiles:ro
+      - /mnt/gamefiles/T4ServerFiles:/home/plutainer/gamefiles:ro
       - ./bravo:/home/plutainer/app
     environment:
       PLUTAINER_GAME: t4mp
@@ -44,7 +44,7 @@ services:
     container_name: plulocity-charlie
     ports: ["127.0.0.1:28963:28963/udp", "127.0.0.1:28975:28975/tcp"]
     volumes:
-      - /opt/game-files/T4ServerFiles:/home/plutainer/gamefiles:ro
+      - /mnt/gamefiles/T4ServerFiles:/home/plutainer/gamefiles:ro
       - ./charlie:/home/plutainer/app
     environment:
       PLUTAINER_GAME: t4mp

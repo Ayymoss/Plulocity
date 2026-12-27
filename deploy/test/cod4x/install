@@ -20,7 +20,7 @@ for s in alpha bravo; do
   sudo python3 - $game/main "$from/api_probe.gsc" <<'P'
 import os, re, sys, zlib
 main, probe = sys.argv[1:]; folder = main + "/maps/mp/gametypes"; os.makedirs(folder, exist_ok=True)
-data = zlib.decompressobj().decompress(open("/opt/game-files/IW3ServerFiles/zone/english/common_mp.ff", "rb").read()[12:])
+data = zlib.decompressobj().decompress(open("/mnt/gamefiles/IW3ServerFiles/zone/english/common_mp.ff", "rb").read()[12:])
 at = data.index(b"maps/mp/gametypes/_callbacksetup.gsc\0"); start = data.index(b"\0", at) + 1; text = data[start:data.index(b"\0", start)].decode("latin-1")
 text, n = re.subn(r"(CodeCallback_StartGameType\(\)\s*\{)", r"\1\n\tthread maps\\mp\\gametypes\\api_probe::init();\n", text, count=1); assert n == 1
 open(folder + "/_callbacksetup.gsx", "w").write(text); open(folder + "/api_probe.gsx", "w").write(open(probe).read())

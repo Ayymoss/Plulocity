@@ -11,14 +11,14 @@ services:
     <<: *t5sp
     container_name: plut5zm-kino
     ports: ["127.0.0.1:29961:29961/udp", "127.0.0.1:29971:29971/tcp"]
-    volumes: ["/opt/game-files/T5ServerFiles:/home/plutainer/gamefiles:ro", "./kino:/home/plutainer/app"]
+    volumes: ["/mnt/gamefiles/T5ServerFiles:/home/plutainer/gamefiles:ro", "./kino:/home/plutainer/app"]
     environment: { PLUTAINER_GAME: t5sp, PLUTAINER_CONFIG_FILE: dedicated_sp.cfg, PLUTAINER_EXTRA_ARGS: "-lan", PLUTAINER_PORT: "29961", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "29971", PLULOCITY_SERVER_NUMBER: "1", PLUTAINER_RCON_WHITELIST: "172.16.247.110", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
 
   five:
     <<: *t5sp
     container_name: plut5zm-five
     ports: ["127.0.0.1:29962:29962/udp", "127.0.0.1:29972:29972/tcp"]
-    volumes: ["/opt/game-files/T5ServerFiles:/home/plutainer/gamefiles:ro", "./five:/home/plutainer/app"]
+    volumes: ["/mnt/gamefiles/T5ServerFiles:/home/plutainer/gamefiles:ro", "./five:/home/plutainer/app"]
     environment: { PLUTAINER_GAME: t5sp, PLUTAINER_CONFIG_FILE: dedicated_sp.cfg, PLUTAINER_EXTRA_ARGS: "-lan", PLUTAINER_PORT: "29962", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "29972", PLULOCITY_SERVER_NUMBER: "2", PLUTAINER_RCON_WHITELIST: "172.16.247.110", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
 
   proxy:
