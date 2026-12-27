@@ -28,6 +28,6 @@ internal sealed class BOIIIStatus() : OutOfBandStatus("getinfo")
     {
         packet = _status.Replace(packet, status);
         return OutOfBand.Is(packet.Span, out var body) && body.StartsWith("infoResponse\n"u8)
-            ? OutOfBand.Create(InfoString.Set(Encoding.Latin1.GetString(body), "bots", "0")) : packet;
+            ? OutOfBand.Create(InfoString.Replace(InfoString.Set(Encoding.Latin1.GetString(body), "bots", "0"), "gametype", status.Mode)) : packet;
     }
 }
