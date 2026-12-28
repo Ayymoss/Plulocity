@@ -5,7 +5,8 @@ namespace Plulocity.Core.Networking;
 
 /// <summary>
 /// Players who were sent to a map their game does not have. It leaves, asks the address it joined which map is on, gets that
-/// one and joins again. For all it knows this is the server it was on, so for them it has to be, and not where new players start.
+/// one and joins again. Or it asks the server it was moved to for its mod, and joins again without a question. For all it knows
+/// this is the server it was on, so for them it has to be, and not where new players start.
 /// </summary>
 /// <remarks>
 /// By address and port, which the game keeps while it runs. Two people at one address differ in the port, and nobody but
@@ -29,6 +30,9 @@ internal sealed class TurnedBack
         public long Since { get; } = Environment.TickCount64;
         public long Asked { get; set; } = long.MinValue / 2;
         public int Questions { get; set; }
+
+        /// <summary>They got what they need from the server itself, and just log in when they have it.</summary>
+        public bool AsksNothing { get; init; }
         public bool IsOver => Environment.TickCount64 - Since > Longest.TotalMilliseconds;
     }
 
@@ -54,9 +58,17 @@ internal sealed class TurnedBack
         return entry.Server;
     }
 
-    /// <summary>The server that a client who joins was just told the map of, or null.</summary>
+    /// <summary>Someone in a game whose clients fetch mods has sent something that is not play.</summary>
+    /// <param name="session">Theirs.</param>
+    /// <param name="usual">Where they would go otherwise.</param>
+    public void Note(Session session, GameServer usual)
+    {
+        if (session is { Identified: true, HasTurnedBack: true } && session.Server != usual) _entries[session.ClientAddress] = new(session.Server, session.ToldToLoad) { AsksNothing = true };
+    }
+
+    /// <summary>The server that a client who joins was just told the map of, or whose mod it has fetched, or null.</summary>
     public GameServer? ForLogin(SocketAddress from) =>
-        _entries.TryGetValue(from, out var entry) && Environment.TickCount64 - entry.Asked < ThenJoins.TotalMilliseconds ? entry.Server : null;
+        _entries.TryGetValue(from, out var entry) && (entry.AsksNothing ? !entry.IsOver : Environment.TickCount64 - entry.Asked < ThenJoins.TotalMilliseconds) ? entry.Server : null;
 
     /// <summary>They are in the game again.</summary>
     public void Forget(SocketAddress who) => _entries.TryRemove(who, out _);

@@ -187,6 +187,7 @@ internal sealed partial class Relay(
         // Admin tools reach the servers, or the admin view, privately.
         if (kind is ClientPacketKind.Refused or ClientPacketKind.RemoteControl) return;
         if (!MayPass(session, from)) return;
+        if (game.ClientsFetchMods && session is not null && kind is ClientPacketKind.Query or ClientPacketKind.LoginStart) _turnedBack.Note(session, servers.Entry);
         session ??= await OpenAsync(from, door, isNew: kind != ClientPacketKind.Play, ct, envelope);
 
         if (kind == ClientPacketKind.LoginStart && (IsReturning(session) || IsStranded(session)))

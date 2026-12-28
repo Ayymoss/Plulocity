@@ -37,6 +37,12 @@ public interface IGame
     bool ClientsFetchMaps => false;
 
     /// <summary>
+    /// Whether a client that is moved to a mod it does not have gets it from the server: it leaves, asks the server for its
+    /// files, downloads them and logs in again, without asking what map is on. The proxy then takes it to the same server.
+    /// </summary>
+    bool ClientsFetchMods => false;
+
+    /// <summary>
     /// True for a question from clients that the proxy answers itself, or ignores if the answer is empty, because a
     /// server's own answer would not do for a network. Must not be much longer than the question, whose sender may be forged.
     /// </summary>

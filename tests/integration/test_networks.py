@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "sup
 from link import Tool, one, pack
 from simulation import *
 
-PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain", "logs", "agents", "keys", "maps"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
+PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain", "logs", "agents", "keys", "maps", "mods"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
 if PART not in (None, *PARTS): sys.exit(f"there is no part {PART}")
 SOURCE = sys.argv[1] if len(sys.argv) > 1 else "artifacts/proxy"
 # Below 32768, from where on Linux gives ports to connections, which may then have the one a server wants.
@@ -316,6 +316,17 @@ class Fan:
     def map(self): found = re.search(r"\\mapname\\(\w+)", self.ask(b"getinfo abc")); return found and found[1]
 
 
+def mods(proxy, P):
+    """Someone is moved to a mod that their game does not have. It asks that server for the files, and logs in again without a question."""
+    lobby, custom = Fetcher(P + 10, 1, map="nazi_zombie_factory"), Fetcher(P + 12, 2, map="nazi_zombie_custom"); custom.mod = "mods/custom"; proxy.network("zm", P + 3, {"lobby": lobby, "custom": custom}, game="t4sp", default="lobby")
+    ann, bob = Player("Ann", 50, lobby, P + 3), Player("Bob", 51, lobby, P + 3); proxy.start(); time.sleep(3)
+    def move(who, server): ident = re.search(r"#?(\d+)[^\n]*127\.0\.0\.1:%d\b" % who.sock.getsockname()[1], proxy.control("zm sessions"))[1]; proxy.control(f"zm switch {ident} {server}")
+    def send(who, *what): [(who.sock.sendto(OOB + w, who.to), time.sleep(.3)) for w in what]
+    move(ann, "custom"); check(until(lambda: ann.maps), "a player is moved"); ann.quiet = True; time.sleep(2)
+    send(ann, b"connectReq"); custom.players.pop(50, None); time.sleep(12); send(ann, b"connectReq", b"getchallenge 1"); check((lobby.logins, custom.logins) == (0, 1), f"their game fetches the mod and logs in again, on the same server ({lobby.logins}, {custom.logins})")
+    bob.quiet = True; lobby.players.pop(51, None); time.sleep(2); send(bob, b"connectReq", b"getchallenge 1"); check((lobby.logins, custom.logins) == (1, 1), f"someone who just left and comes back starts where everyone does ({lobby.logins}, {custom.logins})")
+
+
 def maps(proxy, P):
     """Someone is moved to a map that their game does not have, and has to download it first."""
     lobby, custom = Fetcher(P + 10, 1, map="zm_zod"), Fetcher(P + 12, 2, map="zm_custom"); custom.mod = "usermaps"; proxy.network("bo", P + 3, {"lobby": lobby, "custom": custom}, game="boiii", default="lobby")
@@ -334,7 +345,7 @@ def maps(proxy, P):
     dan = Fan(53, lobby, P + 3); time.sleep(.5); dan.play(1.2); move(dan, "custom"); dan.play(3); custom.stop(); check(proxy.wait("custom is down"), "the server goes down"); check(dan.map() == "zm_zod", "then they are told the usual map")
 
 
-for part in (files, isolation, logs, listing, rescue, alone, permanent, plain, agents, keys, maps):
+for part in (files, isolation, logs, listing, rescue, alone, permanent, plain, agents, keys, maps, mods):
     if PART not in (None, part.__name__): continue
     print("==", part.__name__); base = port(part.__name__); proxy = Proxy(SOURCE, base + 2)
     try: part(proxy, base)
