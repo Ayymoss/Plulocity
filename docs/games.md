@@ -5,7 +5,7 @@ Every server behind the proxy runs the **agent**, a library that the game loads.
 | | |
 |---|---|
 | `PLULOCITY_AGENT_PORT` | Where the agent listens. Only the proxy may reach it |
-| `PLULOCITY_SECRET` | The same for the proxy and all its servers |
+| `PLULOCITY_PROXY` | The line that the proxy's [command](networks.md#running-it) `agents` shows. The same for all its servers |
 | `PLULOCITY_SERVER_NUMBER` | 0 to 15, different for each server of a network |
 
 `game` in a network's `network.json` says which game it is.
@@ -29,11 +29,16 @@ Every server behind the proxy runs the **agent**, a library that the game loads.
 
 `deploy/test` has a complete example for each.
 
-**After an update of the game**, the agent may say `unsupported game binary`. People can still join that server through the proxy, once it has run for 20 seconds without its agent and no other server has room. Until there is a newer agent, which comes with an update of the proxy, though:
+## After an update of the game
+
+The agent may say `unsupported game binary`. People can still join that server through the proxy, once it has run for 20 seconds without its agent and no other server has room. Until there is a newer agent, which comes with an update of the proxy, though:
 
 - nobody can be moved to it or away, or rescued from it
 - players' addresses are not known on it, only the proxy's
 - restarting the proxy disconnects those who are on it
+- IW4MAdmin sees nobody there, and can kick or ban nobody
+
+`"withoutAgent": false` in `network.json` keeps people out instead. If all servers are without their agent, nobody can join then.
 
 [`src/agents/BUILDS`](../src/agents/BUILDS) lists the builds that work. The proxy hands that out too, and Plutainer holds back an update of Plutonium that is not among them.
 
@@ -42,7 +47,7 @@ Every server behind the proxy runs the **agent**, a library that the game loads.
 - **Servers behind the proxy need no real key**, only some text in its place. The proxy has it: see [Listings](networks.md#listings).
 - **Black Ops multiplayer is the exception.** Players' games first contact a server that is logged in to the online service, so the network's default server has the key, and runs without `-lan`, on the port number of `listen`, with 18 slots. The proxy sends it players' packets by the agent's port, over UDP. The [quickstart](quickstart.md#black-ops-multiplayer) has what to set.
 - **Black Ops servers run with `-lan`** otherwise: all of them for zombies, and all but the default one for multiplayer.
-- **Black Ops and Black Ops II answer admin tools only at addresses they are told of.** See [Using IW4MAdmin](iw4madmin.md#what-each-way-needs).
+- **Black Ops and Black Ops II answer admin tools only at addresses they are told of.** That only matters for an [IW4MAdmin without support for Plulocity](iw4madmin.md#without-support-for-plulocity).
 - World at War sometimes crashes while it starts, also without the agent. Have something start it again, as Plutainer and Docker do.
 - For zombies, see [Zombies and co-op](co-op.md).
 

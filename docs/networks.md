@@ -33,6 +33,7 @@ One proxy is enough for everything one owner runs. A second one is for someone e
 proxy.json                    the local control port: { "admin": "127.0.0.1:28951" }
 plugins/                      the plugins themselves, installed once
 state/                        plugins the proxy has compiled
+keys/proxy.pem                what servers and tools know this proxy by. Made on the first start. Back it up
 shared/plugins/*.json         plugins that every network gets, with their settings
 networks/
   nukejacked/
@@ -57,12 +58,12 @@ networks/
 }
 ```
 
-- **The folder's name is the network's**, for the control port, the log and its password: small letters, digits and dashes. `name` is what people see.
+- **The folder's name is the network's**, for the control port and the log: small letters, digits and dashes. `name` is what people see.
 - To copy a network, copy its folder without `state`. To move it to another proxy, take `state` along, and players who are on stay on.
-- Keys and passwords are never in these files, but in the proxy's environment.
+- Keys for server lists are never in these files, but in the proxy's environment.
 - A setting that does not exist is an error, not ignored, so that a typing mistake shows.
 - **A plugin can add and remove servers here**, if it says that it is for good. Your other settings stay, but the file is written anew, so do not keep comments in it. Those that come and go are in `state/servers.json` instead.
-- `rescue`, `adminView` and `announce` are explained below. `capture` names a file to record raw packets to when looking for a fault. It contains login material.
+- `rescue`, `tools` and `announce` are explained below, `withoutAgent` in [Setting up each game](games.md#after-an-update-of-the-game), and `copySeconds` with [servers on other machines](#servers-on-other-machines). `capture` names a file to record raw packets to when looking for a fault. It contains login material.
 
 ### What may be a setting
 
@@ -140,7 +141,7 @@ There is no `standalone` setting, and hardly any code of its own: with one serve
 | **Plugins** | As in a network, shared ones too. Those that move players find no other server |
 | **When it dies** | If it is back before their games give up, players are taken back in. Otherwise they lose their connection, as they would without a proxy |
 | **When the proxy restarts** | Nobody is disconnected |
-| **IW4MAdmin** | As for a network, with an `adminView` |
+| **IW4MAdmin** | As for a network, with `tools` |
 
 - **It needs the agent too.** Without it the server sees everyone at the proxy's address, so one ban by address would keep everybody out. And the proxy could not tell who is who after a restart.
 - **Adding a second server makes it a network.** Only `default` has to be added.
@@ -181,17 +182,68 @@ If there is nowhere else to go, players wait for as long as their games do. A se
 
 ## IW4MAdmin
 
-**Give each network a view for IW4MAdmin**, an address where it can ask the proxy about the network:
+**Give each network an address for admin tools**, where IW4MAdmin connects:
 
 ```json
-"adminView": "172.31.0.1:28952"
+"tools": "172.31.0.1:28952"
 ```
 
-- Each view has its own password, in an environment variable of the proxy with the folder's name: `PLULOCITY_ADMIN_PASSWORD_NUKEJACKED`, with `_` for a dash. Whoever helps run one network then has no say in the others. Without it the view does not open, and the log says so.
-- Keep the address private.
-- Leaving `adminView` out means there is no view of that network.
+- The [command](#running-it) `<network> tools` shows the line to paste into IW4MAdmin. It is for this network alone, so whoever helps run one has no say in the others. A second line is for tools that may only watch.
+- The connection is encrypted, and both sides know each other by the line. So the address may be a public one, if IW4MAdmin runs somewhere else. Name it as it is seen from there: `"toolsAddress": "eu.example.com:28952"`.
+- Leaving `tools` out means that no tool can connect.
 
-IW4MAdmin can then find all of its servers by itself, or treat the network as one server. See [Using IW4MAdmin](iw4madmin.md).
+IW4MAdmin then finds the network's servers by itself. See [Using IW4MAdmin](iw4madmin.md).
+
+## Servers on other machines
+
+The proxy, its servers and IW4MAdmin can each be somewhere else, and one IW4MAdmin can watch several proxies, such as one for each region.
+
+```
+IW4MAdmin ──► proxy in Europe ──► servers in Europe
+          └─► proxy in America ──► servers in America
+```
+
+- **The connections for control are encrypted**, and nobody is let in without the right line. There are no certificates to make or renew.
+- **Give servers their outside addresses** in `network.json`, as IW4MAdmin tells them apart by that. If two proxies both have a server at `10.0.0.5:28960`, it leaves the second one out and says so. Statistics belong to the address, so choose it once.
+- **A server far from its proxy** makes everything a player does take the longer way. Put a proxy where the servers are, and not one in the middle of the world.
+
+**What to open in the firewalls:**
+
+| On the machine of | Port | Open it to | Who connects |
+|---|---|---|---|
+| The proxy | `listen`, UDP | Everyone | Players |
+| The proxy | `tools`, TCP | IW4MAdmin's address | IW4MAdmin |
+| A game server | Its `game` port, UDP | **Only the proxy's address** | The proxy, with the players' packets |
+| A game server | Its `agent` port, TCP | **Only the proxy's address** | The proxy |
+
+- Black Ops multiplayer also needs the default server's `agent` port over UDP, again only for the proxy.
+- Nothing connects the other way. IW4MAdmin needs no open port for this, and never connects to a game server.
+- **Keep the game port closed to others**, or people can join past the proxy. They could not be moved then, and the traffic between proxy and server is the game's own, which this link does not encrypt.
+- An agent turns strangers away by itself, but there is no reason to let them try.
+- The control port in `proxy.json` stays on the proxy's own machine.
+
+What distance does, with emulated players and the same delay on both hops:
+
+| There and back | A move holds the player for | A chat command is answered after |
+|---|---|---|
+| 20 ms | 0.2 s | 0.1 s |
+| 100 ms | 0.6 s | 0.2 s |
+| 180 ms, give or take 40 | 1.2 s | 0.3 s |
+| 300 ms | 1.9 s | 0.4 s |
+
+At 500 ms, a move sometimes fails, and the player stays where they are.
+
+**When a connection breaks**, both sides go on where they were as soon as it is back. Nobody is moved for up to 10 seconds, or a little more for servers far away. After that the server counts as down, and its players are moved if they can be. What happens meanwhile is told afterwards: while a tool is away, the proxy keeps 10 minutes or 4 MB for each server, and while the proxy is away, a server keeps 1 minute or 2 MB.
+
+**Copies for rescues** are sent every 3 seconds, and only what has changed. If that is too much for a server far away, `"copySeconds": 10` in its entry makes them less frequent. After a crash, players then go on from a copy that is up to that old.
+
+### A new key
+
+If someone may have seen a line, make a new key. Nobody is disconnected:
+
+1. The [command](#running-it) `agents new` shows a line with both keys. Put it into every server's `PLULOCITY_PROXY`, and start them again one at a time.
+2. Do the same for tools, with the lines of `<network> tools`.
+3. `agents change` goes over to the new key. Tools have to connect again, which they do by themselves, and whoever has only the old line is turned away.
 
 ## Hubs
 
@@ -206,7 +258,7 @@ All of it is within one network. What a hub leads to shares that network's listi
 
 ## Running it
 
-Every network is a program within the program, with its own sockets, players, plugins and timers. They share the process, the control port and the agents' secret.
+Every network is a program within the program, with its own sockets, players, plugins and timers. They share the process, the control port and the proxy's key.
 
 **Starting.** Networks start side by side, so a slow plugin holds up only its own. A restart of the proxy takes about 0.3 seconds, and players stay on.
 
@@ -217,17 +269,21 @@ Every network is a program within the program, with its own sockets, players, pl
 - `/config` has to belong to user 1000. An empty one gets a `proxy.json` and the shared plugins, but no network.
 - It is healthy while the proxy answers and all networks run. Their game servers do not count, as restarting the proxy would not help them. `docker inspect` shows which network does not run.
 
-**How many players.** One proxy passed on everything for 2000 simulated players in one network, and lost 0.4% of what 5000 sent. That took three and about four and a half processor cores. Use Linux for large networks: there, several threads share the public port, and Windows has only one for it. How many that one manages has not been measured. Copies of players for rescues come on top, with up to 170 KB for each player every 3 seconds. Between machines that is about 7 Mbit/s for 20 players.
+**How many players.** One proxy passed on everything for 2000 simulated players in four networks, with their copies, logs and all encryption. That took 3.3 processor cores. At 4000, it lost 0.7% of what they sent on a machine that had other things to do. Use Linux for large networks: there, several threads share the public port, and Windows has only one for it. How many that one manages has not been measured. Copies of players for rescues come on top: see [servers on other machines](#servers-on-other-machines).
 
-**Control port.** A line of text on the address in `proxy.json`, from the same machine:
+**Commands.** In the image, `control` sends one to the running proxy:
 
 ```bash
-echo networks | nc -N 127.0.0.1 28951
+docker compose exec proxy control networks
 ```
+
+Without Docker, send it as a line of text to the control port, the address in `proxy.json`, from the same machine: `echo networks | nc 127.0.0.1 28951`.
 
 | | |
 |---|---|
 | `networks` | Lists them, and how many servers and players each has |
+| `agents` | The line for the game servers' `PLULOCITY_PROXY` |
+| `<network> tools` | The lines for admin tools |
 | `<network> servers`, `<network> status` | Its servers, and what each says of itself |
 | `<network> sessions` | Who is on, with a number for each |
 | `<network> switch <number> <server>` | Moves someone |
@@ -248,5 +304,5 @@ After `restart`, players stay on, as when the proxy restarts. So **changed setti
 ## Not now
 
 - **Adding and removing networks while the proxy runs.** Players stay on through a restart, so little is lost.
-- **A secret for each network's agents.** There is one for the whole proxy. Only the owner has it, and nobody but the proxy should reach the agents.
+- **A line of its own for each network's servers.** There is one for the whole proxy. Only the owner has it, and nobody but the proxy should reach the agents.
 - **Checking mods and DLC before a move.** It would tell the owner of a mistake, but the rule above is simple enough to begin with.

@@ -1,144 +1,117 @@
 # Using IW4MAdmin
 
-There are three ways, and one IW4MAdmin can use a different one for each network.
+**IW4MAdmin watches and controls a network's servers through the proxy.** It needs one line in its settings: no RCON passwords, no log files, no access to the servers.
 
-| | Its servers, as a group | The network as one server | Its servers, each for itself |
-|---|---|---|---|
-| **Suits** | Most networks | One place with several maps or a lobby behind it | An IW4MAdmin without support for Plulocity |
-| **Admins see** | One card with every server, its map and players | One server with everyone in it | Separate servers |
-| **A player switching** | Moves. No new visit, no second welcome | Stays put, in the same slot | Leaves one server and joins another |
-| **Statistics** | For each server | For the network | For each server |
-| **Map changes, map commands** | Work as usual | Not available: there is no single map | Work as usual |
-| **Setting it up** | The view's address and two passwords | One server, with the view as its log server | Every server and its log |
-| **IW4MAdmin** | With support for Plulocity | With support for Plulocity | Any |
+- One card shows every server of the network, with its map and players.
+- A player who switches servers moves. That is no new visit, and no second welcome.
+- Statistics, map changes and commands work for each server, as usual.
+- Bans hold on every server that IW4MAdmin watches, in all networks of the same game.
+- It sees players' real addresses, not the proxy's.
 
-**Support for Plulocity in IW4MAdmin is not released yet.** It is being added in [IW4M-Admin#427](https://github.com/RaidMax/IW4M-Admin/pull/427). Until then, use the last one.
+**Support for Plulocity in IW4MAdmin is not released yet.** It is being added in [IW4M-Admin#427](https://github.com/RaidMax/IW4M-Admin/pull/427). Until then, see [without support for Plulocity](#without-support-for-plulocity).
 
-**Choose one way for each network.** With two at once in one IW4MAdmin, everyone counts twice and every command runs twice.
+## Setting it up
 
-With all of them, bans hold on every server that IW4MAdmin watches, and it sees players' real addresses rather than the proxy's.
-
-## Its servers, as a group
-
-1. Give the network a view, in its `network.json`. For the [quickstart](quickstart.md)'s network, that is the machine's address towards the containers:
+1. Give the network an address for tools, in its `network.json`. For the [quickstart](quickstart.md)'s network, that is the machine's address towards the containers:
 
    ```json
-   "adminView": "10.77.0.1:28952"
+   "tools": "10.77.0.1:28952"
    ```
 
-2. Give the view a password, in the proxy's environment. The name ends with that of the network's folder, here `main`: `PLULOCITY_ADMIN_PASSWORD_MAIN`.
-3. Give all game servers the same RCON password. With Plutainer that is `PLUTAINER_RCON_PASSWORD`.
-4. Run IW4MAdmin where it reaches the view and the servers, such as in the same Docker network. In its `Plugins/Plulocity/PlulocityPluginSettings.json`:
+2. Start the proxy again, and have it show the line for this network:
+
+   ```bash
+   docker compose restart proxy
+   docker compose exec proxy control main tools
+   ```
+
+3. Run IW4MAdmin where it reaches that address, such as in the same Docker network, and put the line into its `Plugins/Plulocity/PlulocityPluginSettings.json`:
 
    ```json
    {
      "Networks": [
-       { "Address": "10.77.0.1:28952", "Password": "the view's", "ServerPassword": "the RCON password" }
+       { "Link": "plulocity://10.77.0.1:28952/..." }
      ]
    }
    ```
 
-That is all. IW4MAdmin asks the proxy which servers there are, watches each, and gets their logs from the proxy too. Leave them out of IW4MAdmin's own settings. A server that joins the network later is found as well.
+That is all. IW4MAdmin finds the servers by itself, also those that join the network later. Leave them out of IW4MAdmin's own settings.
 
-**To say more about a server**, name it as in `network.json`:
+**The line is a secret**, as whoever has it controls the network's servers. It also says how to recognise the proxy, so nobody can pass for it, and the connection is encrypted.
+
+Moderators also get `!moveplayer <player> <server>` and `!sayserver <server> <message>`.
+
+`deploy/demo` has all of this running, with four networks.
+
+## Several networks, several proxies
+
+Each network has a line of its own, wherever its proxy is:
 
 ```json
+{
+  "Networks": [
+    { "Link": "plulocity://eu.example.com:28952/..." },
+    { "Link": "plulocity://us.example.com:28952/..." }
+  ]
+}
+```
+
+They do not depend on each other: if one proxy cannot be reached, the rest goes on. When it is back, IW4MAdmin gets what happened meanwhile, up to 10 minutes of it, and nothing twice. The same goes for a restart of IW4MAdmin. A chat command that is more than a minute old by then is not run any more.
+
+See [servers on other machines](networks.md#servers-on-other-machines) for what distance does, and what to open in a firewall.
+
+## Details of single servers
+
+Name a server as in `network.json`:
+
+```json
+"Link": "plulocity://...",
 "Servers": {
   "alpha": { "CustomHostname": "My first server" },
   "bravo": { "PerformanceBucketCode": "zombies" }
 }
 ```
 
-`Rules`, `AutoMessages`, `ReservedSlotNumber` and `Password` work as in IW4MAdmin's own settings. `Address` is for when IW4MAdmin reaches the server at another address than the proxy does.
+`Rules`, `AutoMessages` and `ReservedSlotNumber` work as in IW4MAdmin's own settings.
 
-Moderators also get `!moveplayer <player> <server>` and `!sayserver <server> <message>`.
+**Statistics belong to the address that the proxy has for a server.** If you had the servers in IW4MAdmin before, give them the address they had there, and their statistics go on: `"alpha": "10.0.0.1:28960"`. It is only a name. IW4MAdmin never connects to it.
 
-`deploy/demo` has all of this running, with four networks.
+## If it does not work
 
-## The network as one server
-
-Give the network a view with a password, as in steps 1 and 2 above. Then add one server in IW4MAdmin with that address and password, and the parser for your game: `Plutonium T4 MP Parser`, `Plutonium T5 Parser (2025)`, `Plutonium T6 Parser (2024)`, `Plutonium IW5 Parser`, `CoD4x Parser`, `IW4x Parser` or `BOIII Parser`. Zombies have [others](co-op.md#for-scripts-and-admin-tools). No RCON access to the servers behind the proxy is needed. The log comes from the view as well, which takes these two in the server's settings:
-
-```json
-"ManualLogPath": "file:///",
-"GameLogServerUrl": "http+stream://:PASSWORD@10.77.0.1:28952/"
-```
-
-Write characters such as `@`, `:` and `/` in the password as in any address: `%40`, `%3A`, `%2F`.
-
-- After IW4MAdmin itself restarts, it can take about two minutes to show who is on. That is the same for servers it watches directly (seen with Black Ops II).
-- Score is the player's score on their current server, so it starts again when they move.
-- There is no one map or mode, so both say `network`, unless a plugin sets the listing's.
-- With more than 64 on at once, slot numbers go past what a World at War server can have, and IW4MAdmin may not accept that. Only tested with three players so far.
-
-## Its servers, each for itself
-
-Set it up as if there were no proxy. Each server needs an RCON password, and IW4MAdmin needs its game log. Reach them over a private network: the proxy's public port ignores RCON.
-
-## What each way needs
-
-**Keep the view's address private.** Anyone with its password can kick players, message the whole network and read the logs, and it is not encrypted.
-
-When IW4MAdmin watches the servers themselves, as a group or not:
-
-- **Black Ops and Black Ops II** only answer admin tools at addresses they are told of. Give IW4MAdmin a fixed address and name it in each server's `PLUTAINER_RCON_WHITELIST`, as `deploy/test/t5/docker-compose.yml` does.
-- **CoD4x and IW4x** have their own bans, which also ban the address a player comes from. Behind the proxy that is the proxy's, so one such ban keeps everybody out. Ban with IW4MAdmin instead, which goes by the player's id.
-- **Do not ban by address** in IW4MAdmin without looking at it. If it ever shows the proxy's address for a player, such a ban would keep everybody out.
-
-Bans have been tried with a real player on Modern Warfare 3, CoD4x, IW4x and Black Ops III.
-
-## For tools that know Plulocity
-
-A view passes for one ordinary server, but tells more to a tool that asks. Its `status` ends with a line `plulocity: 1`, the version. Then `plulocity` is an RCON command. It answers with one JSON object per line, first the network with how many servers it has, then each server. No line is split over packets:
-
-```json
-{"plulocity":1,"name":"NukeJacked","game":"t6mp","port":28958,"servers":1,"can":["move","say","id","where","follow"]}
-{"server":"hub","map":"mp_nuketown_2020","mode":"tdm","slots":18,"online":true,"open":true,"default":true,"game":"172.16.249.11:28960","proxy":"172.16.249.1","players":[0,3],"ids":["735575","1004"]}
-{"moves":[{"id":"735575","from":"nuke1","to":"hub","seconds":2,"rescued":false}]}
-```
-
-`port` is where players connect, which is not where the view is. There is an `address` too if the network listens on a certain one. `players` are slots, as in `status` and the log. They stay the same when players move. `ids` are the same people, as each server's own log calls them, and `game` is where the proxy reaches the server: with these, a tool that watches the servers themselves can tell what belongs together. `proxy` is the proxy's own address as that server sees it, which a server may list for players: never ban it. It is missing if the server's agent is older or does not run. `moves` has those of the last minute, if there were any. A server that is not `open` takes nobody new. Ignore what you do not know: later versions may add to this.
-
-| | |
+| IW4MAdmin says | |
 |---|---|
-| `plulocity move <slot> <server>`, `plulocity move id:<id> <server>` | Moves a player |
-| `plulocity where <id>` | Says which server they are on, and where they came from if they moved within the last minute, and if that was because their server went down. To a tool that watches each server, a move looks like leaving and joining |
-| `plulocity say <server> <text>` | Shows a message to those on one server |
+| `Whoever answers at ... is not the proxy that the line in the settings is for` | The proxy's key has changed, or `keys` was not brought along to a new machine. Paste the line it shows now |
+| `The proxy at ... does not take the line in the settings` | The line is for another network of the same proxy |
+| `The proxy at ... does not answer` | Its address cannot be reached: a firewall, or the network has no `tools` |
+| `... is not monitored, because another network already has a server at ...` | Both proxies have the same internal address for a server. Give one its outside address in `network.json` |
+| `... runs without its Plulocity agent` | People can play there, but IW4MAdmin sees nobody and can kick or ban nobody. After an update of the game, that lasts until there is a new agent |
 
-Moves and messages answer `{"ok":true}`, or `{"ok":false,"reason":"bravo: server is full"}`. Changing one server's map is not possible this way yet.
+## Good to know
 
-### Each server's log
+- **Plugins that use RCON directly** go on working. What they send reaches the server through the proxy.
+- **Modern Warfare 3** does not let its console be read, so for `!rcon` its agent asks the server over RCON, inside the machine. Nothing has to be set up for that.
+- **CoD4x and IW4x have their own bans**, which also ban the address a player comes from. Behind the proxy that is the proxy's, so one such ban keeps everybody out. Ban with IW4MAdmin instead.
+- **`g_log`, `logfile` and `g_logSync` do not matter.** The agent takes the lines from the game itself, not from its file.
 
-A tool that watches the servers themselves can get their logs from the proxy too, and needs no access to their files. The proxy pushes every line as the game writes it. IW4MAdmin has it within milliseconds. This is on the view's address and port, but over TCP, as one HTTP answer that does not end:
+## Without support for Plulocity
 
-```
-GET /log/<the server's name in base64>/<key>
-Authorization: Basic <base64 of any user name, a colon and the view's password>
-```
+Any IW4MAdmin can watch the servers as if there were no proxy. Each needs an RCON password, and IW4MAdmin its game log. Reach them over a private network: the proxy's public port ignores RCON. A player who switches then leaves one server and joins another.
 
-Each line of the answer is one message:
+- **Black Ops and Black Ops II** only answer admin tools at addresses they are told of. Give IW4MAdmin a fixed address and name it in each server's `PLUTAINER_RCON_WHITELIST`.
+- **Do not ban by address** without looking at it. If IW4MAdmin ever shows the proxy's address for a player, such a ban would keep everybody out.
 
-```json
-{"type":"log","next_key":"384884652:1402","missed":0,"data":"  0:15 J;735575;0;Ayymoss\n"}
-```
+## For other tools
 
-- The key is `next` to begin with the next line of the log. After a lost connection, ask with the last `next_key`, and nothing is lost or repeated.
-- Lines are kept for a minute. `missed` says how many were too old when you came back.
-- An empty line comes every 5 seconds if there is nothing else. Without one for 15 seconds, connect again.
-- The answer goes on while the server is down or not in the network, and through its restarts.
-- Skip messages of a `type` that you do not know.
-- It is the server's own log, with that server's slots and everything its scripts write. For the log of the network as one server, ask for `/`, which is `Lw==`.
-- `can` of the network has `follow` if this is to be had.
-- Logs hold what people write. Keep the address private, as you would for RCON: the password is sent as it is.
+Any program can connect in the same way. [`src/contract/link.proto`](../src/contract/link.proto) describes the messages, and is under the MIT licence, so copy it into whatever you write. In short:
 
-To watch a log by hand:
+1. Connect to the network's `tools` with TLS. The certificate counts only by its SHA-256, which has to be the first part of the line, in base64url.
+2. Send a `Hello` with the second part of the line. The proxy answers with its own.
+3. Then the state of every server comes, and everything that happens: joins, leaves, log lines, messages from scripts. Each server numbers its own, so a number missing means that something was lost.
+4. To go on after a break, name the last number of each server in the `Hello`. A server you do not name begins with what happens next.
+5. Send commands with a number of your own, which the answer has too.
 
-```bash
-curl -N -u ":$PASSWORD" "http://172.16.0.1:28952/log/$(printf alpha | base64)/next"
-```
+Two things tell of a player. `Person`, in the state of a server, is who they are and how they are doing, as the server knows it. The command `player.settings` asks how their own game is set up, such as `rate`, `snaps` or `com_maxfps`. What that has differs between games, players can make it say what they like, and Black Ops III tells nothing. IW4MAdmin's plugins ask with `server.Connection.GetPlayerSettingsAsync(client, token)`, which works over RCON too where the game has `dumpuser`.
 
-The game need not write a log file for any of this, so `g_log`, `logfile` and `g_logSync` do not matter here.
+**Never send a command again whose answer was lost.** It may have been carried out.
 
-## Example
-
-`deploy/demo` runs one IW4MAdmin for four networks, each with its servers as a group. `deploy/iw4madmin/iw4madmin.yml` has the other two ways.
+`tests/integration/support/link.py` is a small one in Python, without any library.

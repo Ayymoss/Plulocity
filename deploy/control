@@ -1,0 +1,7 @@
+#!/bin/bash
+# In the proxy's image, sends a command to its control port and shows the answer:  docker compose exec proxy control networks
+[[ $(<"${PLULOCITY_CONFIG:-/config/proxy.json}") =~ \"admin\"[[:space:]]*:[[:space:]]*\"([^\"]+):([0-9]+)\" ]] || { echo "no admin address in proxy.json" >&2; exit 1; }
+[ $# -gt 0 ] || { echo "which command? For example: control networks" >&2; exit 1; }
+exec 3<>"/dev/tcp/${BASH_REMATCH[1]}/${BASH_REMATCH[2]}" || exit 1
+printf '%s\n\n' "$*" >&3  # the empty one is answered with an empty line, which is how the end shows
+while IFS= read -r -t 30 line <&3 && [ -n "$line" ]; do echo "$line"; done

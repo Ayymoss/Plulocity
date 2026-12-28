@@ -6,7 +6,7 @@
 - **Players survive crashes and updates.** If a server dies, its players are moved to another. The proxy itself restarts without dropping anyone.
 - **Many networks in one proxy**, of any mix of games, and single servers too.
 - **Plugins in C#**, for lobbies, matchmaking, balancing or whatever you come up with. They can be changed while people play.
-- **[IW4MAdmin](docs/iw4madmin.md)** can watch every server, or a network as one.
+- **[IW4MAdmin](docs/iw4madmin.md)** watches and controls every server through the proxy, without RCON or log files. One IW4MAdmin can have networks [all over the world](docs/networks.md#servers-on-other-machines).
 
 It is an early prototype. The hard part works with real players on real servers, but there are few plugins yet, and things may still change.
 

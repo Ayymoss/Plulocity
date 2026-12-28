@@ -4,7 +4,7 @@ Copyright (C) 2026 Ayymoss and Plulocity contributors
 
 | Part | Licence |
 |---|---|
-| `src/Plulocity.Api`, `plugins`, `tests/ApiProbe` | MIT, see the `LICENSE` file in each |
+| `src/Plulocity.Api`, `src/contract`, `plugins`, `tests/ApiProbe` | MIT, see the `LICENSE` file in each |
 | Everything else | GNU Affero General Public License, version 3 or (at your option) any later version, see [LICENSE](LICENSE), with the permissions below |
 
 It comes without any warranty, as the licences say.
@@ -30,11 +30,13 @@ This explains the above, and does not change it.
 
 ## Works of others
 
-None of their files are in this repository. The agents call them, and restate the names, layouts and addresses that takes.
+None of their files are in this repository. The agents call the games' servers, and restate the names, layouts and addresses that takes. Mbed TLS and Protocol Buffers are built in.
 
 | | Licence |
 |---|---|
 | [CoD4x server](https://github.com/callofduty4x/CoD4x_Server) | GNU Affero General Public License, version 3 or later. It also has [conditions for hosts](https://github.com/callofduty4x/CoD4x_Server#usage-conditions-for-server-hosters) |
 | [IW4x](https://github.com/iw4x/iw4x-client) | GNU General Public License, version 3 |
 | [Ezz BOIII](https://github.com/Ezz-lol/boiii-free) | GNU General Public License, version 3 |
+| [Mbed TLS](https://github.com/Mbed-TLS/mbedtls), in the agents | Apache License 2.0 or GNU General Public License, version 2 or later. Used under the former |
+| [Protocol Buffers for .NET](https://github.com/protocolbuffers/protobuf), in the proxy | BSD, 3 clauses |
 | [Plutonium plugin SDK](https://github.com/plutoniummod/plutonium-sdk) | None stated. `src/agents/common/plutonium.h` describes the same interface in our own words |

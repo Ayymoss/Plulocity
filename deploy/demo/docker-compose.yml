@@ -10,11 +10,10 @@ x-server: &server
 # the proxy's agent inside it. Neither is reachable from outside this machine.
 x-settings: &settings
   PLUTAINER_PORT: "28960"
-  PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}"
   PLUTO_SERVER_KEY: plulocity-placeholder
-  # With the secret set, Plutainer gets the agent from the proxy and puts it into the game.
+  # With the proxy's line set, Plutainer gets the agent from the proxy and puts it into the game.
   PLULOCITY_AGENT_PORT: "28970"
-  PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}"
+  PLULOCITY_PROXY: "${PLULOCITY_PROXY:-}"
 
 services:
   # ---- the network "zombies": World at War zombies ----
@@ -70,16 +69,9 @@ services:
     container_name: demo-proxy
     restart: "no"
     network_mode: host
-    environment:
-      PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}"
-      # One for each folder in config/networks, so whoever helps run one has no say in the others.
-      PLULOCITY_ADMIN_PASSWORD_ZOMBIES: "${VIEW_PASSWORD_ZOMBIES:?}"
-      PLULOCITY_ADMIN_PASSWORD_MW3: "${VIEW_PASSWORD_MW3:?}"
-      PLULOCITY_ADMIN_PASSWORD_WAW: "${VIEW_PASSWORD_WAW:?}"
-      PLULOCITY_ADMIN_PASSWORD_BO3: "${VIEW_PASSWORD_BO3:?}"
     volumes: ["./config:/config"]
 
-  # No server's folder is mounted here: the logs come from the proxy.
+  # Watches and controls every server through the proxy alone.
   iw4madmin:
     image: iw4madmin-plulocity:test
     container_name: demo-iw4madmin

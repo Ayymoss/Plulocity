@@ -1,20 +1,20 @@
 {
   "Networks": [
     {
-      "Address": "172.16.238.1:30560", "Password": "VIEW_PASSWORD_ZOMBIES", "ServerPassword": "RCON_PASSWORD",
+      "Link": "LINK_ZOMBIES",
       "Servers": {
         "factory": { "PerformanceBucketCode": "zombies" },
         "nacht": { "PerformanceBucketCode": "zombies" }
       }
     },
     {
-      "Address": "172.16.238.1:30561", "Password": "VIEW_PASSWORD_MW3", "ServerPassword": "RCON_PASSWORD",
+      "Link": "LINK_MW3",
       "Servers": {
         "dome": { "CustomHostname": "Demo MW3 Dome" },
         "hardhat": { "CustomHostname": "Demo MW3 Hardhat" }
       }
     },
-    { "Address": "172.16.238.1:30562", "Password": "VIEW_PASSWORD_WAW", "ServerPassword": "RCON_PASSWORD" },
-    { "Address": "172.16.238.1:30563", "Password": "VIEW_PASSWORD_BO3", "ServerPassword": "RCON_PASSWORD" }
+    { "Link": "LINK_WAW" },
+    { "Link": "LINK_BO3" }
   ]
 }

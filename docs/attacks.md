@@ -31,8 +31,8 @@ Everyone reaches a network through one address, so that is what gets attacked. W
 
 ## What you can do
 
-- Keep `adminView` on a private address, as anyone who reaches it can guess at the password.
+- Keep `tools` on a private address if IW4MAdmin runs on the same network. It can be a public one, as nobody gets in without the line and connections that say nothing make room for others, but what cannot be reached cannot be flooded.
 - Do not publish the servers' own addresses, and let their ports be reached only from the proxy.
-- Keep `PLULOCITY_SECRET` long and to yourself. Whoever has it and reaches an agent's port can run their own code in that server, as its agent comes that way. The connection is not encrypted, so it belongs on a private network.
+- Keep the lines for servers and tools to yourself, and `keys` in the proxy's folder too. They are as good as remote control. Whoever has the proxy's key can take its place and run their own code in the servers, as their agent comes that way. If one got out, [make a new key](networks.md#a-new-key).
 - On Linux, give the proxy room for short bursts: `sysctl -w net.core.rmem_max=1048576`. It asks for that much itself, but the usual limit is a fifth of it.
 - Run what must stay up whatever happens to the rest on a proxy of its own, elsewhere.

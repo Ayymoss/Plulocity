@@ -60,7 +60,7 @@ The proxy compiles `.cs` files, which takes a second or two, and keeps the resul
 - If the new version does not compile or fails to start, the one before goes on.
 - The old one stops first: its `StopAsync` runs, then its subscriptions, commands and permission sources end by themselves. Timers and connections of your own are up to you. Use the `stopping` token for those.
 - The new one starts afresh, with players already on: go through `Network.Players` instead of waiting for `PlayerJoined`. Keep what must not be lost with `SaveState`.
-- A built plugin is not watched. For that, restart the network, which players hardly notice: send `<network> restart` to the control port.
+- A built plugin is not watched. For that, restart the network, which players hardly notice: `docker compose exec proxy control <network> restart`.
 
 And:
 
@@ -83,6 +83,7 @@ And:
 | `player.SendToScriptsAsync(channel, text)`, `server.SendToScriptsAsync(channel, text)` | Talk to game scripts, see below |
 | `Network.RegisterCommand(name, description, handler, permission)` | Add a command on every server, for the chat (`/hello`) and the console. `/commands` lists those a player may use |
 | `player.HasPermission(name)`, `Network.AddPermissionSource(...)` | Ask what a player may do, or help decide it |
+| `Network.AddToolCommand(name, handler)` | Add a command for admin tools, which they send as `x.name`: [see below](#talking-to-admin-tools) |
 | `Network.Listing.Map`, `.Mode`, `.Round`, `.Description` | Set the text of the server list entry. [Not every game shows it](networks.md#a-map-and-mode-of-your-own). Counts are always real |
 | `Network.Subscribe<T>(handler)` | React to `ChoosingServer`, `ChoosingRescue`, `PlayerJoined`, `PlayerChat`, `PlayerMoving`, `PlayerMoved`, `PlayerLeft`, `PlayerRestored`, `MatchEnded`, `MatchStarted`, `ScriptMessage`, `ServerAdded`, `ServerRemoved`, `ServerDown`, `ServerUp` |
 
@@ -113,7 +114,7 @@ await network.RemoveServerAsync(extra);
 
 - **Either way, players stay on when the proxy restarts.** So a server that comes and goes has to be removed by whoever added it. Until then it is there, up or not.
 - A permanent change writes `network.json` anew: every setting stays, but not its layout. If a permanent change cannot be made, such as with a mistake in the file, you get an `InvalidOperationException` that says why, and nothing changes.
-- This does not start or stop the servers themselves. IW4MAdmin follows by itself if it watches the network's servers [as a group](iw4madmin.md#its-servers-as-a-group).
+- This does not start or stop the servers themselves. [IW4MAdmin](iw4madmin.md) follows by itself.
 
 ## Permissions
 
@@ -149,6 +150,16 @@ switch (await network.MoveGroupAsync(party, places))
 - `PartlyMoved` is rare: someone's connection or the server failed after the first ones had gone.
 - Reserved slots are closed to everyone else, including new players. Only players rescued from a server that died may take them.
 - What a party is, and who leads it, is up to the plugin.
+
+## Talking to admin tools
+
+IW4MAdmin, or a tool of your own, is connected to the network at its [`tools` address](networks.md#iw4madmin). A plugin can answer it there, with whatever both agree on:
+
+```csharp
+context.Network.AddToolCommand("points.top", (sent, ct) => ValueTask.FromResult(JsonSerializer.SerializeToUtf8Bytes(points.Top(10))));
+```
+
+The tool sends the command `x.points.top` as [the link](iw4madmin.md#for-other-tools) describes, without naming a server. Only tools that may run commands can.
 
 ## Talking to game scripts
 

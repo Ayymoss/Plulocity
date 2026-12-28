@@ -14,8 +14,6 @@ services:
     image: ghcr.io/ayymoss/plulocity:latest
     restart: unless-stopped
     network_mode: host   # so that it sees players' real addresses
-    environment:
-      PLULOCITY_SECRET: ${PLULOCITY_SECRET:?}
     volumes: ["./config:/config"]
 
   alpha:
@@ -28,7 +26,7 @@ services:
       PLUTAINER_CONFIG_FILE: server.cfg
       PLUTAINER_PORT: "28960"
       PLUTO_SERVER_KEY: not-listed
-      PLULOCITY_SECRET: ${PLULOCITY_SECRET:?}
+      PLULOCITY_PROXY: ${PLULOCITY_PROXY-}
       PLULOCITY_AGENT_PORT: "28970"
       PLULOCITY_SERVER_NUMBER: "1"
 
@@ -42,7 +40,7 @@ services:
       PLUTAINER_CONFIG_FILE: server.cfg
       PLUTAINER_PORT: "28960"
       PLUTO_SERVER_KEY: not-listed
-      PLULOCITY_SECRET: ${PLULOCITY_SECRET:?}
+      PLULOCITY_PROXY: ${PLULOCITY_PROXY-}
       PLULOCITY_AGENT_PORT: "28970"
       PLULOCITY_SERVER_NUMBER: "2"
 
@@ -65,19 +63,24 @@ networks:
 }
 ```
 
-And `.env`, with a secret that only the proxy and its servers know:
-
-```bash
-echo "PLULOCITY_SECRET=$(openssl rand -hex 32)" > .env
-```
-
-## 2. Start
-
 Both images run as user 1000, who has to own the folders:
 
 ```bash
 mkdir -p servers/alpha servers/bravo
 sudo chown -R 1000:1000 config servers
+```
+
+And `.env`, with **the line that tells the servers which proxy is theirs**. The proxy makes it:
+
+```bash
+echo "PLULOCITY_PROXY=$(docker compose run --rm proxy agents)" > .env
+```
+
+It is a secret, as whoever has it can take a server over. There is nothing else to set up for the encryption between the proxy and its servers, and nothing that runs out.
+
+## 2. Start
+
+```bash
 docker compose up -d
 docker compose logs -f proxy
 ```
@@ -120,7 +123,6 @@ Pass it to the proxy in `docker-compose.yml`. The name ends with that of the net
 
 ```yaml
     environment:
-      PLULOCITY_SECRET: ${PLULOCITY_SECRET:?}
       PLULOCITY_LISTING_KEY_MAIN: ${MAIN_KEY:?}
 ```
 
@@ -146,11 +148,11 @@ Each network needs a key of its own. For games that are not on Plutonium, see [b
 
 | The proxy's log says | |
 |---|---|
-| Nothing of a server | The agent did not start. `docker compose logs alpha` should have a line `Plulocity agent ...`, and the proxy's log `gave alpha its agent`. The secret has to be the same everywhere |
+| Nothing of a server | The agent did not start. `docker compose logs alpha` should have a line `Plulocity agent ...`, and the proxy's log `gave alpha its agent` |
+| `alpha is there but does not know this proxy` | `PLULOCITY_PROXY` in `.env` is not this proxy's line: `docker compose run --rm proxy agents` shows it. Then `docker compose up -d` |
 | `takes no players, because it has the same PLULOCITY_SERVER_NUMBER` | Give each server its own number |
 | `the network is not in the game's server list` | What follows says why: no key, one that is not accepted, or no server that is up |
 | `nobody new can join, because the default server ... does not answer` | Black Ops multiplayer only. What follows says why. Normal while it starts or loads a map |
-| `PLULOCITY_SECRET is not set` | `.env` is missing, or in another folder |
 | `Permission denied` or `Access to the path ... is denied` | The `chown` above |
 
 `docker compose ps` shows the proxy as healthy while its networks run. With mistakes in `network.json` it is unhealthy, and the log says what is wrong.
@@ -162,6 +164,7 @@ If Docker says `Pool overlaps with other one on this address space`, your machin
 - **Give the servers different maps.** Their settings are in `servers/<name>/configs/server.cfg`. Restart the server after a change.
 - **Change the network.** Edit `network.json`, then `docker compose restart proxy`. Players stay on.
 - **Update.** `docker compose pull`, then one at a time: `docker compose up -d proxy`, which keeps everyone on, then `docker compose up -d alpha`, whose players are moved to `bravo`, and once it is back `docker compose up -d bravo`. All at once would leave them nowhere to go.
+- **Back up `config`.** `config/keys/proxy.pem` is what your servers and tools know the proxy by. Without it, every one of them needs a new line.
 - **More servers, or a second network**, also of another game: [Setting up networks](networks.md).
 - **IW4MAdmin**: [Using IW4MAdmin](iw4madmin.md).
 - **Your own ideas**: [Writing a plugin](plugins.md).

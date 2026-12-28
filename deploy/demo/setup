@@ -5,20 +5,18 @@
 set -euo pipefail
 cd "$(dirname "$0")"; from=$1; servers=(zm-factory zm-nacht mw3-dome mw3-hardhat waw bo3)
 own() { sudo install -o 1000 -g 1000 "$@"; }
-if [ ! -f .env ]; then
-  (umask 077; { for name in PLULOCITY_SECRET RCON_PASSWORD VIEW_PASSWORD_ZOMBIES VIEW_PASSWORD_MW3 VIEW_PASSWORD_WAW VIEW_PASSWORD_BO3; do echo "$name=$(openssl rand -hex 16)"; done; echo "LAN_ADDRESS=$(hostname -I | cut -d' ' -f1)"; } > .env)
-  # IW4MAdmin's settings are a file, so the passwords go in there.
-  while IFS== read -r name value; do sed -i "s/\"$name\"/\"$value\"/g" iw4madmin/Plugins/Plulocity/PlulocityPluginSettings.json; done < .env
+mkdir -p iw4madmin/{Database,Log,Keys}; sudo chown -R 1000:1000 iw4madmin config
+if ! grep -q PLULOCITY_PROXY= .env 2>/dev/null; then  # the proxy makes its key, and the line for its servers
+  (umask 077; { echo "LAN_ADDRESS=$(hostname -I | cut -d' ' -f1)"; echo "PLULOCITY_PROXY=$(docker compose run --rm proxy agents </dev/null)"; } > .env)
 fi
-mkdir -p iw4madmin/{Database,Log,Keys}; sudo chown -R 1000:1000 iw4madmin config; sudo chmod 600 iw4madmin/Plugins/Plulocity/PlulocityPluginSettings.json
 for s in "${servers[@]}"; do own -d "servers/$s"; done
 install_script() {
   # Writes rounds, downs, perks and so on to the game's log, for IW4MAdmin's zombie statistics.
   for s in zm-factory zm-nacht; do own -D "$from/_zm_stats_t4.gsc" servers/$s/runtime/plutonium/storage/t4/raw/scripts/sp/_zm_stats_t4.gsc; done
 }
-# The first start writes the game's usual settings, which are then changed.
+# The first start writes the game's usual settings, which are then changed. With the proxy, as they wait for their agent.
 missing=(); for s in "${servers[@]}"; do sudo test -d "servers/$s/configs/.defaults" || missing+=("$s"); done
-if [ ${#missing[@]} -gt 0 ]; then docker compose up -d "${missing[@]}" </dev/null; for s in "${missing[@]}"; do for _ in $(seq 240); do sudo test -d "servers/$s/configs/.defaults" && break; sleep 1; done; done; sleep 3; docker compose stop -t 1 "${missing[@]}" </dev/null; fi
+if [ ${#missing[@]} -gt 0 ]; then docker compose up -d proxy "${missing[@]}" </dev/null; for s in "${missing[@]}"; do for _ in $(seq 240); do sudo test -d "servers/$s/configs/.defaults" && break; sleep 1; done; done; sleep 3; docker compose stop -t 1 "${missing[@]}" </dev/null; fi
 change() { sudo sed -i -E "/^seta? $3( |$)/Id" "servers/$1/configs/$2"; echo "set $3 \"$4\"" | sudo tee -a "servers/$1/configs/$2" >/dev/null; }
 change zm-factory server_zm.cfg sv_hostname "Demo Der Riese"; change zm-factory server_zm.cfg sv_mapRotation "map nazi_zombie_factory"
 change zm-nacht server_zm.cfg sv_hostname "Demo Nacht der Untoten"; change zm-nacht server_zm.cfg sv_mapRotation "map nazi_zombie_prototype"
@@ -28,4 +26,11 @@ change waw server.cfg sv_hostname "Demo World at War"; change waw server.cfg sv_
 change bo3 server.cfg live_steam_server_name "Demo Black Ops III"; change bo3 server.cfg sv_maprotation "gametype tdm map mp_biodome map mp_sector"
 install_script
 docker compose up -d --force-recreate "${servers[@]}" proxy </dev/null
+sleep 3
+# IW4MAdmin's settings are a file, so the proxy's lines for tools go in there.
+settings=iw4madmin/Plugins/Plulocity/PlulocityPluginSettings.json; admin=$(sed -nE 's/.*"admin": *"([^"]+)".*/\1/p' config/proxy.json)
+sudo chmod 600 $settings; for network in zombies mw3 waw bo3; do
+  line=$(exec 3<>"/dev/tcp/${admin/://}"; echo "$network tools" >&3; grep -m1 '^plulocity://' <&3)
+  sudo sed -i -E "s#\"(LINK_${network^^}|${line%%/*}//$(cut -d/ -f3 <<< "$line")/[^\"]*)\"#\"$line\"#" $settings
+done
 docker compose up -d --force-recreate iw4madmin </dev/null

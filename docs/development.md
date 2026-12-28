@@ -14,7 +14,8 @@ For working on Plulocity itself. To write a plugin you need none of this: see [W
 | `plugins` | Plugins that come with the proxy |
 | `deploy/demo` | A complete example: two networks, two single servers, IW4MAdmin |
 | `deploy/stack` | Game servers and proxy as containers |
-| `deploy/iw4madmin` | IW4MAdmin, watching each server or the network as one |
+| `src/contract` | The messages between tools, the proxy and the agents. MIT licensed, for whoever wants to speak them |
+| `deploy/iw4madmin` | Settings for an IW4MAdmin that watches a test stack |
 | `deploy/test` | Separate stacks for tests. `t4zm` and `t5zm` are for zombies, see `zombies/push` |
 | `tests/integration` | Tests with emulated players on real game servers |
 | `tests/Fuzz` | Damaged packets for what reads each game's |
@@ -23,7 +24,7 @@ For working on Plulocity itself. To write a plugin you need none of this: see [W
 | `tools` | Looking at servers and traffic; `tools/reverse` is for the game itself |
 | `scripts` | Building, testing and going live |
 
-In the core: `Networks` runs each network on its own, `Games` defines what a game provides, `Networking` passes packets on, `Servers` knows the servers and talks to their agents, `Players` tracks and moves people, `Plugins` runs plugins, and `Admin` is for the host and admin tools.
+In the core: `Networks` runs each network on its own, `Games` defines what a game provides, `Networking` passes packets on, `Links` holds the connections with agents and tools, `Servers` knows the servers and whether they are up, `Players` tracks and moves people, `Plugins` runs plugins, and `Admin` is for the host and admin tools.
 
 ## Working on it
 

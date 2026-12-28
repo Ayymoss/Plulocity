@@ -1,5 +1,6 @@
 #!/bin/bash
 # Starts the proxy in its image. A new, empty /config gets the usual files, all but the networks themselves.
+#   agents      only shows the line for the game servers' PLULOCITY_PROXY, and makes the proxy's key if it has none yet
 set -e
 for file in proxy.json shared; do [ -e "/config/$file" ] || cp -r "/proxy/$file" /config/; done
-exec dotnet Plulocity.Proxy.dll /config/proxy.json
+exec dotnet Plulocity.Proxy.dll /config/proxy.json "$@"
