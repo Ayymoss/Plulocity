@@ -74,6 +74,15 @@ internal sealed class Session(int id, SocketAddress client, Socket door, Socket 
     /// <summary>True if they were told to load a map a short while ago, so that silence does not mean they have left.</summary>
     public bool MayBeLoading => Environment.TickCount64 - Volatile.Read(ref _toldToLoad) < LoadingTime.TotalMilliseconds;
 
+    /// <summary>When they were last told to load a map.</summary>
+    public long ToldToLoad => Volatile.Read(ref _toldToLoad);
+
+    /// <summary>
+    /// True if they were told to load a map a short while ago and have not played since, which someone who has loaded it does.
+    /// What they were still sending when told, and to say that they leave, does not count.
+    /// </summary>
+    public bool HasTurnedBack => !Paused && MayBeLoading && Volatile.Read(ref _lastInGame) - ToldToLoad < 5000;
+
     /// <summary>False if the client has been silent for longer than this, and not because it is loading a map.</summary>
     public bool IsThere(TimeSpan patience) => Idle < patience || Player is not null && MayBeLoading;
 

@@ -20,10 +20,23 @@ A network is a house with one front door. You come in by its door, and to be som
 Ask: should players be able to walk between these without reconnecting? If so, it is one. But only if they can. Everything in a network has to have the same
 
 - **game and mode of play.** Multiplayer and zombies are two networks, also in Black Ops III, where both are the same program.
-- **mod**, if there is one. Clients load it when they join, not when they are moved.
+- **mod**, if players need anything of it. A mod of scripts for the server alone may differ: that works in Call of Duty 2. For others, see [below](#custom-maps-and-mods).
 - **maps the players own.** A game checks for a map's DLC before it joins, but not when it is moved.
 
 A network has at most 16 servers. Their numbers, 0 to 15 (`PLULOCITY_SERVER_NUMBER`), are how a player's game tells one server's map from another's.
+
+### Custom maps and mods
+
+What a player's game does when it is moved to a map or mod of someone's own. This is from the games' code. **Moves to a custom map or to another mod have not been tried with a real player yet.**
+
+| Game | Has the files | Does not have them |
+|---|---|---|
+| Black Ops III | Loads a custom map. Another mod only when it joins | Leaves, downloads the map, and joins again. The proxy sends it back to the server it was going to |
+| IW4x | Loads a custom map. Another mod probably only when it joins | Leaves and joins again, which is where new players start. It cannot download through the proxy, so players need the map beforehand |
+| World at War, CoD4x | Loads the other mod, but may keep it when moved to a server without one. So give all servers a mod, even an empty one | Should download it, or leaves with an error |
+
+- **In Black Ops III**, a player gets two tries within 10 minutes. After that, or if the server has closed or filled up, they join where new players start. So do those whose router gives them another port meanwhile.
+- The proxy's log names servers of a network where one has a mod and another has none.
 
 One proxy is enough for everything one owner runs. A second one is for someone else's networks, or to keep a crash or an update of one from touching the other.
 
@@ -307,4 +320,5 @@ After `restart`, players stay on, as when the proxy restarts. So **changed setti
 
 - **Adding and removing networks while the proxy runs.** Players stay on through a restart, so little is lost.
 - **A line of its own for each network's servers.** There is one for the whole proxy. Only the owner has it, and nobody but the proxy should reach the agents.
-- **Checking mods and DLC before a move.** It would tell the owner of a mistake, but the rule above is simple enough to begin with.
+- **Checking maps, mods and DLC before a move.** The proxy cannot see what files a player has.
+- **Downloads from IW4x servers.** Players get maps and mods over TCP from the address they joined, and the proxy only passes on UDP.

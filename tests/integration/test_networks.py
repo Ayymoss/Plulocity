@@ -1,4 +1,4 @@
-"""Several networks in one proxy, with simulated servers and players: test_networks.py [FOLDER_OF_THE_PROXY [files|isolation|listing|rescue|alone|permanent|plain|logs|agents|keys]]
+"""Several networks in one proxy, with simulated servers and players: test_networks.py [FOLDER_OF_THE_PROXY [files|isolation|listing|rescue|alone|permanent|plain|logs|agents|keys|maps]]
 
 Each part can run at the same time as the others.
 """
@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "sup
 from link import Tool, one, pack
 from simulation import *
 
-PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain", "logs", "agents", "keys"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
+PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain", "logs", "agents", "keys", "maps"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
 if PART not in (None, *PARTS): sys.exit(f"there is no part {PART}")
 SOURCE = sys.argv[1] if len(sys.argv) > 1 else "artifacts/proxy"
 # Below 32768, from where on Linux gives ports to connections, which may then have the one a server wants.
@@ -281,7 +281,60 @@ def agents(proxy, P):
     shutil.rmtree(folder); proxy.listen(); files, version = waiting("t4mp", [], 5); check(not files and proxy.wait("came without agents"), "a proxy without agents says so")
 
 
-for part in (files, isolation, logs, listing, rescue, alone, permanent, plain, agents, keys):
+class Fetcher(Server):
+    """A Black Ops III server, as far as someone sees of it whose game lacks its map."""
+    def __init__(self, *a, **more): self.logins = 0; super().__init__(*a, **more)
+    def reply(self, game, p, sender):
+        if p.startswith(OOB + b"getchallenge"): self.logins += 1; return self.send(game, OOB + b"challengeResponse 1", sender)
+        if p[1:2] == b"\xe0": return self.send(game, b"\4\xe0" + p[10:18] + p[2:10], sender) if struct.unpack_from("<q", p, 10)[0] in self.players else None
+        super().reply(game, p, sender)
+
+
+class Fan:
+    """Someone in Black Ops III, whose game keeps its port."""
+    def __init__(self, number, server, to):
+        self.s = bound(0); self.s.settimeout(1); self.number, self.to = number, ("127.0.0.1", to)
+        server.players[number] = {"id": str(1000 + number), "name": f"Fan{number}", "address": "127.0.0.1:%d" % self.s.getsockname()[1]}
+    def play(self, seconds):
+        """Until told to load a map, which it returns."""
+        end = time.time() + seconds
+        while time.time() < end:
+            self.s.sendto(struct.pack("<BBqq", 0, 0xE0, 0, self.number) + b"\x80" + bytes(20), self.to); time.sleep(.05)
+            self.s.setblocking(False)
+            try:
+                while True:
+                    if b"loadingnewmap" in (data := self.s.recv(9999)): return data.split(b"\n")[1].decode()
+            except OSError: pass
+            finally: self.s.settimeout(1)
+    def ask(self, what):
+        try:
+            while True: self.s.setblocking(False); self.s.recv(9999)
+        except OSError: self.s.settimeout(1)
+        self.s.sendto(OOB + what, self.to)
+        try: return self.s.recv(9999).decode("latin-1")
+        except OSError: return ""
+    def map(self): found = re.search(r"\\mapname\\(\w+)", self.ask(b"getinfo abc")); return found and found[1]
+
+
+def maps(proxy, P):
+    """Someone is moved to a map that their game does not have, and has to download it first."""
+    lobby, custom = Fetcher(P + 10, 1, map="zm_zod"), Fetcher(P + 12, 2, map="zm_custom"); custom.mod = "usermaps"; proxy.network("bo", P + 3, {"lobby": lobby, "custom": custom}, game="boiii", default="lobby")
+    ann, bob, cat = Fan(50, lobby, P + 3), Fan(51, lobby, P + 3), Fan(52, lobby, P + 3); proxy.start(); time.sleep(1.5)
+    def move(who, server): ident = re.search(r"#?(\d+)[^\n]*127\.0\.0\.1:%d\b" % who.s.getsockname()[1], proxy.control("bo sessions"))[1]; proxy.control(f"bo switch {ident} {server}")
+    for who in (ann, bob, cat): who.play(1.2)
+    check(proxy.wait("custom has the mod usermaps and lobby has none") and proxy.news.count("has the mod") == 1, "servers with and without a mod are named, once")
+    # In the game, it does not matter what they ask.
+    check(ann.map() == "zm_zod", "someone who plays is told the usual map"); move(ann, "custom"); check(ann.play(3) == "zm_custom" and until(lambda: 50 in custom.players), "a player is moved")
+    time.sleep(1.5); check(ann.map() == "zm_custom", "their game lacks the map, asks what is on, and is told that one"); check(bob.map() == "zm_zod" and query(P + 3, "getinfo")[0]["mapname"] == "zm_zod", "nobody else is, at the same address")
+    custom.players.pop(50, None); time.sleep(3.5); check(ann.map() == "zm_custom", "again after the download"); ann.ask(b"getchallenge 1"); check((lobby.logins, custom.logins) == (0, 1), f"and joins there ({lobby.logins}, {custom.logins})")
+    time.sleep(3.5); check(ann.map() == "zm_zod", "whoever cannot join even then is told the usual map"); bob.ask(b"getchallenge 1"); check(lobby.logins == 1 or not lobby.logins and custom.logins == 1, "others do not end up there")
+    # With the map, they play on, and later leave as from anywhere else.
+    move(cat, "custom"); cat.play(3); cat.play(6); custom.players.pop(52, None); time.sleep(1.5); check(cat.map() == "zm_zod", "someone who had the map starts anew after leaving"); before = custom.logins; cat.ask(b"getchallenge 1"); check(custom.logins == before and lobby.logins, "where everyone does")
+    # Their server is gone by the time they are back.
+    dan = Fan(53, lobby, P + 3); time.sleep(.5); dan.play(1.2); move(dan, "custom"); dan.play(3); custom.stop(); check(proxy.wait("custom is down"), "the server goes down"); check(dan.map() == "zm_zod", "then they are told the usual map")
+
+
+for part in (files, isolation, logs, listing, rescue, alone, permanent, plain, agents, keys, maps):
     if PART not in (None, part.__name__): continue
     print("==", part.__name__); base = port(part.__name__); proxy = Proxy(SOURCE, base + 2)
     try: part(proxy, base)
