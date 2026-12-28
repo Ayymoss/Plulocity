@@ -41,14 +41,10 @@ internal sealed partial class Rescuer(Relay relay, ServerRegistry servers, Netwo
             // Bounded by each target's arrival limit. Those with nowhere to go are retried on
             // the next tick, which also covers a lone server coming back after a restart.
             await Task.WhenAll(relay.Known.All
-                .Where(s => IsLost(s) && s.IsThere(TimeSpan.FromSeconds(5)))
+                .Where(s => s.IsLost && s.IsThere(TimeSpan.FromSeconds(5)))
                 .Select(s => RescueAsync(s, ct)));
         }
     }
-
-    /// <summary>Their server is down, or has started again since and knows nothing of them.</summary>
-    private static bool IsLost(Session session) => session is { LastCopy: { } copy, Server: var server }
-        && (server.Health.IsDown || copy.Server is not null && server.CurrentStart is not null && copy.Server != server.CurrentStart);
 
     /// <summary>
     /// Where to take someone, best first: where a plugin says, back if their server is up again, where the owner says, then

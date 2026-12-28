@@ -292,6 +292,8 @@ internal sealed partial class Relay(
                 session.FromServer(kind, packet.Span);
                 if (command is not null) LogFromServer(session.Id, session.Server, command, length);
                 capture.Write(session.Id, 'S', session.Server.Name, packet.Span);
+                // A server that has started again tells players it does not know to leave. They are about to be taken back in.
+                if (command == "disconnect" && (session.IsLost || session is { LastCopy: not null, Server.CurrentStart: null })) continue;
                 SendToClient(session, status.Rewrite(packet).Span);
             }
             catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException

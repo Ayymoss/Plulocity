@@ -74,6 +74,10 @@ internal sealed class Session(int id, SocketAddress client, Socket door, Socket 
     /// <summary>True if they were told to load a map a short while ago, so that silence does not mean they have left.</summary>
     public bool MayBeLoading => Environment.TickCount64 - Volatile.Read(ref _toldToLoad) < LoadingTime.TotalMilliseconds;
 
+    /// <summary>Their server is down, or has started again since and knows nothing of them.</summary>
+    public bool IsLost => this is { LastCopy: { } copy, Server: var server }
+        && (server.Health.IsDown || copy.Server is not null && server.CurrentStart is not null && copy.Server != server.CurrentStart);
+
     /// <summary>When they were last told to load a map.</summary>
     public long ToldToLoad => Volatile.Read(ref _toldToLoad);
 

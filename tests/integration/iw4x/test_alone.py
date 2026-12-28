@@ -22,7 +22,7 @@ def main():
         for p in crowd: p.log.clear(); p.seen = p.states
         docker("kill", f"{STACK}-alpha"); began = time.time(); crowd.run(2); docker("start", f"{STACK}-alpha")
         crowd.run(60, crowd.told(MAPS["alpha"])); took = time.time() - began; check(crowd.told(MAPS["alpha"])(), f"it crashes and starts again: told to load its map after {took:.0f} s")
-        check(crowd.settle(ALPHA), "and in the game there"); crowd.run(8); check(crowd.playing(ALPHA) and all(sum(b"loadingnewmap" in l for l in p.log) == 1 for p in crowd), "once")
+        check(crowd.settle(ALPHA), "and in the game there"); crowd.run(8); check(crowd.playing(ALPHA) and all(sum(b"loadingnewmap" in l for l in p.log) == 1 for p in crowd), "once"); check(not any(b"disconnect" in l for p in crowd for l in p.log), "and never told to leave")
     finally:
         write(original); control("main restart")
         for p in crowd:
