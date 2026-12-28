@@ -24,6 +24,10 @@ Every server behind the proxy runs the **agent**, a library that the game loads.
 | Black Ops II | `t6mp`, `t6zm` | `t6mp`, `t6zm` | the same |
 | Modern Warfare 3 | `iw5mp` | `iw5mp` | the same |
 | CoD4x | `cod4x` | `cod4x` | `plugins` next to the server. Add `loadPlugin plulocity-agent` to its settings, which Plutainer does for you |
+| Call of Duty | `cod1` | `cod1` | anywhere. Start the server with `LD_PRELOAD` set to it, and to its add-on after that: `LD_PRELOAD="plulocity-agent.so vcodlib.so"` |
+| United Offensive | `coduo` | `coduo` | the same |
+| Call of Duty 2 | `cod2` | `cod2` | the same, with `libcod2.so` |
+| CoD2x | `cod2x` | `cod2x` | the same, with `libCoD2x.so` |
 | IW4x | `iw4x` | `iw4x` | next to `iw4x.exe`, as `powrprof.dll` |
 | Black Ops III (Ezz BOIII) | `boiii` | `boiii` | `boiii/plugins` next to the game |
 
@@ -61,6 +65,19 @@ The agent may say `unsupported game binary`. People can still join that server t
 - Servers behind the proxy get no `sv_authtoken`. The proxy has the token.
 - The server needs `steam_api.so` and `steamclient.so` next to it. Without them it does not know who players are, and the proxy cannot move them.
 - Its own bans go by address too. See [Using IW4MAdmin](iw4madmin.md).
+
+## Call of Duty, United Offensive, Call of Duty 2
+
+- For the games' own servers for Linux: Call of Duty 1.5, United Offensive 1.51 and Call of Duty 2 1.3. Call of Duty 2 may have [zk_libcod](https://github.com/ibuddieat/zk_libcod) v16.0, or [CoD2x](https://github.com/callofduty2x/CoD2x).
+- **`cod2` and `cod2x` are two games to the proxy**, as CoD2x servers turn away players without it. Players who have CoD2x can join both kinds.
+- **Ids come from the makers of the game**, who tell a server whose key is in use at a player's address. The agent has it ask about the player's own address instead of the proxy's.
+  - Servers need to reach the internet for that. They ask over UDP: `codauthorize.activision.com:20500`, `coduoauthorize.activision.com:20600` or `cod2master.activision.com:20700`.
+  - **Players on your own network have the id 0**, as nobody is asked about them. With `net_lanauthorize 1` they are asked about too, but by an address the makers do not know, so they cannot join.
+- CoD2x makes its ids from the player's computer. The same player has another id on `cod2` servers, and ids can be negative.
+- **Players can change their name at any time** with `/name`. No log tells.
+- **Call of Duty 2 servers announce themselves**, whatever `dedicated` is set to. With zk_libcod, put `+set sv_noMaster 1` on the command line. CoD2x has no such setting: have `cod2master.activision.com` and `master.cod2x.me` lead nowhere on that machine, except that the first is also where it asks for ids. If its port cannot be reached from the internet, it is not listed either. Call of Duty and United Offensive have `dedicated 1` for that.
+- `"announce": true` in `network.json` puts the network in the server list. It needs no key.
+- zk_libcod lets few players log in at a time from one address. The agent lifts that for the proxy, which has limits of its own.
 
 ## IW4x
 

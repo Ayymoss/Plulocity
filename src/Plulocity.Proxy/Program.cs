@@ -1,4 +1,5 @@
 using Plulocity.Core;
+using Plulocity.Games.Activision;
 using Plulocity.Games.BOIII;
 using Plulocity.Games.CoD4x;
 using Plulocity.Games.IW4x;
@@ -15,4 +16,4 @@ if (args is [_, "agents"])
     return;
 }
 // Every game this build can carry. Each network picks one.
-await ProxyHost.RunAsync(config, new BOIIIMultiplayer(), new CoD4xMultiplayer(), new IW4xMultiplayer(), new IW5Multiplayer(), new T4Multiplayer(), new T4Zombies(), new T5Multiplayer(), new T5Zombies(), new T6Multiplayer(), new T6Zombies());
+await ProxyHost.RunAsync(config, new BOIIIMultiplayer(), new CoD1Multiplayer(), new UnitedOffensive(), new CoD2Multiplayer(), new CoD2xMultiplayer(), new CoD4xMultiplayer(), new IW4xMultiplayer(), new IW5Multiplayer(), new T4Multiplayer(), new T4Zombies(), new T5Multiplayer(), new T5Zombies(), new T6Multiplayer(), new T6Zombies());

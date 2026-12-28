@@ -19,10 +19,12 @@ It is an early prototype. The hard part works with real players on real servers,
 | Black Ops II | Plutonium | Multiplayer, zombies |
 | Modern Warfare 3 | Plutonium | Multiplayer |
 | Call of Duty 4 | CoD4x | Multiplayer |
+| Call of Duty 2 | The game's own server, with zk_libcod or CoD2x | Multiplayer |
+| Call of Duty, United Offensive | The game's own server | Multiplayer |
 | Modern Warfare 2 | IW4x | Multiplayer |
 | Black Ops III | Ezz BOIII | Multiplayer, zombies |
 
-A real player has joined each of them from the public server list and moved between servers.
+A real player has joined each of them and moved between servers, and found them in the public server list, except for Call of Duty, United Offensive and Call of Duty 2, which have yet to be tried there.
 
 ## Getting started
 

@@ -43,6 +43,14 @@ public interface IGame
     /// <summary>What a packet from a client is. Must refuse whatever a server could read differently.</summary>
     ClientPacket ReadClient(ReadOnlySpan<byte> packet);
 
+    /// <summary>
+    /// What to pass on instead of the first step of logging in, for games whose servers have to know then where a player
+    /// really connects from. Only the server's agent knows to look for it.
+    /// </summary>
+    /// <param name="login">A <see cref="ClientPacketKind.LoginStart"/> packet.</param>
+    /// <param name="from">Where the player is.</param>
+    ReadOnlyMemory<byte> Introduce(ReadOnlyMemory<byte> login, System.Net.IPEndPoint from) => login;
+
     /// <summary>What a packet from a server is.</summary>
     ServerPacket ReadServer(ReadOnlySpan<byte> packet);
 

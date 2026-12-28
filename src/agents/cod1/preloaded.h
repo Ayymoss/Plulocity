@@ -1,0 +1,118 @@
+// The agent for Call of Duty and United Offensive, which the server loads before anything else (LD_PRELOAD).
+#pragma once
+#define NOT_PLUTONIUM
+#include "console.h"
+#include "own_host.h"
+#include "scripts.h"
+#include "startup.h"
+
+namespace console {
+char buffer[2032];
+void flush(char* text) { output += text; }
+void begin() { engine::call(engine::address::begin_redirect, buffer, static_cast<int>(sizeof buffer), &flush); }
+void execute(const char* command) { engine::call(engine::address::execute, command); }
+void end() { engine::call(engine::address::end_redirect); }
+}  // namespace console
+
+namespace {
+
+void say(const char* message) { reinterpret_cast<void (*)(const char*, ...)>(engine::address::printed)("%s\n", message); }
+struct logging final : pluto::logging {
+    void info(const char* message) override { say(message); }
+    void warn(const char* message) override { say(message); }
+    void error(const char* message) override { say(message); }
+};
+
+// Those that game scripts can call, by name. The engine asks for each while it reads the scripts.
+std::map<std::string, void (*)()> script_functions;
+std::map<std::string, void (*)(pluto::entref)> script_methods;
+struct scripts final : pluto::gsc {
+    void add_method(const char* name, void (*callback)(pluto::entref)) override { script_methods[name] = callback; }
+    void add_function(const char* name, void (*callback)()) override { script_functions[name] = callback; }
+};
+using find_script = void* (*)(const char** name, int* developer);
+find_script function_before, method_before;
+void* find_function(const char** name, int* developer) {
+    const auto found = script_functions.find(*name);
+    return found != script_functions.end() ? reinterpret_cast<void*>(found->second) : function_before(name, developer);
+}
+void* find_method(const char** name, int* developer) {
+    const auto found = script_methods.find(*name);
+    return found != script_methods.end() ? reinterpret_cast<void*>(found->second) : method_before(name, developer);
+}
+
+own_host<logging, scripts> server;
+bool is_ready;
+
+// Another add-on may be there already, and is called after us.
+template <typename T> bool step_in(std::uint32_t call, T& before, T ours) {
+    before = reinterpret_cast<T>(call + 5 + memory<std::int32_t>(call + 1));
+    return redirect_call(call, reinterpret_cast<std::uintptr_t>(before), reinterpret_cast<const void*>(ours));
+}
+
+// ---- who players are ----
+//
+// The server asks the game's makers whose key a player has, by their address, and not at all for one on its own network.
+// It only knows the proxy's. That puts the player's own first behind "getchallenge", where servers otherwise ignore it. What
+// may come after that is from the player, and not to be believed.
+
+bool own_address(engine::netadr from, engine::netadr& to) {
+    int parts[4], port;
+    to = from;
+    return engine::argc() > 1 && is_proxy_address(from.ip) && !std::strcmp(engine::argv(0), "getchallenge") &&
+           std::sscanf(engine::argv(1), "%d.%d.%d.%d:%d", &parts[0], &parts[1], &parts[2], &parts[3], &port) == 5 &&
+           (std::copy(parts, parts + 4, to.ip), true);
+}
+int is_lan(engine::netadr from) {
+    engine::netadr own;
+    own_address(from, own);
+    return engine::call<int>(engine::address::is_lan_address, own);
+}
+void ask_about(engine::netadr from, int challenge) {
+    engine::netadr own;
+    own_address(from, own);
+    engine::call(engine::address::authorize, own, challenge);
+}
+
+// ---- what the engine calls instead of its own ----
+
+void before_frame(int milliseconds) {
+    if (each_frame) each_frame();
+    engine::call(engine::address::frame, milliseconds);
+}
+
+// For every map. The first is loaded before there are any frames, and its scripts already use what is offered here.
+void* on_load(const char* name, char* path, void** entry, void* calls) {
+    static bool started;
+    if (!started) {
+        started = true;
+        is_ready = start(&server);
+        if (is_ready) {
+            offer_console();
+            offer_log();
+            offer_scripts();
+        }
+    }
+    void* const loaded = engine::call<void*>(engine::address::load, name, path, entry, calls);
+    if (is_ready && loaded && !engine::enter_library(loaded)) server.logging.warn("plulocity: this game library is not the one the agent knows. Nobody gets its log or chat");
+    return loaded;
+}
+
+int on_typed(void* game, int what, int slot) {
+    if (is_ready && (is_repeated(slot) || take_command_from_say(slot) || take_typed(slot))) return 0;
+    return engine::call<int>(engine::address::call_game, game, what, slot);
+}
+
+__attribute__((constructor)) void step_in_everywhere() {
+    unsetenv("LD_PRELOAD");  // this is for the server alone
+    if (!engine::is_supported()) { std::fprintf(stderr, "plulocity: this is not the server the agent is for\n"); return; }
+    using namespace engine::address;
+    engine::use_number(own_number());
+    bool all = redirect_call(frame_call, frame, reinterpret_cast<const void*>(&before_frame)) & redirect_call(load_call, load, reinterpret_cast<const void*>(&on_load)) &
+               redirect_call(typed_call, call_game, reinterpret_cast<const void*>(&on_typed)) & step_in(script_function_call, function_before, &find_function) & step_in(script_method_call, method_before, &find_method);
+    for (const auto call : lan_calls) all &= redirect_call(call, is_lan_address, reinterpret_cast<const void*>(&is_lan));
+    for (const auto call : authorize_calls) all &= redirect_call(call, engine::address::authorize, reinterpret_cast<const void*>(&ask_about));
+    if (!all) std::fprintf(stderr, "plulocity: not everything in this server is where it should be\n");
+}
+
+}  // namespace

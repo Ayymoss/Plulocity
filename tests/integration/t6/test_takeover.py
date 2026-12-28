@@ -9,7 +9,7 @@ from fake_player import ask
 from player import *
 q = random.randrange(1000, 30000); print("alpha:", ask(ALPHA[1], "status")[:2]); print("bravo:", ask(BRAVO[1], "status")[:2])
 def enter(p, server):
-    p.run(10, lambda: p.states > p.seen); print("  map state:", p.states > p.seen, p.log[-3:], me(server, q)); p.server_id = ident(server); m = me(server, q); p.reliable = int(m["rel"]) if m else 0; p.run(1); p.server_id ^= 8; p.run(.5); p.server_id ^= 8; p.run(2); m = me(server, q); print("  then:", m); return bool(m) and m["state"] == "5"
+    p.run(10, lambda: p.states > p.seen); print("  map state:", p.states > p.seen, p.log[-3:], me(server, q)); p.server_id = ident(server); m = me(server, q); m and p.synchronise(m); p.run(1); p.server_id ^= 8; p.run(.5); p.server_id ^= 8; p.run(2); m = me(server, q); print("  then:", m); return bool(m) and m["state"] == "5"
 print("import:", ask(ALPHA[1], "import", payload=blob(q, 7, "Traveller"))[:2]); p = Player(q, ALPHA[0], 7); p.seen = 0
 one = enter(p, ALPHA); print("PASS" if one else "FAIL", "in the game on alpha")
 p.run(5); before = me(ALPHA, q); n = p.packets; print("roster:", ask(ALPHA[1], "roster")[2])

@@ -1,0 +1,84 @@
+// The agent for Call of Duty 2, which the server loads along with its add-on (LD_PRELOAD).
+#pragma once
+#define NOT_PLUTONIUM
+#include "console.h"
+#include "own_host.h"
+#include "scripts.h"
+#include "startup.h"
+
+namespace console {
+char buffer[2032];
+void flush(char* text) { output += text; }
+void begin() { engine::function<void(char*, int, void (*)(char*))>(0x8060BA2)(buffer, sizeof buffer, &flush); }
+void execute(const char* command) { engine::function<void(const char*)>(0x80608A6)(command); }
+void end() { engine::function<void()>(0x8060BDC)(); }
+}  // namespace console
+
+namespace {
+
+void say(const char* message) { engine::function<void(const char*, ...)>(engine::address::print)("%s\n", message); }
+struct logging final : pluto::logging {
+    void info(const char* message) override { say(message); }
+    void warn(const char* message) override { say(message); }
+    void error(const char* message) override { say(message); }
+};
+
+// Those that game scripts can call, by name. The engine asks for each while it reads the scripts.
+std::map<std::string, void (*)()> script_functions;
+std::map<std::string, void (*)(pluto::entref)> script_methods;
+struct scripts final : pluto::gsc {
+    void add_method(const char* name, void (*callback)(pluto::entref)) override { script_methods[name] = callback; }
+    void add_function(const char* name, void (*callback)()) override { script_functions[name] = callback; }
+};
+engine::find_script function_before, method_before;
+template <typename Known> void* find(const Known& known, engine::find_script before, const char** name, int* developer) {
+    const auto found = known.find(*name);
+    if (found == known.end()) return before(name, developer);
+    *developer = 0;
+    return reinterpret_cast<void*>(found->second);
+}
+void* find_function(const char** name, int* developer) { return find(script_functions, function_before, name, developer); }
+void* find_method(const char** name, int* developer) { return find(script_methods, method_before, name, developer); }
+
+own_host<logging, scripts> server;
+
+void on_typed(int slot) { if (!is_repeated(slot) && !take_command_from_say(slot) && !take_typed(slot)) engine::act_on_typed(slot); }
+
+// zk_libcod keeps where each player really is, for status, scripts and its own bans, but only knows the proxy's address.
+void tell_addresses() {
+    for (int i = 0; i < engine::max_clients(); ++i) {
+        auto* const extra = engine::libcod::player(i);
+        if (!extra) return;
+        engine::netadr real{4, {}, 0, {}};
+        int parts[4], port;
+        if (engine::field<int>(engine::client(i), engine::cl::state) < engine::cs_connected || std::sscanf(real_address[i], "%d.%d.%d.%d:%d", &parts[0], &parts[1], &parts[2], &parts[3], &port) != 5) continue;
+        std::copy(parts, parts + 4, real.ip);
+        real.port = htons(static_cast<std::uint16_t>(port));
+        std::memcpy(extra + engine::libcod::real_address, &real, sizeof real);
+    }
+}
+void frame() {
+    if (each_frame) each_frame();
+    tell_addresses();
+}
+
+// When the game begins, and before it loads its first map.
+void begin() {
+    if (!start(&server)) return;
+    offer_console();
+    offer_log();
+    offer_scripts();
+    function_before = engine::take_script_call(engine::address::script_function_call, &find_function);
+    method_before = engine::take_script_call(engine::address::script_method_call, &find_method);
+    if (!function_before || !method_before) server.logging.warn("plulocity: scripts cannot reach plugins");
+    if (!engine::hook_commands(on_typed)) server.logging.warn("plulocity: players cannot type proxy commands");
+    if (!engine::hook_authorization([](const engine::netadr& from) { return is_proxy_address(from.ip); })) server.logging.warn("plulocity: the server will not find out who players are");
+    if (!engine::lift_limits()) server.logging.warn("plulocity: this version of zk_libcod will let only a few players log in at a time");
+    if (!engine::hook_frames(frame)) server.logging.error("plulocity: this server is not one the agent can work in");
+}
+
+__attribute__((constructor)) void step_in() {
+    if (std::strcmp(reinterpret_cast<const char*>(engine::address::change_map_text), "loadingnewmap\n%s\n%s") || !engine::hook_start(begin)) std::fprintf(stderr, "plulocity: this is not the server the agent is for\n");
+}
+
+}  // namespace

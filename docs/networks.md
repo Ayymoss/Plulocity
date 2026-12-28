@@ -87,13 +87,13 @@ If an idea seems to need another setting, the plugin API is probably missing som
 |---|---|---|
 | World at War, Black Ops zombies, Black Ops II, Modern Warfare 3 | `PLULOCITY_LISTING_KEY_<NETWORK>`: a [server key](https://platform.plutonium.pw/serverkeys) | 64 |
 | CoD4x | The same: a [token](http://cod4master.cod4x.ovh) | 64 |
-| IW4x, Black Ops III | None | 18 for IW4x, else 64 |
+| IW4x, Black Ops III, Call of Duty, United Offensive, Call of Duty 2, CoD2x | None | 18 for IW4x, else 64 |
 | Black Ops multiplayer | [On its default server](quickstart.md#black-ops-multiplayer), and no `announce` | 64 |
 
 `<NETWORK>` is the folder's name in capitals, with `_` for `-`: `PLULOCITY_LISTING_KEY_MY_ZOMBIES` for `my-zombies`.
 
 - **Without this the network is not listed**, and players need its address.
-- **Servers behind the proxy must not announce themselves**: no key or token, `sv_lanOnly 1` on IW4x, `-master-servers` on Black Ops III.
+- **Servers behind the proxy must not announce themselves**: no key or token, `sv_lanOnly 1` on IW4x, `-master-servers` on Black Ops III. For the oldest games, see [Setting up each game](games.md#call-of-duty-united-offensive-call-of-duty-2).
 - **With none of its servers up**, the network is taken out of the list.
 - **A listing is full only when the network is.** With more people on than it can show, it says one less than its maximum for as long as there is room, because games do not even try to join a full server.
 - **The name** is `name`, in everything the proxy answers. Plutonium's list shows the one its key was given instead.

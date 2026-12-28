@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Net;
 using System.Text;
 using Plulocity.Core.Games;
+using Plulocity.Games.Activision;
 using Plulocity.Games.BOIII;
 using Plulocity.Games.CoD4x;
 using Plulocity.Games.IW4x;
@@ -17,16 +18,16 @@ using Plulocity.Games.Plutonium.T6;
 var count = args.Length > 0 ? int.Parse(args[0], CultureInfo.InvariantCulture) : 2_000_000;
 var seed = args.Length > 1 ? int.Parse(args[1], CultureInfo.InvariantCulture) : Environment.TickCount;
 Console.WriteLine($"seed {seed}");
-IGame[] games = [new BOIIIMultiplayer(), new CoD4xMultiplayer(), new IW4xMultiplayer(), new IW5Multiplayer(), new T4Multiplayer(), new T4Zombies(), new T5Multiplayer(), new T5Zombies(), new T6Multiplayer(), new T6Zombies()];
+IGame[] games = [new CoD1Multiplayer(), new UnitedOffensive(), new CoD2Multiplayer(), new CoD2xMultiplayer(), new BOIIIMultiplayer(), new CoD4xMultiplayer(), new IW4xMultiplayer(), new IW5Multiplayer(), new T4Multiplayer(), new T4Zombies(), new T5Multiplayer(), new T5Zombies(), new T6Multiplayer(), new T6Zombies()];
 var failed = 0;
 Parallel.ForEach(games, game => { if (!new Fuzzer(game, new Random(seed)).Run(count)) Interlocked.Increment(ref failed); });
 return failed;
 
 internal sealed class Fuzzer(IGame game, Random random)
 {
-    private static readonly string[] Commands = ["getchallenge", "getinfo", "getstatus", "connect", "rcon", "stats", "v", "dwcr", "cfl", "ihear", "mrate", "updatecmd", "HostMigrationPacket", "infoResponse\n", "statusResponse\n", "connectResponse", "loadingnewmap", "", "\u0002", "\u0003"];
+    private static readonly string[] Commands = ["getchallenge", "getchallenge 0 \"a\"", "ipAuthorize", "getinfo", "getstatus", "connect", "rcon", "stats", "v", "dwcr", "cfl", "ihear", "mrate", "updatecmd", "HostMigrationPacket", "infoResponse\n", "statusResponse\n", "connectResponse", "loadingnewmap", "", "\u0002", "\u0003"];
     private static readonly byte[] Session = [1, 2, 3, 4, 5, 6, 7, 8];
-    private static readonly AdminNetwork Network = new("Name", "map", "mode", 64, [new(0, "123", "Player", 5, 50, new IPEndPoint(IPAddress.Loopback, 28960), 77)]);
+    private static readonly IPEndPoint From = new(IPAddress.Loopback, 28960);
     private static readonly ServerStatus Status = new(64, ["5 50 \"Player\""]);
 
     private IProgress _progress = game.FollowProgress();
@@ -75,15 +76,6 @@ internal sealed class Fuzzer(IGame game, Random random)
         if (game.ReadServer(packet).Kind == ServerPacketKind.Play) _progress.FromServer(packet);
         game.Status.Read(packet);
         game.Status.Replace(packet, Status);
-
-        switch (game.Admin.Read(packet))
-        {
-            case InfoRequest info: game.Admin.Info(info, Network); break;
-            case AdminRequest admin:
-                if (game.Admin.Parse(admin.Command, Network) is AnswerWith answer) foreach (var _ in game.Admin.Reply(answer.Text)) { }
-                break;
-        }
-        game.Admin.Translate(Encoding.Latin1.GetString(packet), id => id == "123" ? 5 : null);
     }
 
     private void ReadClient(ReadOnlySpan<byte> packet)
@@ -94,6 +86,7 @@ internal sealed class Fuzzer(IGame game, Random random)
         var read = game.ReadClient(packet);
         Note(read.Kind.ToString());
         if (read.Kind == ClientPacketKind.Play) _progress.FromClient(packet);
+        if (read.Kind == ClientPacketKind.LoginStart) game.Introduce(packet.ToArray(), From);
         _progress.Describe();
     }
 

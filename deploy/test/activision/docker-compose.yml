@@ -1,0 +1,40 @@
+# Two servers of Call of Duty, United Offensive, Call of Duty 2 or CoD2x for trying their agents. Which game, and where, is
+# in .env, which install writes. In no public list: every name that these servers would announce themselves to is this
+# machine, for Call of Duty 2 and CoD2x cannot be told to leave it. That includes who tells them whose key is whose.
+# Emulated players cannot prove that they have the game's own files, so sv_pure is off.
+name: plulocity-${GAME:?}
+
+x-server: &server
+  image: "${PLUTAINER_IMAGE:-ghcr.io/ayymoss/plutainer:latest}"
+  restart: "no"
+  extra_hosts: ["codmaster.activision.com:127.0.0.1", "coduomaster.activision.com:127.0.0.1", "cod2master.activision.com:127.0.0.1", "master.cod2x.me:127.0.0.1", "codauthorize.activision.com:127.0.0.1", "coduoauthorize.activision.com:127.0.0.1"]
+
+services:
+  alpha:
+    <<: *server
+    container_name: plu${GAME}-alpha
+    networks: { default: { ipv4_address: "${SUBNET:?}.11" } }
+    volumes: ["/mnt/gamefiles/${FILES:?}:/home/plutainer/gamefiles:ro", "./alpha:/home/plutainer/app"]
+    environment: { PLUTAINER_GAME: "${GAME}", PLUTAINER_DEDICATED: "1", PLUTAINER_EXTRA_ARGS: "+set sv_maxclients ${SLOTS:-16} +set sv_pure 0", PLUTAINER_PORT: "28960", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLULOCITY_AGENT_PORT: "28970", PLULOCITY_SERVER_NUMBER: "1", PLULOCITY_PROXY: "${PLULOCITY_PROXY:-}" }
+
+  bravo:
+    <<: *server
+    container_name: plu${GAME}-bravo
+    networks: { default: { ipv4_address: "${SUBNET}.12" } }
+    volumes: ["/mnt/gamefiles/${FILES}:/home/plutainer/gamefiles:ro", "./bravo:/home/plutainer/app"]
+    environment: { PLUTAINER_GAME: "${GAME}", PLUTAINER_DEDICATED: "1", PLUTAINER_EXTRA_ARGS: "+set sv_maxclients ${SLOTS:-16} +set sv_pure 0", PLUTAINER_PORT: "28960", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD}", PLULOCITY_AGENT_PORT: "28970", PLULOCITY_SERVER_NUMBER: "2", PLULOCITY_PROXY: "${PLULOCITY_PROXY:-}" }
+
+  # Give it a build of the proxy in ./proxy.
+  proxy:
+    image: mcr.microsoft.com/dotnet/runtime:11.0
+    container_name: plu${GAME}-proxy
+    user: "1000:1000"
+    restart: "no"
+    network_mode: host
+    working_dir: /proxy
+    command: ["dotnet", "Plulocity.Proxy.dll", "/config/proxy.json"]
+    healthcheck: { test: ["CMD", "bash", "/proxy/healthcheck", "/config/proxy.json"], interval: 15s, timeout: 5s, retries: 3, start_period: 20s }
+    volumes: ["./proxy:/proxy:ro", "./config:/config"]
+
+networks:
+  default: { ipam: { config: [{ subnet: "${SUBNET}.0/24", gateway: "${SUBNET}.1" }] } }

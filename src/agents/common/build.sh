@@ -15,6 +15,7 @@ windows() {
 # The 32-bit games align their stack to 4 bytes only, and our functions are called from theirs.
 old="-msse2 -mstackrealign"
 case $game in
+  cod1|coduo|cod2|cod2x) g++ -m32 $old -fPIC -fvisibility=hidden -static-libstdc++ -static-libgcc -Wl,--version-script=../common/private.map -pthread $common -o plulocity-agent.so /mbedtls/linux32.a -ldl ;;
   cod4x) g++ -m32 $old -fPIC -fvisibility=hidden -static-libstdc++ -static-libgcc -pthread $common -o plulocity-agent.so /mbedtls/linux32.a -ldl ;;
   iw4x) windows x86_64-w64-mingw32 powrprof.dll agent.def ;;
   boiii) windows x86_64-w64-mingw32 plulocity-agent.dll ;;

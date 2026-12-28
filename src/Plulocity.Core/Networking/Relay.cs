@@ -191,7 +191,7 @@ internal sealed partial class Relay(
         if (command is not null) LogFromClient(session.Id, session.Server, command, packet.Length);
         session.ConnectionId ??= connection;
         if (connection is { } claimed && !Identify(session, claimed)) return;
-        SendToServer(session, packet);
+        SendToServer(session, kind == ClientPacketKind.LoginStart ? game.Introduce(packet, session.Client) : packet);
     }
 
     private void SendToServer(Session session, ReadOnlyMemory<byte> packet)

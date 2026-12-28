@@ -180,6 +180,7 @@ Set `PLUTAINER_GAME`, `PLUTAINER_CONFIG_FILE` and the files' path to what [Pluta
 | Black Ops multiplayer | [Something else for one server](#black-ops-multiplayer) |
 | CoD4x | No `PLUTO_SERVER_KEY`. Without a token it is not listed |
 | IW4x | `set sv_lanOnly 1` in each server's settings, and no `PLUTO_SERVER_KEY` |
+| Call of Duty, United Offensive, Call of Duty 2, CoD2x | `PLUTAINER_DEDICATED: "1"`, and no `PLUTO_SERVER_KEY`. See [their notes](games.md#call-of-duty-united-offensive-call-of-duty-2) |
 | Black Ops III | `PLUTAINER_EXTRA_ARGS: "-noratelimit -master-servers 127.0.0.1:9"`, and no `PLUTO_SERVER_KEY`. `/server` only works in the chat |
 
 ### Keys for other games
@@ -190,7 +191,7 @@ All of them take `"announce": true`, as in step 4.
 |---|---|
 | Plutonium games | A server key, as in step 4 |
 | CoD4x | A token from <http://cod4master.cod4x.ovh> |
-| IW4x, Black Ops III | Not needed |
+| IW4x, Black Ops III, Call of Duty, United Offensive, Call of Duty 2, CoD2x | Not needed |
 
 ### Black Ops multiplayer
 

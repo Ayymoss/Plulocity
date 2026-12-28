@@ -13,8 +13,14 @@ need t6zm plutonium games/t6zm.exe 8be38c2acd6f084badbb953214079f3c5176910b
 need iw5mp plutonium games/iw5mp.exe 58a31e648b2f7232025aa009b1ea3112ac85a3d2
 need cod4x github callofduty4x/CoD4x_Server 21.2
 need cod4x github callofduty4x/CoD4x_Server 21.3
+# These have not changed for many years, and an update of their add-ons would be what is new. The agent checks what it needs of them.
+#   cod1   Call of Duty 1.5            cod_lnxded    SHA-1 fd27df53a026c540a2dd1080b54372d146780218
+#   coduo  United Offensive 1.51       coduo_lnxded  SHA-1 cbd50653e9ab657484a3becf50a1234c01a02e14
+#   cod2, cod2x  Call of Duty 2 1.3    cod2_lnxded   SHA-1 81996ada7ffdf8ccf3f453d6d65b5a0b3f5fe057
+need cod2 github ibuddieat/zk_libcod v16.0
 # "try": it may well work with another, as the game's program is a file of its own, but that has to be tried.
 # Of Plutonium, Black Ops multiplayer's entry in the server list and players' addresses in some statuses depend on this file.
 try plutonium plutonium bin/plutonium-bootstrapper-win32.exe 25f325002ee49a993087691a26c198d305e87fe9
+try cod2x github callofduty2x/CoD2x v1.4.6.8
 try iw4x github iw4x/iw4x-client r5562
 try boiii boiii boiii.exe E9F4F541CC72EE56661306886305B6EB69D13821

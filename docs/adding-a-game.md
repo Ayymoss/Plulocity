@@ -23,7 +23,7 @@ How a network gets into the game's list is up to `IAnnouncement`, if the list go
 
 ## The agent
 
-Servers that do not run on Plutonium need something else to load the agent, and `common/own_host.h` for the few things the shared code asks of Plutonium. See `cod4x`, a plugin for Linux, and `iw4x`, which is 64-bit and takes the place of a library the game loads anyway.
+Servers that do not run on Plutonium need something else to load the agent, and `common/own_host.h` for the few things the shared code asks of Plutonium. See `cod1` and `cod2`, which the server is started with, `cod4x`, a plugin for Linux, and `iw4x`, which is 64-bit and takes the place of a library the game loads anyway.
 
 The work is in `engine.h`: where the game keeps things, and how to copy a player out of one server and into another. `src/agents/common/engine-interface.md` lists what it must define, and the parts an agent can add once that works. A game that cannot use the shared code at all can still speak the same protocol.
 

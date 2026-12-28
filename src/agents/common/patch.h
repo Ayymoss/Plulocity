@@ -17,9 +17,9 @@ inline bool write_code(std::uintptr_t address, const void* bytes, std::size_t si
     FlushInstructionCache(GetCurrentProcess(), to, size);
 #else
     const std::uintptr_t page = static_cast<std::uintptr_t>(sysconf(_SC_PAGESIZE)), first = address & ~(page - 1), length = address + size - first;
+    // It stays writable: another add-on may go on changing code of its own beside this, without asking first.
     if (mprotect(reinterpret_cast<void*>(first), length, PROT_READ | PROT_WRITE | PROT_EXEC)) return false;
     std::memcpy(to, bytes, size);
-    mprotect(reinterpret_cast<void*>(first), length, PROT_READ | PROT_EXEC);
 #endif
     return true;
 }

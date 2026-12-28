@@ -1,0 +1,59 @@
+#!/bin/bash
+# Puts a build on a test stack of Call of Duty, United Offensive, Call of Duty 2 or CoD2x and starts it. Run on the test
+# machine in the stack's own folder, which is named after the game:
+#   install cod1|coduo|cod2|cod2x FOLDER_WITH_agents,_proxy,_ApiProbe,_api_probe.gsc_AND_deploy
+set -euo pipefail
+game=$1; from=$2; [ "$(basename "$PWD")" = "$game" ] || { echo "run this in a folder called $game"; exit 1; }
+case $game in
+  cod1)  n=0; net=236; files=IW1ServerFiles; folder=main; second=mp_harbor ;;
+  coduo) n=1; net=237; files=IW1ServerFiles; folder=uo; second=mp_arnhem ;;
+  cod2)  n=2; net=238; files=IW2ServerFiles; folder=main; second=mp_toujane ;;
+  cod2x) n=3; net=239; files=IW2ServerFiles; folder=main; second=mp_toujane ;;
+esac
+first=mp_carentan; [ $game != coduo ] || first=mp_foy
+port=$((30850 + n * 10)); touch .env; chmod 600 .env
+sed -i -E '/^(GAME|SUBNET|FILES|STACK_GATEWAY|MAPS|O)=/d' .env; echo "GAME=$game
+SUBNET=172.16.$net
+FILES=$files
+STACK_GATEWAY=172.16.$net.1
+MAPS='$first $second'
+O=$((port - 29850))" >> .env
+grep -q ^RCON_PASSWORD= .env || echo "RCON_PASSWORD=$(head -c 12 /dev/urandom | base64 | tr -dc a-zA-Z0-9)" >> .env
+cp "$from"/deploy/test/activision/docker-compose.yml "$from"/deploy/test/{configure,use-line} .
+echo "{ \"admin\": \"127.0.0.1:$((port + 1))\" }" > proxy.json
+cat > network.json <<J
+{
+  "name": "Test $game", "game": "$game", "listen": "0.0.0.0:$port", "default": "alpha", "tools": "172.16.$net.1:$((port + 2))",
+  "servers": {
+    "alpha": { "game": "172.16.$net.11:28960", "agent": "172.16.$net.11:28970" },
+    "bravo": { "game": "172.16.$net.12:28960", "agent": "172.16.$net.12:28970" }
+  }
+}
+J
+docker compose stop -t 2 >/dev/null 2>&1 || true
+rm -rf ./proxy; cp -r "$from/proxy" proxy; mkdir -p proxy/plugins; cp -r "$from/ApiProbe" proxy/plugins/ApiProbe; ./configure ApiProbe QuickJoin; ./use-line
+for s in alpha bravo; do
+  map=$first; [ $s = alpha ] || map=$second
+  at=$s/runtime/gamefiles; sudo install -d -o 1000 -g 1000 $s $s/configs $s/runtime $at $at/$folder
+  sudo install -o 1000 -g 1000 "$from/agents/$game/plulocity-agent.so" $at/plulocity-agent.so; sudo rm -f $s/runtime/.plulocity-agent $at/core.*
+  # The games have no folder of scripts that always run, so their first script is replaced by itself plus a line or two.
+  sudo python3 - "/mnt/gamefiles/$files" $folder "$from/api_probe.gsc" $at/$folder <<'P'
+import glob, os, re, sys, zipfile
+files, folder, probe, to = sys.argv[1:]; kind = "iwd" if "IW2" in files else "pk3"; found = None
+for place in ("Main", "main", folder):
+    for pack in sorted(glob.glob(f"{files}/{place}/*.{kind}")):
+        with zipfile.ZipFile(pack) as z:
+            for name in z.namelist():
+                if name.lower() == "maps/mp/gametypes/_callbacksetup.gsc": found = name, z.read(name).decode("latin-1")
+name, text = found
+for start, call in ((r"CodeCallback_StartGameType\(\)\s*\{", r"level thread maps\\mp\\gametypes\\api_probe::init();"), (r"CodeCallback_PlayerConnect\(\)\s*\{", r"self thread maps\\mp\\gametypes\\api_probe::arrived();")):
+    text, n = re.subn(f"({start})", rf"\1\n\t{call}", text, count=1); assert n == 1
+script = "\n".join(l for l in open(probe).read().split("\n") if not re.search(r'"bot_(add|kick)"|probe_teams|thread on_connect', l))
+if kind == "pk3": script = script.replace("int(text)", "(int)text")
+script = re.sub(r"// Emulated players do not see the menu\..*?\n}\n", "", script, flags=re.S) + '\narrived()\n{\n\tself waittill("begin");\n\tself thread run();\n}\n'
+with zipfile.ZipFile(f"{to}/zzz_probe.{kind}", "w") as z: z.writestr(name, text); z.writestr(name.replace("_callbacksetup", "api_probe"), script)
+P
+  sudo test -f $s/configs/dedicated.cfg || printf 'set sv_hostname "Plulocity test %s"\nset g_logSync 1\nset g_gametype tdm\nset sv_mapRotation "gametype tdm map %s"\nmap_rotate\n' $s $map | sudo install -o 1000 -g 1000 /dev/stdin $s/configs/dedicated.cfg
+  sudo chown -R 1000:1000 $s
+done
+docker compose up -d --force-recreate 2>&1 | grep -iE error || true

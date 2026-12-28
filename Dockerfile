@@ -9,7 +9,7 @@ COPY tools/agent-builder /builder
 RUN sh /builder/install
 ARG AGENT_VERSION=dev
 COPY src/agents /work
-RUN set -e; mkdir /out; for game in t4mp t4sp t5mp t5sp t6mp t6zm iw5mp iw4x cod4x boiii; do \
+RUN set -e; mkdir /out; for game in t4mp t4sp t5mp t5sp t6mp t6zm iw5mp iw4x cod4x cod1 coduo cod2 cod2x boiii; do \
       sh /work/common/build.sh $game; mkdir /out/$game; mv /work/$game/*.dll /out/$game/ 2>/dev/null || mv /work/$game/*.so /out/$game/; done; \
     cp /work/common/README.txt /work/common/LICENSE /work/BUILDS /out/; echo "$AGENT_VERSION" > /out/VERSION; \
     cd /out && find . -name '*.dll' -o -name '*.so' | sort | xargs sha256sum > SHA256SUMS && cat SHA256SUMS

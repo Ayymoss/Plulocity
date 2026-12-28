@@ -154,6 +154,10 @@ void answer(const std::shared_ptr<connection>& to, std::uint64_t request, outcom
     news.notify_all();
 }
 
+// Where the proxy last connected from, for what can only be believed from there.
+std::atomic<std::uint32_t> proxy_address;
+[[maybe_unused]] bool is_proxy_address(const std::uint8_t* ip) { std::uint32_t a; std::memcpy(&a, ip, sizeof a); return a && a == proxy_address; }
+
 // ---- what the proxy asks for ----
 
 struct job {
@@ -332,6 +336,7 @@ void serve(std::shared_ptr<connection> c) {
             for (wire::reader p(r.text); p.next();) (p.field == 2 ? start : p.field == 3 ? sequence : p.value) = p.value;
         }
         c->is_admin = !lane;
+        if (std::uint32_t a = 0; inet_pton(AF_INET, c->from.c_str(), &a) == 1) proxy_address = a;
         {
             std::lock_guard guard(news_lock);
             if (c->is_admin && goes_on) own_proxy = c.get();
