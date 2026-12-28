@@ -17,7 +17,8 @@ internal sealed class PublicAnswers(IGame game, OnlineServer online, ServerRegis
     /// <param name="After">The rest of it. Null if their text is not in it.</param>
     private sealed record Answer(byte[] Before, byte[]? After, long At);
 
-    private readonly string _text = Guid.NewGuid().ToString("N");
+    // Short, as Call of Duty 2 servers with zk_libcod answer none longer than 10.
+    private readonly string _text = Guid.NewGuid().ToString("N")[..8];
     private volatile Dictionary<string, Answer> _answers = [];
 
     // The answer is several times as long as the question, whose sender may be forged.
