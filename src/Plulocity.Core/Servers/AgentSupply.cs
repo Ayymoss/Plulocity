@@ -1,42 +1,33 @@
-using System.Text;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Plulocity.Contract;
 
 namespace Plulocity.Core.Servers;
 
 /// <summary>
-/// Gives servers their agent, so that a new one only takes an update of the proxy. A server that is about to start its game
-/// waits for it at the agent's own port. Plutainer does that.
+/// Keeps the connections with the servers' agents. Also gives servers their agent, so that a new one only takes an update
+/// of the proxy: a server that is about to start its game waits for it at the agent's own port. Plutainer does that.
 /// </summary>
 internal sealed partial class AgentSupply(ServerRegistry servers, NetworkConfig config, ILogger<AgentSupply> log) : BackgroundService
 {
     // Laid out as in the image of the agents. Not there if the proxy was built without them.
     private static readonly string Folder = Path.Combine(AppContext.BaseDirectory, "agents");
-    private static readonly TimeSpan Interval = TimeSpan.FromSeconds(1), FileTimeout = TimeSpan.FromSeconds(20);
+    private static readonly TimeSpan Interval = TimeSpan.FromSeconds(1);
 
-    protected override Task ExecuteAsync(CancellationToken stoppingToken) => servers.ForEachAsync(WatchAsync, stoppingToken);
-
-    private async Task WatchAsync(GameServer server, CancellationToken ct)
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) => servers.ForEachAsync((server, ct) =>
     {
-        string? said = null, compared = null;
-        using var timer = new PeriodicTimer(Interval);
-        do
+        string? said = null;
+        server.Link.GiveAgent = async (hello, files, stop) =>
         {
-            if (server.Health.IsDown)
-            {
-                // "agent" is nothing an agent knows. Whoever waits for one says for which game.
-                if (await server.Agent.SendAsync("agent", ct) is not AgentOk { Text: var game }) continue;
-                var problem = await GiveAsync(server, game, ct);
-                if (problem is not null && problem != said) LogNotGiven(server, problem);
-                said = problem;
-            }
-            else if (server.CurrentStart is { } start && start != compared && await CompareAsync(server, ct)) compared = start;
-        }
-        while (await timer.WaitForNextTickAsync(ct));
-    }
+            var problem = await GiveAsync(server, hello.Game, files, stop);
+            if (problem is not null && problem != said) LogNotGiven(server, problem);
+            said = problem;
+        };
+        return Together.RunAsync(server.Link.RunAsync(log, ct), CompareAsync(server, ct));
+    }, stoppingToken);
 
     /// <summary>Returns what went wrong, or null.</summary>
-    private async Task<string?> GiveAsync(GameServer server, string game, CancellationToken ct)
+    private async Task<string?> GiveAsync(GameServer server, string game, AgentFiles files, CancellationToken ct)
     {
         if (game != config.Adapter.Id) return $"it is a server for {game}, and this network is for {config.Adapter.Id}";
         var folder = Path.Combine(Folder, game);
@@ -45,28 +36,27 @@ internal sealed partial class AgentSupply(ServerRegistry servers, NetworkConfig 
         {
             var version = Version() ?? "unknown";
             foreach (var file in Directory.EnumerateFiles(folder).Append(Path.Combine(Folder, "BUILDS")))
-                if (await server.Agent.SendAsync("file", ct, Path.GetFileName(file), await File.ReadAllBytesAsync(file, ct), FileTimeout) is AgentError failed) return failed.Reason;
-            if (await server.Agent.SendAsync("done", ct, version) is AgentError refused) return refused.Reason;
+                if (await files.SendAsync("file", Path.GetFileName(file), await File.ReadAllBytesAsync(file, ct), ct) is { } failed) return failed;
+            if (await files.SendAsync("done", version, [], ct) is { } refused) return refused;
             LogGiven(server, version);
             return null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return e.Message; }
     }
 
-    /// <summary>Asks which agent a server runs, on what, and says so if it is another than this proxy has. False if it cannot be told yet.</summary>
-    private async Task<bool> CompareAsync(GameServer server, CancellationToken ct)
+    /// <summary>Says so if a server runs another agent than this proxy has.</summary>
+    private async Task CompareAsync(GameServer server, CancellationToken ct)
     {
-        var reply = await server.Agent.SendAsync("version", ct);
-        if (reply is AgentOk { Payload: { Length: > 0 } platform }) server.Platform = Encoding.ASCII.GetString(platform);
-        var ours = Version();
-        var theirs = reply switch
+        Hello? compared = null;
+        using var timer = new PeriodicTimer(Interval);
+        while (await timer.WaitForNextTickAsync(ct))
         {
-            AgentOk said => said.Text,
-            AgentError { Reason: "unknown command" } => "from before they said their version",
-            _ => null,
-        };
-        if (theirs is not null && ours is not null && theirs != ours) LogOther(server, theirs, ours);
-        return theirs is not null;
+            if (server.Link.Hello is not { } hello || hello == compared) continue;
+            var before = compared?.Software;
+            compared = hello;
+            if (hello.Platform.Length > 0) server.Platform = hello.Platform;
+            if (Version() is { } ours && hello.Software != ours && hello.Software != before) LogOther(server, hello.Software, ours);
+        }
     }
 
     private static string? Version()

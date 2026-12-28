@@ -17,7 +17,6 @@ public sealed class CoD4xMultiplayer : IGame
     public int ListedSlots => 64;
     public IRegistration NewRegistration() => new CoD4xRegistration();
 
-    public IAdminProtocol Admin { get; } = new CoD4xAdmin();
     public IStatusProtocol Status { get; } = new CoD4xStatus();
 
     // The second channel has the connection id in the same place.

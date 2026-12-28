@@ -1,6 +1,6 @@
 // Taking players over from another server, and handing them on.
 #pragma once
-#include "common.h"
+#include "proxy_link.h"
 
 namespace {
 
@@ -24,7 +24,7 @@ struct blob {
 // A server may also start its next game while someone is on their way in, perhaps with half of
 // the last one sent. A client that gets a map it was not told to expect goes silent for good, so
 // what is left of the old one is dropped, and the new one waits until the proxy has announced it.
-struct arrival { bool pending; int gamestate_reliable, imported_at, old_id, new_id; bool unannounced; std::uint32_t restarted_at; bool rescued; };
+struct arrival { bool pending; int gamestate_reliable, imported_at, last_packet, waits_since, old_id, new_id; bool unannounced; std::uint32_t restarted_at; bool rescued; };
 arrival arrivals[64];
 
 // Whatever a server had not confirmed when it died, the client sends again to the next one: what was typed last, and may
@@ -37,6 +37,8 @@ bool is_repeated(int slot) { return slot == repeating; }
 // Or it has died, and the next one will want to finish the move.
 // Long, because a client says nothing at all while it loads a map: 7 seconds in Black Ops II on a good computer.
 constexpr int arrival_grace_ms = 45000;
+// For someone who was there, and has said nothing since. The games wait for minutes, and may forget them when the next one begins.
+constexpr int loading_grace_ms = 120000;
 
 bool never_showed_up(int slot) {
     return arrivals[slot].pending &&
@@ -47,7 +49,10 @@ bool never_showed_up(int slot) {
 // listening once they have moved on, and with four slots a few seconds matter.
 bool moved_on[64];
 
+void (*on_let_go)(int slot, bool arrived);
+
 void let_go(std::uint8_t* c) {
+    if (on_let_go) on_let_go(engine::slot_of(c), !arrivals[engine::slot_of(c)].pending);
     engine::drop_client(c, "EXE_DISCONNECTED");
     moved_on[engine::slot_of(c)] = true;
 }
@@ -78,7 +83,7 @@ void watch_arrival(int slot) {
     a.new_id = server_id();
     a.unannounced = true;
     a.restarted_at = milliseconds();
-    if (events.size() < max_events) events.push_back("> " + std::to_string(connection_id(c)) + " " + level());
+    tell_proxy("proxy.level", connection_id(c), level());
 }
 
 void on_client_message(void* message, std::uint8_t* c) {
@@ -107,14 +112,20 @@ void on_client_message(void* message, std::uint8_t* c) {
     if (field<int>(c, cl::state) == cs_loading) a.gamestate_reliable = field<int>(c, cl::reliable_sequence);
 }
 
-reply export_client(const request& r) {
+// The copies that were last sent, by slot. The proxy fetches one of everyone every few seconds, and little of it changes.
+struct sent_copy { std::uint64_t number = 0; std::vector<std::uint8_t> bytes; };
+sent_copy sent_copies[64];
+
+// The answer is a Copy: only what has changed, if the proxy has the last one.
+reply copy_client(const request& r) {
     auto* c = find_client(r.arg, engine::cs_connected);
     if (!c) return fail("no such client");
     if (engine::field<int>(c, engine::cl::state) != engine::cs_active) return fail("client is still loading");
     if (const char* why = not_now(c)) return fail(why);
 
-    reply out{true, "", std::vector<std::uint8_t>(sizeof(blob))};
-    auto& b = *reinterpret_cast<blob*>(out.payload.data());
+    static std::vector<std::uint8_t> bytes;
+    bytes.assign(sizeof(blob), 0);
+    auto& b = *reinterpret_cast<blob*>(bytes.data());
     b.magic = engine::carried_magic;
     b.size = sizeof(blob);
     b.synthetic = synthetic[engine::slot_of(c)];
@@ -124,7 +135,28 @@ reply export_client(const request& r) {
     // for it is no use: some games only finish it once the client has confirmed every piece, and
     // the proxy is holding the client's packets.
     if (engine::chan(c).unsent_fragments) ++b.player.outgoing_sequence;
-    return out;
+
+    static std::uint64_t count;
+    auto& last = sent_copies[engine::slot_of(c)];
+    wire::writer w;
+    w.number(1, ++count);
+    if (r.base && r.base == last.number && last.bytes.size() == bytes.size()) {
+        constexpr std::size_t apart = 8;  // another change costs about that much
+        for (std::size_t at = 0; at < bytes.size();) {
+            if (at + apart <= bytes.size() && !std::memcmp(&bytes[at], &last.bytes[at], apart)) { at += apart; continue; }
+            if (bytes[at] == last.bytes[at]) { ++at; continue; }
+            std::size_t end = at + 1;  // after the last byte that differs
+            for (std::size_t i = end; i < bytes.size() && i < end + apart; ++i) if (bytes[i] != last.bytes[i]) end = i + 1;
+            wire::writer change;
+            change.number(1, at).text(2, {reinterpret_cast<const char*>(&bytes[at]), end - at});
+            w.message(3, change.out);
+            at = end;
+        }
+    }
+    else w.text(2, {reinterpret_cast<const char*>(bytes.data()), bytes.size()});
+    last.number = count;
+    last.bytes.swap(bytes);
+    return {true, "", {w.out.begin(), w.out.end()}};
 }
 
 // The engine then sees a client on an old map and sends it the current one.
@@ -165,7 +197,7 @@ reply import_client(const request& r) {
     // with the last one, and what a server said just before it died is not in the copy of someone being rescued.
     if (field<int>(c, cl::reliable_sequence) == restored_reliable) print(c, "");
     moved_on[slot] = false;
-    arrivals[slot] = {true, 0, time(), b.player.server_id, server_id(), false, 0, r.arg != "-"};
+    arrivals[slot] = {true, 0, time(), time(), time(), b.player.server_id, server_id(), false, 0, r.arg != "-"};
     synthetic[slot] = b.synthetic != 0;
     std::memcpy(real_address[slot], b.real_address, sizeof b.real_address);
     real_address[slot][sizeof b.real_address - 1] = 0;
@@ -197,19 +229,26 @@ reply announced(const request& r) {
 }
 
 void drop_no_shows() {
-    for (int i = 0; i < engine::max_clients(); ++i)
-        if (engine::field<int>(engine::client(i), engine::cl::state) >= engine::cs_connected && never_showed_up(i)
-            && engine::time() - arrivals[i].imported_at > arrival_grace_ms) let_go(engine::client(i));
+    using namespace engine;
+    for (int i = 0; i < max_clients(); ++i) {
+        auto& a = arrivals[i];
+        auto* const c = client(i);
+        if (!a.pending || field<int>(c, cl::state) < cs_connected) continue;
+        if (const int packet = field<int>(c, cl::last_packet_time); packet != a.last_packet) { a.last_packet = packet; a.waits_since = time(); }
+        // The game's clock, as it stands still while a map loads. In some games it starts over with the next one.
+        a.waits_since = std::min(a.waits_since, time());
+        if (time() - a.waits_since > (never_showed_up(i) ? arrival_grace_ms : loading_grace_ms)) let_go(c);
+    }
 }
 
 bool offer_handover() {
-    requests["export"] = export_client;
+    requests["copy"] = copy_client;
     requests["import"] = import_client;
     requests["release"] = release_client;
     requests["arrival"] = about_arrival;
     requests["announced"] = announced;
     on_vacant.push_back([](int slot) {
-        arrivals[slot] = {}; synthetic[slot] = false; real_address[slot][0] = 0;
+        arrivals[slot] = {}; synthetic[slot] = false; real_address[slot][0] = 0; sent_copies[slot] = {};
         if (engine::field<int>(engine::client(slot), engine::cl::state) == engine::cs_free) moved_on[slot] = false;
     });
     return engine::hook_messages(on_client_message);

@@ -16,12 +16,14 @@ internal static class NetworkHost
             .AddSingleton(config)
             .AddSingleton(config.Adapter)
             .AddSingleton(shared.Plugins)
-            .AddSingleton(new ServerRegistry(config, shared.Secret))
+            .AddSingleton(new ServerRegistry(config, shared.Keys))
             .AddSingleton<PacketCapture>()
             .AddSingleton<NetworkStatus>()
             .AddSingleton<EventBus>()
             .AddSingleton<Permissions>()
-            .AddSingleton(s => ActivatorUtilities.CreateInstance<OnlineServer>(s, shared.Secret))
+            .AddSingleton<ToolCommands>()
+            .AddSingleton(shared.Keys)
+            .AddSingleton<OnlineServer>()
             .AddSingleton<PublicAnswers>()
             .AddSingleton<RememberedEnvelopes>()
             .AddSingleton<Relay>()
@@ -29,9 +31,8 @@ internal static class NetworkHost
             .AddSingleton<Roster>()
             .AddSingleton<Commands>()
             .AddSingleton<NetworkConsole>()
-            .AddSingleton<ViewDetails>()
             .AddSingleton<NetworkServices>()
-            .AddSingleton(s => ActivatorUtilities.CreateInstance<Listing>(s, shared.Secret))
+            .AddSingleton<Listing>()
             // First, so plugins are ready before anyone can join.
             .AddHostedService<PluginHost>()
             .AddHostedService(s => s.GetRequiredService<OnlineServer>())
@@ -42,9 +43,7 @@ internal static class NetworkHost
             .AddHostedService(s => s.GetRequiredService<Roster>())
             .AddHostedService<Rescuer>()
             .AddHostedService<AgentSupply>()
-            .AddSingleton<NetworkLog>()
-            .AddHostedService<AdminView>()
-            .AddHostedService<LogServer>()
+            .AddHostedService<ToolServer>()
             .AddHostedService(s => s.GetRequiredService<Listing>())
             .AddHostedService<Announcer>()
             .AddHostedService<Drain>();
@@ -68,5 +67,5 @@ internal static class NetworkHost
 }
 
 /// <summary>What the networks have in common.</summary>
-/// <param name="Secret">What agents know the proxy by.</param>
-internal sealed record Shared(string Secret, PluginLibrary Plugins, ILoggerFactory Loggers);
+/// <param name="Keys">What agents and tools know the proxy by.</param>
+internal sealed record Shared(ProxyKeys Keys, PluginLibrary Plugins, ILoggerFactory Loggers);

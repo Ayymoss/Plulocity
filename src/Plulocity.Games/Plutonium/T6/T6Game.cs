@@ -14,7 +14,6 @@ public abstract class T6Game : IGame
     public abstract string Id { get; }
     public abstract string Name { get; }
     public abstract int ListedSlots { get; }
-    public abstract IAdminProtocol Admin { get; }
     public IStatusProtocol Status { get; } = new T6Status();
 
     public ClientPacket ReadClient(ReadOnlySpan<byte> packet)

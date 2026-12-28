@@ -27,7 +27,6 @@ public sealed class BOIIIMultiplayer : IGame
     // Its server list may take more, which was not tried.
     public int ListedSlots => 64;
 
-    public IAdminProtocol Admin { get; } = new BOIIIAdmin();
     public IStatusProtocol Status { get; } = new BOIIIStatus();
     public IAnnouncement? Announcement { get; } = new EzzMasters();
 

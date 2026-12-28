@@ -153,4 +153,6 @@ internal sealed class Session(int id, SocketAddress client, Socket door, Socket 
 
 /// <param name="Player">For the agent.</param>
 /// <param name="Server">Which start of their server knew them then: see <see cref="GameServer.CurrentStart"/>.</param>
-internal sealed record PlayerCopy(byte[] Player, string? Server);
+/// <param name="Number">What the agent that made it calls it. 0 if it cannot send only what has changed since.</param>
+/// <param name="From">Whose agent that is.</param>
+internal sealed record PlayerCopy(byte[] Player, string? Server, ulong Number = 0, GameServer? From = null);

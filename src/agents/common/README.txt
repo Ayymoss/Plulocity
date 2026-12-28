@@ -12,7 +12,7 @@ as IW4x has no plugins. It passes on the one thing the game wants from the real 
 
 The proxy has all of these too, and gives them to servers run with Plutainer. Only others need the files.
 
-An agent does nothing unless PLULOCITY_SECRET and PLULOCITY_AGENT_PORT are set in the server's environment.
+An agent does nothing unless PLULOCITY_PROXY and PLULOCITY_AGENT_PORT are set in the server's environment.
 
 To check that a file was made from the source, build it yourself and compare it with SHA256SUMS:
 

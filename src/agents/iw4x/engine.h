@@ -15,6 +15,7 @@
 #include "log_hook.h"
 #include "patch.h"
 #include "plutonium.h"
+#include "settings.h"
 
 namespace engine {
 
@@ -109,8 +110,7 @@ inline typed_words& typed() { return at<typed_words>(where::commands); }
 inline int argc() { return typed().count[typed().nesting]; }
 inline const char* argv(int n) { return n < argc() ? typed().words[typed().nesting][n] : ""; }
 inline const char* dvar_text(const char* name) {
-    const auto* d = call<const dvar*>(where::dvar_find, name);
-    return d && d->current.string ? d->current.string : "";
+    return setting_text<std::uint8_t>(call<const dvar*>(where::dvar_find, name), offsetof(dvar, type), 0, offsetof(dvar, current), 16);
 }
 
 // Script function arguments and results. A missing or unsuitable argument ends the calling

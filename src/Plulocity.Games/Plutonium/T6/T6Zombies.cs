@@ -11,5 +11,4 @@ public sealed class T6Zombies : T6Game
     // Far more than one server can have, but Plutonium lists a whole network at up to this many.
     public override int ListedSlots => 64;
 
-    public override IAdminProtocol Admin { get; } = new T6Admin("Plutonium T6 Zombies (Plulocity)", "PT6ZM");
 }

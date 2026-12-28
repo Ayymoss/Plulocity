@@ -12,7 +12,7 @@ namespace Plulocity.Core.Admin;
 /// game that cannot do without one, what to report in place of its own figures. Only ever real ones: players the proxy
 /// knows, never emulated ones, and slots of servers that run.
 /// </summary>
-internal sealed partial class Listing(IGame game, NetworkConfig config, ServerRegistry servers, Roster roster, PublicAnswers answers, NetworkStatus status, string secret, ILogger<Listing> log) : BackgroundService, IListing
+internal sealed partial class Listing(IGame game, NetworkConfig config, ServerRegistry servers, Roster roster, PublicAnswers answers, NetworkStatus status, ILogger<Listing> log) : BackgroundService, IListing
 {
     private const int MaxText = 64;
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(10);
@@ -31,7 +31,7 @@ internal sealed partial class Listing(IGame game, NetworkConfig config, ServerRe
     public string? Description { get => status.Description; set => status.Description = Check(value, NetworkConfig.LongestDescription) ?? config.Description; }
 
     protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
-        config.OnlineServer is { } online ? TellAsync(new(online.Agent, secret), stoppingToken)
+        config.OnlineServer is not null ? TellAsync(servers.Default.Link, stoppingToken)
         : config.Announce && game.NewRegistration() is { } registration ? RegisterAsync(registration, stoppingToken)
         : Task.CompletedTask;
 
@@ -72,7 +72,7 @@ internal sealed partial class Listing(IGame game, NetworkConfig config, ServerRe
         }
     }
 
-    private async Task TellAsync(AgentClient agent, CancellationToken ct)
+    private async Task TellAsync(AgentLink agent, CancellationToken ct)
     {
         string? problem = null;
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));

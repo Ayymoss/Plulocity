@@ -10,7 +10,6 @@ public abstract class T4Game : IGame
     public abstract string Id { get; }
     public abstract string Name { get; }
     public abstract int ListedSlots { get; }
-    public abstract IAdminProtocol Admin { get; }
     public IStatusProtocol Status { get; } = new Quake3Status();
 
     // In game: sequence (4 bytes), connection id (2), then what T4Progress reads.

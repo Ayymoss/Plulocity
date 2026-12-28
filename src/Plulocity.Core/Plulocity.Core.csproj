@@ -4,6 +4,7 @@
     <Using Include="Plulocity.Core.Admin" />
     <Using Include="Plulocity.Core.Configuration" />
     <Using Include="Plulocity.Core.Games" />
+    <Using Include="Plulocity.Core.Links" />
     <Using Include="Plulocity.Core.Networking" />
     <Using Include="Plulocity.Core.Networks" />
     <Using Include="Plulocity.Core.Players" />
@@ -12,6 +13,9 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Plulocity.Api/Plulocity.Api.csproj" />
+    <PackageReference Include="Google.Protobuf" Version="3.*" />
+    <PackageReference Include="Grpc.Tools" Version="2.*" PrivateAssets="all" />
+    <Protobuf Include="../contract/link.proto" GrpcServices="None" Access="Internal" />
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="11.0.*" />
     <!-- For plugins in source. Only loaded when one has changed. -->
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.13.0" />

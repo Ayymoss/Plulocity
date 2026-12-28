@@ -10,7 +10,7 @@ namespace Plulocity.Core.Servers;
 /// <summary>A backend players can be on.</summary>
 [SuppressMessage("Design", "CA1001", Justification = "The token source has no timer, so there is nothing to dispose of.")]
 /// <param name="door">Where the proxy sends what players do, if not to the game's own port.</param>
-internal sealed class GameServer(string name, ServerConfig config, IPEndPoint? door, string secret, bool starting, ServerRegistry registry) : IGameServer
+internal sealed class GameServer(string name, ServerConfig config, IPEndPoint? door, ProxyKeys keys, bool starting, ServerRegistry registry) : IGameServer
 {
     private readonly CancellationTokenSource _removed = new();
 
@@ -21,10 +21,10 @@ internal sealed class GameServer(string name, ServerConfig config, IPEndPoint? d
     /// <summary>Limits simultaneous arrivals, so a slow server only delays players heading there.</summary>
     public SemaphoreSlim Arrivals { get; } = new(4);
 
-    public ServerHealth Health { get; } = new(TimeProvider.System, starting);
+    public ServerHealth Health { get; } = new(starting);
 
-    /// <summary>Players rescued from here, to be let go of if the server was only frozen.</summary>
-    public ConcurrentQueue<string> LeftBehind { get; } = new();
+    /// <summary>Players who are somewhere else by now, and whom the server has yet to let go of. It may be frozen, or loading a map.</summary>
+    public ConcurrentDictionary<string, bool> LeftBehind { get; } = new();
 
     /// <summary>Differs each time the server process starts. Null until it is first heard from.</summary>
     public string? StartStamp { get; private set; }
@@ -162,7 +162,7 @@ internal sealed class GameServer(string name, ServerConfig config, IPEndPoint? d
     }
 
     public Task<bool> SendToScriptsAsync(string channel, string text, CancellationToken cancellationToken = default) =>
-        ScriptChannel.SendAsync(Agent, "-", channel, text, cancellationToken);
+        ScriptChannel.SendAsync(Link, "-", channel, text, cancellationToken);
 
     public string Name => name;
     public IPEndPoint EndPoint => config.Game;
@@ -172,6 +172,9 @@ internal sealed class GameServer(string name, ServerConfig config, IPEndPoint? d
     /// so its agent has another for the proxy.
     /// </summary>
     public SocketAddress Address { get; } = (door ?? config.Game).Serialize();
-    public AgentClient Agent { get; } = new(config.Agent, secret);
+    /// <summary>The connections with its agent.</summary>
+    public AgentLink Link => LazyInitializer.EnsureInitialized(ref field, () => new AgentLink(name, config.Agent, keys, Health)); // by whichever thread is first, and only one for all
+    /// <summary>How often to copy its players, in case it dies.</summary>
+    public TimeSpan CopyInterval => TimeSpan.FromSeconds(config.CopySeconds);
     public override string ToString() => name;
 }

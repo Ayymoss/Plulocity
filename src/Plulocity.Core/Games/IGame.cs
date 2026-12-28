@@ -64,9 +64,6 @@ public interface IGame
 
     /// <summary>Server queries, as in server browsers.</summary>
     IStatusProtocol Status { get; }
-
-    /// <summary>How admin tools expect this game's servers to talk.</summary>
-    IAdminProtocol Admin { get; }
 }
 
 /// <summary>What a client's packet is for.</summary>

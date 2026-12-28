@@ -1,6 +1,6 @@
 // What players type: chat and console commands.
 #pragma once
-#include "common.h"
+#include "proxy_link.h"
 
 namespace {
 
@@ -9,11 +9,8 @@ namespace {
 // Those passed to the proxy. A deque, so their text stays put.
 std::deque<std::string> commands;
 
-void pass_command(int client_num, const std::string& line) {
-    if (client_num < 0 || client_num >= engine::max_clients() || events.size() >= max_events) return;
-    std::string text = std::to_string(engine::connection_id(engine::client(client_num))) + " " + line;
-    for (auto& ch : text) if (static_cast<unsigned char>(ch) < ' ') ch = ' ';
-    events.push_back(text.substr(0, 200));
+void pass_command(int slot, const std::string& line) {
+    if (slot >= 0 && slot < engine::max_clients()) tell_proxy("proxy.typed", engine::connection_id(engine::client(slot)), one_line(line).substr(0, 200));
 }
 
 void __cdecl on_player_command(int client_num) {
@@ -47,12 +44,12 @@ bool take_command_from_chat(int slot, const std::string& text) {
 
 void __cdecl on_say(const char* text, const std::int32_t* entity, int to_team) {
     const int slot = *entity;  // an entity starts with its number, which for players is the slot
-    if (slot < 0 || slot >= engine::max_clients() || events.size() >= max_events) return;
+    if (slot < 0 || slot >= engine::max_clients()) return;
     if (!engine::is_person(engine::client(slot))) return;
     auto line = one_line(text);
     line.erase(0, line.find_first_not_of(' '));
     if (take_command_from_chat(slot, line)) return;
-    if (!line.empty()) events.push_back("! " + std::to_string(engine::connection_id(engine::client(slot))) + (to_team ? " team " : " all ") + line);
+    if (!line.empty()) tell_proxy("proxy.chat", engine::connection_id(engine::client(slot)), line, to_team != 0);
 }
 
 // Has a console command passed to the proxy when a player types it.
@@ -65,15 +62,7 @@ reply register_command(const request& r) {
     return {true, "", {}};
 }
 
-reply take_events(const request&) {
-    reply out{true, "", {}};
-    for (const auto& e : events) { out.payload.insert(out.payload.end(), e.begin(), e.end()); out.payload.push_back('\n'); }
-    events.clear();
-    return out;
-}
-
 void offer_console() {
-    requests["events"] = take_events;
     requests["register"] = register_command;
     if (!engine::hook_chat(on_say)) host->log()->warn("plulocity: plugins will not see all chat");
 }

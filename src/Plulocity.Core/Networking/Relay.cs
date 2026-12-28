@@ -198,6 +198,8 @@ internal sealed partial class Relay(
     {
         capture.Write(session.Id, 'C', session.Server.Name, packet.Span);
         if (session.Paused) return;
+        // Someone new, and nothing has been heard of an agent there.
+        if (!config.WithoutAgent && session is { Identified: false, Server: var server } && (server.Health.IsDown || server.Occupants is null)) return;
 
         try { session.Upstream.SendTo(packet.Span, SocketFlags.None, session.Server.Address); }
         catch (SocketException e) { LogForwardFailed(session.Id, session.Server, e.SocketErrorCode); }
@@ -268,6 +270,7 @@ internal sealed partial class Relay(
                 // one after a switch, and packets spoofed at the upstream port.
                 if (session.Paused || !from.Equals(session.Server.Address)) continue;
 
+                session.Server.Health.HearGame();
                 ReadOnlyMemory<byte> packet = buffer.AsMemory(0, length);
                 var (kind, command) = game.ReadServer(packet.Span);
                 session.FromServer(kind, packet.Span);
@@ -359,6 +362,8 @@ internal sealed partial class Relay(
         }
         else if (servers.Locate(session.Client, connection) is { } server)
         {
+            // Right after a login, a server does not know the address yet, so it cannot tell a stranger from them.
+            if (Known.With(connection).Any(s => s != session && s.Server == server && s.InGameIdle < Quiet)) return false;
             var starting = Stopwatch.GetElapsedTime(_started);
             // They may be on another server too, one that has not answered yet.
             if (servers.StillAsking && starting < TimeSpan.FromSeconds(1)) return false;

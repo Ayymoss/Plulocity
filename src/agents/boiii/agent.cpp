@@ -1,10 +1,41 @@
 // Plulocity agent for Black Ops III servers with Ezz BOIII, as one of its plugins.
 #define NOT_PLUTONIUM
 #include "console.h"
-#include "log.h"
 #include "own_host.h"
 #include "scripts.h"
 #include "startup.h"
+
+namespace console {
+// All that is printed goes through one jump that BOIII put there, from any thread.
+std::uintptr_t print_before;
+DWORD thread;
+bool taking;
+void on_print(const char* text) {
+    if (taking && text && GetCurrentThreadId() == thread) output += text;
+    engine::call<void>(print_before, text);
+}
+bool hook() {
+    constexpr std::uintptr_t at = 0x1405976B0;
+    if (memory<std::uint8_t>(at) != 0xE9) return false;
+    print_before = engine::called_at(at);
+    return redirect_call(at, print_before, reinterpret_cast<const void*>(&on_print));
+}
+// Commands belong on the game's main thread, and the server has another here. BOIII has a jump there for its own.
+std::uintptr_t main_frame_before;
+void on_main_frame() {
+    run_commands();
+    engine::call<void>(main_frame_before);
+}
+bool use_main_thread() {
+    constexpr std::uintptr_t at = 0x1405020E0;
+    if (memory<std::uint8_t>(at) != 0xE9) return false;
+    main_frame_before = engine::called_at(at);
+    return redirect_call(at, main_frame_before, reinterpret_cast<const void*>(&on_main_frame));
+}
+void begin() { thread = GetCurrentThreadId(); taking = true; }
+void execute(const char* command) { engine::call<void>(0x1404F8890, 0, 0, command, true); }
+void end() { taking = false; }
+}  // namespace console
 
 namespace {
 
@@ -103,6 +134,9 @@ void first_frame(int now) {
         started = true;
         if (start(&server)) {
             offer_console();
+            if (!console::hook()) server.logging.warn("plulocity: what console commands answer cannot be read");
+            runs_commands_elsewhere = console::use_main_thread();
+            if (!runs_commands_elsewhere) { can = "say tell kick dvar.get script.send player.settings"; server.logging.warn("plulocity: console commands cannot be run"); }
             offer_log();
             if (!step_in(engine::where::typed_call, typed_before, &on_typed)) server.logging.warn("plulocity: players cannot type proxy commands");
         }

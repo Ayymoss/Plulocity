@@ -13,6 +13,7 @@
 #include "../common/log_hook.h"
 #include "../common/patch.h"
 #include "../common/plutonium.h"
+#include "../common/settings.h"
 
 namespace engine {
 
@@ -69,8 +70,7 @@ inline std::string player_id(std::uint8_t* c) { return std::to_string(field<int>
 inline int argc() { return at<std::int32_t>(address::command_argc + at<std::int32_t>(address::command_nesting) * 4); }
 inline const char* argv(int n) { return n < argc() ? at<const char**>(address::command_argv + at<std::int32_t>(address::command_nesting) * 4)[n] : ""; }
 inline const char* dvar_text(const char* name) {
-    auto* d = call<dvar*>(address::find_dvar, name);
-    return d && d->current.string ? d->current.string : "";
+    return setting_text<std::int32_t>(call<dvar*>(address::find_dvar, name), 0x10, 0, offsetof(dvar, current), 16);
 }
 
 // Script function arguments and results, for the server's scripts. A missing or unsuitable argument

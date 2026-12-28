@@ -13,23 +13,23 @@ namespace Plulocity.Core.Players;
 /// </summary>
 internal sealed partial class Rescuer(Relay relay, ServerRegistry servers, NetworkConfig config, Switcher switcher, EventBus events, ILogger<Rescuer> log) : BackgroundService
 {
-    private static readonly TimeSpan CopyInterval = TimeSpan.FromSeconds(3), CheckInterval = TimeSpan.FromMilliseconds(250);
+    private static readonly TimeSpan CheckInterval = TimeSpan.FromMilliseconds(250);
+
+    private const int AtOnce = 8;
 
     protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
         Together.RunAsync(RescueAsync(stoppingToken), servers.ForEachAsync(CopyAsync, stoppingToken));
 
     private async Task CopyAsync(GameServer server, CancellationToken ct)
     {
-        using var timer = new PeriodicTimer(CopyInterval);
+        using var timer = new PeriodicTimer(server.CopyInterval);
         while (await timer.WaitForNextTickAsync(ct))
         {
-            foreach (var session in relay.Known.On(server).Where(s => s is { Identified: true, Paused: false }).OrderBy(s => s.Id)) // anyone can claim to be a player
-            {
-                if (server.Health.IsDown) break;
-                // Refused while loading a map; the previous copy still serves then.
-                if (await server.Agent.SendAsync("export", ct, session.ConnectionId!.Value.ToString(CultureInfo.InvariantCulture)) is AgentOk copy && session.Server == server)
-                    session.LastCopy = new(copy.Payload, server.CurrentStart);
-            }
+            if (server.Health.IsDown) continue;
+            // Anyone can claim to be a player. Several at once, as each has to wait for a server that is far away.
+            // Refused while loading a map; the previous copy still serves then.
+            await Parallel.ForEachAsync(relay.Known.On(server).Where(s => s is { Identified: true, Paused: false }), new ParallelOptions { MaxDegreeOfParallelism = AtOnce, CancellationToken = ct },
+                async (session, stop) => await Copies.FetchAsync(session, server, stop));
         }
     }
 
@@ -79,7 +79,7 @@ internal sealed partial class Rescuer(Relay relay, ServerRegistry servers, Netwo
             if (await switcher.RescueAsync(session, target, ct) is not Switched) continue;
             var player = session.ConnectionId!.Value.ToString(CultureInfo.InvariantCulture);
             _ = TellAsync(target, player, target == from ? $"{from} restarted, and you are back on it" : $"{from} went down, so you were moved to {target}", ct);
-            if (target != from) from.LeftBehind.Enqueue(player);
+            if (target != from) from.LeftBehind[player] = true;
             return;
         }
         LogNowhere(session.Id, from);
@@ -91,7 +91,7 @@ internal sealed partial class Rescuer(Relay relay, ServerRegistry servers, Netwo
         for (var attempt = 0; attempt < 60; attempt++)
         {
             await Task.Delay(TimeSpan.FromSeconds(1), ct);
-            if (await server.Agent.SendAsync("tell", ct, player, Encoding.Latin1.GetBytes(text)) is AgentOk) return;
+            if (await server.Link.SendAsync("tell", ct, player, Encoding.Latin1.GetBytes(text)) is AgentOk) return;
         }
     }
 

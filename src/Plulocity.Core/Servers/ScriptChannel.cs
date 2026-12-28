@@ -8,7 +8,7 @@ internal static partial class ScriptChannel
 {
     private const int MaxText = 1000; // the agent's limit
 
-    public static async Task<bool> SendAsync(AgentClient agent, string to, string channel, string text, CancellationToken ct)
+    public static async Task<bool> SendAsync(AgentLink agent, string to, string channel, string text, CancellationToken ct)
     {
         if (!ValidName.IsMatch(channel)) throw new ArgumentException("use 1 to 32 lower case letters, digits and underscores", nameof(channel));
         if (text.Length > MaxText || text.Any(char.IsControl)) throw new ArgumentException($"use one line of at most {MaxText} characters", nameof(text));

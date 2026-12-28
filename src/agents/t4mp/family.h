@@ -10,6 +10,7 @@
 #include "../common/log_hook.h"
 #include "../common/patch.h"
 #include "../common/plutonium.h"
+#include "../common/settings.h"
 
 namespace engine {
 
@@ -71,8 +72,7 @@ inline void use_number(int n) { server_id() = n; }
 inline const char* gametype() { return at<dvar*>(address::g_gametype)->current.string; }
 
 inline const char* dvar_text(const char* name) {
-    auto* d = reinterpret_cast<dvar*(__cdecl*)(const char*)>(address::find_dvar)(name);
-    return d && d->current.string ? d->current.string : "";
+    return setting_text<std::uint8_t>(reinterpret_cast<dvar*(__cdecl*)(const char*)>(address::find_dvar)(name), 0xA, 0, offsetof(dvar, current), 16);
 }
 inline const char* map_name() { return dvar_text("mapname"); }
 

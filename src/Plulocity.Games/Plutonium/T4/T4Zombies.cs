@@ -11,6 +11,5 @@ public sealed class T4Zombies : T4Game
     // Far more than one server can have, but Plutonium lists a whole network at up to this many.
     public override int ListedSlots => 64;
 
-    public override IAdminProtocol Admin { get; } = new T4Admin("Plutonium T4 Co-Op (Plulocity)", "PT4SP");
     private protected override bool ShowsAnyMode => false;
 }

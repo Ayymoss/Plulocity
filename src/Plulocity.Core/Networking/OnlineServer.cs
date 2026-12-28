@@ -8,7 +8,7 @@ namespace Plulocity.Core.Networking;
 /// The online server, for games whose clients greet it before playing. It is also one of those they play on, but for that it
 /// has another way in: see <see cref="GameServer.Address"/>. With other games, this does nothing.
 /// </summary>
-internal sealed partial class OnlineServer(NetworkConfig config, string secret, ILogger<OnlineServer> log) : BackgroundService
+internal sealed partial class OnlineServer(NetworkConfig config, ServerRegistry servers, ILogger<OnlineServer> log) : BackgroundService
 {
     // It starts a new session now and then, and clients may be halfway through greeting the last one.
     private const int Remembered = 4;
@@ -23,8 +23,8 @@ internal sealed partial class OnlineServer(NetworkConfig config, string secret, 
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (config.OnlineServer is not { } server) return;
-        var agent = new AgentClient(server.Agent, secret);
+        if (!IsUsed) return;
+        var agent = servers.Default.Link;
         string? problem = null;
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
         do

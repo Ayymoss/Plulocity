@@ -103,4 +103,15 @@ public interface INetwork
     /// sources were added. Called often, so keep it quick. Dispose the result to stop.
     /// </summary>
     IDisposable AddPermissionSource(Func<IPlayer, string, bool?> source);
+
+    /// <summary>
+    /// Adds a command for admin tools, which connect to the network's <c>tools</c> address. They send it as
+    /// <c>x.name</c>, and what is sent and answered is up to both. Only tools that may run commands can. Dispose the
+    /// result to remove it.
+    /// </summary>
+    /// <param name="name">Lower case letters, digits, underscores and dots. Begin with your plugin's name, so that no other has it.</param>
+    /// <param name="handler">Is given what the tool sent, and returns the answer. The tool is told the message of an exception.</param>
+    /// <exception cref="ArgumentException">The name is not valid.</exception>
+    /// <exception cref="InvalidOperationException">Another plugin has the name.</exception>
+    IDisposable AddToolCommand(string name, Func<ReadOnlyMemory<byte>, CancellationToken, ValueTask<byte[]>> handler);
 }

@@ -30,54 +30,78 @@ internal sealed partial class Commands(Relay relay, ServerRegistry servers, Swit
     }
 
     protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
-        servers.ForEachAsync(PollAsync, stoppingToken);
+        Together.RunAsync(servers.ForEachAsync(WatchAsync, stoppingToken), servers.ForEachAsync(ListenAsync, stoppingToken));
 
-    private async Task PollAsync(GameServer server, CancellationToken ct)
+    private async Task WatchAsync(GameServer server, CancellationToken ct)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(200));
-        var messages = new Dictionary<string, Task>(); // the last one about each player
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(100));
         while (await timer.WaitForNextTickAsync(ct))
         {
-            // Announced only once its map and slots are known.
-            if (server.Health.IsStarting && server.StartStamp is null) continue;
-            var reply = await server.Agent.SendAsync("events", ct);
-            if (server.Health.Update(reply))
+            if (server.Health.Update(server.Link.Delay))
             {
                 var down = server.Health.IsDown;
                 if (down) { server.MarkDown(); LogDown(server); }
                 else LogUp(server);
                 await events.PublishAsync(down ? new ServerDown(server) : new ServerUp(server), ct);
             }
-            if (reply is not AgentOk { Payload: var typed }) continue;
-
+            if (server.Health.IsDown || server.CurrentStart is null) continue;
             await RegisterWithAsync(server, ct);
-            while (server.LeftBehind.TryDequeue(out var player))
-                if (!relay.Known.On(server).Any(s => s.Identified && s.ConnectionId?.ToString(CultureInfo.InvariantCulture) == player)) await server.Agent.SendAsync("release", ct, player);
-
-            // Not awaited: one player's slow command must not hold up everyone else's.
-            foreach (var line in Encoding.Latin1.GetString(typed).Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            foreach (var player in server.LeftBehind.Keys)
             {
-                // "> connection-id level": the server started another game while they were on their way in
-                if (line.Split(' ', 3) is [">", var arriving, var level])
-                {
-                    if (long.TryParse(arriving, CultureInfo.InvariantCulture, out var id) && relay.Find(server, id) is { } session) await switcher.AnnounceMapAsync(session, level, ct);
-                    continue;
-                }
-                // "@ connection-id-or-dash channel text" is from a script, "! connection-id all-or-team text" is chat
-                if (line.Split(' ', 4) is [("@" or "!") and var mark, var about, var kind, var text])
-                    messages[about] = PublishAsync(messages.GetValueOrDefault(about, Task.CompletedTask), server, about,
-                        player => mark == "@" ? new ScriptMessage(server, player, kind, text) : new PlayerChat(player!, text, ToTeam: kind == "team"), ct);
-                else _ = RunAsync(server, line.Split(' ', StringSplitOptions.RemoveEmptyEntries), ct);
+                var isBack = relay.Known.On(server).Any(s => s.Identified && s.ConnectionId?.ToString(CultureInfo.InvariantCulture) == player);
+                // Until they are gone: it says no while it loads a map, and the connection for this can come back a moment
+                // later than the one that says the server is up.
+                if (!isBack && await server.Link.SendAsync("release", ct, player) is AgentError { Reason: not "no such client" }) break;
+                server.LeftBehind.TryRemove(player, out _);
             }
-            foreach (var (about, last) in messages) if (last.IsCompleted) messages.Remove(about);
         }
     }
 
-    private async Task PublishAsync(Task previous, GameServer server, string about, Func<Player?, NetworkEvent> create, CancellationToken ct)
+    /// <summary>Takes what players type, and what scripts send.</summary>
+    private async Task ListenAsync(GameServer server, CancellationToken ct)
     {
-        await previous.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        var messages = new Dictionary<long, Task>(); // the last one about each player
+        await foreach (var message in server.Link.ForProxy.Reader.ReadAllAsync(ct))
+        {
+            if (message.Type == "script")
+            {
+                var sent = Contract.ScriptMessage.Parser.ParseFrom(message.Body);
+                Publish(sent.Connection == 0 ? null : sent.Client, player => new ScriptMessage(server, player, sent.Channel, Text(sent.Text)));
+                continue;
+            }
+            var typed = Contract.Typed.Parser.ParseFrom(message.Body);
+            switch (message.Type)
+            {
+                // Another game started while they were on their way in.
+                case "proxy.level":
+                    if (relay.Find(server, typed.Client) is { } session) await switcher.AnnounceMapAsync(session, Text(typed.Text), ct);
+                    break;
+                case "proxy.chat":
+                    Publish(typed.Client, player => new PlayerChat(player!, Text(typed.Text), typed.ToTeam));
+                    break;
+                // Not awaited: one player's slow command must not hold up everyone else's.
+                case "proxy.typed":
+                    _ = RunAsync(server, typed.Client, Text(typed.Text).Split(' ', StringSplitOptions.RemoveEmptyEntries), ct);
+                    break;
+            }
+        }
+
+        static string Text(Google.Protobuf.ByteString text) => Encoding.Latin1.GetString(text.Span);
+
+        void Publish(long? about, Func<Player?, NetworkEvent> create)
+        {
+            const long WholeServer = long.MinValue;
+            foreach (var (whom, last) in messages) if (last.IsCompleted) messages.Remove(whom);
+            messages[about ?? WholeServer] = PublishAsync(messages.GetValueOrDefault(about ?? WholeServer, Task.CompletedTask), server, about, create, ct);
+        }
+    }
+
+    /// <summary>In order for each player, and without holding up the others.</summary>
+    private async Task PublishAsync(Task before, GameServer server, long? about, Func<Player?, NetworkEvent> create, CancellationToken ct)
+    {
+        await before.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         Player? player = null;
-        if (long.TryParse(about, CultureInfo.InvariantCulture, out var id))
+        if (about is { } id)
         {
             // A script can greet someone before the proxy has noticed they are in.
             for (var i = 0; (player = relay.Find(server, id)?.Player) is null && i < 30; i++) await Task.Delay(100, ct);
@@ -92,25 +116,25 @@ internal sealed partial class Commands(Relay relay, ServerRegistry servers, Swit
         if (server.StartStamp is not { } stamp || server.CommandsKnownTo == (stamp, _version)) return;
         var (version, complete) = (_version, true);
         foreach (var name in _commands.Keys)
-            if (await server.Agent.SendAsync("register", ct, name.ToLowerInvariant()) is AgentError error) { complete = false; LogNotRegistered(name, server, error.Reason); }
+            if (await server.Link.SendAsync("register", ct, name.ToLowerInvariant()) is AgentError error) { complete = false; LogNotRegistered(name, server, error.Reason); }
         if (complete) server.CommandsKnownTo = (stamp, version);
     }
 
-    private async Task RunAsync(GameServer server, string[] words, CancellationToken ct)
+    private async Task RunAsync(GameServer server, long id, string[] words, CancellationToken ct)
     {
-        if (words is not [var connection, var name, .. var arguments]
-            || !long.TryParse(connection, CultureInfo.InvariantCulture, out var id)) return;
+        if (words is not [var name, .. var arguments]) return;
+        var connection = id.ToString(CultureInfo.InvariantCulture);
         if (!_commands.TryGetValue(name, out var command))
         {
             // Servers only forget a command when they restart.
-            await server.Agent.SendAsync("tell", ct, connection, "There is no such command any more."u8.ToArray());
+            await server.Link.SendAsync("tell", ct, connection, "There is no such command any more."u8.ToArray());
             return;
         }
         if (relay.Find(server, id)?.Player is not { } player)
         {
             // Better than to leave them wondering. Such as while a game's own login service takes its time.
             LogStranger(name, server, connection);
-            await server.Agent.SendAsync("tell", ct, connection, "The server does not know who you are yet. Try again in a moment."u8.ToArray());
+            await server.Link.SendAsync("tell", ct, connection, "The server does not know who you are yet. Try again in a moment."u8.ToArray());
             return;
         }
         LogCommand(player, name, string.Join(' ', arguments));

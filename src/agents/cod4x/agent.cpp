@@ -1,10 +1,18 @@
 // Plulocity agent for Call of Duty 4 with the CoD4x server, as a plugin of that.
 #define NOT_PLUTONIUM
 #include "console.h"
-#include "log.h"
 #include "own_host.h"
 #include "scripts.h"
 #include "startup.h"
+
+namespace console {
+extern "C" { void Com_BeginRedirect(char*, int, void (*)(char*, int)); void Com_EndRedirect(); void Cmd_ExecuteSingleCommand(int, int, const char*); }
+char buffer[2032];
+void flush(char* text, int) { output += text; }
+void begin() { Com_BeginRedirect(buffer, sizeof buffer, &flush); }
+void execute(const char* command) { Cmd_ExecuteSingleCommand(0, 0, command); }
+void end() { Com_EndRedirect(); }
+}  // namespace console
 
 namespace {
 

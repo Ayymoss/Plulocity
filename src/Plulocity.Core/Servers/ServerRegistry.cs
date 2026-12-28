@@ -13,19 +13,22 @@ internal sealed partial class ServerRegistry
     private sealed record Address(string Game, string Agent);
 
     private readonly Lock _lock = new();
-    private readonly string _secret, _file;
+    private readonly ProxyKeys _keys;
+    private readonly string _file;
     private readonly HashSet<string> _configured; // in network.json
     private readonly NetworkFile _network;
     private readonly ServerConfig? _online;
+    private readonly bool _withoutAgent;
     private readonly List<ChannelWriter<GameServer>> _followers = [];
     private ImmutableArray<GameServer> _all;
 
-    public ServerRegistry(NetworkConfig config, string secret)
+    public ServerRegistry(NetworkConfig config, ProxyKeys keys)
     {
-        (_secret, _file) = (secret, config.StatePath("servers.json"));
+        (_keys, _file) = (keys, config.StatePath("servers.json"));
         _configured = [.. config.Servers.Keys];
         _network = new(config);
         _online = config.OnlineServer;
+        _withoutAgent = config.WithoutAgent;
         _all = [.. config.Servers.Select(s => Create(s.Key, s.Value, starting: false))];
         Default = _all.First(s => s.Name == config.DefaultServer);
 
@@ -53,7 +56,7 @@ internal sealed partial class ServerRegistry
     /// Where someone new goes: the first with room, or failing that one without its agent, or else the first that is up.
     /// </summary>
     public GameServer Entry => Running.FirstOrDefault(s => s.FreeSlots > 0)
-        ?? All.Where(s => s.TakesPlain).OrderByDescending(s => s == Default).FirstOrDefault()
+        ?? All.Where(s => _withoutAgent && s.TakesPlain).OrderByDescending(s => s == Default).FirstOrDefault()
         ?? Running.FirstOrDefault() ?? Default;
 
     /// <exception cref="ArgumentException">The name is not valid.</exception>
@@ -151,7 +154,7 @@ internal sealed partial class ServerRegistry
         (server = All.FirstOrDefault(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase))) is not null;
 
     private GameServer Create(string name, ServerConfig config, bool starting) =>
-        new(name, config, config == _online ? config.Agent : null, _secret, starting, this);
+        new(name, config, config == _online ? config.Agent : null, _keys, starting, this);
 
     private string? Conflict(string name, IPEndPoint game, IPEndPoint agent) =>
         TryGet(name, out _) ? $"there is already a server called {name}"

@@ -1,10 +1,18 @@
 // Plulocity agent for Black Ops multiplayer servers.
 #include "console.h"
 #include "listing.h"
-#include "log.h"
 #include "scripts.h"
 #include "side_door.h"
 #include "startup.h"
+
+// The engine's own redirect, as Plutonium's RCON uses it: a buffer, its size, and who gets it when it is full and at the end.
+namespace console {
+char buffer[2032];
+void __cdecl flush(char* text) { output += text; }
+void begin() { engine::call<void>(0x652080, buffer, static_cast<int>(sizeof buffer), &flush); }
+void execute(const char* command) { engine::call<void>(0x65EFD0, 0, 0, command); }
+void end() { engine::call<void>(0x653020); }
+}  // namespace console
 
 namespace {
 

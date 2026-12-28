@@ -14,10 +14,12 @@ constexpr socket_t no_socket = INVALID_SOCKET;
 constexpr char separator = '\\';
 constexpr int no_signal = 0;
 #else
+#include <cerrno>
+#include <fcntl.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
+#include <poll.h>
 #include <sys/mman.h>
-#include <sys/select.h>
 #include <sys/socket.h>
 #include <sys/time.h>
 #include <unistd.h>
@@ -59,13 +61,33 @@ void close_socket(socket_t s) {
 #endif
 }
 
-void limit_waiting(socket_t s, int seconds) {
+void do_not_wait(socket_t s) {
 #ifdef _WIN32
-    DWORD limit = seconds * 1000;
+    u_long yes = 1;
+    ioctlsocket(s, FIONBIO, &yes);
 #else
-    timeval limit{seconds, 0};
+    fcntl(s, F_SETFL, fcntl(s, F_GETFL) | O_NONBLOCK);
 #endif
-    for (const int option : {SO_RCVTIMEO, SO_SNDTIMEO}) setsockopt(s, SOL_SOCKET, option, reinterpret_cast<char*>(&limit), sizeof limit);
+}
+
+// After something was not done because it would have had to wait.
+bool would_wait() {
+#ifdef _WIN32
+    return WSAGetLastError() == WSAEWOULDBLOCK;
+#else
+    return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR;
+#endif
+}
+
+// Not with select, which cannot do it for a server that has many files open.
+bool wait_until_ready(socket_t s, bool to_write, int limit) {
+#ifdef _WIN32
+    WSAPOLLFD one{s, static_cast<SHORT>(to_write ? POLLOUT : POLLIN), 0};
+    return WSAPoll(&one, 1, limit) > 0;
+#else
+    pollfd one{s, static_cast<short>(to_write ? POLLOUT : POLLIN), 0};
+    return poll(&one, 1, limit) > 0 || errno == EINTR;
+#endif
 }
 
 }  // namespace

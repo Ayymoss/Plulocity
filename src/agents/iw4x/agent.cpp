@@ -4,10 +4,29 @@
 // anyway but only asks a single, unimportant question of, about the computer's power settings.
 #define NOT_PLUTONIUM
 #include "console.h"
-#include "log.h"
 #include "own_host.h"
 #include "scripts.h"
 #include "startup.h"
+
+namespace console {
+// IW4x has a jump of its own where the game prints to the console.
+std::uintptr_t print_before;
+DWORD thread;
+bool taking;
+void on_print(const char* text) {
+    if (taking && text && GetCurrentThreadId() == thread) output += text;
+    engine::call<void>(print_before, text);
+}
+bool hook() {
+    constexpr std::uintptr_t at = 0x1402A78C0;
+    if (memory<std::uint8_t>(at) != 0xE9) return false;
+    print_before = engine::called_at(at);
+    return redirect_call(at, print_before, reinterpret_cast<const void*>(&on_print));
+}
+void begin() { thread = GetCurrentThreadId(); taking = true; }
+void execute(const char* command) { engine::call<void>(0x1401E72D0, 0, 0, command); }
+void end() { taking = false; }
+}  // namespace console
 
 namespace {
 
@@ -85,6 +104,7 @@ void wait_and_start() {
     for (int i = 0; i < 1200 && !ready(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(25));
     if (!start(&server)) return;
     offer_console();
+    if (!console::hook()) server.logging.warn("plulocity: what console commands answer cannot be read");
     offer_log();
     offer_scripts();
     if (!step_in(engine::where::typed_call, typed_before, &on_typed)) server.logging.warn("plulocity: players cannot type proxy commands, and plugins will not see chat");

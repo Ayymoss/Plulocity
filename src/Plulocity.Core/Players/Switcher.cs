@@ -87,7 +87,7 @@ internal sealed partial class Switcher(IGame game, Relay relay, EventBus events,
             if (result is not Switched) reservation?.PutBack();
             slot.Dispose(); // they count as being there now
         }
-        if (result is Switched) await AnnounceAsync(session, source, target, rescued: false, ct);
+        if (result is Switched) await AnnounceAsync(session, source, target, rescued: false, CancellationToken.None);
         return result;
     }
 
@@ -152,8 +152,8 @@ internal sealed partial class Switcher(IGame game, Relay relay, EventBus events,
         var started = Stopwatch.GetTimestamp();
         while (true)
         {
-            var ready = await Task.WhenAll(players.Select(async p => p.IsConnected && !p.Session.Paused && p.Session.ConnectionId is { } id
-                && await p.Session.Server.Agent.SendAsync("export", ct, id.ToString(CultureInfo.InvariantCulture)) is AgentOk));
+            var ready = await Task.WhenAll(players.Select(async p => p.IsConnected && !p.Session.Paused && p.Session.ConnectionId is not null
+                && await Copies.FetchAsync(p.Session, p.Session.Server, ct) is AgentOk));
             var unready = Array.IndexOf(ready, false);
             if (unready < 0) return null;
             if (!players[unready].IsConnected || Stopwatch.GetElapsedTime(started) > ReadyTime) return players[unready];
@@ -170,10 +170,12 @@ internal sealed partial class Switcher(IGame game, Relay relay, EventBus events,
         {
             if (source == target) return new Refused($"already on {target}");
             await Task.Delay(Settle, ct);
-            if (await source.Agent.SendAsync("export", ct, connection, timeout: StepTimeout) is not AgentOk exported)
+            if (await Copies.FetchAsync(session, source, ct, StepTimeout) is not AgentOk exported)
                 return new Refused($"{source} is not ready to let you go, try again");
 
-            imported = await target.Agent.SendAsync("import", ct, payload: exported.Payload, timeout: StepTimeout);
+            target.LeftBehind.TryRemove(connection, out _); // before they are there again
+            // From here on it is finished, also if whoever asked for it is gone. Each step has a limit of its own.
+            imported = await target.Link.SendAsync("import", CancellationToken.None, payload: exported.Payload, timeout: StepTimeout, from: source.Name);
             if (imported is AgentOk { Text: var level })
             {
                 session.LastCopy = new(exported.Payload, target.CurrentStart);
@@ -187,13 +189,13 @@ internal sealed partial class Switcher(IGame game, Relay relay, EventBus events,
         {
             // An import that timed out may still happen later. The agent takes requests in
             // order, so this undoes it. The player is already playing on the source again.
-            _ = target.Agent.SendAsync("release", ct, connection);
+            target.LeftBehind[connection] = true;
             LogFailed(session.Id, source, target, reason, held.TotalMilliseconds);
             return new Refused($"{target}: {reason}");
         }
 
         LogSwitched(session.Id, source, target, held.TotalMilliseconds);
-        if (await source.Agent.SendAsync("release", ct, connection) is AgentError left) LogReleaseFailed(session.Id, source, left.Reason);
+        if (await source.Link.SendAsync("release", CancellationToken.None, connection) is AgentError left) LeaveBehind(session, source, connection, left);
         return new Switched(held);
     }
 
@@ -208,13 +210,23 @@ internal sealed partial class Switcher(IGame game, Relay relay, EventBus events,
         AgentReply arrival;
         try
         {
-            arrival = await target.Agent.SendAsync("arrival", CancellationToken.None, connection, timeout: StepTimeout);
+            // The connection for this may be back a moment later than the one that told of the player.
+            var started = Stopwatch.GetTimestamp();
+            while ((arrival = await target.Link.SendAsync("arrival", CancellationToken.None, connection, timeout: StepTimeout)) is AgentError { Kind: AgentFailure.Gone }
+                && Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(2.5)) await Task.Delay(100);
             if (arrival is AgentOk { Text: var level }) Arrive(session, target, level);
         }
         finally { session.Resume(); }
         if (arrival is not AgentOk) return;
         LogFinished(session.Id, source, target);
-        if (await source.Agent.SendAsync("release", CancellationToken.None, connection) is AgentError left) LogReleaseFailed(session.Id, source, left.Reason);
+        if (await source.Link.SendAsync("release", CancellationToken.None, connection) is AgentError left) LeaveBehind(session, source, connection, left);
+    }
+
+    /// <summary>The server did not let go of someone who has moved on. It is asked again until it does.</summary>
+    private void LeaveBehind(Session session, GameServer source, string connection, AgentError why)
+    {
+        source.LeftBehind[connection] = true;
+        LogReleaseFailed(session.Id, source, why.Reason);
     }
 
     /// <summary>Moves a player whose server has died, from the last copy of their connection.</summary>
@@ -229,10 +241,11 @@ internal sealed partial class Switcher(IGame game, Relay relay, EventBus events,
             {
                 if (session.LastCopy is not { } copy) return new Refused("no copy to restore from");
                 var progress = session.Progress.Describe();
-                var imported = await target.Agent.SendAsync("import", ct, progress, copy.Player);
+                target.LeftBehind.TryRemove(session.ConnectionId!.Value.ToString(CultureInfo.InvariantCulture), out _);
+                var imported = await target.Link.SendAsync("import", ct, progress, copy.Player, from: source.Name);
                 if (imported is AgentOk { Text: var level })
                 {
-                    session.LastCopy = copy with { Server = target.CurrentStart };
+                    session.LastCopy = new(copy.Player, target.CurrentStart);
                     Arrive(session, target, level);
                     LogRescued(session.Id, source, target);
                 }
@@ -272,7 +285,7 @@ internal sealed partial class Switcher(IGame game, Relay relay, EventBus events,
         var server = session.Server;
         ChangeMap(session, level);
         LogMapStarted(session.Id, server);
-        await server.Agent.SendAsync("announced", ct, session.ConnectionId!.Value.ToString(CultureInfo.InvariantCulture));
+        await server.Link.SendAsync("announced", ct, session.ConnectionId!.Value.ToString(CultureInfo.InvariantCulture));
     }
 
     [LoggerMessage(LogLevel.Information, "{Server} started its next game while #{Session} was on their way in")]

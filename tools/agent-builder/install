@@ -1,0 +1,24 @@
+#!/bin/sh
+# Installs what the agents are built with, in a fresh Debian: compilers, and Mbed TLS for each of them in /mbedtls.
+set -e
+version=3.6.8 sum=bc54b818e87f49c0b3281dd85d24adaede0e63b4e822e3fbd49c005a38b9595b
+apt-get update
+apt-get install -y --no-install-recommends g++-multilib libc6-dev-i386 g++-mingw-w64-i686-posix g++-mingw-w64-x86-64-posix ca-certificates curl bzip2
+rm -rf /var/lib/apt/lists/*
+cd /tmp
+curl -fsSL -o mbedtls.tar.bz2 "https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-$version/mbedtls-$version.tar.bz2"
+echo "$sum  mbedtls.tar.bz2" | sha256sum -c -
+tar xjf mbedtls.tar.bz2
+source=/tmp/mbedtls-$version
+mkdir -p /mbedtls; cp -r "$source/include" "$source/LICENSE" /mbedtls/; cp "$(dirname "$0")/mbedtls_config.h" /mbedtls/include/
+build() {
+  name=$1 ar=$2; shift 2; out=/tmp/$name; mkdir "$out"
+  # Hidden, as CoD4x has a copy of its own, and mixing the two froze it.
+  for file in "$source"/library/*.c; do echo "$file"; done | xargs -P "$(nproc)" -I{} sh -c '"$@" -c "$0" -o "'"$out"'/$(basename "$0" .c).o"' {} \
+    "$@" -Os -fvisibility=hidden -ffunction-sections -fdata-sections -DMBEDTLS_CONFIG_FILE='<mbedtls_config.h>' -I /mbedtls/include -I "$source/library"
+  "$ar" rcsD "/mbedtls/$name.a" "$out"/*.o
+}
+build windows32 i686-w64-mingw32-ar i686-w64-mingw32-gcc-posix -msse2 -mstackrealign
+build windows64 x86_64-w64-mingw32-ar x86_64-w64-mingw32-gcc-posix
+build linux32 ar gcc -m32 -fPIC
+rm -rf /tmp/*

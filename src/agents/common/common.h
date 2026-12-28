@@ -15,16 +15,17 @@
 #include "engine.h"  // the game's own
 #include "patch.h"
 #include "plutonium.h"
+#include "wire.h"
 
 namespace {
 
-struct request { std::string command, arg; std::vector<std::uint8_t> payload; std::string from; };  // the address of whoever asks
+// From the proxy, whose address is `from`. The rest is in Ask, in src/contract/link.proto.
+struct request { std::string command, arg; std::vector<std::uint8_t> payload; std::string from, origin; std::uint64_t base; };
 struct reply { bool ok; std::string text; std::vector<std::uint8_t> payload; };
 
 reply fail(std::string why) { return {false, std::move(why), {}}; }
 
 pluto::iinterface* host;
-std::string secret;
 std::uint32_t started_at;  // tells the proxy when this is a new process
 
 // Everything below is only touched from the main thread.
@@ -34,10 +35,6 @@ std::map<std::string, reply (*)(const request&)> requests;
 
 // Called when a slot is empty or about to go to someone else, to forget its last player.
 std::vector<void (*)(int slot)> on_vacant;
-
-// What the proxy has yet to collect: typed commands and messages from scripts.
-constexpr std::size_t max_events = 1024;
-std::vector<std::string> events;
 
 // Emulated players from the test tools, by slot.
 bool synthetic[64];

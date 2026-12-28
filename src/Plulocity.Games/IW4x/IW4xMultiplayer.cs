@@ -15,7 +15,6 @@ public sealed class IW4xMultiplayer : InfinityWardGame
 
     public override IAnnouncement? Announcement { get; } = new IW4xNodes();
 
-    public override IAdminProtocol Admin { get; } = new IW4xAdmin();
     public override IStatusProtocol Status { get; } = new IW4xStatus();
 
     // Its servers send one more line than the older games'.

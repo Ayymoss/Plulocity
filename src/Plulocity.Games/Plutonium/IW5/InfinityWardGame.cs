@@ -17,7 +17,6 @@ public abstract class InfinityWardGame : IGame
     public abstract int ListedSlots { get; }
     public virtual IRegistration? NewRegistration() => null;
     public virtual IAnnouncement? Announcement => null;
-    public abstract IAdminProtocol Admin { get; }
     public abstract IStatusProtocol Status { get; }
 
     // In game: sequence (4 bytes), connection id (2), then what T4Progress reads.

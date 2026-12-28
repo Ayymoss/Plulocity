@@ -7,7 +7,7 @@ All in `namespace engine`, for one exact game binary. T4 passes some arguments i
 | `game_name`, `game`, `is_supported()` | Which game, and whether this is the binary the addresses are for |
 | `cs_free`, `cs_zombie`, `cs_connected`, `cs_loading`, `cs_active` | Client states, ascending |
 | `client(n)`, `slot_of(c)`, `field<T>(c, offset)`, `chan(c)` | A player's structure and its connection: `qport`, `remote`, `unsent_fragments`, the sequences |
-| `cl::` | Offsets the shared code reads: `state`, `name`, `ping`, `server_id`, the `reliable_`, `_acknowledge`, `gamestate_message` and `_time` ones |
+| `cl::` | Offsets the shared code reads: `state`, `name`, `ping`, `server_id`, the `reliable_`, `_acknowledge`, `gamestate_message` and `_time` ones. `userinfo` is 0 if the game has none |
 | `connection_id(c)`, `connection_id(carried)` | What their packets name them by, and the adapter too |
 | `max_clients()`, `running()`, `maps_played()`, `is_bot(c)`, `is_person(c)`, `player_id(c)`, `time()`, `server_id()`, `map_name()`, `gametype()`, `score(n)`, `in_intermission(n)` | The server |
 | `drop_client`, `userinfo_changed`, `send_map_state`, `execute_client_message`, `print` | Engine functions |

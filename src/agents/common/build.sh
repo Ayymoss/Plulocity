@@ -5,16 +5,17 @@
 set -e
 game=$1; version=${AGENT_VERSION:-dev}
 cd "$(dirname "$0")/../$game"
-common="-std=c++20 -O2 -Wall -Wextra -fno-omit-frame-pointer -shared -DAGENT_VERSION=$version -I . -I ../common agent.cpp"
+common="-std=c++20 -O2 -Wall -Wextra -fno-omit-frame-pointer -shared -DAGENT_VERSION=$version -I . -I ../common -isystem /mbedtls/include -DMBEDTLS_CONFIG_FILE=<mbedtls_config.h> -ffunction-sections -fdata-sections -Wl,--gc-sections agent.cpp"
 windows() {
   kind=$1; out=$2; shift 2
+  case $kind in x86_64*) bits=windows64 ;; *) bits=windows32 ;; esac
   "$kind-windres" --codepage=65001 -DGAME="$game" -DAGENT_VERSION="$version" ../common/version.rc -O coff -o /tmp/version-$game.o
-  "$kind-g++-posix" -s -static $common /tmp/version-$game.o "$@" -o "$out" -lws2_32 -Wl,--no-insert-timestamp
+  "$kind-g++-posix" -s -static $common /tmp/version-$game.o "$@" -o "$out" /mbedtls/$bits.a -lbcrypt -lws2_32 -Wl,--no-insert-timestamp
 }
 # The 32-bit games align their stack to 4 bytes only, and our functions are called from theirs.
 old="-msse2 -mstackrealign"
 case $game in
-  cod4x) g++ -m32 $old -fPIC -fvisibility=hidden -static-libstdc++ -static-libgcc -pthread $common -o plulocity-agent.so -ldl ;;
+  cod4x) g++ -m32 $old -fPIC -fvisibility=hidden -static-libstdc++ -static-libgcc -pthread $common -o plulocity-agent.so /mbedtls/linux32.a -ldl ;;
   iw4x) windows x86_64-w64-mingw32 powrprof.dll agent.def ;;
   boiii) windows x86_64-w64-mingw32 plulocity-agent.dll ;;
   *) windows i686-w64-mingw32 plulocity-agent.dll $old ;;

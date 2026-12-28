@@ -19,7 +19,6 @@ public abstract class T5Game : IGame
     public abstract int ListedSlots { get; }
     public virtual bool ClientsGreet => true;
     public virtual IRegistration? NewRegistration() => null;
-    public abstract IAdminProtocol Admin { get; }
     public IStatusProtocol Status { get; } = new T5Status();
 
     public virtual IEnvelope? NewEnvelope() => new T5Envelope();

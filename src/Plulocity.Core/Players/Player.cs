@@ -39,13 +39,13 @@ internal sealed class Player(string id, string name, Session session, Switcher s
         : await switcher.SwitchAsync(_session, reserved.Target, cancellationToken, reserved) is Refused refused ? new NotMoved(refused.Reason) : new Moved();
 
     public async Task<bool> SendMessageAsync(string text, CancellationToken cancellationToken = default) =>
-        IsConnected && await _session.Server.Agent.SendAsync("tell", cancellationToken, Connection, Encoding.Latin1.GetBytes(text)) is AgentOk;
+        IsConnected && await _session.Server.Link.SendAsync("tell", cancellationToken, Connection, Encoding.Latin1.GetBytes(text)) is AgentOk;
 
     public async Task<bool> SendToScriptsAsync(string channel, string text, CancellationToken cancellationToken = default) =>
-        IsConnected && await ScriptChannel.SendAsync(_session.Server.Agent, Connection, channel, text, cancellationToken);
+        IsConnected && await ScriptChannel.SendAsync(_session.Server.Link, Connection, channel, text, cancellationToken);
 
     public async Task<bool> DisconnectAsync(string reason, CancellationToken cancellationToken = default) =>
-        IsConnected && await _session.Server.Agent.SendAsync("kick", cancellationToken, Connection, Encoding.Latin1.GetBytes(reason)) is AgentOk;
+        IsConnected && await _session.Server.Link.SendAsync("kick", cancellationToken, Connection, Encoding.Latin1.GetBytes(reason)) is AgentOk;
 
     public override string ToString() => $"{name} ({id})";
 }

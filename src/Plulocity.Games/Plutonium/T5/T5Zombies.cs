@@ -17,5 +17,4 @@ public sealed class T5Zombies : T5Game
     public override IEnvelope? NewEnvelope() => null;
     public override IEnvelope? RestoreEnvelope(ReadOnlySpan<byte> state) => null;
 
-    public override IAdminProtocol Admin { get; } = new T5Admin("Plutonium T5 Co-Op (Plulocity)", "PT5SP");
 }

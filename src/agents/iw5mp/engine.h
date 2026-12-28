@@ -13,6 +13,7 @@
 #include "log_hook.h"
 #include "patch.h"
 #include "plutonium.h"
+#include "settings.h"
 
 namespace engine {
 
@@ -107,8 +108,7 @@ inline std::string player_id(std::uint8_t* c) {
 inline int argc() { return at<std::int32_t>(where::command_argc + at<std::int32_t>(where::command_nesting) * 4); }
 inline const char* argv(int n) { return n < argc() ? at<const char**>(where::command_argv + at<std::int32_t>(where::command_nesting) * 4)[n] : ""; }
 inline const char* dvar_text(const char* name) {
-    const auto* d = call<const dvar*>(where::dvar_find, name);
-    return d && d->current.string ? d->current.string : "";
+    return setting_text<std::uint8_t>(call<const dvar*>(where::dvar_find, name), 8, 0, offsetof(dvar, current), 16);
 }
 
 // Script function arguments and results. A missing or unsuitable argument ends the calling

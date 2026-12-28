@@ -1,13 +1,10 @@
 // Puts the agent together. A game's agent.cpp says which parts it has.
 #pragma once
-#include "common.h"
+#include "commands.h"
 #include "handover.h"
+#include "proxy_link.h"
 #include "players.h"
-#include "transport.h"
-
-// AGENT_VERSION is from build.sh.
-#define AGENT_TEXT_(x) #x
-#define AGENT_TEXT(x) AGENT_TEXT_(x)
+#include "visits.h"
 
 namespace {
 
@@ -32,12 +29,6 @@ std::string plutonium_revision() {
     return "";
 }
 
-reply handle(const request& r) {
-    if (!engine::running()) return fail("no map running");
-    const auto found = requests.find(r.command);
-    return found == requests.end() ? fail("unknown command") : found->second(r);
-}
-
 void __cdecl on_frame() {
     if (engine::running()) {
         watch_match();
@@ -47,30 +38,30 @@ void __cdecl on_frame() {
                 for (const auto forget : on_vacant) forget(i);
         for (int i = 0; i < engine::max_clients(); ++i) watch_arrival(i);
         drop_no_shows();
+        follow_visits();
     }
     saw_frame(match_over);
-
-    std::lock_guard guard(job_lock);
-    if (!job) return;
-    job_reply = handle(*job);
-    job = nullptr;
-    job_done.notify_one();
+    do_jobs();
+    if (!runs_commands_elsewhere) run_commands();
 }
 
 // Returns false, having said why, if the agent cannot work here.
 bool start(pluto::iinterface* i) {
     host = i;
-    secret = env("PLULOCITY_SECRET");
+    proxy_keys = read_keys(env("PLULOCITY_PROXY"));
     const int port = std::atoi(env("PLULOCITY_AGENT_PORT").c_str());
-    if (secret.empty() || !port) return i->log()->error("plulocity: PLULOCITY_SECRET and PLULOCITY_AGENT_PORT are required"), false;
+    if (!port) return i->log()->error("plulocity: PLULOCITY_AGENT_PORT is required"), false;
+    if (proxy_keys.empty()) return i->log()->error("plulocity: PLULOCITY_PROXY is missing or cut short. Put the line in there that the proxy's command \"agents\" shows"), false;
     if (!engine::is_supported()) return i->log()->error("plulocity: unsupported game binary"), false;
 
     engine::use_number(own_number());
     if (!offer_handover()) return i->log()->error("plulocity: could not hook client messages"), false;
     offer_players();
-    static const std::string revision = plutonium_revision();
-    requests["version"] = [](const request&) -> reply { return {true, AGENT_TEXT(AGENT_VERSION), {revision.begin(), revision.end()}}; };
-    started_at = milliseconds();
+    offer_visits();
+    offer_commands();
+    revision = plutonium_revision();
+    if (can.empty()) can = "say tell kick exec dvar.get dvar.set script.send player.settings";
+    started_at = static_cast<std::uint32_t>(clock_milliseconds() / 1000);
     i->schedule()->on_frame(on_frame, 0);
     std::thread(listen_for_proxy, port).detach();
     i->log()->info((std::string("plulocity: agent ready for ") + engine::game_name).c_str());

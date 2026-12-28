@@ -83,6 +83,7 @@ internal sealed partial class PluginContext(string name, string settings, string
 
     public IDisposable Subscribe<TEvent>(Func<TEvent, CancellationToken, ValueTask> handler) where TEvent : NetworkEvent => Keep(() => services.Events.Subscribe(name, handler));
     public IDisposable AddPermissionSource(Func<IPlayer, string, bool?> source) => Keep(() => services.Permissions.Add(name, source));
+    public IDisposable AddToolCommand(string command, Func<ReadOnlyMemory<byte>, CancellationToken, ValueTask<byte[]>> handler) => Keep(() => services.ToolCommands.Add(name, command, handler));
     public void RegisterCommand(string command, string description, Func<CommandCall, CancellationToken, ValueTask> handler, string? permission) =>
         Keep(() => services.Commands.Register(name, command, description, permission, handler));
 
@@ -117,4 +118,4 @@ internal sealed partial class PluginContext(string name, string settings, string
 }
 
 /// <summary>The parts of a network that plugins reach through their context.</summary>
-internal sealed record NetworkServices(NetworkConfig Config, ServerRegistry Servers, Switcher Switcher, Roster Roster, Listing Listing, EventBus Events, Permissions Permissions, Commands Commands);
+internal sealed record NetworkServices(NetworkConfig Config, ServerRegistry Servers, Switcher Switcher, Roster Roster, Listing Listing, EventBus Events, Permissions Permissions, Commands Commands, ToolCommands ToolCommands);

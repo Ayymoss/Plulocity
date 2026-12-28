@@ -17,6 +17,7 @@
 #include "log_hook.h"
 #include "patch.h"
 #include "plutonium.h"
+#include "settings.h"
 
 namespace engine {
 
@@ -30,6 +31,7 @@ constexpr std::uint32_t client_size = 0xE5110;
 // client_t offsets
 namespace cl {
 constexpr std::uint32_t state = 0x0, netchan = 0x20;
+constexpr std::uint32_t userinfo = 0;          // players do not send any
 constexpr std::uint32_t command_text = 0x828;  // start of the block that moves with the player
 constexpr std::uint32_t commands = 0x4830;     // of 16 bytes: pointer into the text, time, type
 constexpr std::uint32_t reliable_sequence = 0x5030, reliable_acknowledge = 0x5034, reliable_sent = 0x5038, message_acknowledge = 0x503C, gamestate_message = 0x5040;
@@ -45,7 +47,7 @@ constexpr std::uint32_t history = 0x684, history_state = 0x704, history_none = 0
 namespace where {
 constexpr std::uintptr_t clients = 0x14A178E98, time = 0x14A178E84, server_id = 0x14A0BC544, is_running = 0x14948EE68, slots = 0x14948EE70;
 constexpr std::uintptr_t entities = 0x14A0CFFF8, entity_size = 0x14A0D0000, players = 0x14A179660, message_events = 0x14A0BC620, game_clients = 0x1474F77B0, commands = 0x14944C740;
-constexpr std::uintptr_t dvar_find = 0x140575540, dvar_integer = 0x140575C20, dvar_enabled = 0x140575740, dvar_text = 0x140575E30;
+constexpr std::uintptr_t dvar_find = 0x140575540, dvar_integer = 0x140575C20, dvar_enabled = 0x140575740, dvar_mode = 0x1405002D0, dvar_in_mode = 0x140575D90;
 constexpr std::uintptr_t drop = 0x14052F430, map_state = 0x140530330, send_command = 0x140537F10, score = 0x1402A77F0, fresh_history = 0x14052E360, statistics_kind = 0x1405002D0, open_stats = 0x14054B560, player_changed = 0x140279960;
 constexpr std::uintptr_t new_script_id = 0x140165A50, free_script_id = 0x140537700, netchan_setup = 0x140519220;
 constexpr std::uintptr_t connect_call = 0x14052F2B2, execute_call = 0x140537C4C, frame_call = 0x140537EC5, typed_call = 0x14052F81B;
@@ -106,9 +108,11 @@ inline typed_words& typed_line() { return at<typed_words>(where::commands); }
 inline int argc() { return typed_line().count[typed_line().nesting]; }
 inline const char* argv(int n) { return n < argc() ? typed_line().words[typed_line().nesting][n] : ""; }
 inline const char* dvar_text(const char* name) {
+    constexpr std::uint32_t type = 0x1C;
+    constexpr std::int32_t one_for_each_mode = 0xF;
     auto* d = call<dvar*>(where::dvar_find, name);
-    const char* text = d ? call<const char*>(where::dvar_text, d) : nullptr;
-    return text ? text : "";
+    if (d && memory<std::int32_t>(reinterpret_cast<std::uintptr_t>(d) + type) == one_for_each_mode) d = call<dvar*>(where::dvar_in_mode, d, call<int>(where::dvar_mode));
+    return setting_text<std::int32_t>(d, type, 1, 0x28, 0x18);
 }
 
 // Script function arguments and results, for the server's scripts. A missing or unsuitable argument

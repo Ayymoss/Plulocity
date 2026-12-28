@@ -4,7 +4,7 @@
 //
 // Messages wait until a script asks for them, so none are missed while someone is loading.
 #pragma once
-#include "common.h"
+#include "visits.h"
 
 namespace {
 
@@ -18,11 +18,23 @@ bool valid_channel(const std::string& name) {
     return !name.empty() && name.size() <= 32 && name.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_") == std::string::npos;
 }
 
+// One line, but with the characters that are there to separate parts of a text from each other.
+std::string script_text(std::string text) {
+    for (auto& ch : text) if (static_cast<unsigned char>(ch) < 0x1C) ch = ' ';
+    return text.substr(0, max_line);
+}
+
 void script_send(int slot) {
     const char* channel = engine::script_argument(0);
     const char* text = engine::script_argument(1);
-    const bool sent = valid_channel(channel) && events.size() < max_events;
-    if (sent) events.push_back("@ " + (slot == whole_server ? "-" : std::to_string(engine::connection_id(engine::client(slot)))) + " " + channel + " " + one_line(text));
+    const bool sent = valid_channel(channel);
+    if (sent) {
+        look_who_is_on(true);  // nobody is spoken of before they are on
+        wire::writer w;
+        std::lock_guard guard(visits_lock);
+        w.number(1, slot == whole_server ? 0 : visits[slot].number).text(2, channel).text(3, script_text(text)).either_sign(4, slot == whole_server ? 0 : engine::connection_id(engine::client(slot)));
+        event_numbers.add("script", w.out);
+    }
     engine::script_return(sent ? 1 : 0);
 }
 
@@ -41,25 +53,28 @@ void __cdecl script_receive_function() { script_receive(whole_server); }
 void __cdecl script_send_method(pluto::entref who) { if (is_player(who)) script_send(who.number); }
 void __cdecl script_receive_method(pluto::entref who) { if (is_player(who)) script_receive(who.number); }
 
-// "<connection id, or - for the whole server>,<channel>", with the text as payload.
-reply script_deliver(const request& r) {
-    const auto& [command, to, payload, from] = r;
-    const auto comma = to.find(',');
-    if (comma == std::string::npos || !valid_channel(to.substr(comma + 1))) return fail("bad channel");
-    if (payload.size() > max_line) return fail("too long");
-    int slot = whole_server;
-    if (to.substr(0, comma) != "-") {
-        auto* c = find_client(to.substr(0, comma), engine::cs_connected);
-        if (!c) return fail("no such client");
-        slot = engine::slot_of(c);
-    }
-    const auto channel = to.substr(comma + 1);
+reply deliver_to_scripts(int slot, const std::string& channel, const std::string& text) {
+    if (!valid_channel(channel)) return fail("bad channel");
+    if (text.size() > max_line) return fail("too long");
     auto& waiting = for_scripts[slot];
     // Per channel, so that one nobody reads does not hold up the rest.
     const auto unread = std::count_if(waiting.begin(), waiting.end(), [&](const auto& m) { return m.channel == channel; });
     if (unread >= max_unread || waiting.size() >= max_waiting) return fail("no script is reading its messages");
-    waiting.push_back({channel, one_line(std::string(payload.begin(), payload.end()))});
+    waiting.push_back({channel, script_text(text)});
     return {true, "", {}};
+}
+
+// "<connection id, or - for the whole server>,<channel>", with the text as payload.
+reply script_deliver(const request& r) {
+    const auto comma = r.arg.find(',');
+    if (comma == std::string::npos) return fail("bad channel");
+    int slot = whole_server;
+    if (r.arg.substr(0, comma) != "-") {
+        auto* c = find_client(r.arg.substr(0, comma), engine::cs_connected);
+        if (!c) return fail("no such client");
+        slot = engine::slot_of(c);
+    }
+    return deliver_to_scripts(slot, r.arg.substr(comma + 1), std::string(r.payload.begin(), r.payload.end()));
 }
 
 void offer_scripts() {

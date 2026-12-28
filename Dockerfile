@@ -5,7 +5,8 @@
 #   docker build --target agents -t plulocity-agents .
 #   docker build --target agents --output out .
 FROM debian:12-slim AS agent-build
-RUN apt-get update && apt-get install -y --no-install-recommends g++-multilib libc6-dev-i386 g++-mingw-w64-i686-posix g++-mingw-w64-x86-64-posix && rm -rf /var/lib/apt/lists/*
+COPY tools/agent-builder /builder
+RUN sh /builder/install
 ARG AGENT_VERSION=dev
 COPY src/agents /work
 RUN set -e; mkdir /out; for game in t4mp t4sp t5mp t5sp t6mp t6zm iw5mp iw4x cod4x boiii; do \
@@ -26,7 +27,7 @@ FROM mcr.microsoft.com/dotnet/runtime:11.0
 LABEL org.opencontainers.image.title="Plulocity" org.opencontainers.image.licenses="AGPL-3.0-or-later AND MIT"
 COPY --from=build /src/artifacts/proxy /proxy
 COPY --from=agents / /proxy/agents
-COPY --chmod=755 deploy/entrypoint /usr/local/bin/entrypoint
+COPY --chmod=755 deploy/entrypoint deploy/control /usr/local/bin/
 RUN mkdir /config && chown 1000:1000 /config
 # As in the game servers' image, so that both can write to folders of the same owner.
 USER 1000:1000

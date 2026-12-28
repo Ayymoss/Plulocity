@@ -8,7 +8,7 @@ using Plulocity.Api.Events;
 namespace Plulocity.Core.Players;
 
 /// <summary>
-/// Keeps track of who is where by asking the servers, gives them players' real addresses,
+/// Keeps track of who is where by what the servers say, gives them players' real addresses,
 /// and announces arrivals and departures.
 /// </summary>
 internal sealed partial class Roster(Relay relay, ServerRegistry servers, Switcher switcher, Permissions permissions, EventBus events, ILogger<Roster> log) : BackgroundService
@@ -26,51 +26,37 @@ internal sealed partial class Roster(Relay relay, ServerRegistry servers, Switch
     {
         // At once, as admin tools look someone's address up when they join, and would take the proxy's for theirs.
         relay.StartedPlaying = session => _ = TellAddressAsync(session, session.Server, stoppingToken);
-        return Together.RunAsync(SweepAsync(stoppingToken), servers.ForEachAsync(PollAsync, stoppingToken));
+        return Together.RunAsync(SweepAsync(stoppingToken), servers.ForEachAsync(FollowAsync, stoppingToken));
     }
 
     /// <summary>The engine only sees the proxy, so tells it who this really is.</summary>
     private static Task TellAddressAsync(Session session, GameServer server, CancellationToken ct) => session.ConnectionId is { } connection
-        ? server.Agent.SendAsync("address", ct, $"{connection.ToString(CultureInfo.InvariantCulture)},{session.Client}") : Task.CompletedTask;
+        ? server.Link.SendAsync("address", ct, $"{connection.ToString(CultureInfo.InvariantCulture)},{session.Client}") : Task.CompletedTask;
 
-    private async Task PollAsync(GameServer server, CancellationToken ct)
+    private async Task FollowAsync(GameServer server, CancellationToken ct)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
         GameServer? twin = null;
-        do
+        await foreach (var (start, state) in server.Link.States.Reader.ReadAllAsync(ct))
         {
-            if (server.Health is { IsDown: true, IsStarting: false } || await server.Agent.SendAsync("roster", ct) is not AgentOk roster) continue;
-            // "slots start-stamp map mode match over free bots number proxy more...", the rest missing from older agents
-            if (roster.Text.Split(' ') is not [var slots, var stamp, var map, var mode, .. var match]) continue;
             var first = server.StartStamp is null;
-            var (started, ended) = server.Update(int.Parse(slots, CultureInfo.InvariantCulture), stamp, map, mode, match.ElementAtOrDefault(0) ?? "", match.ElementAtOrDefault(1) == "1",
-                match.ElementAtOrDefault(2) is { } free ? int.Parse(free, CultureInfo.InvariantCulture) : int.MaxValue);
-            server.Bots = match.ElementAtOrDefault(3) is { } bots ? int.Parse(bots, CultureInfo.InvariantCulture) : 0;
-            var number = match.ElementAtOrDefault(4) is { } own ? int.Parse(own, CultureInfo.InvariantCulture) : (int?)null;
-            server.Number = number;
-            server.ProxyAddress = match.ElementAtOrDefault(5);
-            server.More = string.Join(' ', match.Skip(6));
+            var (started, ended) = server.Update((int)state.Slots, start.ToString(CultureInfo.InvariantCulture), state.Map, state.Mode, state.Match.ToString(CultureInfo.InvariantCulture), state.MatchOver, (int)state.FreeSlots);
+            server.Bots = state.Players.Count(p => p.Bot);
+            server.Number = (int)state.Number;
+            server.ProxyAddress = state.ProxyAddress.Length > 0 ? state.ProxyAddress : null;
+            server.More = state.More;
             // The other may say its number later than this one.
-            if (server.SameNumberAs is var other && other != twin && (twin = other) is not null) LogSameNumber(server, twin, number);
-            if (first || started) LogStarted(server, map, mode);
+            if (server.SameNumberAs is var other && other != twin && (twin = other) is not null) LogSameNumber(server, twin, server.Number);
+            if (first || started) LogStarted(server, state.Map, state.Mode);
             if (ended) LogEnded(server);
             if (started) await events.PublishAsync(new MatchStarted(server), ct);
             if (ended) await events.PublishAsync(new MatchEnded(server), ct);
 
-            Occupant[] occupants = [.. Encoding.Latin1.GetString(roster.Payload).Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(Parse).OfType<Occupant>()];
+            Occupant[] occupants = [.. state.Players.Where(p => !p.Bot).Select(p => new Occupant(p.Id.Length > 0 ? p.Id : Occupant.NotKnownYet, p.Name, p.Client, (int)p.Ping, p.Score, p.Emulated, p.Arriving,
+                IPEndPoint.TryParse(p.Address, out var real) ? real : null))];
             server.Occupants = occupants;
             foreach (var occupant in occupants) await SeenAsync(server, occupant, ct);
         }
-        while (await timer.WaitForNextTickAsync(ct));
     }
-
-    // "id ping connection-id emulated score arriving address name"
-    private static Occupant? Parse(string line) =>
-        line.Split(' ', 8) is [var id, var ping, var connection, var emulated, var score, var arriving, var address, var name]
-        && long.TryParse(connection, CultureInfo.InvariantCulture, out var number)
-        && int.TryParse(ping, CultureInfo.InvariantCulture, out var delay) && int.TryParse(score, CultureInfo.InvariantCulture, out var points)
-            ? new Occupant(id, name, number, delay, points, emulated == "1", arriving == "1", IPEndPoint.TryParse(address, out var real) ? real : null)
-            : null;
 
     private async Task SeenAsync(GameServer server, Occupant occupant, CancellationToken ct)
     {

@@ -11,6 +11,5 @@ public sealed class T4Multiplayer : T4Game
     // Plutonium turned a listing away at 96 but took 64.
     public override int ListedSlots => 64;
 
-    public override IAdminProtocol Admin { get; } = new T4Admin("Plutonium T4 Multiplayer (Plulocity)", "PT4MP");
     private protected override bool ShowsAnyMode => true;
 }

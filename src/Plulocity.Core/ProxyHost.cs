@@ -6,15 +6,17 @@ using Microsoft.Extensions.Logging.Console;
 namespace Plulocity.Core;
 
 /// <summary>Puts the proxy together and runs it.</summary>
-public static class ProxyHost
+public static partial class ProxyHost
 {
+    /// <summary>What the game servers' settings have to say for their agents to know this proxy. Makes its key if there is none.</summary>
+    public static string AgentLine(string configFile) => new ProxyKeys(ProxyConfig.Load(configFile).KeyDirectory).AgentLine;
+
     /// <param name="configFile">The host's configuration. Networks are in the folder next to it.</param>
     /// <param name="games">The games it could carry. Each network says which one it does.</param>
     public static async Task RunAsync(string configFile, params IReadOnlyCollection<IGame> games)
     {
         var config = ProxyConfig.Load(configFile);
-        var secret = Environment.GetEnvironmentVariable("PLULOCITY_SECRET") is { Length: > 0 } value
-            ? value : throw new InvalidOperationException("PLULOCITY_SECRET is not set");
+        var keys = new ProxyKeys(config.KeyDirectory);
 
         var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings { Args = [] });
         builder.Services.AddSingleton(TimeProvider.System);
@@ -25,13 +27,19 @@ public static class ProxyHost
         builder.Services
             .AddSingleton(config)
             .AddSingleton(games)
+            .AddSingleton(keys)
             .AddSingleton<PluginLibrary>()
-            .AddSingleton(s => ActivatorUtilities.CreateInstance<Shared>(s, secret))
+            .AddSingleton<Shared>()
             .AddSingleton<NetworkSupervisor>()
             .AddHostedService(s => s.GetRequiredService<NetworkSupervisor>())
             .AddHostedService<AdminListener>();
 
+        var host = builder.Build();
+        if (keys.IsNew) LogNewKey(host.Services.GetRequiredService<ILoggerFactory>().CreateLogger(nameof(Plulocity)), config.KeyDirectory);
         // Only what the networks share can stop the proxy.
-        await builder.Build().RunAsync();
+        await host.RunAsync();
     }
+
+    [LoggerMessage(LogLevel.Warning, "made a new key for this proxy, in {Folder}. Game servers and admin tools know it by that, so back it up. The command \"agents\" shows the line for the servers. If they had one before, it no longer fits")]
+    private static partial void LogNewKey(ILogger logger, string folder);
 }

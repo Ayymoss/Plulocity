@@ -14,6 +14,9 @@ internal sealed record ProxyConfig
     /// <summary>Control port. Unauthenticated, so it must be loopback.</summary>
     public required IPEndPoint Admin { get; init; }
 
+    /// <summary>What others know this proxy by. Belongs in the backup.</summary>
+    public string KeyDirectory => Path.Combine(Directory, "keys");
+
     /// <summary>What plugins in source were compiled to.</summary>
     public string CompiledDirectory => Path.Combine(Directory, "state", "compiled");
 
@@ -28,7 +31,10 @@ internal sealed record ProxyConfig
     }
 }
 
-internal sealed record ServerConfig(IPEndPoint Game, IPEndPoint Agent);
+/// <param name="Game">Where players' packets go.</param>
+/// <param name="Agent">Where its agent listens.</param>
+/// <param name="CopySeconds">How often its players are copied, in case it dies. More for one that is far away.</param>
+internal sealed record ServerConfig(IPEndPoint Game, IPEndPoint Agent, int CopySeconds = 3);
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, Converters = [typeof(EndPointConverter)],
     RespectNullableAnnotations = true, RespectRequiredConstructorParameters = true, ReadCommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true,

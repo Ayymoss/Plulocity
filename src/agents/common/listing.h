@@ -174,7 +174,7 @@ namespace {
 // The network's slots, then lines: map text, mode text (either may be empty, to leave the
 // server's own), then "<id> <ping> <name>" per player.
 reply set_listing(const request& r) {
-    const auto& [command, slots, payload, from] = r;
+    const auto& slots = r.arg; const auto& payload = r.payload;
     if (!listing::original) return fail("listing is not enabled on this server");
     std::vector<std::string> lines;
     const std::string text(payload.begin(), payload.end());
