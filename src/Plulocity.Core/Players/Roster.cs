@@ -71,7 +71,15 @@ internal sealed partial class Roster(Relay relay, ServerRegistry servers, Switch
         if (arrived && occupant.Id == Occupant.NotKnownYet) return; // plugins must not take them for someone else
         var player = session.Player ??= new Player(occupant.Id, occupant.Name, session, switcher, permissions) { IsEmulated = occupant.IsEmulated };
         (player.Ping, player.Score) = (occupant.Ping, occupant.Score);
-        if (!arrived) return;
+        if (!arrived)
+        {
+            if (player.Name == occupant.Name) return;
+            var before = player.Name;
+            player.Name = occupant.Name;
+            LogRenamed(player, before);
+            await events.PublishAsync(new PlayerRenamed(player, before), ct);
+            return;
+        }
         if (session.Restored) LogRestored(player, server); else LogJoined(player, server);
         await events.PublishAsync(session.Restored ? new PlayerRestored(player) : new PlayerJoined(player), ct);
     }
@@ -112,6 +120,8 @@ internal sealed partial class Roster(Relay relay, ServerRegistry servers, Switch
     private partial void LogJoined(Player player, GameServer server);
     [LoggerMessage(LogLevel.Information, "{Player} was already on {Server}")]
     private partial void LogRestored(Player player, GameServer server);
+    [LoggerMessage(LogLevel.Information, "{Player} was called {Before} until now")]
+    private partial void LogRenamed(Player player, string before);
     [LoggerMessage(LogLevel.Information, "{Player} left")]
     private partial void LogLeft(Player player);
     [LoggerMessage(LogLevel.Information, "{Server} finished a match")]

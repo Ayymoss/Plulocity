@@ -125,6 +125,10 @@ message PlayerAddress {          // "player.address"
   string address = 2;
 }
 
+message PlayerRenamed {          // "player.renamed", before their first line in the log with that name
+  uint64 connection = 1;
+  string name = 2;
+}
 enum Reason { QUIT = 0; TIMED_OUT = 1; KICKED = 2; LEFT_FOR_ANOTHER = 3; NEVER_ARRIVED = 4; }
 
 message PlayerLeft {             // "player.left", always after their last line in the log

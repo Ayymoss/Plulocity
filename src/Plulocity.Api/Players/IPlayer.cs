@@ -9,7 +9,7 @@ public interface IPlayer
     /// <summary>Who they are to the game's own login service, such as their Plutonium user id. Stays the same between visits.</summary>
     string Id { get; }
 
-    /// <summary>Their name.</summary>
+    /// <summary>Their name. Some games let them change it while they play: see <see cref="Events.PlayerRenamed"/>.</summary>
     string Name { get; }
 
     /// <summary>Their real address. Treat it as personal data.</summary>

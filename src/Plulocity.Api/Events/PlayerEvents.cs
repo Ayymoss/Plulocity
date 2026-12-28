@@ -47,6 +47,13 @@ public sealed record ChoosingRescue(IPlayer Player, IGameServer From) : NetworkE
     public IGameServer? To { get; set; }
 }
 
+/// <summary>
+/// A player goes by another name than before. The oldest games let them change it while they play.
+/// </summary>
+/// <param name="Player">Who, with the new name.</param>
+/// <param name="Before">What they were called.</param>
+public sealed record PlayerRenamed(IPlayer Player, string Before) : NetworkEvent;
+
 /// <summary>A player has left the network.</summary>
 public sealed record PlayerLeft(IPlayer Player) : NetworkEvent;
 

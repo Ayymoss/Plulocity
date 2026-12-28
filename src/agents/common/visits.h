@@ -17,6 +17,7 @@ struct visit {
     bool bot;
     int login, last_packet;
     std::uint32_t heard;       // when last_packet changed
+    std::string name;
 };
 visit visits[64];
 std::recursive_mutex visits_lock;     // one of the games logs from more than one thread
@@ -58,9 +59,21 @@ void tell_address(int slot) {
     event_numbers.add("player.address", w.out);
 }
 
+// Some games let people change theirs while they play, and no log tells.
+bool tell_name(int slot, const std::uint8_t* c) {
+    auto& v = visits[slot];
+    const auto* const name = reinterpret_cast<const char*>(c + engine::cl::name);
+    if (v.name == name) return false;
+    v.name = name;
+    wire::writer w;
+    w.number(1, v.number).text(2, wire::utf8(one_line(name)));
+    event_numbers.add("player.renamed", w.out);
+    return true;
+}
+
 void begin_visit(int slot, std::uint8_t* c, const std::string& id, bool bot) {
     auto& v = visits[slot];
-    v = {new_visit(), engine::connection_id(c), id, real_address[slot], bot, engine::field<int>(c, engine::cl::last_connect_time), engine::field<int>(c, engine::cl::last_packet_time), milliseconds()};
+    v = {new_visit(), engine::connection_id(c), id, real_address[slot], bot, engine::field<int>(c, engine::cl::last_connect_time), engine::field<int>(c, engine::cl::last_packet_time), milliseconds(), reinterpret_cast<const char*>(c + engine::cl::name)};
     known_reasons.erase(slot);
     const auto how = !being_imported ? arrival_kind::ordinary : being_imported->arg == "-" ? arrival_kind::moved : arrival_kind::rescued;
     wire::writer w;
@@ -84,6 +97,7 @@ bool look_who_is_on(bool logging) {
         if (same) {
             if (const int packet = engine::field<int>(c, engine::cl::last_packet_time); packet != v.last_packet) { v.last_packet = packet; v.heard = milliseconds(); }
             tell_address(i);
+            changed |= tell_name(i, c);
             continue;
         }
         if (v.number && (here || !logging)) { end_visit(i); changed = true; }

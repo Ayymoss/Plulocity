@@ -51,6 +51,7 @@ public sealed partial class ApiProbePlugin : Plugin
                 PlayerMoved p => $"{p.Player.Name} {p.From.Name}->{p.To.Name}",
                 ScriptMessage m => $"{m.Server.Name} {m.Player?.Name ?? "-"} {m.Channel} {m.Text}",
                 PlayerChat c => $"{c.Player.Name} team={c.ToTeam} {c.Text}",
+                PlayerRenamed r => $"{r.Before} is now {r.Player.Name}",
                 _ => "",
             });
             if (e is ScriptMessage { Player: var about, Channel: var channel, Text: var said } && _waiting.TryRemove((about?.Id, channel), out var waiting)) waiting.TrySetResult(said);

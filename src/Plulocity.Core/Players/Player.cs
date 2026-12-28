@@ -11,10 +11,11 @@ internal sealed class Player(string id, string name, Session session, Switcher s
 {
     private volatile Session _session = session;
     private volatile bool _connected = true;
+    private volatile string _name = name;
 
     public Session Session { get => _session; set => _session = value; }
     public string Id => id;
-    public string Name => name;
+    public string Name { get => _name; set => _name = value; }
     public IPAddress Address => _session.Client.Address;
     public int Ping { get; set; }
     public int Score { get; set; }
@@ -47,5 +48,5 @@ internal sealed class Player(string id, string name, Session session, Switcher s
     public async Task<bool> DisconnectAsync(string reason, CancellationToken cancellationToken = default) =>
         IsConnected && await _session.Server.Link.SendAsync("kick", cancellationToken, Connection, Encoding.Latin1.GetBytes(reason)) is AgentOk;
 
-    public override string ToString() => $"{name} ({id})";
+    public override string ToString() => $"{Name} ({id})";
 }
