@@ -28,4 +28,16 @@ public interface IAnnouncement
         answer = default;
         return false;
     }
+
+    /// <summary>
+    /// For lists that have a server ask someone else about them, and enter the address which that question came from. So it
+    /// has to be the proxy's, not the server's. True if a packet is from such a list.
+    /// </summary>
+    /// <param name="question">What to ask. Must not be much longer than the packet, whose sender may be forged.</param>
+    bool TryProve(ReadOnlySpan<byte> packet, IPEndPoint from, out ReadOnlyMemory<byte> question, out IPEndPoint? whom)
+    {
+        question = default;
+        whom = null;
+        return false;
+    }
 }

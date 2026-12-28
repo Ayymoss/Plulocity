@@ -157,6 +157,11 @@ internal sealed partial class Relay(
             if (config.Announce && !toOther.IsEmpty && _othersLimit.Allows(from)) Send(door, toOther.Span, from);
             return;
         }
+        if (config.Announce && game.Announcement?.TryProve(packet.Span, from.ToEndPoint(), out var question, out var whom) == true)
+        {
+            if (whom is not null && _othersLimit.Allows(from)) Announce(question.Span, whom);
+            return;
+        }
         _sessions.TryGetValue(from, out var session);
         IEnvelope? envelope = null;
         if (online.IsUsed)

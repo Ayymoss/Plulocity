@@ -12,5 +12,8 @@ internal static class SocketAddresses
 
         /// <summary>The IPv4 address and port, for comparing.</summary>
         public ulong HostAndPort => (ulong)address.Host << 16 | BinaryPrimitives.ReadUInt16BigEndian(address.Buffer.Span[2..]);
+
+        /// <summary>The same in the other form.</summary>
+        public IPEndPoint ToEndPoint() => (IPEndPoint)new IPEndPoint(IPAddress.Any, 0).Create(address);
     }
 }

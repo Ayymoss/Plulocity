@@ -73,7 +73,7 @@ public sealed class CoD1Multiplayer : EarlyGame
 {
     public override string Id => "cod1";
     public override string Name => "Call of Duty";
-    public override IAnnouncement? Announcement { get; } = new ActivisionMasters("COD-1", ("codmaster.activision.com", 20510));
+    public override IAnnouncement? Announcement { get; } = new ActivisionMasters("COD-1", ("codauthorize.activision.com", 20500), "", ("codmaster.activision.com", 20510));
 }
 
 /// <summary>United Offensive 1.51, on the game's own server for Linux. Its agent is in <c>src/agents/coduo</c>.</summary>
@@ -81,7 +81,7 @@ public sealed class UnitedOffensive : EarlyGame
 {
     public override string Id => "coduo";
     public override string Name => "Call of Duty: United Offensive";
-    public override IAnnouncement? Announcement { get; } = new ActivisionMasters("COD-1", ("coduomaster.activision.com", 20610));
+    public override IAnnouncement? Announcement { get; } = new ActivisionMasters("COD-1", ("coduoauthorize.activision.com", 20600), "", ("coduomaster.activision.com", 20610));
 }
 
 /// <summary>Call of Duty 2 1.3, on the game's own server for Linux. Its agent is in <c>src/agents/cod2</c>.</summary>
@@ -90,7 +90,7 @@ public sealed class CoD2Multiplayer : EarlyGame
     public override string Id => "cod2";
     public override string Name => "Call of Duty 2";
     protected override bool SendsProof => true;
-    public override IAnnouncement? Announcement { get; } = new ActivisionMasters("COD-2", ("cod2master.activision.com", 20710));
+    public override IAnnouncement? Announcement { get; } = new ActivisionMasters("COD-2", ("cod2master.activision.com", 20700), "\"\"", ("cod2master.activision.com", 20710));
 }
 
 /// <summary>
@@ -102,5 +102,5 @@ public sealed class CoD2xMultiplayer : EarlyGame
     public override string Id => "cod2x";
     public override string Name => "CoD2x";
     protected override bool SendsProof => true;
-    public override IAnnouncement? Announcement { get; } = new ActivisionMasters("COD-2", ("cod2master.activision.com", 20710), ("master.cod2x.me", 20710));
+    public override IAnnouncement? Announcement { get; } = new ActivisionMasters("COD-2", ("cod2master.activision.com", 20700), "\"\"", ("cod2master.activision.com", 20710), ("master.cod2x.me", 20710));
 }
