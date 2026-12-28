@@ -31,6 +31,12 @@ public interface IGame
     bool ClientsGreet => false;
 
     /// <summary>
+    /// Whether a client that is moved to a map it does not have can get it: it leaves, asks what map is on, downloads that
+    /// from elsewhere than the server, and joins again. The proxy then answers with the map of the server they were moved to.
+    /// </summary>
+    bool ClientsFetchMaps => false;
+
+    /// <summary>
     /// True for a question from clients that the proxy answers itself, or ignores if the answer is empty, because a
     /// server's own answer would not do for a network. Must not be much longer than the question, whose sender may be forged.
     /// </summary>

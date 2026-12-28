@@ -32,6 +32,7 @@ internal sealed partial class Relay(
     private readonly long _started = Stopwatch.GetTimestamp();
     private long _warned = long.MinValue / 2, _faulted = long.MinValue / 2, _looked = long.MinValue / 2;
     private readonly AddressLimit _othersLimit = new(perSecond: 5), _ownAnswerLimit = new(perSecond: 5);
+    private readonly TurnedBack _turnedBack = new();
     private int _nextId;
     private Strangers _strangers = null!; // set at the start, as it needs this
 
@@ -142,6 +143,16 @@ internal sealed partial class Relay(
 
     private async ValueTask HandleAsync(Memory<byte> packet, SocketAddress from, Socket door, Opened? known, CancellationToken ct)
     {
+        _sessions.TryGetValue(from, out var session);
+        if (game.ClientsFetchMaps && game.Status.TryReadPublic(packet.Span, out _, out _) && _turnedBack.ForQuestion(from, session, servers.Default) is { } theirs)
+        {
+            if (!_ownAnswerLimit.Allows(from) || !MayPass(session, from)) return;
+            session ??= await OpenAsync(from, door, isNew: true, ct);
+            if (!session.IsPlayer && session.Server != theirs) session.Route(theirs);
+            session.FromClient(ClientPacketKind.Query, packet.Span);
+            SendToServer(session, packet);
+            return;
+        }
         if (answers.TryAnswer(packet.Span, from, out var answer))
         {
             if (answer.Length > 0) Send(door, answer, from);
@@ -162,7 +173,6 @@ internal sealed partial class Relay(
             if (whom is not null && _othersLimit.Allows(from)) Announce(question.Span, whom);
             return;
         }
-        _sessions.TryGetValue(from, out var session);
         IEnvelope? envelope = null;
         if (online.IsUsed)
         {
@@ -389,6 +399,7 @@ internal sealed partial class Relay(
         }
 
         session.Identified = true;
+        _turnedBack.Forget(session.ClientAddress);
         LogPlayer(session.Id, session.Client, session.Server);
         StartedPlaying?.Invoke(session);
         if (earlier is not null) Close(earlier);
@@ -399,8 +410,10 @@ internal sealed partial class Relay(
     {
         var client = new SocketAddress(from.Family, from.Size);
         from.Buffer.Span[..from.Size].CopyTo(client.Buffer.Span);
-        var choice = new ChoosingServer(((IPEndPoint)new IPEndPoint(IPAddress.Any, 0).Create(client)).Address) { Server = servers.Entry };
-        if (isNew) await events.PublishAsync(choice, ct);
+        var back = isNew ? _turnedBack.ForLogin(client) : null;
+        var choice = new ChoosingServer(((IPEndPoint)new IPEndPoint(IPAddress.Any, 0).Create(client)).Address) { Server = back ?? servers.Entry };
+        // Someone on their way back has been told which map to load, so there is nothing to choose.
+        if (isNew && back is null) await events.PublishAsync(choice, ct);
         var server = choice.Server is GameServer { TakesPlayers: true, FreeSlots: > 0 } chosen ? chosen : servers.Entry;
         var session = new Session(++_nextId, client, door, CreateSocket(new IPEndPoint(IPAddress.Any, 0)), server, game.FollowProgress(), envelope, Known.Update);
         _strangers.Admit(session);
@@ -456,6 +469,7 @@ internal sealed partial class Relay(
                 Close(session);
             }
             _strangers.ForgetKnown();
+            _turnedBack.ForgetOld();
         }
     }
 

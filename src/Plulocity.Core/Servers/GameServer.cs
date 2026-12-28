@@ -98,6 +98,9 @@ internal sealed class GameServer(string name, ServerConfig config, IPEndPoint? d
     public string Mode { get; private set; } = "";
     public bool IsMatchOver { get; private set; }
     public int? Round { get; set; }
+
+    /// <summary>The folder of its mod. Empty if it has none.</summary>
+    public string Mod { get; set; } = "";
     public int Bots { get; set; }
     private string _match = "";
     public IReadOnlyCollection<IPlayer> Players => registry.PlayersOn(this);
