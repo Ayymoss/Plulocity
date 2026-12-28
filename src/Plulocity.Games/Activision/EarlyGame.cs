@@ -16,7 +16,7 @@ public abstract class EarlyGame : IGame
     // The most that one of these servers can have.
     public int ListedSlots => 64;
     public abstract IAnnouncement? Announcement { get; }
-    public IStatusProtocol Status { get; } = new Quake3Status();
+    public IStatusProtocol Status { get; } = new EarlyStatus();
 
     /// <summary>Whether players send something made from their key along, which the server has to get.</summary>
     protected virtual bool SendsProof => false;

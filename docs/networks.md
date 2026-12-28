@@ -124,6 +124,7 @@ A plugin can set what the entry shows as map and mode, with `Network.Listing.Map
 | Games | Map | Mode |
 |---|---|---|
 | World at War, Black Ops, Black Ops II, Modern Warfare 3, CoD4x | Any text | Any text |
+| Call of Duty 2, CoD2x | Any text | Any text, of which the browser shows about 10 characters |
 | World at War zombies | Any text | Always the real one |
 | Black Ops zombies | Any text | Its browser shows none, for any server |
 | IW4x, Black Ops III | Always the real one | Any text |
