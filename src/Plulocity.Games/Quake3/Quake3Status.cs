@@ -24,6 +24,8 @@ internal sealed class Quake3Status() : OutOfBandStatus("getinfo", "getstatus")
 
         var slots = status.Slots.ToString(CultureInfo.InvariantCulture);
         fields = InfoString.Set(InfoString.Replace(InfoString.Replace(fields, "hostname", status.Name), "sv_hostname", status.Name), "sv_maxclients", slots);
+        // Only the flag. Some games go by the mod's name and folder, which are in here too, when they join.
+        fields = InfoString.Replace(fields, "mod", status.Modded switch { true => "1", false => "0", null => null });
         return OutOfBand.Create(info
             ? $"{header}\n{InfoString.Set(fields, "clients", status.Players.Count.ToString(CultureInfo.InvariantCulture))}"
             : string.Join('\n', [header, InfoString.Set(fields, "ui_maxclients", slots), .. status.Players, ""]));

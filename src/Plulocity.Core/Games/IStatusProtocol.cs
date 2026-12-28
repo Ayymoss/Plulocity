@@ -9,7 +9,8 @@ namespace Plulocity.Core.Games;
 /// <param name="Map">A plugin's text for the map in the server list, or null. Only for answers that no game goes by when someone joins.</param>
 /// <param name="Mode">The same for the game mode.</param>
 /// <param name="Description">A few words on the network, for browsers that show them. Null to leave them as they are.</param>
-public sealed record ServerStatus(int Slots, IReadOnlyList<string> Players, string? Name = null, string? Map = null, string? Mode = null, string? Description = null);
+/// <param name="Modded">Whether to call it modded, in games that say so. Null to leave it as it is.</param>
+public sealed record ServerStatus(int Slots, IReadOnlyList<string> Players, string? Name = null, string? Map = null, string? Mode = null, string? Description = null, bool? Modded = null);
 
 /// <summary>A game's server queries, as in server browsers.</summary>
 public interface IStatusProtocol

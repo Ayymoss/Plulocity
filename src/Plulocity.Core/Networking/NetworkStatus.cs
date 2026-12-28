@@ -28,7 +28,7 @@ internal sealed partial class NetworkStatus(IGame game, NetworkConfig config, Se
         {
             ServerStatus[] all = [.. (await Task.WhenAll(servers.All.Where(s => s.SameNumberAs is null).Select(s => PollAsync(s, stoppingToken)))).OfType<ServerStatus>()];
             var total = all.Length > 0 ? new ServerStatus(all.Sum(s => s.Slots), [.. all.SelectMany(s => s.Players)]) : FromAgents();
-            _total = total is null ? null : total with { Slots = Math.Min(total.Slots, game.ListedSlots), Players = [.. total.Players.Take(CountToList(total.Players.Count, total.Slots, game.ListedSlots))], Name = config.Name, Map = Map, Mode = Mode, Description = Description };
+            _total = total is null ? null : total with { Slots = Math.Min(total.Slots, game.ListedSlots), Players = [.. total.Players.Take(CountToList(total.Players.Count, total.Slots, game.ListedSlots))], Name = config.Name, Map = Map, Mode = Mode, Description = Description, Modded = config.Modded };
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));
     }

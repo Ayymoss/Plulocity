@@ -100,6 +100,8 @@ If an idea seems to need another setting, the plugin API is probably missing som
 - **The map and mode** are the default server's. A plugin can show something else, such as "Lobby": see [below](#a-map-and-mode-of-your-own).
 - **The description**, which only the browser of Black Ops III shows, is `description` next to `name`: up to 128 characters. Without it, it is the default server's `live_steam_server_description`. A plugin can change it with `Network.Listing.Description`.
 
+- **Modded or not** is what the default server says. Many games call a server modded for scripts alone, which players need nothing of. `"modded": false` in `network.json` has the entry not say so, in every game whose browser asks. Leave it out if players do need something, or they only find out when they join. Black Ops and Black Ops II have no such thing.
+
 Two networks of one game are two listings, so on Plutonium that takes two keys. How Plutonium counts servers behind an entry towards its hosting limits is still an open question to them.
 
 ### A map and mode of your own

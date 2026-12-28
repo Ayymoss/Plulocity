@@ -37,6 +37,12 @@ internal sealed partial record NetworkConfig
     /// <summary>Put the network on the game's server list. If that takes a key, it is in the environment: see <see cref="KeyVariable"/>.</summary>
     public bool Announce { get; init; }
 
+    /// <summary>
+    /// Whether the game's browser calls it modded. Leave out for what the default server says, which some games do for any mod,
+    /// even one of scripts alone that players need nothing of. Black Ops and Black Ops II do not say it at all.
+    /// </summary>
+    public bool? Modded { get; init; }
+
     /// <summary>The server new players start on. Not needed if there is only one.</summary>
     public string? Default { get; init; }
 
