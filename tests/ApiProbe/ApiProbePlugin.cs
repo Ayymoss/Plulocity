@@ -51,6 +51,7 @@ public sealed partial class ApiProbePlugin : Plugin
                 PlayerMoved p => $"{p.Player.Name} {p.From.Name}->{p.To.Name}",
                 ScriptMessage m => $"{m.Server.Name} {m.Player?.Name ?? "-"} {m.Channel} {m.Text}",
                 PlayerChat c => $"{c.Player.Name} team={c.ToTeam} {c.Text}",
+                RoundStarted r => $"{r.Server.Name} {r.Round}",
                 PlayerRenamed r => $"{r.Before} is now {r.Player.Name}",
                 _ => "",
             });

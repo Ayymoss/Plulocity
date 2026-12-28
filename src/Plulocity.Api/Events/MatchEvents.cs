@@ -10,3 +10,8 @@ public sealed record MatchEnded(IGameServer Server) : NetworkEvent;
 
 /// <summary>A server started a new map, or the same one again. Rounds within a match do not count.</summary>
 public sealed record MatchStarted(IGameServer Server) : NetworkEvent;
+
+/// <summary>
+/// Another round of a zombies game began, or a new game went back to the first one. <see cref="IGameServer.Round"/> has it as well.
+/// </summary>
+public sealed record RoundStarted(IGameServer Server, int Round) : NetworkEvent;

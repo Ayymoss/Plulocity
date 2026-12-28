@@ -1,5 +1,6 @@
 // Plulocity agent for World at War zombies servers.
 #include "console.h"
+#include "round_script.h"
 #include "scripts.h"
 #include "startup.h"
 
@@ -38,6 +39,8 @@ struct agent final : agent_base {
         offer_log();
         if (!engine::hook_typed(is_repeated)) i->log()->warn("plulocity: what someone typed just before a crash may run again");
         offer_scripts();
+        round_now = told_round;
+        if (!install_round_script(L"t4\\raw\\scripts\\sp")) i->log()->warn("plulocity: could not write a script into t4/raw/scripts/sp, so plugins do not know the round");
     }
 } instance;
 

@@ -54,6 +54,7 @@ constexpr std::uintptr_t connect_call = 0x14052F2B2, execute_call = 0x140537C4C,
 constexpr std::uintptr_t find_sender = 0x1405373B0, stats_call = 0x14052D36D, loadout_call = 0x14052D0AE;
 constexpr std::uintptr_t find_function = 0x1402E9850, find_method = 0x1402E99E0;  // BOIII starts these with a jump to its own
 constexpr std::uintptr_t script_string = 0x140171490, script_add_string = 0x14016F320, script_add_integer = 0x14016F160;
+constexpr std::uintptr_t rounds_played = 0x1475097BC;  // what setroundsplayed sets, which zombies calls at the start of each round
 constexpr std::uintptr_t server_name = 0x14114D0E0, name_server = 0x14047F350;
 constexpr std::uintptr_t incoming = 0x1498E1BE0, outgoing = 0x1498E1C70, message_lock = 0x14A638748, send_message = 0x140518990;
 constexpr std::uintptr_t text_new_map = 0x140E86C18, text_qport = 0x140E86340;

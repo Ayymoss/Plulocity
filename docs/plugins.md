@@ -76,6 +76,7 @@ And:
 | `player.MoveToAsync(server)` | Move someone. If it fails they stay put, and you get the reason |
 | `Network.MoveGroupAsync(players, server)` | Move several people together, or nobody |
 | `server.Bots` | How many bots it has. They take slots but are not players |
+| `server.Round` | The round of a zombies game, and `RoundStarted` when the next one begins |
 | `server.FreeSlots`, `server.Reserve(slots, time)` | See how much room there is, and keep some for a while |
 | `player.SendMessageAsync(text)`, `player.DisconnectAsync(reason)` | Talk to or remove someone |
 | `Network.AddServerAsync(name, game, agent, permanent)`, `Network.RemoveServerAsync(server, permanent)` | Add and remove servers while the network runs, for good or not: [see below](#adding-and-removing-servers). Removing moves the players first |
@@ -85,7 +86,7 @@ And:
 | `player.HasPermission(name)`, `Network.AddPermissionSource(...)` | Ask what a player may do, or help decide it |
 | `Network.AddToolCommand(name, handler)` | Add a command for admin tools, which they send as `x.name`: [see below](#talking-to-admin-tools) |
 | `Network.Listing.Map`, `.Mode`, `.Round`, `.Description` | Set the text of the server list entry. [Not every game shows it](networks.md#a-map-and-mode-of-your-own). Counts are always real |
-| `Network.Subscribe<T>(handler)` | React to `ChoosingServer`, `ChoosingRescue`, `PlayerJoined`, `PlayerChat`, `PlayerRenamed`, `PlayerMoving`, `PlayerMoved`, `PlayerLeft`, `PlayerRestored`, `MatchEnded`, `MatchStarted`, `ScriptMessage`, `ServerAdded`, `ServerRemoved`, `ServerDown`, `ServerUp` |
+| `Network.Subscribe<T>(handler)` | React to `ChoosingServer`, `ChoosingRescue`, `PlayerJoined`, `PlayerChat`, `PlayerRenamed`, `PlayerMoving`, `PlayerMoved`, `PlayerLeft`, `PlayerRestored`, `MatchEnded`, `MatchStarted`, `RoundStarted`, `ScriptMessage`, `ServerAdded`, `ServerRemoved`, `ServerDown`, `ServerUp` |
 
 `ChoosingServer` decides where someone new goes. `PlayerMoving` can refuse a move. `ChoosingRescue` decides where players go when their server dies. `PlayerChat` tells you what was said, after the game has shown it, so it cannot hide a message.
 

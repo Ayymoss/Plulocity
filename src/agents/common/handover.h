@@ -70,6 +70,9 @@ const char* (*not_now)(std::uint8_t* c) = [](std::uint8_t*) -> const char* { ret
 std::string (*more_about_level)() = [] { return std::string(); };
 std::string level() { return std::string(engine::map_name()) + " " + engine::gametype() + more_about_level(); }
 
+// The round of a zombies game, from 1. 0 where there are none.
+int (*round_now)() = [] { return 0; };
+
 // Without a proxy to announce it, sending the map anyway is the better bet.
 constexpr std::uint32_t announce_within_ms = 1500;
 

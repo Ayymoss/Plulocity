@@ -54,6 +54,12 @@ public interface IGameServer
     /// <summary>The game type's internal name, such as <c>dm</c>.</summary>
     string Mode { get; }
 
+    /// <summary>
+    /// The round of a zombies game, from 1. Null in other modes, and until it is known. It stays what it was once the game is
+    /// over, and is 1 with nobody on.
+    /// </summary>
+    int? Round { get; }
+
     /// <summary>Who is on it.</summary>
     IReadOnlyCollection<IPlayer> Players { get; }
 

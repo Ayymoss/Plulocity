@@ -40,6 +40,7 @@ constexpr std::uint32_t
     say = 0x493DF0,
     say_call = 0x449148,
     say_team_call = 0x44918F,
+    rounds_played = 0x233B710,  // what setroundsplayed sets, which the scripts call at the start of each round
     text_new_map = 0xC26D08,
     text_qport = 0xBE9E2C;
 // G_LogPrintf, how it starts (sub esp), and what it reads the time from.

@@ -134,6 +134,7 @@ void first_frame(int now) {
         started = true;
         if (start(&server)) {
             offer_console();
+            round_now = [] { return engine::gametype()[0] == 'z' ? engine::at<int>(engine::where::rounds_played) : 0; };  // multiplayer has other rounds
             if (!console::hook()) server.logging.warn("plulocity: what console commands answer cannot be read");
             runs_commands_elsewhere = console::use_main_thread();
             if (!runs_commands_elsewhere) { can = "say tell kick dvar.get script.send player.settings"; server.logging.warn("plulocity: console commands cannot be run"); }

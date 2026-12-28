@@ -97,6 +97,7 @@ internal sealed class GameServer(string name, ServerConfig config, IPEndPoint? d
     public string Map { get; private set; } = "";
     public string Mode { get; private set; } = "";
     public bool IsMatchOver { get; private set; }
+    public int? Round { get; set; }
     public int Bots { get; set; }
     private string _match = "";
     public IReadOnlyCollection<IPlayer> Players => registry.PlayersOn(this);

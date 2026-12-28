@@ -25,6 +25,7 @@ struct agent final : agent_base {
     void on_startup(pluto::iinterface* i, pluto::game) override {
         if (!start(i)) return;
         more_about_level = start_location;
+        round_now = [] { return engine::at<int>(engine::where::rounds_played); };
         offer_console();
         offer_log();
         if (!engine::hook_typed(is_repeated)) i->log()->warn("plulocity: what someone typed just before a crash may run again");

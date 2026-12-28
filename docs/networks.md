@@ -116,7 +116,7 @@ A plugin can set what the entry shows as map and mode, with `Network.Listing.Map
 **Why does my text show up in other games, but not as the map in IW4x and Black Ops III?** When someone clicks "Join", IW4x asks the server once more what map it is on, and only goes on if that map is on the player's disk. "Lobby" is not, so it would say `Missing map file Lobby` and go back to the menu. Black Ops III does the same, and calls it a missing usermap. They ask this in the same way as the browser does, so the proxy cannot tell the two apart and answer them differently. The name of the network can be anything, so put the text there: `"name": "Lobby | My Network"`.
 
 - The browser of World at War zombies leaves the mode empty if it does not know it, so the proxy keeps the real one there.
-- The zombies browsers show a round, too. What it should be for a network is for a plugin to say, with `Network.Listing.Round`: that of one server, say, or the highest. Without one, it is what an empty server shows.
+- The zombies browsers show a round, too. What it should be for a network is for a plugin to say, with `Network.Listing.Round`: that of one server, say, or the highest. Without one, it is what an empty server shows. `server.Round` has the round of each server, and `RoundStarted` tells when the next one begins.
 - Where a game has pictures of its maps, there is none for a text of your own. Modern Warfare 3 shows it in red. Both do no harm.
 - A player who filters the browser by mode does not see an entry with a mode of your own.
 

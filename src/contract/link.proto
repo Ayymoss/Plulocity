@@ -89,6 +89,8 @@ message State {
   string address = 16;           // the game's own, which is what a tool may know the server by
   bool unmanaged = 17;           // the game runs, but its agent does not: no events and no commands
   string game = 18;
+  // From the agent again:
+  uint32 round = 19;             // of a zombies game, from 1. 0 where there are none, or if it is not known
 }
 
 message Person {

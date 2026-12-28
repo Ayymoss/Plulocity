@@ -44,12 +44,16 @@ internal sealed partial class Roster(Relay relay, ServerRegistry servers, Switch
             server.Number = (int)state.Number;
             server.ProxyAddress = state.ProxyAddress.Length > 0 ? state.ProxyAddress : null;
             server.More = state.More;
+            int? round = state.Round > 0 ? (int)state.Round : null;
+            var newRound = !first && round is not null && round != server.Round;
+            server.Round = round;
             // The other may say its number later than this one.
             if (server.SameNumberAs is var other && other != twin && (twin = other) is not null) LogSameNumber(server, twin, server.Number);
             if (first || started) LogStarted(server, state.Map, state.Mode);
             if (ended) LogEnded(server);
             if (started) await events.PublishAsync(new MatchStarted(server), ct);
             if (ended) await events.PublishAsync(new MatchEnded(server), ct);
+            if (newRound) await events.PublishAsync(new RoundStarted(server, server.Round!.Value), ct);
 
             Occupant[] occupants = [.. state.Players.Where(p => !p.Bot).Select(p => new Occupant(p.Id.Length > 0 ? p.Id : Occupant.NotKnownYet, p.Name, p.Client, (int)p.Ping, p.Score, p.Emulated, p.Arriving,
                 IPEndPoint.TryParse(p.Address, out var real) ? real : null))];
