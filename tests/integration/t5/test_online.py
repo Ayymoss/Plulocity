@@ -1,7 +1,7 @@
 """The server that is logged in, which a network's default server is: it reports the whole network, and people play on it.
 
 Starts plut5t-online without a valid key and takes away its way out before giving it any players, so nothing
-made up can reach Plutonium. Run in ~/plulocity/t5test like test_proxy, but not at the same time.
+made up can reach Plutonium. Run in ~/call-of-duty/plulocity/stacks/t5test like test_proxy, but not at the same time.
 """
 import glob, os, socket, subprocess, time
 from fake_player import ask

@@ -7,18 +7,18 @@ cd "$(dirname "$0")/.."
 only=; [ "${1:-}" = --proxy-only ] && { only=1; shift; }; host=${1:-claude@10.10.1.22}
 [ -z "$(git status --porcelain)" ] || { echo "commit first, so it is known what is live"; exit 1; }
 scripts/build.sh
-ssh -o BatchMode=yes $host 'rm -rf ~/plulocity/live/proxy-new'
-scp -q -r artifacts/proxy $host:plulocity/live/proxy-new
-scp -q deploy/stack/deploy-proxy deploy/stack/update-agent deploy/stack/start-server $host:plulocity/live/
+ssh -o BatchMode=yes $host 'rm -rf ~/call-of-duty/plulocity/stacks/live/proxy-new'
+scp -q -r artifacts/proxy $host:call-of-duty/plulocity/stacks/live/proxy-new
+scp -q deploy/stack/deploy-proxy deploy/stack/update-agent deploy/stack/start-server $host:call-of-duty/plulocity/stacks/live/
 # From before the proxy carried several networks: the first time, its files are moved to where they are now.
-if ! ssh -o BatchMode=yes $host 'test -d ~/plulocity/live/config/networks'; then
-  scp -q deploy/stack/{docker-compose.yml,proxy.json,network.json} deploy/test/configure $host:plulocity/live/
-  ssh -o BatchMode=yes $host 'cd ~/plulocity/live && ./configure'
+if ! ssh -o BatchMode=yes $host 'test -d ~/call-of-duty/plulocity/stacks/live/config/networks'; then
+  scp -q deploy/stack/{docker-compose.yml,proxy.json,network.json} deploy/test/configure $host:call-of-duty/plulocity/stacks/live/
+  ssh -o BatchMode=yes $host 'cd ~/call-of-duty/plulocity/stacks/live && ./configure'
 fi
-ssh -o BatchMode=yes $host 'cd ~/plulocity/live && ./deploy-proxy 2>&1 | tail -1'
+ssh -o BatchMode=yes $host 'cd ~/call-of-duty/plulocity/stacks/live && ./deploy-proxy 2>&1 | tail -1'
 [ -n "$only" ] && exit
-ssh -o BatchMode=yes $host 'mv ~/plulocity/live/agent/sdk ~/plulocity/live/agent-sdk 2>/dev/null; rm -rf ~/plulocity/live/agent'  # files that no longer exist must not linger
-scp -q -r src/agents $host:plulocity/live/agent
+ssh -o BatchMode=yes $host 'mv ~/call-of-duty/plulocity/stacks/live/agent/sdk ~/call-of-duty/plulocity/stacks/live/agent-sdk 2>/dev/null; rm -rf ~/call-of-duty/plulocity/stacks/live/agent'  # files that no longer exist must not linger
+scp -q -r src/agents $host:call-of-duty/plulocity/stacks/live/agent
 # Detached, so losing the connection cannot leave it half done.
-ssh -o BatchMode=yes $host 'cd ~/plulocity/live && sleep 4 && (nohup setsid ./update-agent > update.txt 2>&1 < /dev/null; echo "exit $?" >> update.txt) & sleep 5'
-echo "servers are updating: see update.txt in plulocity/live"
+ssh -o BatchMode=yes $host 'cd ~/call-of-duty/plulocity/stacks/live && sleep 4 && (nohup setsid ./update-agent > update.txt 2>&1 < /dev/null; echo "exit $?" >> update.txt) & sleep 5'
+echo "servers are updating: see update.txt in call-of-duty/plulocity/stacks/live"

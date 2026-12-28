@@ -11,7 +11,7 @@ every delay is there and back, on both hops at once: from the servers to their p
   bytes                   what each hop needs
 """
 import contextlib, http.cookiejar, json, os, random, re, subprocess, sys, threading, time, urllib.error, urllib.request
-here = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [here + "/../support"]; HOME = os.path.expanduser("~/plulocity")
+here = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [here + "/../support"]; HOME = os.path.expanduser("~/call-of-duty/plulocity/stacks")
 import link
 from bot_player import Bot, Crowd, ask, blob
 

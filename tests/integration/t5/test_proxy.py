@@ -1,7 +1,7 @@
 """Black Ops through the proxy: unwrapping (multiplayer only), identity, /server and coming back. Emulated player. The first server runs with -lan, and
 a stand-in before it does what one that is logged in would: test_online.py has a real one.
 
-Multiplayer: run in ~/plulocity/t5test with its .env loaded, and tests/integration/support and this folder on PYTHONPATH.
+Multiplayer: run in ~/call-of-duty/plulocity/stacks/t5test with its .env loaded, and tests/integration/support and this folder on PYTHONPATH.
 Zombies: deploy/test/zombies/push t5zm t5/test_proxy.py
 """
 import os, random, socket, struct, subprocess, threading, time
