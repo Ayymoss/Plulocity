@@ -63,7 +63,7 @@ bool start(pluto::iinterface* i) {
     if (can.empty()) can = "say tell kick exec dvar.get dvar.set script.send player.settings";
     started_at = static_cast<std::uint32_t>(clock_milliseconds() / 1000);
     i->schedule()->on_frame(on_frame, 0);
-    std::thread(listen_for_proxy, port).detach();
+    in_background(listen_for_proxy, port);
     i->log()->info((std::string("plulocity: agent ready for ") + engine::game_name).c_str());
     return true;
 }

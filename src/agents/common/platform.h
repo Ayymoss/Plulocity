@@ -4,9 +4,11 @@
 #include <cstdint>
 #include <cstdlib>
 #include <string>
+#include <thread>
 
 #ifdef _WIN32
 #include <winsock2.h>
+#include <ws2tcpip.h>
 #include <windows.h>
 using socket_t = SOCKET;
 using socklen_t = int;
@@ -14,11 +16,14 @@ constexpr socket_t no_socket = INVALID_SOCKET;
 constexpr char separator = '\\';
 constexpr int no_signal = 0;
 #else
+#include <arpa/inet.h>
 #include <cerrno>
 #include <fcntl.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <poll.h>
+#include <pthread.h>
+#include <signal.h>
 #include <sys/mman.h>
 #include <sys/socket.h>
 #include <sys/time.h>
@@ -30,6 +35,10 @@ using socket_t = int;
 constexpr socket_t no_socket = -1;
 constexpr char separator = '/';
 constexpr int no_signal = MSG_NOSIGNAL;  // or a proxy that hangs up would end the server
+
+// What is asked to be cleaned up when the program ends. Nothing is: the game may still be running its frames then, and our
+// threads are, so taking anything away from them crashes a server that is only being stopped.
+extern "C" int __cxa_atexit(void (*)(void*), void*, void*) noexcept { return 0; }
 #endif
 
 namespace {
@@ -42,6 +51,21 @@ std::uint32_t milliseconds() {
 std::string env(const char* name) {
     const char* value = std::getenv(name);
     return value ? value : "";
+}
+
+// For as long as the program runs. A signal to stop the server is for the game's own thread, which would otherwise go on
+// while it is being taken down from this one. Threads that this one starts are the same.
+template <typename... T> void in_background(T... what) {
+#ifndef _WIN32
+    sigset_t others, before;
+    sigfillset(&others);
+    for (const int crash : {SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGABRT}) sigdelset(&others, crash);
+    pthread_sigmask(SIG_BLOCK, &others, &before);
+#endif
+    std::thread(what...).detach();
+#ifndef _WIN32
+    pthread_sigmask(SIG_SETMASK, &before, nullptr);
+#endif
 }
 
 void start_sockets() {

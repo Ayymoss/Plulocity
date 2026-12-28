@@ -82,7 +82,7 @@ void ask_over_rcon(job j, std::string command) {
 void offer_own_rcon() {
     ask_own_server = ask_over_rcon;
     host->schedule()->on_frame([] { ++frames; }, 0);
-    std::thread(ask_questions).detach();
+    in_background(ask_questions);
 }
 
 }  // namespace
