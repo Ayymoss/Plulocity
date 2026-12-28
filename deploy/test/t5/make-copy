@@ -5,6 +5,6 @@ set -euo pipefail
 there=../t5test; mkdir -p $there/config $there/proxy
 change() { sed 's/plut5-/plut5t-/g; s/plulocity-t5$/plulocity-t5test/; s/172\.16\.245/172.16.248/g; s/\b295\([67]\)/297\1/g; s/10\.10\.1\.22:28955/127.0.0.1:29755/; s/28955/29756/g; s/:1626:/:1627:/; s/2895\([78]\)/2975\1/g' "$1"; }
 change docker-compose.yml > $there/docker-compose.yml
-for f in proxy.json network.json; do change $f > $there/$f; done; cp configure $there/; (cd $there && ./configure)
+for f in proxy.json network.json; do change $f > $there/$f; done; cp configure use-line $there/; (cd $there && ./configure)
 for name in alpha bravo; do [ -d $there/$name ] || sudo cp -a $name $there/$name; done
-[ -f $there/.env ] || (umask 077; for name in PLULOCITY_SECRET RCON_PASSWORD; do echo "$name=$(openssl rand -hex 24)"; done > $there/.env)
+[ -f $there/.env ] || (umask 077; echo "RCON_PASSWORD=$(openssl rand -hex 24)" > $there/.env)

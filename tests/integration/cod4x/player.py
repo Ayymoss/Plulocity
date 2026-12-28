@@ -6,9 +6,11 @@ over which it gets the map.
 import re, socket, struct, time
 from bot_player import Writer, command_hash, deflate, inflate, scramble
 from fake_player import ask as _ask
+from link import only_for
 
 O, ZOMBIES, STACK, GATEWAY, IW4MADMIN = 400, False, "plucod4", "172.16.253.1", "172.16.253.110:1624"
 SERVERS = {30271: "172.16.253.11", 30272: "172.16.253.12"}  # agents, by the number the tests know them by
+if __name__ == "player": only_for("cod4")
 ALPHA, BRAVO = (30261, 30271), (30262, 30272)
 HIGH = range(33000, 65000)
 MAPS = {"alpha": "mp_crash\nwar", "bravo": "mp_strike\nwar"}
@@ -27,7 +29,7 @@ def game_address(server): return SERVERS[server[1]], 28960
 
 
 def blob(qport, server_id, name, out=500, inc=900, emulated=True):
-    connection = bytearray(ENTITY - USERINFO); info = rf"\name\{name}\rate\25000\snaps\20\cl_voice\0\protocol\21\qport\{qport}".encode(); connection[:len(info)] = info
+    connection = bytearray(ENTITY - USERINFO); info = rf"\name\{name}\rate\25000\snaps\20\xnaddr\0a0a0a0a\password\x\cl_voice\0\protocol\21\qport\{qport}".encode(); connection[:len(info)] = info
     struct.pack_into("<i", connection, CHALLENGE - USERINFO, qport * 7)
     stats = bytearray(STATS_END - STATS); stats[0] = 1; stats[200:260] = b"\1" * 60  # they are in, and not empty, which gets people kicked
     body = struct.pack("<5i", out, inc, 0, qport, server_id) + struct.pack("<iiHHi4s12x", 4, 0, 9, 0, 0, socket.inet_aton(GATEWAY)) + struct.pack("<3i", 0, 0, 0) + bytes(8 * 1204)

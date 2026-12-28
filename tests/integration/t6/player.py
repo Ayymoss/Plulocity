@@ -3,10 +3,12 @@ import re, socket, struct, sys, os, time
 sys.path.insert(1, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "t5"))
 import importlib.util
 from fake_player import ask
+from link import only_for
 _spec = importlib.util.spec_from_file_location("t5_player", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "t5", "player.py")); _t5 = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(_t5)
 me, ident = _t5.me, _t5.ident
 ZOMBIES = os.environ.get("ZOMBIES") == "1"; O = 200 * ZOMBIES  # which of the two stacks
-ALPHA, BRAVO = (O + 29861, O + 29871), (O + 29862, O + 29872); GATEWAY = f"172.16.{249 + 2 * ZOMBIES}.1"; STACK = "plut6zm" if ZOMBIES else "plut6"; IW4MADMIN = f"127.0.0.1:{1628 + ZOMBIES}"
+if __name__ == "player": only_for("t6zm" if ZOMBIES else "t6")
+ALPHA, BRAVO = (O + 29861, O + 29871), (O + 29862, O + 29872); GATEWAY = f"172.16.{249 + 2 * ZOMBIES}.1"; STACK = "plut6zm" if ZOMBIES else "plut6"; IW4MADMIN = f"127.0.0.1:{1643 if ZOMBIES else 1628}"
 # As the game itself says it when it changes maps. Zombies adds the kind of game and the part of the map.
 MAPS = {"alpha": "zm_nuked\nzstandard\n1\nnuked", "bravo": "zm_transit\nzstandard\n1\ntown"} if ZOMBIES else {"alpha": "mp_nuketown_2020\ntdm", "bravo": "mp_hijacked\ntdm"}
 USERINFO, ENTITY, NAME, TYPING, STATS, SIZE = 0x730, 0x558C, 0x5590, 0x55D8, 0x40298, 0x4E180
@@ -29,7 +31,7 @@ def game_address(server): return "127.0.0.1", server[0]
 
 
 def blob(qport, server_id, name, out=500, inc=900, emulated=True):
-    connection = bytearray(ENTITY - USERINFO); info = rf"\name\{name}\rate\25000\snaps\20\protocol\2091\qport\{qport}\xuid\{10_000_000 + qport:x}".encode(); connection[:len(info)] = info
+    connection = bytearray(ENTITY - USERINFO); info = rf"\name\{name}\rate\25000\snaps\20\xnaddr\0a0a0a0a\password\x\protocol\2091\qport\{qport}\xuid\{10_000_000 + qport:x}".encode(); connection[:len(info)] = info
     identity = bytearray(TYPING - NAME); identity[:len(name)] = name.encode(); struct.pack_into("<Q", identity, 0x55C0 - NAME, 10_000_000 + qport)
     stats = bytearray(SIZE - STATS); struct.pack_into("<iI", stats, 0x4E050 - STATS, -1, 0x1FF)  # all arrived
     for at in (0x4E070, 0x4E118): struct.pack_into("<Q", stats, at - STATS, 10_000_000 + qport)

@@ -10,7 +10,7 @@ os.makedirs(there, exist_ok=True)
 port = lambda text: re.sub(r"\b(289\d\d)\b", lambda m: str(int(m[1]) + OFFSET), text)
 compose = open(f"{here}/docker-compose.yml").read()
 # No key: this stack must not be able to list itself.
-compose = re.sub(r"(?m)^ *PLULOCITY_LISTING_KEY.*\n", "", compose)
+compose = re.sub(r"(?m)^ *environment:\n *PLULOCITY_LISTING_KEY.*\n", "", compose)
 compose = port(compose).replace("name: plulocity-poc", f"name: plulocity-test{N}").replace("container_name: plulocity-", f"container_name: {PREFIX}-").replace("172.31.0.0/16", f"172.16.{240 + N}.0/24").replace("172.31.0.1", GATEWAY)
 assert "PLUTONIUM_T4_MP" not in compose
 open(f"{there}/docker-compose.yml", "w").write(compose)
@@ -18,12 +18,12 @@ network = json.loads(port(open(f"{here}/network.json").read()).replace("172.31.0
 json.dump(network, open(f"{there}/network.json", "w"), indent=2); open(f"{there}/proxy.json", "w").write(port(open(f"{here}/proxy.json").read()))
 if not os.path.exists(f"{there}/.env"):
     with open(os.open(f"{there}/.env", os.O_WRONLY | os.O_CREAT, 0o600), "w") as f:
-        f.write(f"PLULOCITY_SECRET={secrets.token_hex(24)}\nRCON_PASSWORD={secrets.token_hex(16)}\nSTACK_OFFSET={OFFSET}\nSTACK_PREFIX={PREFIX}\nSTACK_GATEWAY={GATEWAY}\n")
+        f.write(f"RCON_PASSWORD={secrets.token_hex(16)}\nSTACK_OFFSET={OFFSET}\nSTACK_PREFIX={PREFIX}\nSTACK_GATEWAY={GATEWAY}\n")
 for name in ("alpha", "bravo", "charlie"):
     if not os.path.exists(f"{there}/{name}"):
         subprocess.run(["sudo", "cp", "-a", f"{here}/{name}", f"{there}/{name}"], check=True)
         subprocess.run(["sudo", "sed", "-i", "s/Plulocity /Test /", f"{there}/{name}/configs/server.cfg"], check=True)
-for f in ("start-server", "deploy-proxy", "update-agent", "query.py", "configure"): shutil.copy2(f"{here}/{f}", there)
+for f in ("start-server", "deploy-proxy", "update-agent", "query.py", "configure", "use-line"): shutil.copy2(f"{here}/{f}", there)
 open(f"{there}/test", "w").write('#!/bin/bash\n# ./test test_something.py [arguments], from ../tests\ncd "$(dirname "$0")"; set -a; . ./.env; set +a; export PYTHONPATH=../tests/support; exec python3 -u ../tests/"$@"\n'); os.chmod(f"{there}/test", 0o755)
 subprocess.run(["./configure"], cwd=there, check=True)
 print("ready:", there)

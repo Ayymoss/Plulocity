@@ -3,11 +3,12 @@
 # Afterwards: start-server for each; docker compose up -d proxy
 set -euo pipefail
 cd "$(dirname "$0")"
-[ -f .env ] || (umask 077; printf 'PLULOCITY_SECRET=%s\nRCON_PASSWORD=%s\n' "$(openssl rand -hex 24)" "$(openssl rand -hex 16)" > .env)
-(umask 077; grep -E '^(PLULOCITY_SECRET|RCON_PASSWORD)=' .env | cat - settings > .env.new); mv .env.new .env
+[ -f .env ] || (umask 077; printf 'RCON_PASSWORD=%s\n' "$(openssl rand -hex 16)" > .env)
+(umask 077; grep -E '^(PLULOCITY_[A-Z]+|RCON_PASSWORD)=' .env | cat - settings > .env.new); mv .env.new .env
 . ./settings
 mkdir -p proxy
 ./configure ${PLUGINS:-}
+[ ! -f proxy/Plulocity.Proxy.dll ] || ./use-line
 IFS='|' read -ra rotations <<< "$STACK_ROTATIONS"
 for server in $STACK_SERVERS; do
   rotation=${rotations[0]}; rotations=("${rotations[@]:1}"); config="$server/configs/$STACK_CONFIG"

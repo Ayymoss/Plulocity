@@ -2,7 +2,7 @@
 from stack import AGENT, FIRST, GATEWAY, LAST, O, PREFIX, PROXY, SECOND
 import multiprocessing, random, socket, struct, subprocess, sys, threading, time
 from bot_player import Bot, Crowd, ask, blob, slots
-from rcon import rcon
+from link import AsProxy, Lane, Tool, client_context, message, own_key, pack
 
 OOB = b"\xff" * 4
 source, case = sys.argv[1:3]
@@ -40,17 +40,41 @@ def playing(server, bots): on = slots(server); return [b for b in bots if on.get
 
 
 def admin():
-    """The admin port answers questions with the asker's own text in it, and wrong passwords."""
-    view = (GATEWAY, O + 28952); s = sender("0.0.0.0")
-    for size in (100, 60000, 65400, 65490, 65503): s.sendto(OOB + b"getinfo " + b"x" * (size - 12), view); time.sleep(0.1)
-    for text in (b"rcon", b"rcon ", b"rcon  ", b'rcon "', b"rcon " + b"x" * 65000, b"rcon x " + b"y" * 65000, b"", b"\0"): s.sendto(OOB + text, view); time.sleep(0.05)
-    time.sleep(2); check("the admin port still answers", "map:" in rcon(view, "status"))
+    """Whoever reaches the ports for tools and agents, without the secret or with it, can say what they like."""
+    view = (GATEWAY, O + 28952); began = time.time(); tool = Tool(view, "main"); quiet = []
+    def talk(port, *data, tls=False, wait=.1):
+        s = socket.create_connection(port, 3)
+        try:
+            if tls: s = client_context().wrap_socket(s)
+            for d in data: s.sendall(d)
+            time.sleep(wait); s.settimeout(.2); s.recv(100)
+        except OSError: pass
+        s.close()
+    frame = lambda data: struct.pack("<I", len(data)) + data
+    for port in (view, ("127.0.0.1", A)):
+        for junk in (b"", b"\0", b"GET / HTTP/1.1\r\n\r\n", random.randbytes(5000), b"\x16\x03\x01" + b"\xff" * 600, b"\x16\x03\x03\x40\x00" + bytes(20000)): talk(port, junk)
+    for junk in (b"\xff\xff\xff\xff", b"\0\0\0\0", frame(random.randbytes(900)), frame(message(1, b"")), frame(message(1, pack((2, "x" * 100000)))), frame(message(1, random.randbytes(99))), frame(message(4, pack((1, "quit")), "exec", "alpha", request=1)), struct.pack("<I", 1 << 20) + b"half"): talk(view, junk, tls=True)
+    for lane in (0, 1):  # whoever has the secret can still send nonsense, to both
+        for junk in (random.randbytes(300), message(4, random.randbytes(300), "agent.import", request=1), message(4, pack((1, "9" * 5000), (2, random.randbytes(70000))), "agent.import", request=2), message(4, b"\x0a\xff\xff\xff\xff\x0f", "exec", request=3), message(4, b"", "x" * 9000, request=4), message(77, b"x"), message(2, random.randbytes(500)), message(1, random.randbytes(50))):
+            try: agent = AsProxy(A, lane=lane); agent.stream.sendall(frame(junk)); time.sleep(.05); agent.close()
+            except OSError: pass
+    bad = Tool(view, "main")
+    for body in (random.randbytes(300), b"", pack((1, 1 << 63), (2, b"\xff" * 500)), pack((1, "x" * 5000))):
+        for type in ("say", "tell", "kick", "exec", "dvar.get", "dvar.set", "script.send", "player.settings", "move", "", "agent.import", "agent.release"):
+            if type == "exec" and body and body[0] == 10: continue
+            bad.command(FIRST, type, body, 3)
+    for words in ('x"; quit; "', "a\nquit", "quit"): bad.command(FIRST, "dvar.set", pack((1, "test_words"), (2, words)), 3); bad.command(FIRST, "dvar.set", pack((1, words), (2, "x")), 3)
+    # Many who say nothing keep neither out.
+    for port in [view] * 60 + [("127.0.0.1", A)] * 60: quiet.append(socket.create_connection(port, 3))
+    time.sleep(1); check("the port for tools still answers", tool.exec(FIRST, "status")[0] == 0 and tool.problem is None); again = Tool(view, "main"); check("and lets another in, beside many who say nothing", bool(again.wait(lambda: again.states)))
+    check("the proxy can still reach the agent", ask(A, "roster")[0] and tool.states[FIRST]["online"]); check("which is still the same game", not tool.of("server.down")); [q.close() for q in quiet]
 
 
 def names():
     """What a server says of its players is one line for each, with the name last."""
+    here = lambda: ask(A, "roster")[2].decode("latin-1").splitlines(); before = {l.split(" ")[2] for l in here()}  # the last test's, whom the game keeps for a while
     join(4, ["Good", "\n1 x 1 0 0 0 - a", "\r\n\r\n", f"\n9 5 {base} 0 0 0 - b"]); crowd.run(6)
-    ok, _, roster = ask(A, "roster"); lines = roster.decode("latin-1").splitlines()
+    lines = [l for l in here() if l.split(" ")[2:3] and l.split(" ")[2] not in before]
     check("a line for each player", len([l for l in lines if l.split(" ")[2:3] and l.split(" ")[2] in {str(base + i) for i in range(4)}]) == 4 == len(lines), lines)
     check("all play on", len(playing(A, crowd.bots)) == 4)
 

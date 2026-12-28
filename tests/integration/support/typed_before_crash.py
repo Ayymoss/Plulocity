@@ -5,6 +5,7 @@ run, and after a rescue, where it must not. Run it as typed_in_chat.py, or for W
 """
 import os, random, struct, sys, time
 from fake_player import ask
+from link import ADMIN, AsProxy, one
 OLD_GAME = os.environ.get("STACK_GAME", "").startswith("t4")
 if OLD_GAME:
     from bot_player import Bot, Crowd, blob, slots
@@ -19,9 +20,13 @@ else:
     agent = ALPHA[1]
 failed = 0
 def check(ok, what): global failed; failed += not ok; print("PASS" if ok else "FAIL", what, flush=True)
-def events():  # those that wait, or nothing after a while
-    try: return ask(agent, "events")[2]
-    except TimeoutError: return b""
+lane = AsProxy(agent, lane=ADMIN, since=(0, 0))
+def events():  # what players typed that the proxy has yet to hear of, or nothing after a while
+    out = b""; end = time.time() + .6; lane.stream.settimeout(1)
+    while time.time() < end:
+        m = lane.read()
+        if m.type.startswith("proxy."): out += one(m.fields, 2, b"") + b"\n"
+    return out
 
 
 class Old:

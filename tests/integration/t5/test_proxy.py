@@ -6,6 +6,7 @@ Zombies: deploy/test/zombies/push t5zm t5/test_proxy.py
 """
 import os, random, socket, struct, subprocess, threading, time
 from fake_player import ask
+import link
 import player as t
 from place import *
 from translator import OOB, unwrap, wrap
@@ -47,20 +48,29 @@ class OnlineServer:
             if data[0] == 1: self.receiver += 1
             self.sock.sendto(bytes([{1: 2, 3: 4, 13: 12}[data[0]], 2]) + self.receiver.to_bytes(2, "little") + b"hi", self.last)
     def answer(self):
-        """The log's connection stays open, while others come and go."""
-        while True: threading.Thread(target=self.answer_one, args=(self.agent.accept()[0],), daemon=True).start()
-    def answer_one(self, connection):
-        with connection as s:
+        while True: threading.Thread(target=self.stand_between, args=(self.agent.accept()[0],), daemon=True).start()
+    def stand_between(self, connection):
+        """The real agent of the first server, except for what one that is logged in would say."""
+        try:
+            to_proxy = link.Lane(link.client_context().wrap_socket(connection)); real = link.Lane(link.own_key().context.wrap_socket(socket.create_connection(("127.0.0.1", ALPHA[1]), 3), server_side=True)); real.stream.settimeout(None)
+            to_proxy.send(link.message(link.HELLO, real.read().body)); real.send(link.message(link.HELLO, to_proxy.read().body))
+        except (OSError, IndexError): return connection.close()
+        def back():
             try:
-                data = s.recv(65536); head, _, body = data.partition(b"\n"); _, command, argument, size = head.decode().split(" ")
-                while len(body) < int(size): body += s.recv(65536)
-                if command == "session": self.asked += 1; s.sendall(b"ok 8 \n" + (SESSION if self.asked > 1 else bytes(8)))  # none at first
-                elif command == "listing": self.listing = int(argument), body.decode().split("\n")[2:-1]; s.sendall(b"ok 0 \n")
-                else:
-                    with socket.create_connection(("127.0.0.1", ALPHA[1]), 3) as real:
-                        real.sendall(head + b"\n" + body)
-                        while answer := real.recv(65536): s.sendall(answer)
-            except (OSError, ValueError): pass
+                while True: to_proxy.send(real.raw())
+            except OSError: pass
+            real.close(); to_proxy.close()
+        threading.Thread(target=back, daemon=True).start()
+        try:
+            while True:
+                data = to_proxy.raw(); m = link.Message(data)
+                if m.type not in ("agent.session", "agent.listing"): real.send(data); continue
+                output = b""
+                if m.type == "agent.session": self.asked += 1; output = SESSION if self.asked > 1 else bytes(8)  # none at first
+                else: self.listing = int(link.text(m.fields, 1)), link.text(m.fields, 2).split("\n")[2:-1]
+                to_proxy.send(link.message(link.RESULT, link.pack((3, output)), request=m.request))
+        except OSError: pass
+        real.close(); to_proxy.close()
 
 
 class Wrapped:
@@ -169,8 +179,9 @@ def listing(online):
 
 def gone(p):
     for server in (ALPHA, BRAVO):
-        try: ask(server[1], "release", str(p.qport))
-        except OSError: pass  # down
+        for _ in range(8):  # a zombies server says nothing while it starts its next game
+            try: ask(server[1], "release", str(p.qport)); break
+            except OSError: time.sleep(1)
 
 
 def docker(command, *options): subprocess.run(["docker", command, *options, f"{PREFIX}-proxy"], capture_output=True)
@@ -184,6 +195,7 @@ def greetings(online, answered, raw):
 
 
 def main():
+    if t.ZOMBIES: time.sleep(25)  # an emptied server starts its next game after 20 seconds, which this player cannot follow
     online = OnlineServer(); time.sleep(2.5); q = random.randrange(1000, 30000)
     raw = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); raw.settimeout(1)
     def answered(data):
@@ -231,11 +243,11 @@ def main():
     if not t.ZOMBIES: raw2 = Wrapped(b"imposter"); raw2.setblocking(False); raw2.send(OOB + b"moddl_list"); check(raw2.hears(.5) is None, "a stranger gets nothing out of it")
     # Statistics name a player, and the server believes them. This one is waiting for a map, when it listens to them.
     victim = random.randrange(1000, 30000); stats = OOB + b"stats\0" + struct.pack("<H", victim) + b"\0\1" * t.ZOMBIES
-    ask(ALPHA[1], "import", payload=t.blob(victim, 7, "Victim", stats_in=not t.ZOMBIES)); near = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); near.settimeout(1); near.sendto(stats, ("127.0.0.1", ALPHA[0]))
+    ask(ALPHA[1], "import", payload=t.blob(victim, 7, "Victim", stats_in=not t.ZOMBIES, emulated=False, address="10.9.8.7:77")); near = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); near.settimeout(1); near.sendto(stats, ("127.0.0.1", ALPHA[0]))
     try: got = near.recv(99)
     except TimeoutError: got = b""
     check(b"statsOK" in got or b"statresponse" in got, "a server believes statistics from anyone")
-    thief = Wrapped(); thief.greet(); thief.send(stats); thief.send(stats); check(thief.hears(1) is None, "the proxy does not pass on someone else's"); ask(ALPHA[1], "release", str(victim))
+    thief = Wrapped(); thief.greet(); thief.send(stats); thief.send(stats); heard = thief.hears(1); check(heard is None, f"the proxy does not pass on someone else's {heard}"); ask(ALPHA[1], "release", str(victim))
     p.log.clear(); say(p, 2, f"server {FIRST}"); p.run(4, lambda: any(b"loadingnewmap" in x for x in p.log)); check(enter(p, ALPHA, q), "/server works afterwards, back to a server they had left")
 
     # Straight back in from the same port, as after a crash.

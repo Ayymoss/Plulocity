@@ -96,11 +96,11 @@ class Zombies:
 WIRE = {"t4mp": Multiplayer, "t4sp": Zombies}[os.environ.get("STACK_GAME", "t4mp")]
 
 class Bot:
-    def __init__(self, name, qport, target, server_id=0x70, out=500, inc=900):
+    def __init__(self, name, qport, target, server_id=0x70, out=500, inc=900, source="0.0.0.0"):
         self.name, self.qport = name, qport
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1 << 20)
-        self.sock.connect(target); self.sock.setblocking(False)
+        self.sock.bind((source, 0)); self.sock.connect(target); self.sock.setblocking(False)
         self.server_id, self.sequence, self.acknowledge = server_id, inc + 1, out - 1
         self.reliable, self.commands = 0, {0: b""}
         self.sent_number, self.sent = 0, {0: b""}

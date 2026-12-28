@@ -15,14 +15,14 @@ services:
     container_name: plut7-alpha
     networks: { default: { ipv4_address: 172.16.244.11 } }
     volumes: ["/mnt/gamefiles/T7xServerFiles:/home/plutainer/gamefiles:ro", "./alpha:/home/plutainer/app"]
-    environment: { PLUTAINER_GAME: boiii, PLUTAINER_CONFIG_FILE: "${CONFIG:-server.cfg}", PLUTAINER_PORT: "28960", PLUTAINER_AUTO_UPDATE: "false", PLUTAINER_EXTRA_ARGS: "-noratelimit -master-servers 127.0.0.1:9", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLULOCITY_AGENT_PORT: "28970", PLULOCITY_SERVER_NUMBER: "1", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
+    environment: { PLUTAINER_GAME: boiii, PLUTAINER_CONFIG_FILE: "${CONFIG:-server.cfg}", PLUTAINER_PORT: "28960", PLUTAINER_AUTO_UPDATE: "false", PLUTAINER_EXTRA_ARGS: "-noratelimit -master-servers 127.0.0.1:9", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLULOCITY_AGENT_PORT: "28970", PLULOCITY_SERVER_NUMBER: "1", PLULOCITY_PROXY: "${PLULOCITY_PROXY:-}" }
 
   bravo:
     <<: *t7
     container_name: plut7-bravo
     networks: { default: { ipv4_address: 172.16.244.12 } }
     volumes: ["/mnt/gamefiles/T7xServerFiles:/home/plutainer/gamefiles:ro", "./bravo:/home/plutainer/app"]
-    environment: { PLUTAINER_GAME: boiii, PLUTAINER_CONFIG_FILE: "${CONFIG:-server.cfg}", PLUTAINER_PORT: "28960", PLUTAINER_AUTO_UPDATE: "false", PLUTAINER_EXTRA_ARGS: "-noratelimit -master-servers 127.0.0.1:9", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLULOCITY_AGENT_PORT: "28970", PLULOCITY_SERVER_NUMBER: "2", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
+    environment: { PLUTAINER_GAME: boiii, PLUTAINER_CONFIG_FILE: "${CONFIG:-server.cfg}", PLUTAINER_PORT: "28960", PLUTAINER_AUTO_UPDATE: "false", PLUTAINER_EXTRA_ARGS: "-noratelimit -master-servers 127.0.0.1:9", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLULOCITY_AGENT_PORT: "28970", PLULOCITY_SERVER_NUMBER: "2", PLULOCITY_PROXY: "${PLULOCITY_PROXY:-}" }
 
   charlie:
     profiles: [more]
@@ -30,7 +30,7 @@ services:
     container_name: plut7-charlie
     networks: { default: { ipv4_address: 172.16.244.13 } }
     volumes: ["/mnt/gamefiles/T7xServerFiles:/home/plutainer/gamefiles:ro", "./charlie:/home/plutainer/app"]
-    environment: { PLUTAINER_GAME: boiii, PLUTAINER_CONFIG_FILE: "${CONFIG:-server.cfg}", PLUTAINER_PORT: "28960", PLUTAINER_AUTO_UPDATE: "false", PLUTAINER_EXTRA_ARGS: "-noratelimit -master-servers 127.0.0.1:9", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLULOCITY_AGENT_PORT: "28970", PLULOCITY_SERVER_NUMBER: "3", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
+    environment: { PLUTAINER_GAME: boiii, PLUTAINER_CONFIG_FILE: "${CONFIG:-server.cfg}", PLUTAINER_PORT: "28960", PLUTAINER_AUTO_UPDATE: "false", PLUTAINER_EXTRA_ARGS: "-noratelimit -master-servers 127.0.0.1:9", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLULOCITY_AGENT_PORT: "28970", PLULOCITY_SERVER_NUMBER: "3", PLULOCITY_PROXY: "${PLULOCITY_PROXY:-}" }
 
   delta:
     profiles: [more]
@@ -38,7 +38,7 @@ services:
     container_name: plut7-delta
     networks: { default: { ipv4_address: 172.16.244.14 } }
     volumes: ["/mnt/gamefiles/T7xServerFiles:/home/plutainer/gamefiles:ro", "./delta:/home/plutainer/app"]
-    environment: { PLUTAINER_GAME: boiii, PLUTAINER_CONFIG_FILE: "${CONFIG:-server.cfg}", PLUTAINER_PORT: "28960", PLUTAINER_AUTO_UPDATE: "false", PLUTAINER_EXTRA_ARGS: "-noratelimit -master-servers 127.0.0.1:9", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLULOCITY_AGENT_PORT: "28970", PLULOCITY_SERVER_NUMBER: "4", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
+    environment: { PLUTAINER_GAME: boiii, PLUTAINER_CONFIG_FILE: "${CONFIG:-server.cfg}", PLUTAINER_PORT: "28960", PLUTAINER_AUTO_UPDATE: "false", PLUTAINER_EXTRA_ARGS: "-noratelimit -master-servers 127.0.0.1:9", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLULOCITY_AGENT_PORT: "28970", PLULOCITY_SERVER_NUMBER: "4", PLULOCITY_PROXY: "${PLULOCITY_PROXY:-}" }
 
   # Give it a build of the proxy in ./proxy.
   proxy:
@@ -48,20 +48,19 @@ services:
     restart: "no"
     network_mode: host
     working_dir: /proxy
-    environment: { PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}", PLULOCITY_ADMIN_PASSWORD_MAIN: "${RCON_PASSWORD:?}" }
     command: ["dotnet", "Plulocity.Proxy.dll", "/config/proxy.json"]
     healthcheck: { test: ["CMD", "bash", "/proxy/healthcheck", "/config/proxy.json"], interval: 15s, timeout: 5s, retries: 3, start_period: 20s }
     volumes: ["./proxy:/proxy:ro", "./config:/config"]
 
-  # IW4MAdmin watching each server, and the network as one. Run iw4madmin-config boiii first.
+  # IW4MAdmin, which watches the servers through the proxy. Run iw4madmin-config first.
   iw4madmin:
-    image: ghcr.io/raidmax/iw4madmin:feature-zombie-stats
+    image: ${IW4MADMIN_IMAGE:-ghcr.io/raidmax/iw4madmin:feature-zombie-stats}
     profiles: [admin]
     container_name: plut7-iw4m
     restart: "no"
     environment: { PUID: "1000", PGID: "1000", TZ: Europe/London }
     networks: { default: { ipv4_address: 172.16.244.110 } }
-    volumes: ["./iw4m/Configuration:/app/Configuration", "./iw4m/Database:/app/Database", "./iw4m/Log:/app/Log", "./alpha/logs:/gamelogs/alpha:ro", "./bravo/logs:/gamelogs/bravo:ro", "./config/networks/main/admin:/gamelogs/network:ro"]
+    volumes: ["./iw4m/Configuration:/app/Configuration", "./iw4m/Plulocity:/app/Plugins/Plulocity", "./iw4m/Database:/app/Database", "./iw4m/Log:/app/Log"]
 
 networks:
   default: { ipam: { config: [{ subnet: 172.16.244.0/24, gateway: 172.16.244.1 }] } }

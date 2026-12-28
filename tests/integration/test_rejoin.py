@@ -2,7 +2,7 @@
 from stack import GATEWAY, O, PREFIX
 import random, socket, sys, time
 from bot_player import Bot, Crowd, ask, blob
-from pushed_log import PushedLog
+from link import Tool, one
 
 source = sys.argv[1]; base = random.randrange(1000, 30000); crowd = Crowd(); failed = 0
 def check(name, ok, detail=""):
@@ -25,14 +25,13 @@ def enter(qport, old=None):
 try:
     first = enter(base); check("commands work at first", len(commands(first)) >= 3)
     # A frozen game is not someone leaving.
-    written = PushedLog((GATEWAY, O + 28952)); read = lambda: written.lines
-    lines = len(read()); end = time.time() + 9
+    written = Tool((GATEWAY, O + 28952), "main"); written.wait(lambda: written.who("Rejoin")); mine = written.who("Rejoin")[1]["connection"]; end = time.time() + 9
     while time.time() < end: time.sleep(0.1)
-    crowd.run(1.5); left = [l for l in read()[lines:] if " Q;" in l and "Rejoin" in l]
+    crowd.run(1.5); left = [m.fields for m in written.of("player.left") if one(m.fields, 1) == mine]
     check("freezing for 9 seconds is not leaving", not left and len(commands(first)) >= 3, left)
     ask((O + 28971), "release", str(base)); end = time.time() + 4
     while time.time() < end: time.sleep(0.1)
-    second = enter(base + 1, first); got = commands(second); check("and after coming back", len(got) >= 3, got)
+    second = enter(base + 1, first); check("coming back is another visit", (written.who("Rejoin") or [0, {}])[1].get("connection", mine) != mine and any(one(m.fields, 1) == mine for m in written.of("player.left"))); got = commands(second); check("and after coming back", len(got) >= 3, got)
     # Someone else, already in the game, whose router gives them the port of a player who just left.
     ask(O + 28971, "import", payload=blob(base + 2, 7, source, name="Heir")); second.sock.setblocking(False); port = second.sock.getsockname()
     crowd.selector.unregister(second.sock); crowd.bots.remove(second); second.sock.close(); time.sleep(1.5)

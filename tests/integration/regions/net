@@ -1,0 +1,21 @@
+#!/bin/bash
+# What the internet does to a container of a test stack, only inside of its own network: net CONTAINER INTERFACE delay MS [JITTER] | cut | clear
+#   delay is there and back, half of it each way. INTERFACE is a name, or the beginning of the address it has.
+set -euo pipefail
+case $1 in plutest*|plucod4*|plureg*) ;; *) echo "not one of the test stacks for this"; exit 1;; esac
+P=$(docker inspect -f "{{.State.Pid}}" "$1")
+[ "$(sudo readlink "/proc/$P/ns/net")" != "$(readlink /proc/self/ns/net)" ] || { echo "$1 shares this machine's network"; exit 1; }
+n() { sudo nsenter -t "$P" -n "$@"; }
+dev=$2; case $dev in [0-9]*) dev=$(n ip -o -4 addr show | awk -v a="$dev" 'index($4, a) == 1 {print $2}');; esac
+back=ifb-$dev  # what comes in is delayed on its way out of this
+if ! n ip link show "$back" >/dev/null 2>&1; then
+  n ip link add "$back" type ifb; n ip link set "$back" up; n tc qdisc add dev "$dev" handle ffff: ingress
+  n tc filter add dev "$dev" parent ffff: protocol all u32 match u32 0 0 action mirred egress redirect dev "$back"
+fi
+for d in "$dev" "$back"; do
+  case $3 in
+    delay) n tc qdisc replace dev "$d" root netem limit 50000 delay "$(($4 / 2))ms" "$((${5:-0} / 2))ms";;
+    cut) n tc qdisc replace dev "$d" root netem loss 100%;;
+    clear) n tc qdisc del dev "$d" root 2>/dev/null || true;;
+  esac
+done

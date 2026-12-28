@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 . new/settings
 docker run --rm -u "$(id -u):$(id -g)" -v "$PWD/new/agents:/work" plulocity-build sh /work/common/build.sh "$STACK_GAME" </dev/null
-cp new/{docker-compose.yml,settings,proxy.json,network.json,configure,setup,start-server,query.py,iw4madmin-config} .
+cp new/{docker-compose.yml,settings,proxy.json,network.json,configure,use-line,setup,start-server,query.py,iw4madmin-config} .
 rm -rf tests proxy; mv new/integration tests; mv new/proxy proxy
 [ "${1:-}" != --probe ] || { cp -r new/ApiProbe proxy/plugins/ApiProbe; export PLUGINS=ApiProbe; }
 ./setup

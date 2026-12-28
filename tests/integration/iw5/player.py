@@ -6,11 +6,13 @@ confirmed, so unlike the Black Ops players it has to read what it gets.
 import json, os, re, socket, struct, time, zlib
 from bot_player import Writer, scramble
 from fake_player import ask
+from link import only_for
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CODES = {int(k): v for k, v in json.load(open(os.path.join(HERE, "huffman.json"))).items()}
 SYMBOLS = {v: k for k, v in CODES.items()}
 O, ZOMBIES, STACK, GATEWAY = 300, False, "pluiw5", "172.16.252.1"
+if __name__ == "player": only_for("iw5")
 ALPHA, BRAVO = (30161, 30171), (30162, 30172); IW4MADMIN = "127.0.0.1:1630"
 COUNTS = False  # its servers do not say who is on when asked
 MAPS = {"alpha": "mp_dome\nwar", "bravo": "mp_hardhat\nwar"}
@@ -30,7 +32,7 @@ def game_address(server): return "127.0.0.1", server[0]
 
 
 def blob(qport, server_id, name, out=500, inc=900, emulated=True):
-    connection = bytearray(ENTITY - USERINFO); info = rf"\name\{name}\rate\25000\snaps\20\protocol\20604\qport\{qport}\xuid\{10_000_000 + qport:016x}".encode(); connection[:len(info)] = info
+    connection = bytearray(ENTITY - USERINFO); info = rf"\name\{name}\rate\25000\snaps\20\xnaddr\0a0a0a0a\password\x\protocol\20604\qport\{qport}\xuid\{10_000_000 + qport:016x}".encode(); connection[:len(info)] = info
     struct.pack_into("<i", connection, CHALLENGE - USERINFO, qport * 7)
     identity = bytearray(TYPING - NAME); identity[:len(name)] = name.encode()
     stats = bytearray(STATS_END - STATS); struct.pack_into("<H", stats, ARRIVED - STATS, 0x3FF); struct.pack_into("<Q", stats, XUID - STATS, 10_000_000 + qport)

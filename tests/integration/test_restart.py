@@ -1,9 +1,8 @@
 """Players stay on while the proxy or the servers are replaced: test_restart.py [restart|crash|switching|impostor|rolling ...]"""
-import random, re, socket, struct, subprocess, sys, threading, time
+import random, socket, struct, subprocess, sys, threading, time
 from stack import GATEWAY, O, PREFIX
 from bot_player import Bot, Crowd, ask, blob, slots
-from pushed_log import PushedLog
-from rcon import LINE, rcon
+from link import Tool
 
 AGENT = {"alpha": O + 28971, "bravo": O + 28972, "charlie": O + 28975}; MAP = {"alpha": "mp_castle", "bravo": "mp_airfield", "charlie": "mp_makin"}
 base = random.randrange(1000, 30000); crowd = Crowd(); failed = 0
@@ -17,9 +16,8 @@ def background(f, *a):
 def where(b): return [n for n, a in AGENT.items() if now[n].get(b.qport, 0) > 1]
 def look():
     global now; now = {n: slots(a) for n, a in AGENT.items()}
-def view(): return {m[5].strip().removesuffix("^7"): int(m[1]) for m in map(LINE.match, rcon((GATEWAY, O + 28952), "status").splitlines()) if m}
-written = PushedLog((GATEWAY, O + 28952))
-def log(): return written.lines
+written = Tool((GATEWAY, O + 28952), "main", comes_back=True)
+def view(): return {p["name"]: (s, p["connection"], p["slot"]) for s, x in written.states.items() for p in x["players"]}
 def fresh():
     for b in crowd.bots: b.longest_gap = 0; b.last_packet = time.time(); b.before = b.maps
 def alive(): return [b for b in crowd.bots if not b.dead and time.time() - b.last_packet < 1]
@@ -36,10 +34,10 @@ def unmoved(what, limit):
     check(f"{what}: freeze under {limit}s", max(b.longest_gap for b in crowd.bots) < limit)
 
 def restart():
-    before, lines = view(), len(log()); fresh()
+    before, seen = view(), len(written.events); fresh()
     background(docker, "restart", "-t", "10", f"{PREFIX}-proxy"); unmoved("restart", 5)
-    check("restart: admin slots unchanged", view() == before and len(before) == len(crowd.bots))
-    crowd.run(16); new = [l for l in log()[lines:] if re.search(r" ([JQ];|InitGame)", l)]; check("restart: admin log shows nobody leaving or joining", not new, new[:4])
+    check("restart: everyone is on the same visit", view() == before and len(before) == len(crowd.bots))
+    crowd.run(16); new = [(m.server, m.type, m.body) for m in written.events[seen:] if m.type.startswith("player.")]; check("restart: nobody is told to leave or join", not new, new[:4]); check("restart: nothing is missing or there twice", not written.gaps and not written.repeats, (written.gaps, written.repeats))
     b = crowd.bots[0]; b.say_command("server bravo"); crowd.run(6); look(); check("restart: switching works afterwards", where(b) == ["bravo"]); b.say_command("server alpha"); crowd.run(6)
 
 def crash():

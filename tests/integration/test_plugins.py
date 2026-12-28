@@ -5,6 +5,7 @@ test_plugins.py [FOLDER_OF_THE_PROXY [loading|settings|reloading]]    each can r
 import os, re, shutil, sys, time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "support"))
 from simulation import *
+import link
 
 PART = sys.argv[2] if len(sys.argv) > 2 else None; PORT = 27000 + 10 * [None, "loading", "settings", "reloading"].index(PART)
 proxy = Proxy(sys.argv[1] if len(sys.argv) > 1 else "artifacts/proxy", PORT + 2); compiled = proxy.path("state/compiled"); alpha = Server(PORT + 5, 1)
@@ -28,6 +29,11 @@ def loading():
     check(re.search(r"Broken\.cs cannot be used:\s+Broken\.cs\(10,17\): CS1061.*\n\s+Broken\.cs\(11,17\): CS0029", proxy.news) and "changed" in proxy.news and "sum 6" in proxy.news and "   at " not in proxy.news, "mistakes are shown by line, and the others go on"); remove("Broken.cs")
     install("Crash.cs", plugin("Crash", 'throw new InvalidOperationException("on purpose");')); again(); check(re.search(r"on purpose[\s\S]*Crash\.cs:line 10", proxy.news) and "changed" in proxy.news, "an error while starting says the line"); remove("Crash.cs")
     install("Core.cs", plugin("Core", "_ = typeof(Plulocity.Core.ProxyHost);")); again(); check("Core.cs(10," in proxy.news, "plugins cannot use the proxy's insides"); remove("Core.cs")
+    # What admin tools ask of plugins.
+    proxy.network("main", PORT + 1, {"alpha": alpha}, tools=f"127.0.0.1:{PORT + 7}")
+    install("Points.cs", plugin("Points", '''context.Network.AddToolCommand("points.top", (sent, ct) => ValueTask.FromResult((byte[])[.. sent.Span, 1, 2])); context.Network.AddToolCommand("points.bad", (sent, ct) => throw new InvalidOperationException("no points yet"));''')); again()
+    tool = link.Tool(("127.0.0.1", PORT + 7), "main", key=proxy.key); check(tool.command("", "x.points.top", b"ab") == (0, "", b"ab\1\2"), "a tool can ask a plugin"); check(tool.command("", "x.points.bad")[:2] == (1, "no points yet") and tool.command("", "x.nobody")[0] == 1, "and is told what went wrong")
+    watcher = link.Tool(("127.0.0.1", PORT + 7), "main", role="read", key=proxy.key); check(watcher.command("", "x.points.top")[0] == 1, "one that may only watch cannot"); tool.leave(); watcher.leave(); remove("Points.cs")
     install("Generated.cs", plugin("Generated", 'LogFound(context.Logger, Words.Count("three little words"), JsonSerializer.Serialize(new Box(7), Known.Default.Box));', head="using System.Text.Json;\nusing System.Text.Json.Serialization;\nusing System.Text.RegularExpressions;\n",
         more="public sealed record Box(int Size);\n[JsonSerializable(typeof(Box))] internal sealed partial class Known : JsonSerializerContext;\n", members="""[GeneratedRegex("[a-z]+")] private static partial Regex Words { get; }
     [LoggerMessage(LogLevel.Information, "found {Number} and {Text}")] private static partial void LogFound(ILogger log, int number, string text);"""))

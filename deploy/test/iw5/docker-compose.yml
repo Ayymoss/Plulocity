@@ -12,14 +12,14 @@ services:
     container_name: pluiw5-alpha
     ports: ["127.0.0.1:30161:30161/udp", "127.0.0.1:30171:30171/tcp"]
     volumes: ["/mnt/gamefiles/IW5ServerFiles:/home/plutainer/gamefiles:ro", "./alpha:/home/plutainer/app"]
-    environment: { PLUTAINER_GAME: iw5mp, PLUTAINER_CONFIG_FILE: server.cfg, PLUTAINER_PORT: "30161", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "30171", PLULOCITY_SERVER_NUMBER: "1", PLULOCITY_LISTING: "${LISTING:-}", PLULOCITY_LISTING_DEBUG_FILE: "${LISTING_DEBUG_FILE:-}", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
+    environment: { PLUTAINER_GAME: iw5mp, PLUTAINER_CONFIG_FILE: server.cfg, PLUTAINER_PORT: "30161", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "30171", PLULOCITY_SERVER_NUMBER: "1", PLULOCITY_LISTING: "${LISTING:-}", PLULOCITY_LISTING_DEBUG_FILE: "${LISTING_DEBUG_FILE:-}", PLULOCITY_PROXY: "${PLULOCITY_PROXY:-}" }
 
   bravo:
     <<: *iw5
     container_name: pluiw5-bravo
     ports: ["127.0.0.1:30162:30162/udp", "127.0.0.1:30172:30172/tcp"]
     volumes: ["/mnt/gamefiles/IW5ServerFiles:/home/plutainer/gamefiles:ro", "./bravo:/home/plutainer/app"]
-    environment: { PLUTAINER_GAME: iw5mp, PLUTAINER_CONFIG_FILE: server.cfg, PLUTAINER_PORT: "30162", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "30172", PLULOCITY_SERVER_NUMBER: "2", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
+    environment: { PLUTAINER_GAME: iw5mp, PLUTAINER_CONFIG_FILE: server.cfg, PLUTAINER_PORT: "30162", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "30172", PLULOCITY_SERVER_NUMBER: "2", PLULOCITY_PROXY: "${PLULOCITY_PROXY:-}" }
 
   # Give it a build of the proxy in ./proxy.
   proxy:
@@ -29,21 +29,20 @@ services:
     restart: "no"
     network_mode: host
     working_dir: /proxy
-    environment: { PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}", PLULOCITY_ADMIN_PASSWORD_MAIN: "${RCON_PASSWORD:?}" }
     command: ["dotnet", "Plulocity.Proxy.dll", "/config/proxy.json"]
     healthcheck: { test: ["CMD", "bash", "/proxy/healthcheck", "/config/proxy.json"], interval: 15s, timeout: 5s, retries: 3, start_period: 20s }
     volumes: ["./proxy:/proxy:ro", "./config:/config"]
 
-  # IW4MAdmin watching each server, and the network as one. Run iw4madmin-config iw5 first.
+  # IW4MAdmin, which watches the servers through the proxy. Run iw4madmin-config first.
   iw4madmin:
-    image: ghcr.io/raidmax/iw4madmin:feature-zombie-stats
+    image: ${IW4MADMIN_IMAGE:-ghcr.io/raidmax/iw4madmin:feature-zombie-stats}
     profiles: [admin]
     container_name: pluiw5-iw4m
     restart: "no"
     environment: { PUID: "1000", PGID: "1000", TZ: Europe/London }
     networks: { default: { ipv4_address: 172.16.252.110 } }
-    ports: ["127.0.0.1:1630:1624"]
-    volumes: ["./iw4m/Configuration:/app/Configuration", "./iw4m/Database:/app/Database", "./iw4m/Log:/app/Log", "./alpha/logs:/gamelogs/alpha:ro", "./bravo/logs:/gamelogs/bravo:ro", "./config/networks/main/admin:/gamelogs/network:ro"]
+    ports: ["${LAN_ADDRESS:-127.0.0.1}:1630:1624"]
+    volumes: ["./iw4m/Configuration:/app/Configuration", "./iw4m/Plulocity:/app/Plugins/Plulocity", "./iw4m/Database:/app/Database", "./iw4m/Log:/app/Log"]
 
 networks:
   default: { ipam: { config: [{ subnet: 172.16.252.0/24, gateway: 172.16.252.1 }] } }

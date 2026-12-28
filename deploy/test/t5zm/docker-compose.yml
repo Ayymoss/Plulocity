@@ -12,14 +12,14 @@ services:
     container_name: plut5zm-kino
     ports: ["127.0.0.1:29961:29961/udp", "127.0.0.1:29971:29971/tcp"]
     volumes: ["/mnt/gamefiles/T5ServerFiles:/home/plutainer/gamefiles:ro", "./kino:/home/plutainer/app"]
-    environment: { PLUTAINER_GAME: t5sp, PLUTAINER_CONFIG_FILE: dedicated_sp.cfg, PLUTAINER_EXTRA_ARGS: "-lan", PLUTAINER_PORT: "29961", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "29971", PLULOCITY_SERVER_NUMBER: "1", PLUTAINER_RCON_WHITELIST: "172.16.247.110", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
+    environment: { PLUTAINER_GAME: t5sp, PLUTAINER_CONFIG_FILE: dedicated_sp.cfg, PLUTAINER_EXTRA_ARGS: "-lan", PLUTAINER_PORT: "29961", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "29971", PLULOCITY_SERVER_NUMBER: "1", PLUTAINER_RCON_WHITELIST: "172.16.247.110", PLULOCITY_PROXY: "${PLULOCITY_PROXY:-}" }
 
   five:
     <<: *t5sp
     container_name: plut5zm-five
     ports: ["127.0.0.1:29962:29962/udp", "127.0.0.1:29972:29972/tcp"]
     volumes: ["/mnt/gamefiles/T5ServerFiles:/home/plutainer/gamefiles:ro", "./five:/home/plutainer/app"]
-    environment: { PLUTAINER_GAME: t5sp, PLUTAINER_CONFIG_FILE: dedicated_sp.cfg, PLUTAINER_EXTRA_ARGS: "-lan", PLUTAINER_PORT: "29962", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "29972", PLULOCITY_SERVER_NUMBER: "2", PLUTAINER_RCON_WHITELIST: "172.16.247.110", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
+    environment: { PLUTAINER_GAME: t5sp, PLUTAINER_CONFIG_FILE: dedicated_sp.cfg, PLUTAINER_EXTRA_ARGS: "-lan", PLUTAINER_PORT: "29962", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "29972", PLULOCITY_SERVER_NUMBER: "2", PLUTAINER_RCON_WHITELIST: "172.16.247.110", PLULOCITY_PROXY: "${PLULOCITY_PROXY:-}" }
 
   proxy:
     image: mcr.microsoft.com/dotnet/runtime:11.0
@@ -28,21 +28,20 @@ services:
     restart: "no"
     network_mode: host
     working_dir: /proxy
-    environment: { PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}", PLULOCITY_ADMIN_PASSWORD_MAIN: "${RCON_PASSWORD:?}" }
     command: ["dotnet", "Plulocity.Proxy.dll", "/config/proxy.json"]
     healthcheck: { test: ["CMD", "bash", "/proxy/healthcheck", "/config/proxy.json"], interval: 15s, timeout: 5s, retries: 3, start_period: 20s }
     volumes: ["./proxy:/proxy:ro", "./config:/config"]
 
-  # IW4MAdmin watching each server, and the network as one. Run iw4madmin-config t5zm first.
+  # IW4MAdmin, which watches the servers through the proxy. Run iw4madmin-config first.
   iw4madmin:
-    image: ghcr.io/raidmax/iw4madmin:feature-zombie-stats
+    image: ${IW4MADMIN_IMAGE:-ghcr.io/raidmax/iw4madmin:feature-zombie-stats}
     profiles: [admin]
     container_name: plut5zm-iw4m
     restart: "no"
     environment: { PUID: "1000", PGID: "1000", TZ: Europe/London }
     networks: { default: { ipv4_address: 172.16.247.110 } }  # the servers only answer addresses they are told of
     ports: ["127.0.0.1:1629:1624"]
-    volumes: ["./iw4m/Configuration:/app/Configuration", "./iw4m/Database:/app/Database", "./iw4m/Log:/app/Log", "./kino/logs:/gamelogs/kino:ro", "./five/logs:/gamelogs/five:ro", "./config/networks/main/admin:/gamelogs/network:ro"]
+    volumes: ["./iw4m/Configuration:/app/Configuration", "./iw4m/Plulocity:/app/Plugins/Plulocity", "./iw4m/Database:/app/Database", "./iw4m/Log:/app/Log"]
 
 networks:
   default: { ipam: { config: [{ subnet: 172.16.247.0/24, gateway: 172.16.247.1 }] } }

@@ -21,6 +21,6 @@ done
 # The only zombies map that comes with the game. Clients without a map's DLC are turned away.
 if [ $config = server_zm.cfg ]; then change alpha sv_maprotation '"gametype zclassic map zm_zod"'; change bravo sv_maprotation '"gametype zclassic map zm_zod"'
 else change alpha sv_maprotation '"gametype tdm map mp_biodome"'; change bravo sv_maprotation '"gametype tdm map mp_sector"'; fi
-[ ! -d "$from/proxy" ] || { cp "$from"/{proxy.json,network.json,configure} .; ./configure ApiProbe; rm -rf ./proxy; cp -r "$from/proxy" proxy; cp -r "$from/ApiProbe" proxy/plugins/; }
+[ ! -d "$from/proxy" ] || { cp "$from"/{proxy.json,network.json,configure,use-line} .; ./configure ApiProbe; rm -rf ./proxy; cp -r "$from/proxy" proxy; cp -r "$from/ApiProbe" proxy/plugins/; ./use-line; }
 docker compose up -d --force-recreate alpha bravo $([ ! -d "$from/proxy" ] || echo proxy) 2>&1 | grep -iE error || true
 for i in $(seq 70); do n=0; for s in 11 12; do timeout 1 bash -c "echo > /dev/tcp/172.16.244.$s/28970" 2>/dev/null && n=$((n+1)); done; [ $n = 2 ] && break; sleep 1; done; sleep 6

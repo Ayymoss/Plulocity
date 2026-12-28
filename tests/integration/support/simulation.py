@@ -3,9 +3,11 @@
 What the servers do is what the proxy sees of real ones: their agent, and answers to queries. For whether games go along
 with it there are the tests on real servers.
 """
-import json, os, re, shutil, socket, struct, subprocess, tempfile, threading, time
+import json, os, re, shutil, socket, ssl, struct, subprocess, tempfile, threading, time
+import hashlib, link
 
-SECRET = "test"; OOB = b"\xff" * 4; failures = []
+SECRETS = {}  # of the proxies here, by their fingerprints
+OOB = b"\xff" * 4; failures = []
 
 
 def check(ok, what): print("PASS" if ok else "FAIL", what, flush=True); ok or failures.append(what); return ok
@@ -40,23 +42,24 @@ class Server:
     """A game server with its agent. Without `queries`, as a game that does not say who is on."""
     def __init__(self, port, number, slots=4, map="mp_castle", mode="dm"):
         self.port, self.agent, self.number, self.slots, self.map, self.mode = port, port + 1, number, slots, map, mode
-        self.stamp = int(time.time() * 1000); self.players, self.typed, self.told, self.asked, self.reported, self.up = {}, [], [], [], None, False; self.first, self.addressed = {}, {}; self.bots = 0; self.follows, self.kept, self.cuts = True, 0, 0; self.version = "dev"; self.platform = b"5417"; self.log = b"  0:01 J;1;0;Before\n"; self.start()
+        self.stamp = int(time.time()); self.players, self.typed, self.told, self.asked, self.reported, self.up = {}, [], [], [], None, False; self.first, self.addressed = {}, {}; self.bots = 0; self.cuts = 0; self.late = 0; self.slow = 0; self.asked_for = []; self.clock = 0; self.version = "dev"; self.platform = b"5417"; self.log = b"  0:01 J;1;0;Before\n"; self.start()
 
     @property
     def config(self): return {"game": f"127.0.0.1:{self.port}", "agent": f"127.0.0.1:{self.agent}"}
 
     def start(self):
         """Again, it knows nothing of who was on."""
-        self.stamp += 1; self.players = {}; self.up = True
+        self.stamp += 1; self.players = {}; self.up = True; self.events, self.count, self.visits, self.logged, self.lock, self.lanes = [], 0, {}, 0, threading.RLock(), []
         self.game = soon(lambda: bound(self.port)); self.door = soon(lambda: socket.create_server(("127.0.0.1", self.agent), backlog=64))
-        threading.Thread(target=self.play, args=(self.game,), daemon=True).start(); threading.Thread(target=self.listen, args=(self.door,), daemon=True).start()
+        for work, *what in ((self.play, self.game), (self.listen, self.door), (self.look, self.stamp)): threading.Thread(target=work, args=what, daemon=True).start()
 
     def stop(self, agent_only=False):
-        self.up = agent_only
+        self.up = agent_only; self.hang_up()
         for s in (self.door,) if agent_only else (self.game, self.door):
             try: s.shutdown(socket.SHUT_RDWR)  # on Linux, one that a thread waits on keeps its port until that wakes up
             except OSError: pass  # which it does all the same
             s.close()
+        self.hang_up()  # who was let in just then
 
     def send(self, game, data, to):
         try: game.sendto(data, to)
@@ -84,52 +87,112 @@ class Server:
         elif p.startswith(OOB + b"connect "): self.send(game, OOB + b"connectResponse", sender)
         elif p[:4] != OOB and (n := struct.unpack_from("<h", p, 4)[0]) in self.players: self.first.setdefault(n, time.time()); self.send(game, struct.pack("<I", 5) + b"play", sender)
 
+    # ---- the agent ----
+
+    def now(self): return int((time.time() + self.clock) * 1000)  # by its machine's clock
+    def tell(self, type, body): self.count += 1; self.events.append((self.count, type, body, self.now()))
+
+    def hang_up(self):
+        lanes, self.lanes = self.lanes, []
+        for lane in lanes:
+            try: lane.stream.shutdown(socket.SHUT_RDWR)
+            except OSError: pass
+            lane.close()
+
+    def look(self, stamp):
+        """Notices who has come and gone, and what is new in the log."""
+        cut = self.cuts
+        while self.up and self.stamp == stamp:
+            self.notice(); time.sleep(.02)
+            if cut != self.cuts: cut = self.cuts; self.hang_up()
+
+    def notice(self):
+        with self.lock:
+            for n, (visit, p) in list(self.visits.items()):
+                if self.players.get(n) is not p: del self.visits[n]; self.tell("player.left", link.pack((1, visit), (2, p["id"])))
+            for n, p in list(self.players.items()):
+                if n not in self.visits:
+                    self.visits[n] = (self.stamp << 20) + self.count + 1, p; self.tell("player.joined", link.pack((1, self.visits[n][0]), (2, p["id"]), (3, p["name"]), (4, len(self.visits) - 1), (6, 1 if p.get("from") else 0), (7, p.get("from", "")), (8, p["address"].strip("-"))))
+            while (end := self.log.find(b"\n", self.logged)) >= 0: self.tell("log", link.pack((1, self.log[self.logged:end], True))); self.logged = end + 1
+
+    def state(self):
+        people = [link.pack((1, self.visits.get(n, (0,))[0]), (2, p["id"]), (3, p["name"]), (4, i), (6, 50), (8, p["address"].strip("-")), (10, p.get("emulated", 0)), (11, link.zigzag(n))) for i, (n, p) in enumerate(list(self.players.items()))]
+        people += [link.pack((1, 1 + i), (3, f"bot{i}"), (4, 40 + i), (5, 1)) for i in range(self.bots)]
+        return link.pack((1, self.map), (2, self.mode), (3, self.slots), (4, f"Server {self.number}"), *((5, p, True) for p in people), (6, 1), (8, max(0, self.slots - len(self.players) - self.bots)), (9, self.number))
+
     def listen(self, door):
         while True:
             try: s, _ = door.accept()
             except OSError: return
-            try:
-                with s:
-                    s.settimeout(2); data = b""
-                    while b"\n" not in data: data += more(s)
-                    head, _, body = data.partition(b"\n"); _, command, arg, size = head.decode().split(" ")
-                    while len(body) < int(size): body += more(s)
-                    if command == "follow": threading.Thread(target=self.follow, args=(s.dup(), arg), daemon=True).start(); continue
-                    try: text, payload = self.answer(command, arg, body); ok = "ok"
-                    except LookupError as e: ok, text, payload = "err", str(e.args[0]), b""
-                    s.sendall(f"{ok} {len(payload)} {text}\n".encode() + payload)
-            except OSError: pass
+            threading.Thread(target=self.serve, args=(s, self.stamp), daemon=True).start()
 
-    def follow(self, s, arg):
-        """Sends the log as it grows. For the test it counts bytes, not lines, and keeps what is after self.kept."""
-        if not self.follows: s.sendall(b"err 0 unknown command\n"); s.close(); return
-        self.asked.append(f"follow {arg}"); at = len(self.log) if ":" not in arg else int(arg.split(":")[1]) if arg.startswith(f"{self.stamp}:") else 0; first = True; cut = self.cuts
+    def serve(self, s, stamp):
         try:
-            s.sendall(b"ok 0 log\n")
-            while self.up and self.cuts == cut:
-                missed = max(0, self.kept - at); at = max(at, self.kept); new = self.log[at:]; at += len(new)
-                if new or missed or first: s.sendall(f"{self.stamp}:{at} {missed} {len(new)}\n".encode() + new)
-                first = False; time.sleep(.02)
-        except OSError: pass
-        s.close()
+            time.sleep(self.late); s.settimeout(5); s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1); lane = link.Lane(link.client_context().wrap_socket(s)); secret = SECRETS.get(link.url64(hashlib.sha256(lane.stream.getpeercert(True)).digest()))
+            if not secret: return lane.close()
+            self.lanes.append(lane)
+            if self.door.fileno() < 0: return self.hang_up()
+            with self.lock: now = self.count
+            lane.send(link.message(link.HELLO, link.pack((1, 1), (2, secret), (3, self.version), (4, "simulated"), *((5, c) for c in ("say", "tell", "kick", "exec", "dvar.get", "dvar.set", "script.send", "player.settings")), (7, link.pack((2, stamp), (3, now)), True), (9, self.platform), (14, self.now())), start=stamp)); hello = lane.read().fields
+            if not link.one(hello, 11):
+                place = link.unpack(link.one(hello, 6, b"")) if 6 in hello else None; sent = now if place is None else min(link.one(place, 3), now) if link.one(place, 2) == stamp else 0
+                threading.Thread(target=self.write, args=(lane, stamp, sent), daemon=True).start()
+            s = lane.stream; s.settimeout(None)
+            while self.up and self.stamp == stamp:
+                m = lane.read()
+                if m.kind == link.ALIVE and m.request: lane.send(link.message(link.ALIVE, link.pack((1, 5)), request=m.request))
+                if m.kind != link.COMMAND: continue
+                try: text, payload = self.answer(m.type.removeprefix("agent."), m); outcome = 0
+                except LookupError as e: outcome, text, payload = 1, str(e.args[0]), b""
+                lane.send(link.message(link.RESULT, link.pack((1, outcome), (2, text), (3, payload)), request=m.request))
+        except (OSError, ValueError, IndexError, struct.error): pass
+        finally: s.close()
 
-    def answer(self, command, arg, body):
-        self.asked.append(command); number = lambda: int(arg) if int(arg) in self.players else (_ for _ in ()).throw(LookupError("no such client"))
-        if command == "roster":
-            lines = "".join(f"{p['id']} 50 {n} {p.get('emulated', 0)} 0 0 {p['address']} {p['name']}\n" for n, p in self.players.items())
-            return f"{self.slots} {self.stamp} {self.map} {self.mode} 1 0 {self.slots - len(self.players) - self.bots} {self.bots} {self.number}", lines.encode()
-        if command == "events": typed, self.typed = self.typed, []; return "", "".join(l + "\n" for l in typed).encode()
-        if command == "export": return "", json.dumps([number(), self.players[int(arg)]]).encode()
+    def write(self, lane, stamp, sent):
+        state, stated, alive = None, 0, 0
+        try:
+            while self.up and self.stamp == stamp and lane in self.lanes:
+                with self.lock:
+                    self.notice(); new = self.events[sent:]; sent += len(new); typed, self.typed = self.typed, []; now = self.state(); count = self.count
+                for number, type, body, at in new: lane.send(link.message(link.EVENT, body, type, start=stamp, sequence=number, at=at))
+                for line in typed:  # "number text" as a command, and "! number all text" as chat
+                    chat = line.startswith("! "); n, text = line.removeprefix("! ").split(" ", 1); team, text = text.split(" ", 1) if chat else ("", text)
+                    lane.send(link.message(link.EVENT, link.pack((1, link.zigzag(int(n))), (2, text), (3, team == "team")), "proxy.chat" if chat else "proxy.typed", start=stamp))
+                if now != state or time.time() - stated > 2: state, stated = now, time.time(); lane.send(link.message(link.STATE, now, start=stamp, sequence=count))
+                if time.time() - alive > .25: alive = time.time(); lane.send(link.message(link.ALIVE, link.pack((1, 5), (4, self.now()))))
+                time.sleep(.01)
+        except OSError: pass
+        lane.close()
+
+    def answer(self, command, m):
+        self.asked.append(command); self.asked_for.append(m); f = m.fields; arg, body = link.text(f, 1), link.one(f, 2, b"")
+        def client(n):
+            if int(n) not in self.players: raise LookupError("no such client")
+            return int(n)
+        def visitor():
+            for n, (visit, _) in list(self.visits.items()):
+                if visit == link.one(f, 1): return n
+            raise LookupError("they are not on this server any more")
+        if not m.type.startswith("agent."):  # from a tool
+            if command == "say": self.told += [(n, link.text(f, 1)) for n in self.players]
+            elif command == "tell": self.told.append((visitor(), link.text(f, 2)))
+            elif command == "kick": self.players.pop(visitor())
+            elif command == "player.settings": visitor(); return "", link.pack((1, link.one(f, 1)), (2, link.pack((1, "rate"), (2, "25000"))))
+            elif command == "exec": return "", b"ran " + link.one(f, 1, b"")
+            elif command == "dvar.get": return "", {"mapname": self.map}.get(link.text(f, 1), "").encode()
+            return "", b""
+        if command == "copy": return "", link.pack((1, 1), (2, json.dumps([client(arg), self.players[int(arg)]]).encode()))
         if command == "import":
-            n, p = json.loads(body)
+            time.sleep(self.slow); n, p = json.loads(body)
             if len(self.players) >= self.slots: raise LookupError("server is full")
-            self.players[n] = p; return f"{self.map} {self.mode}", b""
-        if command == "release": self.players.pop(int(arg), None); return "", b""
-        if command == "version": return self.version, self.platform
-        if command == "tell": self.told.append((number(), body.decode("latin-1"))); return "", b""
-        if command == "kick": self.players.pop(number()); return "", b""
-        if command == "address": n, address = arg.split(","); self.players[int(n)]["address"] = address; self.addressed.setdefault(int(n), time.time()); return "", b""
-        if command == "listing": self.reported = (int(arg), body.decode("latin-1").split("\n")); return "", b""
+            self.players[n] = {**p, "from": link.text(f, 4)}; return f"{self.map} {self.mode}", b""
+        if command == "release":
+            if getattr(self, "loading", False): raise LookupError("loading a map")
+            self.players.pop(client(arg))
+        if command == "tell": self.told.append((client(arg), body.decode("latin-1")))
+        if command == "kick": self.players.pop(client(arg))
+        if command == "address": n, address = arg.split(","); self.players[int(n)]["address"] = address; self.addressed.setdefault(int(n), time.time())
+        if command == "listing": self.reported = (int(arg), body.decode("latin-1").split("\n"))
         return "", b""
 
 
@@ -167,7 +230,12 @@ class Proxy:
     def __init__(self, source, control=27002):
         self.place = tempfile.mkdtemp(prefix="plulocity-"); self.folder, self.config = os.path.join(self.place, "proxy"), os.path.join(self.place, "config")
         shutil.copytree(source, self.folder); os.makedirs(self.config); self.plugins = os.path.join(self.config, "plugins"); self.control_port, self.environment, self.process, self.said = control, {}, None, ""
-        self.write("proxy.json", {"admin": f"127.0.0.1:{control}"}); os.makedirs(self.plugins)
+        self.write("proxy.json", {"admin": f"127.0.0.1:{control}"}); os.makedirs(self.plugins); self.servers_line()
+
+    def servers_line(self):
+        """Has it make its key, and lets the simulated servers know it."""
+        said = subprocess.run(["dotnet", os.path.join(self.folder, "Plulocity.Proxy.dll"), self.path("proxy.json"), "agents"], capture_output=True, text=True).stdout.strip()
+        SECRETS.update(part.split(".") for part in said.split(",")); self.key = link.Key(os.path.join(self.config, "keys")); return said
 
     def path(self, name): return os.path.join(self.config, *name.split("/"))
     def write(self, name, content):
@@ -180,7 +248,7 @@ class Proxy:
     def start(self, text="listening on", seconds=15):
         """Starts it, waits until it has said something, and returns how long that took."""
         self.mark = len(self.said); began = time.time()
-        self.process = subprocess.Popen(["dotnet", os.path.join(self.folder, "Plulocity.Proxy.dll"), self.path("proxy.json")], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", env={**os.environ, "PLULOCITY_SECRET": SECRET, **self.environment})
+        self.process = subprocess.Popen(["dotnet", os.path.join(self.folder, "Plulocity.Proxy.dll"), self.path("proxy.json")], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", env={**os.environ, **self.environment})
         threading.Thread(target=self.read, args=(self.process,), daemon=True).start(); self.wait(text, seconds); return time.time() - began
     def read(self, process):
         for line in process.stdout: self.said += line

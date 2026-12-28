@@ -13,28 +13,28 @@ services:
     container_name: plut4zm-derriese
     ports: ["127.0.0.1:29661:29661/udp", "127.0.0.1:29671:29671/tcp"]
     volumes: ["/mnt/gamefiles/T4ServerFiles:/home/plutainer/gamefiles:ro", "./derriese:/home/plutainer/app"]
-    environment: { PLUTAINER_GAME: t4sp, PLUTAINER_CONFIG_FILE: server_zm.cfg, PLUTAINER_PORT: "29661", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "29671", PLULOCITY_SERVER_NUMBER: "1", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
+    environment: { PLUTAINER_GAME: t4sp, PLUTAINER_CONFIG_FILE: server_zm.cfg, PLUTAINER_PORT: "29661", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "29671", PLULOCITY_SERVER_NUMBER: "1", PLULOCITY_PROXY: "${PLULOCITY_PROXY:-}" }
 
   nacht:
     <<: *t4sp
     container_name: plut4zm-nacht
     ports: ["127.0.0.1:29662:29662/udp", "127.0.0.1:29672:29672/tcp"]
     volumes: ["/mnt/gamefiles/T4ServerFiles:/home/plutainer/gamefiles:ro", "./nacht:/home/plutainer/app"]
-    environment: { PLUTAINER_GAME: t4sp, PLUTAINER_CONFIG_FILE: server_zm.cfg, PLUTAINER_PORT: "29662", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "29672", PLULOCITY_SERVER_NUMBER: "2", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
+    environment: { PLUTAINER_GAME: t4sp, PLUTAINER_CONFIG_FILE: server_zm.cfg, PLUTAINER_PORT: "29662", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "29672", PLULOCITY_SERVER_NUMBER: "2", PLULOCITY_PROXY: "${PLULOCITY_PROXY:-}" }
 
   verruckt:
     <<: *t4sp
     container_name: plut4zm-verruckt
     ports: ["127.0.0.1:29663:29663/udp", "127.0.0.1:29675:29675/tcp"]
     volumes: ["/mnt/gamefiles/T4ServerFiles:/home/plutainer/gamefiles:ro", "./verruckt:/home/plutainer/app"]
-    environment: { PLUTAINER_GAME: t4sp, PLUTAINER_CONFIG_FILE: server_zm.cfg, PLUTAINER_PORT: "29663", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "29675", PLULOCITY_SERVER_NUMBER: "4", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
+    environment: { PLUTAINER_GAME: t4sp, PLUTAINER_CONFIG_FILE: server_zm.cfg, PLUTAINER_PORT: "29663", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "29675", PLULOCITY_SERVER_NUMBER: "4", PLULOCITY_PROXY: "${PLULOCITY_PROXY:-}" }
 
   shinonuma:
     <<: *t4sp
     container_name: plut4zm-shinonuma
     ports: ["127.0.0.1:29664:29664/udp", "127.0.0.1:29674:29674/tcp"]
     volumes: ["/mnt/gamefiles/T4ServerFiles:/home/plutainer/gamefiles:ro", "./shinonuma:/home/plutainer/app"]
-    environment: { PLUTAINER_GAME: t4sp, PLUTAINER_CONFIG_FILE: server_zm.cfg, PLUTAINER_PORT: "29664", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "29674", PLULOCITY_SERVER_NUMBER: "5", PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}" }
+    environment: { PLUTAINER_GAME: t4sp, PLUTAINER_CONFIG_FILE: server_zm.cfg, PLUTAINER_PORT: "29664", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "29674", PLULOCITY_SERVER_NUMBER: "5", PLULOCITY_PROXY: "${PLULOCITY_PROXY:-}" }
 
   proxy:
     image: mcr.microsoft.com/dotnet/runtime:11.0
@@ -43,20 +43,19 @@ services:
     restart: "no"
     network_mode: host
     working_dir: /proxy
-    environment: { PLULOCITY_SECRET: "${PLULOCITY_SECRET:?}", PLULOCITY_ADMIN_PASSWORD_MAIN: "${RCON_PASSWORD:?}" }
     command: ["dotnet", "Plulocity.Proxy.dll", "/config/proxy.json"]
     healthcheck: { test: ["CMD", "bash", "/proxy/healthcheck", "/config/proxy.json"], interval: 15s, timeout: 5s, retries: 3, start_period: 20s }
     volumes: ["./proxy:/proxy:ro", "./config:/config"]
 
-  # IW4MAdmin watching each server, and the network as one. Run iw4madmin-config t4zm first.
+  # IW4MAdmin, which watches the servers through the proxy. Run iw4madmin-config first.
   iw4madmin:
-    image: ghcr.io/raidmax/iw4madmin:feature-zombie-stats
+    image: ${IW4MADMIN_IMAGE:-ghcr.io/raidmax/iw4madmin:feature-zombie-stats}
     profiles: [admin]
     container_name: plut4zm-iw4m
     restart: "no"
     environment: { PUID: "1000", PGID: "1000", TZ: Europe/London }
     ports: ["127.0.0.1:1628:1624"]
-    volumes: ["./iw4m/Configuration:/app/Configuration", "./iw4m/Database:/app/Database", "./iw4m/Log:/app/Log", "./derriese/logs:/gamelogs/derriese:ro", "./nacht/logs:/gamelogs/nacht:ro", "./verruckt/logs:/gamelogs/verruckt:ro", "./shinonuma/logs:/gamelogs/shinonuma:ro", "./config/networks/main/admin:/gamelogs/network:ro"]
+    volumes: ["./iw4m/Configuration:/app/Configuration", "./iw4m/Plulocity:/app/Plugins/Plulocity", "./iw4m/Database:/app/Database", "./iw4m/Log:/app/Log"]
 
 networks:
   default: { ipam: { config: [{ subnet: 172.16.246.0/24, gateway: 172.16.246.1 }] } }

@@ -28,7 +28,7 @@ P
   sudo chown -R 1000:1000 $game/main
 done
 change alpha sv_mapRotation '"gametype war map mp_crash"'; change bravo sv_mapRotation '"gametype war map mp_strike"'
-cp "$from"/{proxy.json,network.json,configure} .; ./configure ApiProbe
-rm -rf ./proxy; cp -r "$from/proxy" proxy; cp -r "$from/ApiProbe" proxy/plugins/
+cp "$from"/{proxy.json,network.json,configure,use-line} .; ./configure ApiProbe
+rm -rf ./proxy; cp -r "$from/proxy" proxy; cp -r "$from/ApiProbe" proxy/plugins/; ./use-line
 docker compose up -d --force-recreate alpha bravo proxy 2>&1 | grep -iE error || true
 for i in $(seq 40); do n=0; for s in alpha bravo; do docker logs plucod4-$s 2>&1 | grep -q "usage conditions" && n=$((n+1)); done; [ $n = 2 ] && break; sleep 1; done; sleep 4

@@ -1,0 +1,9 @@
+#!/bin/bash
+# Puts what the servers have to know their proxy by into a stack's .env. Run in the stack's folder, with its proxy in ./proxy
+# and configured. Makes the proxy's key the first time. Tests get a copy of it, as they play the proxy.
+set -euo pipefail
+line=$(docker run --rm -u 1000:1000 -v "$PWD/proxy:/proxy:ro" -v "$PWD/config:/config" -w /proxy mcr.microsoft.com/dotnet/runtime:11.0 dotnet Plulocity.Proxy.dll /config/proxy.json agents)
+touch .env; chmod 600 .env
+sed -i '/^PLULOCITY_\(PROXY\|SECRET\)=/d' .env; echo "PLULOCITY_PROXY=$line" >> .env
+mkdir -p keys; sudo install -o "$(id -u)" -g "$(id -g)" -m 600 config/keys/proxy.pem keys/
+grep -q '^PLULOCITY_KEYS=' .env || echo "PLULOCITY_KEYS=$PWD/keys" >> .env

@@ -2,9 +2,10 @@
 
 It skips the login: the agent imports a fabricated connection, as a proxy switch would,
 then this speaks enough of the protocol to receive the map state.
-Test servers only. Needs PLULOCITY_SECRET.
+Test servers only. See link.py for the key that takes.
 """
 import os, socket, struct, time
+from link import ask
 
 # From each game's engine.h: carried_magic, the size of the connection block, of the identity block, what must be set in it,
 # and the end of an address, which in zombies says to send there directly.
@@ -12,16 +13,6 @@ LAYOUTS = {"t4mp": (0x34433454, 0x21334 - 0x6EC, 0xBA0B8 - 0xBA05A, {}, 0),
            "t4sp": (0x315A3454, 0x11544 - 0x6F0, 0x58D30 - 0x554D5, {0x2000: 0x7F}, 0x68)}  # all stats have arrived
 LAYOUTS |= dict.fromkeys(("t5mp", "t5sp"), LAYOUTS["t4mp"])  # not used: see t5/player.py
 BLOB_MAGIC, CONNECTION, IDENTITY, IDENTITY_BYTES, ADDRESS_HANDLE = LAYOUTS[os.environ.get("STACK_GAME", "t4mp")]
-
-def ask(port, command, arg="-", payload=b"", host="127.0.0.1"):
-    with socket.create_connection((host, port), 6) as s:
-        s.settimeout(6)
-        s.sendall(f"{os.environ['PLULOCITY_SECRET']} {command} {arg} {len(payload)}\n".encode() + payload)
-        data = b""
-        while chunk := s.recv(65536): data += chunk
-    head, _, body = data.partition(b"\n")
-    ok, _, text = head.decode("latin-1").split(" ", 2)
-    return ok == "ok", text, body
 
 def blob(qport, server_id, source_ip, out=500, inc=900, name=None):
     connection, identity = bytearray(CONNECTION), bytearray(IDENTITY)

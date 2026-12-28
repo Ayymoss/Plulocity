@@ -16,7 +16,7 @@ for s in alpha bravo; do
   sudo sed -i -E 's#^addMap #// addMap #' $s/configs/server.cfg  # these come before sv_mapRotation
 done
 change alpha sv_mapRotation '"gametype war map mp_rust"'; change bravo sv_mapRotation '"gametype war map mp_terminal"'
-cp "$from"/{proxy.json,network.json,configure} .; ./configure ApiProbe
-rm -rf ./proxy; cp -r "$from/proxy" proxy; cp -r "$from/ApiProbe" proxy/plugins/
+cp "$from"/{proxy.json,network.json,configure,use-line} .; ./configure ApiProbe
+rm -rf ./proxy; cp -r "$from/proxy" proxy; cp -r "$from/ApiProbe" proxy/plugins/; ./use-line
 docker compose up -d --force-recreate alpha bravo proxy 2>&1 | grep -iE error || true
 for i in $(seq 60); do n=0; for s in alpha bravo; do docker logs pluiw4-$s 2>&1 | grep -q "agent ready" && n=$((n+1)); done; [ $n = 2 ] && break; sleep 1; done; sleep 9

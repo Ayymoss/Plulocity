@@ -10,7 +10,7 @@ padded part is plain.
     python3 translator.py LISTEN_IP:PORT LISTED_IP:PORT LAN_IP:PORT SESSION_ID_HEX|container:NAME [CONTROL_PORT]
 
 With a control port, "move CONNECTION_ID FROM_AGENT_PORT TO_AGENT_PORT TO_IP:PORT" sent there, from this machine,
-moves a player mid-game. That needs PLULOCITY_SECRET, and tests/integration/support on PYTHONPATH.
+moves a player mid-game. That needs the proxy's key, see support/link.py, and tests/integration/support on PYTHONPATH.
 
 Never prints packet contents, since a connect holds login data.
 """

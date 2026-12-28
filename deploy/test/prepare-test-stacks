@@ -8,10 +8,12 @@ prepare() {
   cp "$from"/stack/* "$1"/
   cd "$1"; set -a; . ./.env; set +a
   rm -rf agent; cp -r "$from/agents" agent  # update-agent builds from there
-  rm -rf proxy-new; cp -r "$from/proxy" proxy-new; cp -r "$from/ApiProbe" proxy-new/plugins/ApiProbe; cp "$from/test/configure" .; ./configure ApiProbe QuickJoin
+  rm -rf proxy-new; cp -r "$from/proxy" proxy-new; cp -r "$from/ApiProbe" proxy-new/plugins/ApiProbe; cp "$from/test/configure" "$from/test/use-line" .; ./configure ApiProbe QuickJoin
   for s in alpha bravo charlie; do sudo install -o 1000 -g 1000 "$from/api_probe.gsc" $s/scripts/; done
   ./deploy-proxy >/dev/null 2>&1 || { echo "$1: proxy did not start"; return 1; }
+  ./use-line
   [ "${2:-}" = --agents ] || return 0
+  docker compose up -d --no-start alpha bravo charlie >/dev/null 2>&1  # with the line for its proxy, if that is new
   local jobs=()
   for s in alpha bravo charlie; do
     sudo install -D -o 1000 -g 1000 "$from/agents/t4mp/plulocity-agent.dll" $s/runtime/plutonium/plugins/plulocity-agent.dll

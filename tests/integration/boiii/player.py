@@ -1,16 +1,19 @@
 """An emulated Black Ops III player (Ezz BOIII). Messages go through a layer of their own, which names accounts and numbers everything itself."""
 import json, os, random, re, socket, struct, time, zlib
 from fake_player import ask as _ask
+from link import only_for
 
 SYMBOLS = {v: int(k) for k, v in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "huffman.json"))).items()}
 O, ZOMBIES, STACK, GATEWAY, IW4MADMIN = 600, os.environ.get("ZOMBIES") == "1", "plut7", "172.16.244.1", "172.16.244.110:1624"
 AGENTS = {30471: "172.16.244.11", 30472: "172.16.244.12"}  # by the number the tests know them by
+if __name__ == "player": only_for("boiii")
 ALPHA, BRAVO = (30461, 30471), (30462, 30472)
 HOSTS = {30461: ("172.16.244.11", 28960), 30462: ("172.16.244.12", 28960)}
 HIGH = range(1000, 30000)  # it goes by accounts instead
 COUNTS = False  # its servers do not say who is on when asked
 MAPS = {"alpha": "zm_zod\nzclassic", "bravo": "zm_zod\nzclassic"} if ZOMBIES else {"alpha": "mp_biodome\ntdm", "bravo": "mp_sector\ntdm"}
 SPECTATORS_ARE_A_TEAM = True  # for chat
+TELLS_SETTINGS = False  # there is nothing players send of them
 CHAT_LINE = "chat;0"  # how the log starts one
 NAME_AT = 4  # which column of a status
 NOTICED_WITHIN = 11  # seconds until the proxy is sure that a server is gone. Here the whole address goes silent, where elsewhere this machine turns connections away

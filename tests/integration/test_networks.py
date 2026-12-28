@@ -1,13 +1,13 @@
-"""Several networks in one proxy, with simulated servers and players: test_networks.py [FOLDER_OF_THE_PROXY [files|isolation|listing|rescue|alone|permanent|plain|logs|agents]]
+"""Several networks in one proxy, with simulated servers and players: test_networks.py [FOLDER_OF_THE_PROXY [files|isolation|listing|rescue|alone|permanent|plain|logs|agents|keys]]
 
 Each part can run at the same time as the others.
 """
 import base64, json, os, re, shutil, socket, sys, threading, time, urllib.error, urllib.parse, urllib.request
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "support"))
-from pushed_log import PushedLog
+from link import Tool, one, pack
 from simulation import *
 
-PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain", "logs", "agents"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
+PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain", "logs", "agents", "keys"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
 if PART not in (None, *PARTS): sys.exit(f"there is no part {PART}")
 SOURCE = sys.argv[1] if len(sys.argv) > 1 else "artifacts/proxy"
 # Below 32768, from where on Linux gives ports to connections, which may then have the one a server wants.
@@ -38,8 +38,7 @@ def files(proxy, P):
 def isolation(proxy, P):
     """Each has its own players, plugins, state and view, and what happens to one does not matter to the other."""
     red, blue = [Server(P + 10, 1), Server(P + 12, 2)], [Server(P + 14, 1), Server(P + 16, 2)]
-    proxy.environment = {"PLULOCITY_ADMIN_PASSWORD_BLUE_1": "secret"}
-    proxy.network("red", P + 3, {"one": red[0], "two": red[1]}, default="one", adminView=f"127.0.0.1:{P + 5}"); proxy.network("blue-1", P + 4, {"one": blue[0], "two": blue[1]}, default="one", adminView=f"127.0.0.1:{P + 6}", name="Blue")
+    proxy.network("red", P + 3, {"one": red[0], "two": red[1]}, default="one", tools=f"127.0.0.1:{P + 5}"); proxy.network("blue-1", P + 4, {"one": blue[0], "two": blue[1]}, default="one", tools=f"127.0.0.1:{P + 6}", name="Blue")
     probe = plugin("Probe", '''context.Network.RegisterCommand("who", "test", async (call, ct) => await call.ReplyAsync($"{context.Network.Name} {context.Network.Game} {++_count} {context.Network.Players.Count} {_text}", ct));
         _text = context.LoadConfig(new Config("default")).Text; context.Network.RegisterCommand("crash", "test", async (call, ct) => { await Task.Yield(); context.SaveState(new Config(context.Network.Name)); });''', more='public sealed record Config(string Text);', members="private static int _count; private string _text = \"\";")
     proxy.write("plugins/Probe.cs", probe); proxy.write("shared/plugins/Probe.json", '{ "text": "shared" }'); proxy.write("networks/blue-1/plugins/Probe.json", '{ "text": "own" }'); proxy.write("shared/plugins/ServerCommand.json", "{}")
@@ -50,19 +49,19 @@ def isolation(proxy, P):
     check("Zombies is for t4sp, and not for t4mp" in proxy.said and proxy.said.count("is for t4sp") == 1 and "zombies" not in proxy.said, "a plugin for another game is left out, which is only a mistake in a network's own folder")
     types(red[0], "crash"); check(until(lambda: os.path.exists(proxy.path("networks/red/state/plugins/Probe.json"))) and not os.path.exists(proxy.path("networks/blue-1/state/plugins/Probe.json")), "state is kept for each")
     check("two" in (types(red[0], "server list") or "") and red[0].typed == [], "the bundled plugins are there"); red[0].typed.append("5 server two"); check(until(lambda: 5 in red[1].players) and until(lambda: a.maps) and not b.maps, "a move in one"); check(5 in blue[0].players and 5 not in blue[1].players, "the other's player with the same id stays")
-    check("there is no admin view, because PLULOCITY_ADMIN_PASSWORD_RED is not set" in proxy.said, "a view without a password is not opened, and that is said")
-    def rcon(password):
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s: s.settimeout(1.5); s.sendto(OOB + f"rcon {password} status".encode(), ("127.0.0.1", P + 6)); return s.recv(65535).decode("latin-1")
-    def view(command):
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s: s.settimeout(3); s.sendto(OOB + f"rcon secret {command}\0".encode(), ("127.0.0.1", P + 6)); return [json.loads(l) for l in s.recv(65535)[4:].decode("ascii").split("\n")[1:] if l]
-    check(rcon("secret").rstrip().endswith("\nplulocity: 1"), "a view says that it is one"); told = view("plulocity"); check(told[0] == {"plulocity": 1, "name": "Blue", "game": "t4mp", "address": "127.0.0.1", "port": P + 4, "servers": 2, "can": ["move", "say", "id", "where", "follow"]} and told[1] == {"server": "one", "map": "mp_castle", "mode": "dm", "slots": 4, "online": True, "open": True, "default": True, "game": f"127.0.0.1:{P + 14}", "players": [0], "ids": ["1005"]} and told[2]["players"] == [], f"and what is behind it: {told}")
-    blue[0].told.clear(); check(view("plulocity say one hello  you all") == [{"ok": True}] and blue[0].told == [(5, "hello  you all")], f"a message to one server {blue[0].told}"); check(view("plulocity move 0 two") == [{"ok": True}] and 5 in blue[1].players and view("plulocity")[2]["players"] == [0], "a move, in which they keep their slot")
-    told = view("plulocity"); check(told[-1]["moves"][0]["from"] == "one" and told[-1]["moves"][0]["to"] == "two" and told[-1]["moves"][0]["id"] == "1005" and not told[-1]["moves"][0]["rescued"] and told[2]["ids"] == ["1005"], f"which it tells of {told[-1]}")
-    where = view("plulocity where 1005")[0]; check(where["server"] == "two" and where["from"] == "one" and where["rescued"] is False and where["seconds"] < 5 and not view("plulocity where 1006")[0]["ok"], f"or when asked about one {where}"); check(view("plulocity move id:1005 one") == [{"ok": True}] and until(lambda: 5 in blue[0].players) and view("plulocity where 1005")[0]["from"] == "two" and view("plulocity move id:1005 two") == [{"ok": True}], "moves go by id too")
-    check(not view("plulocity move 0 two")[0]["ok"] and "nobody" in view("plulocity move 7 one")[0]["reason"] and "nobody" in view("plulocity move id:77 one")[0]["reason"] and "no server" in view("plulocity move 0 x")[0]["reason"] and "can do" in view("plulocity dance")[0]["reason"], "and why not"); view("plulocity move 0 one"); until(lambda: 5 in blue[0].players)
-    check("Bob" in rcon("secret") and "Ann" not in rcon("secret"), "the other's shows its own players"); log = PushedLog(("127.0.0.1", P + 6), key="0", password="secret"); check(until(lambda: "Bob" in log.text) and "Ann" not in log.text, "and so does its log"); log.leave()
-    view("plulocity move 0 two"); check(until(lambda: view("plulocity where 1005")[0].get("from") == "one"), "someone was moved"); b.leave(); blue[1].players.pop(5); until(lambda: not view("plulocity where 1005")[0]["ok"], 15); b = Player("Bob", 5, blue[1], P + 4)
-    check(until(lambda: (w := view("plulocity where 1005")[0])["ok"] and "from" not in w, 10), f"but not once they have left and are back by themselves {view('plulocity where 1005')}")
+    see = Tool(("127.0.0.1", P + 6), "blue-1", key=proxy.key, since={"one": (0, 0), "two": (0, 0)}); see.wait(lambda: len(see.states) == 2 and see.states["one"]["players"]); told = {n: see.states[n] for n in ("one", "two")}
+    check((see.hello[12][0], see.hello[8][0]) == (b"Blue", b"run") and see.hello[13][0].endswith(f":{P + 4}".encode()) and all(told["one"][k] == v for k, v in dict(map="mp_castle", mode="dm", slots=4, online=1, open=1, first=1, address=f"127.0.0.1:{P + 14}", game="t4mp").items()) and [(p["id"], p["name"]) for p in told["one"]["players"]] == [("1005", "Bob")] and told["two"]["players"] == [], f"a tool is told what is in the network: {see.hello} {told}")
+    line = proxy.control("blue-1 tools"); check(f"plulocity://127.0.0.1:{P + 6}/{proxy.key.fingerprint}.{proxy.key.tool('blue-1')}" in line and proxy.key.tool("blue-1") not in proxy.said and proxy.key.agents not in proxy.said, f"a command shows the line for it, which is never in the log {line}")
+    who = lambda: see.who("Bob") or ("", {}); move = lambda to, **by: see.command("", "move", pack((1, by.get("connection", 0)), (2, by.get("id", "")), (3, to)))
+    blue[0].told.clear(); check(see.command("one", "say", pack((1, "hello  you all")))[0] == 0 and blue[0].told == [(5, "hello  you all")], f"a message to one server {blue[0].told}"); check(see.command("one", "exec", pack((1, "status"), (2, 1))) == (0, "", b"ran status"), "a console command")
+    check(move("two", connection=who()[1]["connection"])[0] == 0 and see.wait(lambda: who()[0] == "two"), f"a move by the number of their visit {who()}"); m = [x for x in see.of("player.joined", "two")][-1].fields; check(one(m, 6) == 1 and one(m, 7) == b"one" and one(m, 1) == who()[1]["connection"], "of which the next server says where they came from"); check(see.wait(lambda: see.of("player.left", "one")), "and the last that they left")
+    check(move("one", id="1005")[0] == 0 and see.wait(lambda: who()[0] == "one"), "moves go by id too"); check(all(x[0] == 1 and x[1] for x in (move("one", id="1005"), move("one", id="77"), move("x", id="1005"), move("two", connection=5), see.command("", "dance"), see.command("x", "say", pack((1, "a"))))), "and why not")
+    other = Tool(("127.0.0.1", P + 5), "red", key=proxy.key); other.wait(lambda: len(other.states) == 2); check(other.who("Ann") and not other.who("Bob"), "the other's shows its own players"); other.leave()
+    for network, secret, what in (("blue-1", proxy.key.tool("red"), "another network's"), ("blue-1", proxy.key.agents, "the servers'"), ("blue-1", "x" * 32, "a made-up")):
+        try: Tool(("127.0.0.1", P + 6), network, key=proxy.key, secret=secret); check(False, f"{what} secret is refused")
+        except (OSError, IndexError): check(True, f"{what} secret is refused")
+    watcher = Tool(("127.0.0.1", P + 6), "blue-1", role="read", key=proxy.key); watcher.wait(lambda: watcher.states); check(watcher.command("one", "say", pack((1, "x")))[0] == 1 and watcher.command("", "move", pack((2, "1005"), (3, "two")))[0] == 1, "one that may only watch cannot do anything"); watcher.leave(); see.leave()
+    proxy.control("blue-1 sessions"); move = None; b.maps.clear()
 
     library = os.path.join(proxy.folder, "plugins", "ServerCommand", "ServerCommand.dll"); data = open(library, "rb").read()
     with open(library, "wb") as f: f.write(data)  # not possible, or fatal, if it were in use
@@ -75,33 +74,50 @@ def isolation(proxy, P):
 
 
 def logs(proxy, P):
-    """Every server's log is pushed to those who follow it, whatever happens in between."""
-    s = [Server(P + 10, 1), Server(P + 12, 2)]; s[1].follows = False; proxy.environment = {"PLULOCITY_ADMIN_PASSWORD_LOGS": "secret"}
-    proxy.network("logs", P + 3, {"new": s[0], "old": s[1]}, default="new", adminView=f"127.0.0.1:{P + 5}"); proxy.start(); until(lambda: "2 of 2" in proxy.control("networks") or "logs t4mp on" in proxy.control("networks"))
-    def Follow(name, key="next", password="secret"): return PushedLog(("127.0.0.1", P + 5), name, key, password)
-    a, b, old = Follow("new"), Follow("new"), Follow("old"); check("200 OK" in a.head and "application/x-ndjson" in a.head and until(lambda: "next" not in (a.key, b.key)), f"it begins by saying where the log is now {a.key} {old.key}")
-    took = []
-    for i in range(20): began = time.time(); s[0].log += f"  0:01 say;1;0;Ann;{i} caf".encode() + b"\xe9\n"; until(lambda: len(a.lines) > i, 2); took.append(a.times[i] - began)
-    check(a.lines[0] == "  0:01 say;1;0;Ann;0 caf\u00e9" and len(a.lines) == 20 and max(took) < .15, f"a line is there {1000 * sorted(took)[10]:.0f} ms after the game wrote it, {1000 * max(took):.0f} at most"); check(until(lambda: b.text == a.text), "for everyone who follows")
-    check(proxy.wait("old does not send its log, as its agent is too old", 5) and old.text == "", "an agent that is too old is named")
+    """Every server's events reach those who watch, whatever happens in between."""
+    s = [Server(P + 10, 1), Server(P + 12, 2)]; proxy.network("logs", P + 3, {"new": s[0], "old": s[1]}, default="new", tools=f"127.0.0.1:{P + 5}"); proxy.start(); until(lambda: "logs t4mp on" in proxy.control("networks")); time.sleep(1)  # each server writes a line as it starts
+    def Watch(**more): t = Tool(("127.0.0.1", P + 5), "logs", key=proxy.key, **more); t.wait(lambda: len(t.states) == 2 and all(x["online"] for x in t.states.values())); return t
+    a, b = Watch(comes_back=True), Watch(); check(a.events == [], f"it begins with what happens next {[(x.type, one(x.fields, 1), x.sequence) for x in a.events]}"); took = []
+    for i in range(20): began = time.time(); s[0].log += f"  0:01 say;1;0;Ann;{i} caf".encode() + b"\xe9\n"; until(lambda: len(a.lines("new")) > i, 2); took.append(a.times[i] - began)
+    check(a.lines("new")[0] == "  0:01 say;1;0;Ann;0 caf\u00e9" and len(a.lines()) == 20 and max(took) < .15, f"a line is there {1000 * sorted(took)[10]:.0f} ms after the game wrote it, {1000 * max(took):.0f} at most"); check(until(lambda: b.lines() == a.lines()), "for everyone who watches")
     # Those who come back.
-    key = b.key; b.leave(); s[0].log += b"while away\n"; b = Follow("new", key); check(until(lambda: b.text == "while away\n") and b.missed == 0, "who was away gets what they missed")
-    s[0].cuts += 1; s[0].log += b"cut off\n"; check(until(lambda: a.text.endswith("while away\ncut off\n")) and a.text.count("cut off") == 1, "a cut between the proxy and the server loses and repeats nothing")
-    key = b.key; b.leave(); s[0].log += b"too old\n"; until(lambda: "too old" in a.text); s[0].kept = len(s[0].log); s[0].log += b"young\n"; b = Follow("new", key); check(until(lambda: b.text == "young\n") and b.missed > 0, f"and what is too old is said to be missing {b.missed}")
-    s[0].kept = 0; s[0].stop(); time.sleep(1.5); s[0].log = b"  0:00 InitGame\n"; s[0].start(); check(until(lambda: a.text.endswith("young\n  0:00 InitGame\n"), 6) and a.missed == 0, f"after a restart of the server it goes on by itself, from its first line {a.text[-60:]!r} {a.missed}")
-    check("401" in Follow("new", password="Secret").head, "not without the password"); c = Follow("later"); check("200 OK" in c.head, "one that is not in the network yet can be waited for")
-    check(until(lambda: a.quiet > 0 and c.quiet > 0, 7), f"and there is a sign of life when nothing happens {a.quiet} {c.quiet}")
-    # The network as one server.
-    n = Follow(""); s[0].log += b"  0:09 say;1;0;Ann;to nobody\n"; ann = Player("Ann", 5, s[0], P + 3); check(until(lambda: any(" J;" in l and l.endswith(";0;Ann") for l in n.lines)), f"the network's own log says who joins {n.lines}")
-    talking = True
+    since = dict(b.since); b.leave(); s[0].log += b"while away\n"; b = Watch(since=since); check(until(lambda: b.lines() == ["while away"]) and not b.gaps, "who was away gets what they missed")
+    dan = Player("Dan", 9, s[0], P + 3); proxy.wait(r"Dan \(1009\) was already on new"); c = Watch(); s[1].slow = .5; c.send(link.message(link.COMMAND, pack((1, c.who("Dan")[1]["connection"]), (3, "old")), "move", "new", request=99)); until(lambda: any(m.type == "agent.import" for m in s[1].asked_for), 3); c.leave()
+    check(until(lambda: 9 in s[1].players and 9 not in s[0].players, 4) and dan.gone is None, f"a move is finished if whoever asked for it is gone {9 in s[0].players} {9 in s[1].players}"); s[1].slow = 0; dan.leave(); s[1].players.pop(9, None); until(lambda: not a.who("Dan")); time.sleep(.5); a.events.clear(); b.events.clear()
+    s[0].cuts += 1; s[0].log += b"cut off\n"; check(until(lambda: a.lines()[-1:] == ["cut off"]) and not a.gaps and not a.repeats, "a cut between the proxy and the server loses and repeats nothing")
+    since = dict(b.since); b.leave(); s[0].log += b"x" * 999 + b"\n"; s[0].log += (b"y" * 999 + b"\n") * 4500; until(lambda: len(a.lines()) > 4500, 20); b = Watch(since=since); check(until(lambda: b.lines()[-1:] == ["y" * 999] and b.gaps, 10) and 0 < b.gaps < 1000 and not a.gaps, f"and what is too old is said to be missing {b.gaps} of {len(a.lines())}, {a.gaps}")
+    seen = len(a.lines()); s[0].stop(); time.sleep(1.5); s[0].log = b"  0:00 InitGame\n"; s[0].start(); check(until(lambda: a.lines()[seen:] == ["  0:00 InitGame"], 6) and not a.gaps, f"after a restart of the server it goes on by itself, from its first line {a.lines()[seen:]}"); check(until(lambda: [(x.type, one(x.fields, 1)) for x in a.events if x.type.startswith("server.")][-2:] == [("server.down", b"new"), ("server.up", b"new")]), f"and says that it was down and is up {[(x.type, x.server, x.body) for x in a.events if x.type.startswith('server.')]}")
+    # Machines whose clocks are wrong.
+    s[0].clock, s[1].clock = -300, 300; time.sleep(4); a.events.clear(); a.ages.clear(); since = {"old": (0, 0), **a.since}; c = Watch(); s[0].log += b"now\n"; s[1].log += b"now\n"; check(until(lambda: len(a.lines()) == len(c.lines()) == 2) and all(x is not None and abs(x) < .5 for x in a.ages + c.ages), f"how old an event is does not depend on the clocks {a.ages} {c.ages}"); c.leave(); time.sleep(3)
+    c = Watch(since=since); check(until(lambda: c.lines().count("now") == 2) and all(2.5 < x < 5 for m, x in zip(c.events, c.ages) if one(m.fields, 1) == b"now"), f"also for who comes back {c.ages}"); c.leave(); s[0].clock = s[1].clock = 0; time.sleep(4)
+    ann = Player("Ann", 5, s[0], P + 3); check(until(lambda: a.of("player.joined")), "and who joins"); talking = True; seen = len(a.lines())
     def talk():
         i = 0
         while talking: s[0].log += f"  0:10 say;1005;0;Ann;word {i}\n".encode(); i += 1; time.sleep(.02)
         talk.said = i
-    t = threading.Thread(target=talk); t.start(); time.sleep(.5); proxy.control("logs restart"); time.sleep(3); talking = False; t.join(); words = lambda: [int(l.rsplit("word ", 1)[1]) for l in n.lines if "word " in l]
-    check(until(lambda: len(words()) >= talk.said) and words() == list(range(talk.said)), f"a restart of the network loses and repeats nothing of {talk.said} lines, {len(words())} came"); check(sum(" J;" in l or " Q;" in l for l in n.lines) == 1, "and nobody seems to leave")
-    key = n.key; n.leave(); ann.leave(); s[0].players.clear(); time.sleep(1); n = Follow("", key); check(until(lambda: any(" Q;" in l for l in n.lines), 40) and not any(" J;" in l for l in n.lines) and n.missed == 0, f"and goes on where it was {n.lines}"); n.leave()
-    for x in (a, b, c, old): x.leave()
+    t = threading.Thread(target=talk); t.start(); time.sleep(.5); proxy.control("logs restart"); time.sleep(3); talking = False; t.join(); words = lambda: [int(l.rsplit("word ", 1)[1]) for l in a.lines()[seen:]]
+    check(until(lambda: len(words()) >= talk.said) and words() == list(range(talk.said)) and not a.repeats, f"a restart of the network loses and repeats nothing of {talk.said} lines, {len(words())} came"); check(not a.of("player.left"), "and nobody seems to leave")
+    # The proxy starts again, and those who watch are back before the servers are.
+    s[0].late = 1.5; before, repeats = len(a.lines()), a.repeats; s[0].log += b"just before\n"; until(lambda: a.lines()[-1:] == ["just before"]); proxy.stop(); proxy.start(); check(until(lambda: a.states["new"]["online"] and a.problem is not None, 8), "a restart of the proxy, whose servers take longer to be back"); s[0].log += b"and after\n"
+    check(until(lambda: a.lines()[-1:] == ["and after"], 8) and a.lines()[before:] == ["just before", "and after"] and a.repeats == repeats and not a.gaps, f"repeats nothing either {a.lines()[before:][-4:]}, {a.repeats - repeats} came twice"); s[0].late = 0; time.sleep(1)
+    # One hop after the other is cut while lines come: all have to arrive, once and in order.
+    talking = True; seen = len(a.lines()); t = threading.Thread(target=talk); t.start()
+    for i in range(6): time.sleep(.3); s[0].cuts += 1; time.sleep(.2); a.stream.shutdown(socket.SHUT_RDWR)
+    talking = False; t.join(); check(until(lambda: len(words()) >= talk.said) and words() == list(range(talk.said)) and not a.gaps and not a.repeats, f"nor do cuts everywhere: {len(words())} of {talk.said}")
+    # Someone comes and goes while nobody watches.
+    since = dict(a.since); a.leave(); ann.leave(); s[0].players.clear(); bob = Player("Bob", 6, s[0], P + 3); time.sleep(.5); s[0].players.pop(6); time.sleep(.5); a = Watch(since=since); check(until(lambda: [x.type for x in a.events if x.type != "log"] == ["player.left", "player.joined", "player.left"]), f"who came and went meanwhile is told {[x.type for x in a.events]}"); bob.leave(); a.leave(); b.leave()
+
+
+def keys(proxy, P):
+    """The proxy changes its key without anyone being without it."""
+    s = Server(P + 10, 1); proxy.network("main", P + 3, {"one": s}, tools=f"127.0.0.1:{P + 5}"); proxy.start(); up = lambda: "1 of 1" in proxy.control("networks"); until(up)
+    old = proxy.key; ann = Player("Ann", 5, s, P + 3); tool = Tool(("127.0.0.1", P + 5), "main", key=old); check(proxy.control("agents").count(".") == 1 and old.line in proxy.control("agents"), "the line for servers")
+    proxy.control("agents new"); both = proxy.control("agents"); check(old.line in both and both.count(".") >= 2, "both keys are in it while it is being changed"); new = both.replace(old.line, "").split("PLULOCITY_PROXY=")[-1].strip(" ,\n").split("\n")[0].strip(","); fingerprint, secret = new.split("."); SECRETS[fingerprint] = secret
+    ann.longest = 0; proxy.control("agents change"); check(until(up) and ann.gone is None and ann.longest < 1, "no player notices the change"); check(until(lambda: tool.problem is not None), "tools have to come back, so that nobody stays with a line that others have seen"); tool.leave(); s.cuts += 1; time.sleep(1); check(up(), "servers that know the new one stay when they connect again")
+    del SECRETS[old.fingerprint]; proxy.stop(); proxy.start(); check(until(up), "also after a restart, when only the new one is known"); now = link.Key(os.path.join(proxy.config, "keys")); check(now.fingerprint == fingerprint and now.agents == secret, "which is the only one then")
+    try: Tool(("127.0.0.1", P + 5), "main", key=old); check(False, "a tool with the old line finds out that it is another proxy")
+    except (PermissionError, OSError): check(True, "a tool with the old line finds out that it is another proxy")
+    SECRETS.clear(); s.stop(); s.start(); check(proxy.wait("one is there but does not know this proxy", 8), "a server that knows neither is named"); ann.leave(); tool.leave()
 
 
 def listing(proxy, P):
@@ -143,6 +159,9 @@ def alone(proxy, P):
     a, b, c = Player("Ann", 5, it, P + 3), Player("Bob", 6, it, P + 3), Player("Cat", 7, pair[0], P + 4); proxy.start(); check(until(lambda: "2 players" in proxy.control("networks")), "two are on"); time.sleep(4.5)
     it.stop(); check(proxy.wait("lone .* it is down"), "it dies"); time.sleep(12); began = time.time(); it.start(); check(until(lambda: set(it.players) == {5, 6}, 10) and until(lambda: a.maps and b.maps), f"both are back in it {time.time() - began:.1f} s after it is"); check(len(a.maps) == len(b.maps) == 1 and a.gone is None, "with one loading screen"); time.sleep(5); check(len(a.maps) == 1 and it.asked.count("import") == 2, "and only taken in once")
     check(until(lambda: any("restarted, and you are back on it" in text for _, text in it.told), 5), "and told so")
+    # It loads a map in the moment that someone leaves it, and lets nobody go until it has.
+    x, y = pair; x.loading = True; proxy.control("pair switch %s y" % re.search(r"#?(\d+)", proxy.control("pair sessions"))[1]); check(until(lambda: 7 in y.players and x.asked.count("release") > 2, 8), "someone leaves a server that is loading a map"); time.sleep(1); stays = 7 in x.players
+    x.loading = False; check(stays and until(lambda: 7 not in x.players, 3) and 7 in y.players, "which lets go of them once it has loaded it"); n = x.asked.count("release"); time.sleep(1); check(x.asked.count("release") == n, "and is not asked again")
     # So quick that the proxy never thinks of it as down.
     pair[0].stop(); pair[0].start(); check(until(lambda: 7 in pair[0].players or 7 in pair[1].players, 8) and until(lambda: c.maps, 3) and c.gone is None, "a restart too quick to notice does not lose anyone either")
     # Kicked, but the game goes on sending.
@@ -220,8 +239,12 @@ def plain(proxy, P):
     s[0].stop(agent_only=True); check(until(lambda: "1 of 2" in proxy.control("networks"), 5) and joins(5) == [1], "one without its agent is not used while another has it")
     s[1].stop(agent_only=True); check(until(lambda: "0 of 2" in proxy.control("networks"), 5) and "without" not in proxy.control("main servers"), "one that only just lost it may be starting")
     check(proxy.wait("one runs, but its agent does not answer", 25) and until(lambda: proxy.control("main servers").count("runs without its agent") == 2, 5), "after a while it counts as running without")
-    check(joins(6) == [0], "people can join it then"); s[0].stop()
+    check(joins(6) == [0], "people can join it then")
+    s[0].stop()
     s[0].start(); check(until(lambda: "1 of 2" in proxy.control("networks"), 5) and joins(8) == [0], "until an agent is back"); time.sleep(1.5); said = proxy.news.count("but its agent does not answer"); check(said == 2, f"it is said once for each {said}")
+    s[0].stop(agent_only=True)
+    settings = os.path.join(proxy.config, "networks/main/network.json"); text = json.load(open(settings)); json.dump({**text, "withoutAgent": False}, open(settings, "w")); check(proxy.control("main restart") == "ok" and joins(8) == [], "unless the owner does not want that")
+    check(until(lambda: "runs without its agent" in proxy.control("main servers"), 30) and joins(9) == [], "also once it is known for sure"); json.dump(text, open(settings, "w")); proxy.control("main restart"); check(until(lambda: joins(10) == [0], 40), "and again when it is taken back")
 
 
 def agents(proxy, P):
@@ -237,27 +260,28 @@ def agents(proxy, P):
         while time.time() < end:
             try: s, _ = door.accept()
             except OSError: continue
-            with s:
-                s.settimeout(3); data = b""; command = None
-                try:
-                    while b"\n" not in data: data += more(s)
-                    head, _, body = data.partition(b"\n"); _, command, arg, size = head.decode().split(" ")
-                    while len(body) < int(size): body += more(s)
-                    asked.append(command)
-                    if command == "file": files[arg] = body
-                    if command in ("agent", "file", "done"): s.sendall(b"ok 0 " + game.encode() * (command == "agent") + b"\n")
-                except OSError: continue
-            if command == "done": door.close(); return files, arg
+            command = None
+            try:
+                s.settimeout(3); lane = link.Lane(link.client_context().wrap_socket(s)); lane.send(link.message(link.HELLO, pack((1, 1), (2, proxy.key.agents), (4, game), (10, 1)))); asked.append("agent"); lane.read()
+                while command != "done":
+                    m = lane.read(); f = m.fields
+                    if m.kind != link.COMMAND: continue
+                    command = m.type.removeprefix("agent."); asked.append(command)
+                    if command == "file": files[link.text(f, 1)] = one(f, 2, b"")
+                    lane.send(link.message(link.RESULT, request=m.request))
+            except (OSError, IndexError): pass
+            s.close()
+            if command == "done": door.close(); return files, link.text(f, 1)
         door.close(); return files, None
     check(proxy.wait(r"b has another agent \(v1\) than this proxy \(v2\)") and "a has another" not in proxy.news, "a server with another agent is named, and only that")
     asked = []; files, version = waiting("t4mp", asked); check(files == {"agent.dll": code, "BUILDS": b"need t4mp x\n"} and version == "v2", f"one that waits gets its agent, and what builds it works with ({sorted(files)}, {version})")
-    check("2 of 3 servers up" in proxy.control("networks"), "it does not count as up meanwhile"); check(proxy.wait("gave c its agent, version v2"), "which is said")
+    check(until(lambda: "2 of 3 servers up" in proxy.control("networks"), 3), "it does not count as up meanwhile"); check(proxy.wait("gave c its agent, version v2"), "which is said")
     c.version = "v2"; c.start(); check(until(lambda: "3 of 3 servers up" in proxy.control("networks")), "then it comes up"); c.stop(); proxy.listen()
     asked = []; files, version = waiting("t6mp", asked); check(not files and asked.count("agent") > 1 and proxy.news.count("it is a server for t6mp, and this network is for t4mp") == 1, f"not one for another game, which is said once ({sorted(files)})")
     shutil.rmtree(folder); proxy.listen(); files, version = waiting("t4mp", [], 5); check(not files and proxy.wait("came without agents"), "a proxy without agents says so")
 
 
-for part in (files, isolation, logs, listing, rescue, alone, permanent, plain, agents):
+for part in (files, isolation, logs, listing, rescue, alone, permanent, plain, agents, keys):
     if PART not in (None, part.__name__): continue
     print("==", part.__name__); base = port(part.__name__); proxy = Proxy(SOURCE, base + 2)
     try: part(proxy, base)

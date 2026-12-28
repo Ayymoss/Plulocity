@@ -1,0 +1,39 @@
+#!/bin/bash
+# One step of the load test, on a Linux machine with Docker: run PLAYERS LINES NETWORKS UP DOWN CHANGED, see Program.cs.
+# Expects here: out/ (dotnet publish tests/Scale) and proxy/ (artifacts/proxy). Everything is in containers without a network.
+set -uo pipefail
+cd "$(dirname "$0")"; image=mcr.microsoft.com/dotnet/runtime:11.0; me=$(id -u):$(id -g)
+[ "$(free -m | awk 'NR==2{print $7}')" -gt 5000 ] || { echo "this machine is short of memory"; exit 1; }
+docker rm -f sc-world sc-proxy sc-tool >/dev/null 2>&1; docker run --rm -v "$PWD:/io" $image rm -rf /io/cfg /io/map.txt; mkdir -p cfg; for f in world tool; do [ -p $f.in ] || mkfifo $f.in; done
+echo '{"admin":"127.0.0.1:28949"}' > cfg/proxy.json
+line=$(docker run --rm --network none -u "$me" -v "$PWD/proxy:/proxy:ro" -v "$PWD/cfg:/config" $image dotnet /proxy/Plulocity.Proxy.dll /config/proxy.json agents)
+docker run -d --name sc-world --network none --cpus 5 --memory 4g --ulimit nofile=65536 -u "$me" -e "PLULOCITY_PROXY=$line" -v "$PWD/out:/s:ro" -v "$PWD:/io" $image sh -c "exec 3<>/io/world.in; dotnet /s/Scale.dll world $* <&3" >/dev/null
+for _ in $(seq 60); do docker logs sc-world 2>&1 | grep -q ready && break; sleep .5; done; docker logs sc-world 2>&1 | tail -1
+python3 - <<P
+import json, os, collections
+n = collections.defaultdict(dict)
+for l in open("map.txt"): k, i, p = map(int, l.split()); n[k][f"s{i}"] = {"game": f"127.0.0.1:{p}", "agent": f"127.0.0.1:{p + 1}"}
+os.makedirs("cfg/shared/plugins"); open("cfg/shared/plugins/ServerCommand.json", "w").write("{}")
+for k, s in n.items(): os.makedirs(f"cfg/networks/n{k}"); json.dump({"game": "t4mp", "listen": f"127.0.0.1:{28950 + 10 * k}", "name": f"N{k}", "tools": f"127.0.0.1:{28952 + 10 * k}", "default": next(iter(s)), "servers": s}, open(f"cfg/networks/n{k}/network.json", "w"))
+P
+docker run -d --name sc-proxy --network container:sc-world --cpus 6 --memory 4g --ulimit nofile=65536 -u "$me" -v "$PWD/proxy:/proxy:ro" -v "$PWD/cfg:/config" $image dotnet /proxy/Plulocity.Proxy.dll /config/proxy.json >/dev/null; sleep 9
+links=$(for k in $(seq 0 $(($3 - 1))); do docker exec sc-proxy bash -c "exec 3<>/dev/tcp/127.0.0.1/28949; echo n$k tools >&3; grep -m1 ^plulocity:// <&3"; done)
+docker run -d --name sc-tool --network container:sc-world --cpus 1 --memory 1g --ulimit nofile=65536 -u "$me" -v "$PWD/out:/s:ro" -v "$PWD:/io" $image sh -c "exec 3<>/io/tool.in; dotnet /s/Scale.dll tool $(echo $links) <&3" >/dev/null; sleep 9
+say() { echo "$2" > $1.in; }; last() { sleep "${2:-1}"; docker logs sc-$1 2>&1 | tail -1 | cut -c1-600; }
+P=$(docker inspect -f '{{.State.Pid}}' sc-proxy); W=$(docker inspect -f '{{.State.Pid}}' sc-world); used() { sudo awk '/usage_usec/{print $2}' "/sys/fs/cgroup$(sudo cut -d: -f3 /proc/$1/cgroup)/cpu.stat"; }
+dropped() { sudo cat /proc/$W/net/udp | python3 -c "
+import sys
+at = [0] * 4
+for l in sys.stdin:
+    f = l.split()
+    if f[0] == 'sl': continue
+    host, port = f[1].split(':'); port = int(port, 16); mine = host.endswith('017F') and host != '0100007F'
+    at[3 if mine else 0 if 28950 <= port < 29400 and (port - 28950) % 10 == 0 else 2 if 20000 <= port < 24000 else 1] += int(f[-1])
+print(*at)"; }
+say world stats; say tool stats; x=($(dropped)); a=$(used $P) b=$(used $W); sleep 15; c=$(used $P) d=$(used $W) y=($(dropped)); say world stats; last world; say tool stats; last tool
+awk -v p=$((c - a)) -v w=$((d - b)) 'BEGIN { printf "processor cores: proxy %.2f, simulation %.2f\n", p / 15e6, w / 15e6 }'
+echo "dropped a second: at the proxy's public ports $(((y[0] - x[0]) / 15)), by the proxy from servers $(((y[1] - x[1]) / 15)), by the simulated servers $(((y[2] - x[2]) / 15)), by the simulated players $(((y[3] - x[3]) / 15))"
+for n in 1 20; do say world "move $n"; last world 4; done
+say tool away; sleep 30; say tool stats; sleep 1; say tool back; for _ in 1 2 3 4 5 6; do sleep 1; say tool stats; done; echo "after 30 s away, second by second:"; sleep 1; docker logs sc-tool 2>&1 | tail -6 | cut -c1-160
+echo "memory $(docker stats --no-stream --format '{{.MemUsage}}' sc-proxy) | said to be down, rescued or failed: $(docker logs sc-proxy 2>&1 | grep -cE 'is down|rescued|failed|fail:') | machine: $(free -m | awk 'NR==2{print $7}') MB free, load $(cut -d' ' -f1 /proc/loadavg)"
+docker rm -f sc-world sc-proxy sc-tool >/dev/null 2>&1

@@ -1,0 +1,45 @@
+#!/bin/bash
+# Three regions under one IW4MAdmin: "eu" and "us" with World at War (test1, test2), "asia" with CoD4x (cod4). For the dev host, unlisted.
+#   setup BUILD      where the proxy, agents and scripts of the build to test are. AHEAD=+5m gives IW4MAdmin a wrong clock
+set -euo pipefail
+B=$1; cd ~/plulocity; here=$(cd "$(dirname "$0")" && pwd)
+address() { docker inspect -f "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}" "$1"; }
+waw() {  # stack folder, prefix
+  cd ~/plulocity/$1; rm -rf ./proxy; cp -r $B/proxy proxy; cp -r $B/ApiProbe proxy/plugins/; ./configure ApiProbe QuickJoin; ./use-line
+  docker compose up -d --no-start alpha bravo charlie >/dev/null 2>&1; jobs=()
+  for s in alpha bravo charlie; do sudo install -o 1000 -g 1000 $B/build/src/agents/t4mp/plulocity-agent.dll $s/runtime/plutonium/plugins/; ./start-server $s </dev/null >/dev/null & jobs+=($!); done
+  wait "${jobs[@]}"; far $2
+}
+far() {  # the proxy reaches the servers where the delay is, not at this machine's own door
+  sudo python3 - "$PWD/config/networks/main/network.json" $1 <<P
+import json, subprocess, sys
+n = json.load(open(sys.argv[1])); n["name"] = {"plutest1": "Europe", "plutest2": "America", "plucod4": "Asia"}[sys.argv[2]]
+for s, v in n["servers"].items():
+    ip = subprocess.run(["docker", "inspect", "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", f"{sys.argv[2]}-{s}"], capture_output=True, text=True).stdout.strip()
+    for k in ("game", "agent"): v[k] = ip + ":" + v[k].split(":")[1]
+json.dump(n, open(sys.argv[1], "w"), indent=2)
+P
+  docker compose up -d --force-recreate proxy >/dev/null 2>&1
+}
+(waw test1 plutest1) & (waw test2 plutest2) & (bash $B/up.sh cod4 cod4x runtime/gamefiles/plugins cod4x; cd ~/plulocity/cod4; sleep 5; far plucod4) & wait
+cd ~/plulocity; docker rm -f plureg-iw4m >/dev/null 2>&1 || true; mkdir -p regions; cd regions; sudo rm -rf ./iw4m; mkdir -p iw4m/{Configuration,Plulocity,Database,Log}; sleep 5
+python3 - <<P
+import json, os, socket
+links = []
+for port in (29051, 29151, json.load(open(os.path.expanduser("~/plulocity/cod4/config/proxy.json")))["admin"].split(":")[1]):
+    with socket.create_connection(("127.0.0.1", int(port)), 5) as s:
+        s.sendall(b"main tools\n"); s.shutdown(socket.SHUT_WR); text = b""
+        while part := s.recv(65536): text += part
+    links.append(next(l for l in text.decode().split("\n") if l.startswith("plulocity://")))
+json.dump({"Networks": [{"Link": l} for l in links]}, open("iw4m/Plulocity/PlulocityPluginSettings.json", "w"))
+json.dump({"Servers": [], "DatabaseProvider": "sqlite", "CommandPrefix": "!", "BroadcastCommandPrefix": "@", "AutoMessagePeriod": 6000, "AutoMessages": [], "GlobalRules": [], "MaximumTempBanTime": "30.00:00:00",
+           "MapChangeDelaySeconds": 5, "MinimumNameLength": 3, "EnableMultipleOwners": True, "Webfront": {"Enabled": True, "BindUrl": "http://0.0.0.0:1624"}, "MasterUrl": "http://127.0.0.1:9"}, open("iw4m/Configuration/IW4MAdminSettings.json", "w"))
+P
+sudo chown -R 1000:1000 iw4m; clock=(); [ -z "${AHEAD:-}" ] || { clock=(-e "AHEAD=$AHEAD"); IMAGE=iw4madmin-link-clock; docker build -q -t $IMAGE - >/dev/null <<D
+FROM iw4madmin-link
+RUN apt-get update -qq && apt-get install -y -qq libfaketime >/dev/null && sed -i 's|^exec dotnet|exec env LD_PRELOAD=/usr/lib/x86_64-linux-gnu/faketime/libfaketimeMT.so.1 "FAKETIME=\\$AHEAD" FAKETIME_DONT_FAKE_MONOTONIC=1 dotnet|' entrypoint.sh
+D
+}
+docker create --name plureg-iw4m --network plulocity-test1_default -p 127.0.0.1:1651:1624 -e PUID=1000 -e PGID=1000 "${clock[@]}" -v $PWD/iw4m/Configuration:/app/Configuration -v $PWD/iw4m/Plulocity:/app/Plugins/Plulocity -v $PWD/iw4m/Database:/app/Database -v $PWD/iw4m/Log:/app/Log ${IMAGE:-iw4madmin-link} >/dev/null
+docker network connect plulocity-test2_default plureg-iw4m; docker network connect plulocity-cod4_default plureg-iw4m; docker start plureg-iw4m >/dev/null; sleep 32
+docker logs plureg-iw4m 2>&1 | grep -i "monitoring"; docker exec plureg-iw4m date
