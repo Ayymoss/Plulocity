@@ -15,7 +15,7 @@ namespace Plulocity.Core.Networking;
 /// upstream socket, so a backend tells clients apart by source port.
 /// </summary>
 internal sealed partial class Relay(
-    IGame game, OnlineServer online, PublicAnswers answers, RememberedEnvelopes remembered, NetworkConfig config, ServerRegistry servers, NetworkStatus status, PacketCapture capture, EventBus events, ILogger<Relay> log) : BackgroundService
+    IGame game, OnlineServer online, PublicAnswers answers, RememberedEnvelopes remembered, TurnedBack turnedBack, NetworkConfig config, ServerRegistry servers, NetworkStatus status, PacketCapture capture, EventBus events, ILogger<Relay> log) : BackgroundService
 {
     private const int MaxDatagram = 65535, MostDoors = 4;
     private static readonly TimeSpan QueryTimeout = TimeSpan.FromSeconds(15), PlayerTimeout = TimeSpan.FromSeconds(90);
@@ -33,7 +33,6 @@ internal sealed partial class Relay(
     private readonly long _started = Stopwatch.GetTimestamp();
     private long _warned = long.MinValue / 2, _faulted = long.MinValue / 2, _looked = long.MinValue / 2;
     private readonly AddressLimit _othersLimit = new(perSecond: 5), _ownAnswerLimit = new(perSecond: 5);
-    private readonly TurnedBack _turnedBack = new();
     private int _nextId;
     private Strangers _strangers = null!; // set at the start, as it needs this
 
@@ -145,7 +144,7 @@ internal sealed partial class Relay(
     private async ValueTask HandleAsync(Memory<byte> packet, SocketAddress from, Socket door, Opened? known, CancellationToken ct)
     {
         _sessions.TryGetValue(from, out var session);
-        if (game.ClientsFetchMaps && game.Status.TryReadPublic(packet.Span, out _, out _) && _turnedBack.ForQuestion(from, session) is { } theirs)
+        if (game.ClientsFetchMaps && game.Status.TryReadPublic(packet.Span, out _, out _) && turnedBack.ForQuestion(from, session) is { } theirs)
         {
             if (!_ownAnswerLimit.Allows(from) || !MayPass(session, from)) return;
             session ??= await OpenAsync(from, door, isNew: true, ct);
@@ -188,7 +187,7 @@ internal sealed partial class Relay(
         // Admin tools reach the servers, or the admin view, privately.
         if (kind is ClientPacketKind.Refused or ClientPacketKind.RemoteControl) return;
         if (!MayPass(session, from)) return;
-        if (game.ClientsFetchMods && kind is ClientPacketKind.Query or ClientPacketKind.LoginStart && _turnedBack.Note(from, session)
+        if (game.ClientsFetchMods && kind is ClientPacketKind.Query or ClientPacketKind.LoginStart && turnedBack.Note(from, session)
             && session is not null && session.Server != servers.Entry && IsReturning(session))
         {
             await ForgetAsync(session, ct);
@@ -439,7 +438,7 @@ internal sealed partial class Relay(
         }
 
         session.Identified = true;
-        _turnedBack.Forget(session.ClientAddress);
+        turnedBack.Forget(session.ClientAddress);
         LogPlayer(session.Id, session.Client, session.Server);
         StartedPlaying?.Invoke(session);
         if (earlier is not null) Close(earlier);
@@ -450,7 +449,7 @@ internal sealed partial class Relay(
     {
         var client = new SocketAddress(from.Family, from.Size);
         from.Buffer.Span[..from.Size].CopyTo(client.Buffer.Span);
-        var back = isNew ? _turnedBack.ForLogin(client) : null;
+        var back = isNew ? turnedBack.ForLogin(client) : null;
         var choice = new ChoosingServer(((IPEndPoint)new IPEndPoint(IPAddress.Any, 0).Create(client)).Address) { Server = servers.Entry };
         // Someone on their way back has been told which map to load, so there is nothing to choose.
         if (isNew && back is null) await events.PublishAsync(choice, ct);
@@ -511,7 +510,7 @@ internal sealed partial class Relay(
                 Close(session);
             }
             _strangers.ForgetKnown();
-            _turnedBack.ForgetOld();
+            turnedBack.ForgetOld();
         }
     }
 

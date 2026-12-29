@@ -48,7 +48,7 @@ constexpr std::uintptr_t new_script_id = 0x140223F60, free_script_id = 0x14023AC
 constexpr std::uintptr_t connect_call = 0x1402362C6, execute_call = 0x14023B498, execute = 0x1402365D0, typed_call = 0x140235672, frame_call = 0x14019EFB4;
 constexpr std::uintptr_t function_call = 0x1401A734A, method_call = 0x1401A743A, register_function = 0x14021B210;
 constexpr std::uintptr_t script_string = 0x1402289A0, script_add_string = 0x140227A00, script_add_integer = 0x140227840, server_commands = 0x141BBD618;
-constexpr std::uintptr_t text_new_map = 0x14039D188, text_transmit_error = 0x14039CF50;
+constexpr std::uintptr_t new_map_call = 0x140239910, text_new_map = 0x14039D188, text_transmit_error = 0x14039CF50;
 // G_LogPrintf, where the client has a jump of its own, and what it reads the time from.
 constexpr std::uintptr_t log_print = 0x14019D7C0, level_time = 0x141865268;
 }  // namespace where

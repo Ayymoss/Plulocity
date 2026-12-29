@@ -87,6 +87,21 @@ void* find_method(const char** name) {
     return engine::call<void*>(method_before, name);
 }
 
+// A hash of a custom map's files, which IW4x adds to what it tells players of a new map. Whoever has others or none fetches
+// them then. Nothing for the game's own maps. It reads all the files for it, so once for each map.
+std::string hash_of_files() {
+    static std::string map, more;
+    if (const std::string now = engine::map_name(); now != map) {
+        map = now;
+        char text[1024] = {};
+        engine::call<void>(engine::called_at(engine::where::new_map_call), text, sizeof text, reinterpret_cast<const char*>(engine::where::text_new_map), map.c_str(), "-");
+        const auto* last = std::strrchr(text, '\n');
+        const int hash = last ? std::atoi(last + 1) : 0;
+        more = hash ? " " + std::to_string(hash) : "";
+    }
+    return more;
+}
+
 template <typename F> bool step_in(std::uintptr_t call, std::uintptr_t& before, F* hook) {
     before = engine::called_at(call);
     return redirect_call(call, before, reinterpret_cast<const void*>(hook));
@@ -102,6 +117,7 @@ void wait_and_start() {
         return engine::at<void*>(engine::where::is_running) != nullptr;
     };
     for (int i = 0; i < 1200 && !ready(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(25));
+    if (engine::at<std::uint8_t>(engine::where::new_map_call) == 0xE8) more_about_level = hash_of_files;
     if (!start(&server)) return;
     offer_console();
     if (!console::hook()) server.logging.warn("plulocity: what console commands answer cannot be read");

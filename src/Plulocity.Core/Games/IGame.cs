@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace Plulocity.Core.Games;
 
 /// <summary>
@@ -31,8 +33,8 @@ public interface IGame
     bool ClientsGreet => false;
 
     /// <summary>
-    /// Whether a client that is moved to a map it does not have can get it: it leaves, asks what map is on, downloads that
-    /// from elsewhere than the server, and joins again. The proxy then answers with the map of the server they were moved to.
+    /// Whether a client that is moved to a map it does not have can get it: it leaves, asks what map is on, downloads that,
+    /// and joins again. The proxy then answers with the map of the server they were moved to.
     /// </summary>
     bool ClientsFetchMaps => false;
 
@@ -41,6 +43,12 @@ public interface IGame
     /// files, downloads them and logs in again, without asking what map is on. The proxy then takes it to the same server.
     /// </summary>
     bool ClientsFetchMods => false;
+
+    /// <summary>
+    /// The paths of the files that clients get from the server they join, by HTTP at the same port number. The proxy passes on
+    /// requests for these and no others. Null if they get none that way.
+    /// </summary>
+    Regex? Downloads => null;
 
     /// <summary>
     /// True for a question from clients that the proxy answers itself, or ignores if the answer is empty, because a
@@ -73,6 +81,12 @@ public interface IGame
     /// <param name="level">What that server's agent answered when it took them in.</param>
     /// <param name="modFolder">The folder of that server's mod, for games that say so. Empty if it has none.</param>
     byte[] ChangeMap(string level, string modFolder);
+
+    /// <summary>
+    /// The same if that server has another mod than theirs. In games whose clients only take on a mod when they join, this
+    /// has them do that.
+    /// </summary>
+    byte[] ChangeMod(string level, string modFolder) => ChangeMap(level, modFolder);
 
     /// <summary>Tells a client that the server no longer knows them.</summary>
     byte[] Disconnect();

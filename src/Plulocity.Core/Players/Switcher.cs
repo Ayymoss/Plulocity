@@ -269,21 +269,22 @@ internal sealed partial class Switcher(IGame game, Relay relay, EventBus events,
     /// <summary>Tells the client to expect a new map, exactly as a server changing maps would.</summary>
     private void Arrive(Session session, GameServer target, string level)
     {
+        var isSameMod = session.Server.Mod.Equals(target.Mod, StringComparison.OrdinalIgnoreCase);
         session.Route(target);
-        ChangeMap(session, level);
+        Tell(session, isSameMod ? game.ChangeMap(level, target.Mod) : game.ChangeMod(level, target.Mod));
     }
 
-    private void ChangeMap(Session session, string level)
+    private void Tell(Session session, byte[] change)
     {
         session.LoadsMap();
-        relay.Inject(session, game.ChangeMap(level, session.Server.Mod));
+        relay.Inject(session, change);
     }
 
     /// <summary>For someone whose server started its next game before they were in. It holds that back until told.</summary>
     public async Task AnnounceMapAsync(Session session, string level, CancellationToken ct)
     {
         var server = session.Server;
-        ChangeMap(session, level);
+        Tell(session, game.ChangeMap(level, server.Mod));
         LogMapStarted(session.Id, server);
         await server.Link.SendAsync("announced", ct, session.ConnectionId!.Value.ToString(CultureInfo.InvariantCulture));
     }

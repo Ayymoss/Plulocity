@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Text.RegularExpressions;
 using Plulocity.Core.Games;
 using Plulocity.Games.Plutonium.T4;
 using Plulocity.Games.Quake3;
@@ -18,7 +19,9 @@ public abstract class InfinityWardGame : IGame
     public virtual IRegistration? NewRegistration() => null;
     public virtual IAnnouncement? Announcement => null;
     public abstract IStatusProtocol Status { get; }
+    public virtual bool ClientsFetchMaps => false;
     public virtual bool ClientsFetchMods => false;
+    public virtual Regex? Downloads => null;
 
     // In game: sequence (4 bytes), connection id (2), then what T4Progress reads.
     public ClientPacket ReadClient(ReadOnlySpan<byte> packet)
@@ -56,6 +59,8 @@ public abstract class InfinityWardGame : IGame
     /// <param name="level">The map and game type.</param>
     /// <param name="modFolder">Not said. Clients find out.</param>
     public virtual byte[] ChangeMap(string level, string modFolder) => OutOfBand.Create($"loadingnewmap\n{level.Replace(' ', '\n')}");
+
+    public virtual byte[] ChangeMod(string level, string modFolder) => ChangeMap(level, modFolder);
 
     public byte[] Disconnect() => OutOfBand.Create("disconnect");
 }

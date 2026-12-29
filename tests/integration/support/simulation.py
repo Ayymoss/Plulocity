@@ -42,7 +42,7 @@ class Server:
     """A game server with its agent. Without `queries`, as a game that does not say who is on."""
     def __init__(self, port, number, slots=4, map="mp_castle", mode="dm"):
         self.port, self.agent, self.number, self.slots, self.map, self.mode = port, port + 1, number, slots, map, mode
-        self.stamp = int(time.time()); self.players, self.typed, self.told, self.asked, self.reported, self.up = {}, [], [], [], None, False; self.first, self.addressed = {}, {}; self.bots = 0; self.cuts = 0; self.late = 0; self.slow = 0; self.asked_for = []; self.clock = 0; self.mod = ""; self.version = "dev"; self.platform = b"5417"; self.log = b"  0:01 J;1;0;Before\n"; self.start()
+        self.stamp = int(time.time()); self.players, self.typed, self.told, self.asked, self.reported, self.up = {}, [], [], [], None, False; self.first, self.addressed = {}, {}; self.bots = 0; self.cuts = 0; self.late = 0; self.slow = 0; self.asked_for = []; self.clock = 0; self.mod = self.more = ""; self.version = "dev"; self.platform = b"5417"; self.log = b"  0:01 J;1;0;Before\n"; self.start()
 
     @property
     def config(self): return {"game": f"127.0.0.1:{self.port}", "agent": f"127.0.0.1:{self.agent}"}
@@ -118,7 +118,7 @@ class Server:
     def state(self):
         people = [link.pack((1, self.visits.get(n, (0,))[0]), (2, p["id"]), (3, p["name"]), (4, i), (6, 50), (8, p["address"].strip("-")), (10, p.get("emulated", 0)), (11, link.zigzag(n))) for i, (n, p) in enumerate(list(self.players.items()))]
         people += [link.pack((1, 1 + i), (3, f"bot{i}"), (4, 40 + i), (5, 1)) for i in range(self.bots)]
-        return link.pack((1, self.map), (2, self.mode), (3, self.slots), (4, f"Server {self.number}"), *((5, p, True) for p in people), (6, 1), (8, max(0, self.slots - len(self.players) - self.bots)), (9, self.number), *([(12, link.pack((1, "fs_game"), (2, self.mod)), True)] if self.mod else []))
+        return link.pack((1, self.map), (2, self.mode), (3, self.slots), (4, f"Server {self.number}"), *((5, p, True) for p in people), (6, 1), (8, max(0, self.slots - len(self.players) - self.bots)), (9, self.number), (10, self.more), *([(12, link.pack((1, "fs_game"), (2, self.mod)), True)] if self.mod else []))
 
     def listen(self, door):
         while True:
@@ -185,7 +185,7 @@ class Server:
         if command == "import":
             time.sleep(self.slow); n, p = json.loads(body)
             if len(self.players) >= self.slots: raise LookupError("server is full")
-            self.players[n] = {**p, "from": link.text(f, 4)}; return f"{self.map} {self.mode}", b""
+            self.players[n] = {**p, "from": link.text(f, 4)}; return f"{self.map} {self.mode} {self.more}".strip(), b""
         if command == "release":
             if getattr(self, "loading", False): raise LookupError("loading a map")
             self.players.pop(client(arg))

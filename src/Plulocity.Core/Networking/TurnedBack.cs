@@ -97,6 +97,16 @@ internal sealed class TurnedBack
     public (GameServer Server, long? Connection)? ForLogin(SocketAddress from) =>
         _entries.TryGetValue(from, out var entry) && !entry.ToldUsual ? (entry.Server, entry.Connection) : null;
 
+    /// <summary>
+    /// Whose files someone at this address wants. A download is another connection, which only has the address in common. So if
+    /// two people there are on their way to different servers, it is the one that was asked about last.
+    /// </summary>
+    public GameServer? ForDownload(IPAddress from)
+    {
+        var host = new IPEndPoint(from, 0).Serialize().Host;
+        return _entries.Where(e => e.Key.Host == host && !e.Value.ToldUsual).Select(e => e.Value).MaxBy(e => e.Asked)?.Server;
+    }
+
     /// <summary>They are in the game again.</summary>
     public void Forget(SocketAddress who) => _entries.TryRemove(who, out _);
 

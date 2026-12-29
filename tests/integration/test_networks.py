@@ -1,13 +1,13 @@
-"""Several networks in one proxy, with simulated servers and players: test_networks.py [FOLDER_OF_THE_PROXY [files|isolation|listing|rescue|alone|permanent|plain|logs|agents|keys|maps|mods|hours]]
+"""Several networks in one proxy, with simulated servers and players: test_networks.py [FOLDER_OF_THE_PROXY [files|isolation|listing|rescue|alone|permanent|plain|logs|agents|keys|maps|mods|hours|downloads]]
 
 Each part can run at the same time as the others.
 """
-import base64, json, os, re, shutil, socket, sys, threading, time, urllib.error, urllib.parse, urllib.request
+import base64, hashlib, http.server, json, os, re, shutil, socket, sys, threading, time, urllib.error, urllib.parse, urllib.request
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "support"))
 from link import Tool, one, pack
 from simulation import *
 
-PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain", "logs", "agents", "keys", "maps", "mods", "hours"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
+PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain", "logs", "agents", "keys", "maps", "mods", "hours", "downloads"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
 if PART not in (None, *PARTS): sys.exit(f"there is no part {PART}")
 SOURCE = sys.argv[1] if len(sys.argv) > 1 else "artifacts/proxy"
 # Below 32768, from where on Linux gives ports to connections, which may then have the one a server wants.
@@ -379,7 +379,116 @@ def hours(proxy, P):
     check((first.logins, modded.logins) == (1, 0), f"someone with a mod is told of none there, and starts there ({first.logins}, {modded.logins})")
 
 
-for part in (files, isolation, logs, listing, rescue, alone, permanent, plain, agents, keys, maps, mods, hours):
+class Host(Fetcher):
+    """A Modern Warfare 2 server (IW4x), with the files of a custom map or a mod. It takes no login from someone it still has."""
+    def __init__(self, port, number, map, custom=None, mod="", files=None):
+        super().__init__(port, number, slots=8, map=map); self.files, self.requests, self.mod, self.more = files or {}, [], mod, str(custom or "")
+        host = self
+        class Web(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *_): pass
+            def do_GET(self):
+                host.requests.append(f"{self.command} {self.path} {self.headers.get('Host')} {len(self.headers)}"); path = self.path.split("?")[0]; files = {k: v for k, v in host.files.items() if k.startswith("mod") != (path != "/list")}
+                data = json.dumps([{"name": n, "size": len(d), "hash": hashlib.sha256(d).hexdigest()} for n, d in files.items()]).encode() if path in ("/map", "/list") else host.files.get(urllib.parse.unquote(path.split("/")[-1]))
+                self.send_response(200 if data else 404); self.send_header("Content-Length", str(len(data or b""))); self.end_headers()
+                try: self.wfile.write(data or b"")
+                except OSError: pass  # called off
+        self.web = http.server.ThreadingHTTPServer(("127.0.0.1", port), Web); self.web.daemon_threads = True; threading.Thread(target=self.web.serve_forever, daemon=True).start()
+    def reply(self, game, p, sender):
+        if p.startswith(OOB + b"getinfo"): return self.send(game, OOB + f"infoResponse\n\\hostname\\x\\mapname\\{self.map}\\fs_game\\{self.mod}\\clients\\1\\sv_maxclients\\8\\challenge\\{p[4:].split()[1].decode()}".encode() + (b"\\usermaphash\\%d" % (int(self.more) & 0xFFFFFFFF) if self.more else b""), sender)
+        super().reply(game, p, sender)
+
+
+class Soldier:
+    """Someone in Modern Warfare 2 with IW4x, whose game does what the source of its client says: Maps.cpp, Party.cpp and Download.cpp."""
+    def __init__(self, number, server, to, maps=(), mods=()):
+        self.s = bound(0); self.s.settimeout(1); self.number, self.to, self.sequence, self.maps, self.mods, self.mod, self.got = number, ("127.0.0.1", to), 1, dict(maps), set(mods), "", {}
+        server.players[number] = {"id": str(1000 + number), "name": f"Soldier{number}", "address": "127.0.0.1:%d" % self.s.getsockname()[1]}
+    def play(self, seconds):
+        """Until told to load a map, of which it returns the lines."""
+        end = time.time() + seconds
+        while time.time() < end:
+            self.s.sendto(struct.pack("<IhBii", self.sequence, self.number, 7, 0, 0) + b"\1", self.to); self.sequence += 1; time.sleep(.05)
+            self.s.setblocking(False)
+            try:
+                while True:
+                    if (data := self.s.recv(9999)).startswith(OOB + b"loadingnewmap"): return data[4:].rstrip(b"\0").decode().split("\n")[1:]
+            except OSError: pass
+            finally: self.s.settimeout(1)
+    def loads(self, told): return int(told[2]) in (0, self.maps.get(told[0], 0)) and (told[0].startswith("mp_stock") or told[0] in self.maps)
+    ask = Fan.ask
+    def fetch(self, path, source="127.0.0.1"):
+        with socket.create_connection(self.to, 5, (source, 0)) as s:
+            s.sendall(f"GET {path} HTTP/1.1\r\nHost: {self.to[0]}\r\nUser-Agent: IW4x\r\n\r\n".encode()); data = bytearray()
+            while piece := s.recv(1 << 20): data += piece
+        head, _, body = bytes(data).partition(b"\r\n\r\n"); return body if b" 200 " in head.split(b"\r\n")[0] else None
+    def download(self, listed, prefix):
+        for f in json.loads(self.fetch(listed)):
+            self.got[f["name"]] = data = self.fetch(prefix + f["name"].replace(" ", "%20"))
+            if hashlib.sha256(data).hexdigest() != f["hash"]: return False
+        return True
+    def join(self):
+        """Reconnects. Returns the map it joined on, having fetched what it lacks."""
+        for _ in range(6):
+            time.sleep(3.2); found = self.ask(b"getinfo abc").split("\n")[1].split("\\"); info = dict(zip(found[1::2], found[2::2])); hash = int(info.get("usermaphash") or 0); hash -= (hash >> 31) << 32
+            if hash and self.maps.get(info["mapname"]) != hash:
+                if not self.download("/map", "/file/map/"): return "failed"
+                self.maps[info["mapname"]] = hash
+            elif info["fs_game"] != self.mod:
+                if info["fs_game"] and not self.download("/list", "/file/"): return "failed"
+                self.mod = info["fs_game"]
+            else: self.ask(b"getchallenge 1"); self.s.sendto(OOB + b"connect 1", self.to); time.sleep(1); return info["mapname"]
+        return "never"
+
+
+def downloads(proxy, P):
+    """Servers with custom maps and mods that players' games get from them, at the port they play on, by HTTP."""
+    big = os.urandom(1 << 20) * 48; yard, both, modded = {"mp_yard.ff": big, "mp_yard.iwd": b"yard" * 999}, {"mp_pool.ff": b"pool" * 999, "mod.ff": b"mod2" * 99}, {"mod.ff": b"mod" * 99, "mod one.iwd": b"more" * 5}
+    lobby = Host(P + 10, 1, "mp_stock1"); custom = Host(P + 12, 2, "mp_yard", -77, files=yard); full = Host(P + 14, 3, "mp_pool", 88, "mods/two", both); mod = Host(P + 16, 4, "mp_stock2", mod="mods/one", files=modded)
+    proxy.network("mw", P + 3, {"lobby": lobby, "custom": custom, "full": full, "mod": mod}, game="iw4x", default="lobby"); servers = (lobby, custom, full, mod)
+    ann, bob, cat = Soldier(50, lobby, P + 3), Soldier(51, lobby, P + 3, {"mp_yard": -77}), Soldier(52, lobby, P + 3); proxy.start(); time.sleep(2)
+    def move(who, server): ident = re.search(r"#?(\d+)[^\n]*127\.0\.0\.1:%d\b" % who.s.getsockname()[1], proxy.control("mw sessions"))[1]; proxy.control(f"mw switch {ident} {server}"); return who.play(3)
+    def on(who, server): server.players.setdefault(who.number, {"id": str(1000 + who.number), "name": "x", "address": "127.0.0.1:%d" % who.s.getsockname()[1]}); who.play(1.5); return who.number in server.players
+    def logins(): return tuple(s.logins for s in servers)
+    for who in (ann, bob, cat): who.play(1.2)
+    told = move(ann, "custom"); check(told == ["mp_yard", "dm", "-77"] and not ann.loads(told), f"a player is moved, and told of the map's files {told}"); joined = ann.join(); check(joined == "mp_yard" and ann.got == yard and logins() == (0, 1, 0, 0), f"their game gets the {len(big) >> 20} MB from there and joins there ({joined}, {logins()})")
+    check("release" in custom.asked and custom.entered[-1:] == [True], "where it lets go of who they were first"); check(proxy.wait("was sent /file/map/mp_yard.ff of custom"), "the log tells of it"); on(ann, custom)
+    told = move(bob, "custom"); check(bob.loads(told) and not any(bob.got), "someone who has the files just loads it"); bob.play(6); told = move(bob, "lobby"); check(told == ["mp_stock1", "dm", "0"] and bob.loads(told), "and the game's own map after it"); bob.play(6)
+    told = move(ann, "full"); check(not ann.loads(told) and ann.join() == "mp_pool" and ann.mod == "mods/two" and {k: ann.got.get(k) for k in both} == both and logins() == (0, 1, 1, 0), f"to another map with a mod, both of which it fetches ({logins()})"); on(ann, full)
+    told = move(ann, "mod"); check(told == ["mp_stock2", "dm", "1"], f"to another mod on the game's own map, for which it has to leave {told}"); check(ann.join() == "mp_stock2" and ann.mod == "mods/one" and ann.got["mod.ff"] == modded["mod.ff"] and logins() == (0, 1, 1, 1), f"and gets that ({logins()})"); on(ann, mod)
+    told = move(ann, "lobby"); check(told[2] == "1" and ann.join() == "mp_stock1" and ann.mod == "" and logins() == (1, 1, 1, 1), f"without a mod again, it leaves that behind ({logins()})"); on(ann, lobby)
+    bob.play(1); move(bob, "custom"); bob.play(6); time.sleep(1.5); custom.players.pop(51, None); check(bob.join() == "mp_stock1" and logins()[0] == 2, "someone who leaves and comes back starts where everyone does")
+
+    # A slow one, and one that is called off.
+    move(cat, "custom"); time.sleep(2); cat.ask(b"getinfo abc"); slow = socket.create_connection(cat.to, 5); slow.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096); slow.sendall(b"GET /file/map/mp_yard.ff HTTP/1.1\r\n\r\n"); slow.recv(100); time.sleep(2)
+    began = time.time(); check(cat.fetch("/file/map/mp_yard.ff") == big and time.time() - began < 5, "a slow download holds nobody up"); slow.close(); check(proxy.wait("mp_yard.ff of custom, [0-9]{5,7} bytes .*and broke off"), "one that is called off ends"); check(cat.join() == "mp_yard", "and can be done again")
+    # Only for files.
+    def closed(data, wait=3):
+        with socket.create_connection(cat.to, 5) as s:
+            s.settimeout(wait)
+            try: s.sendall(data); return s.recv(99) == b""
+            except ConnectionError: return True
+            except TimeoutError: return False
+    before = len(custom.requests + lobby.requests); get = b" HTTP/1.1\r\n\r\n"; wrong = [b"GET /info", b"GET /serverlist", b"GET /", b"GET /list/", b"GET /mapx", b"POST /map", b"GET /file/map/../../x.ff", b"GET /file/%2e%2e/x.iwd", b"GET /file/server.cfg", b"GET /file/a\\b.iwd", b"GET /map?x=1", b"GET http://x/map", b"GET /map\nX: y"]
+    left = [w for w in wrong if not closed(w + get)]; check(not left and len(custom.requests + lobby.requests) == before, f"anything else reaches no server {left}"); check(closed(b"GET /map HTTP/1.1\r\nX: " + b"x" * 5000), "nor something long"); began = time.time(); check(closed(b"GET /map", 8) and time.time() - began < 7, "nor something that never ends")
+    dan = Soldier(53, lobby, P + 3); time.sleep(.5); dan.play(1.2); move(dan, "custom"); time.sleep(2); dan.ask(b"getinfo abc"); dan.fetch("/map?password=" + "a" * 64); check(custom.requests[-1] == f"GET /map?password={'a' * 64} 127.0.0.1:{P + 12} 2", f"a file is asked for in the proxy's own words: {custom.requests[-1]}")
+    # Few at a time.
+    check(closed(b"", 1) is False and until(lambda: socket.create_connection(dan.to, 5, ("127.0.0.9", 0)).recv(1) == b"", 2), "a stranger gets nothing while the server where they would start has nothing"); lobby.more = "7"; time.sleep(.5)
+    def hold(source):
+        s = socket.create_connection(dan.to, 5, (source, 0)); s.setblocking(False); time.sleep(.05)
+        try: return s if s.recv(1) else None
+        except BlockingIOError: return s
+        except OSError: return None
+    held = [hold("127.0.0.9") for _ in range(6)]; check([h is not None for h in held] == [True] * 4 + [False] * 2, "each address has only so many at once"); held += [hold(f"127.0.0.{20 + i // 4}") for i in range(16)]; check(sum(h is not None for h in held) == 16, f"all strangers together too ({sum(h is not None for h in held)})")
+    check(dan.fetch("/map") is not None, "which leaves room for those who were moved"); check(until(lambda: hold("127.0.0.9") is not None, 9), "and nobody keeps it for long without asking for something")
+    # The port is only open for as long as there is something to get.
+    for s in servers: s.more = s.mod = ""
+    def refused():
+        try: socket.create_connection(dan.to, 3).close()
+        except OSError: return True
+    check(until(refused), "without a custom map or a mod, nothing listens"); custom.more = "5"; check(until(lambda: not refused()), "until there is one again")
+
+
+for part in (files, isolation, logs, listing, rescue, alone, permanent, plain, agents, keys, maps, mods, hours, downloads):
     if PART not in (None, part.__name__): continue
     print("==", part.__name__); base = port(part.__name__); proxy = Proxy(SOURCE, base + 2)
     try: part(proxy, base)

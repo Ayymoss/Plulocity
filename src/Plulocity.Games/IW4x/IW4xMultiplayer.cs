@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Plulocity.Core.Games;
 using Plulocity.Games.Plutonium.IW5;
 using Plulocity.Games.Quake3;
@@ -5,7 +6,7 @@ using Plulocity.Games.Quake3;
 namespace Plulocity.Games.IW4x;
 
 /// <summary>Modern Warfare 2 multiplayer with IW4x. Its agent is in <c>src/agents/iw4x</c>.</summary>
-public sealed class IW4xMultiplayer : InfinityWardGame
+public sealed partial class IW4xMultiplayer : InfinityWardGame
 {
     public override string Id => "iw4x";
     public override string Name => "Modern Warfare 2 (IW4x)";
@@ -17,6 +18,17 @@ public sealed class IW4xMultiplayer : InfinityWardGame
 
     public override IStatusProtocol Status { get; } = new IW4xStatus();
 
-    // Its servers send one more line than the older games'.
-    public override byte[] ChangeMap(string level, string modFolder) => OutOfBand.Create($"loadingnewmap\n{level.Replace(' ', '\n')}\n0\0");
+    public override bool ClientsFetchMaps => true;
+
+    // The list of a mod's files or a map's, and each of them. The hash is of the server's password, if it has one.
+    [GeneratedRegex(@"^/(list|map|file/(map/)?(?!.*\.\.)([A-Za-z0-9_.,;=!@&'()+~$^{}[\]-]|%20)+\.(iwd|ff|arena))(\?password=[0-9A-Fa-f]{64})?\z")]
+    public override partial Regex Downloads { get; }
+
+    // One more line than in the older games: a hash of a custom map's files, or 0. A client that has others or none leaves,
+    // and joins again to get them.
+    public override byte[] ChangeMap(string level, string modFolder) => ChangeMap(level.Split(' '));
+    private static byte[] ChangeMap(string[] level) => OutOfBand.Create($"loadingnewmap\n{level[0]}\n{level[1]}\n{(level.Length > 2 ? level[2] : "0")}\0");
+
+    // With a hash that nobody's files have.
+    public override byte[] ChangeMod(string level, string modFolder) => ChangeMap([.. level.Split(' ')[..2], "1"]);
 }
