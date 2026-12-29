@@ -2,6 +2,7 @@
 from stack import AGENT, FIRST, GAME, PROXY, SECOND
 import random, re, sys
 from bot_player import Bot, Crowd, ask, blob
+from link import ADMIN, AsProxy
 from rcon import LINE, rcon
 
 source = sys.argv[1]; base = random.randrange(1000, 30000); crowd = Crowd(); failed = 0
@@ -19,7 +20,8 @@ try:
     crowd.bots[0].say_command(f"server {SECOND}"); crowd.run(6); got = addresses(GAME[SECOND])
     check("and still after a switch", got.get("Admin0") == want["Admin0"], got)
     crowd.bots[1].say_command("play"); crowd.run(6); check("/play joins the other player", crowd.bots[1].map == crowd.bots[0].map, crowd.bots[1].map)
-    crowd.bots[1].say_command("server list"); crowd.run(1); check("/server list", any(re.search(rf"{SECOND} 2/\d+ \(you are here\)", c.decode("latin-1")) for c in crowd.bots[1].commands.values()), [c for c in crowd.bots[1].commands.values() if b"Servers" in c][-1:])
+    second = AsProxy(AGENT[SECOND], lane=ADMIN, since=(0, 0)); crowd.run(.5); second.close(); crowd.run(.5)  # as a second proxy with the same key, started by mistake
+    crowd.bots[1].say_command("server list"); crowd.run(1); check("/server list, also after another proxy came and went", any(re.search(rf"{SECOND} 2/\d+ \(you are here\)", c.decode("latin-1")) for c in crowd.bots[1].commands.values()), [c for c in crowd.bots[1].commands.values() if b"Servers" in c][-1:])
     check("public port ignores rcon", rcon(PROXY, "status") == "")
 finally:
     for b in crowd.bots:

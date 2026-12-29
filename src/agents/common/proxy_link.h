@@ -106,9 +106,11 @@ void set_state(std::string body) {
 }
 
 // For the proxy's own use, and so without a number: what players typed. Waits if there is no proxy. Goes to the last one
-// that said where to go on, as one that was cut off may seem to be there for a while.
+// that said where to go on, as one that was cut off may seem to be there for a while. Once that is gone, to the one before
+// it: a second proxy with the same key must not leave the first without.
 struct connection;
-const connection* own_proxy;
+std::vector<const connection*> own_proxies;  // under news_lock
+bool is_own_proxy(const connection* c) { return !own_proxies.empty() && own_proxies.back() == c; }
 constexpr std::size_t most_for_proxy = 1024;
 constexpr std::uint32_t typed_counts_for = 10000;  // nobody still wants what they typed long before the proxy was back
 struct unnumbered { std::uint32_t when; std::string message; };
@@ -234,7 +236,7 @@ void write_all(const std::shared_ptr<connection>& c) {
         {
             std::unique_lock guard(news_lock);
             news.wait_for(guard, std::chrono::milliseconds(sign_of_life), [&] {
-                return c->closed || !c->answers.empty() || (c->is_admin && (state_version != seen || (own_proxy == c.get() && !for_proxy.empty()) || event_numbers.last() > c->sent));
+                return c->closed || !c->answers.empty() || (c->is_admin && (state_version != seen || (is_own_proxy(c.get()) && !for_proxy.empty()) || event_numbers.last() > c->sent));
             });
             for (; !c->answers.empty(); c->answers.pop_front()) out.push_back(std::move(c->answers.front()));
             if (c->is_admin) {
@@ -247,7 +249,7 @@ void write_all(const std::shared_ptr<connection>& c) {
                     size += e->message.size();
                     out.push_back(e->message);
                 }
-                if (own_proxy == c.get()) for (; !for_proxy.empty(); for_proxy.pop_front())
+                if (is_own_proxy(c.get())) for (; !for_proxy.empty(); for_proxy.pop_front())
                     if (milliseconds() - for_proxy.front().when < typed_counts_for) out.push_back(std::move(for_proxy.front().message));
                 // Not before the events it includes.
                 if (state_version != seen && c->sent >= state_sequence) {
@@ -339,7 +341,7 @@ void serve(std::shared_ptr<connection> c) {
         if (std::uint32_t a = 0; inet_pton(AF_INET, c->from.c_str(), &a) == 1) proxy_address = a;
         {
             std::lock_guard guard(news_lock);
-            if (c->is_admin && goes_on) own_proxy = c.get();
+            if (c->is_admin && goes_on) own_proxies.push_back(c.get());
             c->sent = !goes_on ? event_numbers.last() : start == started_at ? std::min(sequence, event_numbers.last()) : 0;
         }
         std::thread writer;
@@ -351,7 +353,8 @@ void serve(std::shared_ptr<connection> c) {
         c->close();
         if (writer.joinable()) writer.join();
         std::lock_guard guard(news_lock);
-        if (own_proxy == c.get()) own_proxy = nullptr;
+        std::erase(own_proxies, c.get());
+        news.notify_all();
     }
     --friends;
 }
