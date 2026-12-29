@@ -112,6 +112,12 @@ public enum ClientPacketKind
     /// <summary>A question or a step of logging in, which belongs to no player yet.</summary>
     Query,
 
+    /// <summary>
+    /// Asks for the server's map or mod in order to join it, before logging in. A game that plays never asks this. What it
+    /// hears decides which mod it loads, so it has to come from the server it then logs in to.
+    /// </summary>
+    BeforeLogin,
+
     /// <summary>The first step of logging in.</summary>
     LoginStart,
 

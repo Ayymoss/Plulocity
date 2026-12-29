@@ -25,6 +25,7 @@ public abstract class T4Game : IGame
         if (OutOfBand.Same(name, "stats"u8) || OutOfBand.Same(name, "v"u8))
             return rest is [0, ..] && ReadId(rest, 1) is { } id ? new(ClientPacketKind.PlayerData, id, command) : default;
         return new(OutOfBand.Same(name, "getchallenge"u8) ? ClientPacketKind.LoginStart
+            : OtherMod.IsQuestion(name) ? ClientPacketKind.BeforeLogin
             : OutOfBand.Same(name, "rcon"u8) ? ClientPacketKind.RemoteControl : ClientPacketKind.Query, Command: command);
     }
 

@@ -189,8 +189,15 @@ internal sealed partial class Relay(
         if (kind is ClientPacketKind.Refused or ClientPacketKind.RemoteControl) return;
         if (!MayPass(session, from)) return;
         if (session is { IsRejoining: true } && kind is ClientPacketKind.Play or ClientPacketKind.PlayerData) return;
-        if (game.ClientsFetchMods && kind is ClientPacketKind.Query or ClientPacketKind.LoginStart && turnedBack.Note(from, session)
+        if (game.ClientsFetchMods && kind is ClientPacketKind.Query or ClientPacketKind.BeforeLogin or ClientPacketKind.LoginStart && turnedBack.Note(from, session)
             && session is not null && session.Server != servers.Entry && IsReturning(session))
+        {
+            await ForgetAsync(session, ct);
+            session = null;
+        }
+        // Someone who left and joins again starts where everyone does, so that server has to say which mod it has. The one
+        // they left would have their game keep its own.
+        if (kind == ClientPacketKind.BeforeLogin && session is not null && IsReturning(session) && turnedBack.ForLogin(from) is null)
         {
             await ForgetAsync(session, ct);
             session = null;

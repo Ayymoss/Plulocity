@@ -283,8 +283,9 @@ def agents(proxy, P):
 
 class Fetcher(Server):
     """A Black Ops III server, as far as someone sees of it whose game lacks its map."""
-    def __init__(self, *a, **more): self.logins = 0; self.entered = []; super().__init__(*a, **more)
+    def __init__(self, *a, **more): self.logins = 0; self.entered = []; self.questions = []; super().__init__(*a, **more)
     def reply(self, game, p, sender):
+        if p[4:] in (b"connectReq", b"moddl_list"): self.questions.append(p[4:].decode()); return
         if p.startswith(OOB + b"getchallenge"): self.logins += 1; return self.send(game, OOB + b"challengeResponse 1", sender)
         if p.startswith(OOB + b"connect "): self.entered.append(not self.players)
         if p[1:2] == b"\xe0": return self.send(game, b"\4\xe0" + p[10:18] + p[2:10], sender) if struct.unpack_from("<q", p, 10)[0] in self.players else None
@@ -337,6 +338,11 @@ def mods(proxy, P):
     lobby.players.pop(51, None); bob.quiet = True; send(dan, b"connectReq", b"getchallenge 1", b"connect 1"); check(lobby.logins == before + 1 and until(lambda: lobby.entered == [True]), f"the first server lets go of them as well ({lobby.entered})"); before = lobby.logins
     bob.quiet = False; lobby.players[51] = {"id": "1051", "name": "Bob", "address": "127.0.0.1:%d" % bob.sock.getsockname()[1]}; time.sleep(3)
     bob.quiet = True; lobby.players.pop(51, None); time.sleep(2); send(bob, b"connectReq", b"getchallenge 1"); check((lobby.logins, custom.logins) == (before + 1, 1), f"someone who just left and comes back starts where everyone does ({lobby.logins}, {custom.logins})")
+    # Their game still has the mod loaded, and drops it only if the server it joins says that it has none.
+    eve = Player("Eve", 54, custom, P + 3); time.sleep(1.5); check(re.search(r"127\.0\.0\.1:%d on custom" % eve.sock.getsockname()[1], proxy.control("zm sessions")), "someone plays with the mod"); lobby.questions.clear(); custom.questions.clear()
+    send(eve, b"moddl_list"); check((lobby.questions, custom.questions) == ([], ["moddl_list"]), f"nobody is cut off by such a question while they play ({lobby.questions}, {custom.questions})"); custom.questions.clear()
+    eve.quiet = True; custom.players.pop(54, None); time.sleep(2); before = lobby.logins, custom.logins; send(eve, b"connectReq", b"moddl_list", b"getchallenge 1")
+    check((lobby.questions, custom.questions) == (["connectReq", "moddl_list"], []) and (lobby.logins, custom.logins) == (before[0] + 1, before[1]), f"after leaving, their game hears of the mod of the server it logs in to, not of the one it left ({lobby.questions}, {custom.questions})")
 
 
 def maps(proxy, P):

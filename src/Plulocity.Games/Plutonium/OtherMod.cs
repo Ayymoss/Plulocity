@@ -1,3 +1,5 @@
+using Plulocity.Games.Quake3;
+
 namespace Plulocity.Games.Plutonium;
 
 /// <summary>
@@ -7,6 +9,9 @@ namespace Plulocity.Games.Plutonium;
 internal static class OtherMod
 {
     private const string NoMap = "plulocity_other_mod";
+
+    /// <summary>True for what clients ask a server that they are about to join: what is on, and which files its mod has.</summary>
+    public static bool IsQuestion(ReadOnlySpan<byte> command) => OutOfBand.Same(command, "connectReq"u8) || OutOfBand.Same(command, "moddl_list"u8);
 
     /// <param name="level">The map and what else there is to say of the level.</param>
     public static string Level(string level) => string.Join(' ', [NoMap, .. level.Split(' ')[1..]]);

@@ -25,7 +25,7 @@ return failed;
 
 internal sealed class Fuzzer(IGame game, Random random)
 {
-    private static readonly string[] Commands = ["getchallenge", "getchallenge 0 \"a\"", "ipAuthorize", "getinfo", "getstatus", "connect", "rcon", "stats", "v", "dwcr", "cfl", "ihear", "mrate", "updatecmd", "HostMigrationPacket", "infoResponse\n", "statusResponse\n", "connectResponse", "loadingnewmap", "", "\u0002", "\u0003"];
+    private static readonly string[] Commands = ["getchallenge", "getchallenge 0 \"a\"", "ipAuthorize", "getinfo", "getstatus", "connect", "connectReq", "moddl_list", "rcon", "stats", "v", "dwcr", "cfl", "ihear", "mrate", "updatecmd", "HostMigrationPacket", "infoResponse\n", "statusResponse\n", "connectResponse", "loadingnewmap", "", "\u0002", "\u0003"];
     private static readonly byte[] Session = [1, 2, 3, 4, 5, 6, 7, 8];
     private static readonly IPEndPoint From = new(IPAddress.Loopback, 28960);
     private static readonly ServerStatus Status = new(64, ["5 50 \"Player\""]);
