@@ -88,6 +88,12 @@ internal sealed class Session(int id, SocketAddress client, Socket door, Socket 
     /// <summary>Who they were before they logged in again, and where. That server may take a while to notice that they have left.</summary>
     public (GameServer Server, long? Connection)? Replaces { get; set; }
 
+    /// <summary>A server that may have taken them in, though it did not say so in time.</summary>
+    public GameServer? MayBeOn { get; set; }
+
+    /// <summary>When a login was last not believed, as they still seemed to play. In milliseconds.</summary>
+    public long PutOff { get; set; } = long.MinValue / 2;
+
     /// <summary>What they have sent while the server is told to forget who they were. Null if it is not.</summary>
     public ConcurrentQueue<byte[]>? Waiting { get; set; }
 

@@ -28,6 +28,7 @@ internal sealed partial class Relay(
     private readonly ConcurrentDictionary<SocketAddress, Session> _sessions = new();
     /// <summary>How long a connection must be silent before a claim to replace it is believed.</summary>
     private static readonly TimeSpan Quiet = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan AsksAgain = TimeSpan.FromSeconds(1.5), StillAsks = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan GreetingInterval = TimeSpan.FromMilliseconds(250);
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan StartupTime = TimeSpan.FromSeconds(10);
@@ -315,7 +316,15 @@ internal sealed partial class Relay(
             DropNext(session);
             return session.Next = await OpenAsync(session.ClientAddress, door, isNew: true, ct, envelope, isBeside: true);
         }
-        if (!IsLoading(session) || kind != ClientPacketKind.LoginStart && (kind != ClientPacketKind.BeforeLogin || turnedBack.ForLogin(session.ClientAddress) is not null)) return null;
+        // The first time it may be that they have only just left. If it is still so when they ask again, somebody else may be
+        // sending those packets in their name.
+        if (kind == ClientPacketKind.LoginStart && session is { Identified: true, Paused: false, IsRejoining: false } && session.InGameIdle <= Quiet && !turnedBack.IsSent(session.ClientAddress))
+        {
+            var since = Environment.TickCount64 - session.PutOff;
+            if (since > AsksAgain.TotalMilliseconds) session.PutOff = Environment.TickCount64;
+            if (since <= AsksAgain.TotalMilliseconds || since > StillAsks.TotalMilliseconds) return null;
+        }
+        else if (!IsLoading(session) || kind != ClientPacketKind.LoginStart && (kind != ClientPacketKind.BeforeLogin || turnedBack.ForLogin(session.ClientAddress) is not null)) return null;
         return session.Next = await OpenAsync(session.ClientAddress, door, isNew: true, ct, session.Envelope, isBeside: true);
     }
 
@@ -327,6 +336,7 @@ internal sealed partial class Relay(
     {
         session.Next = null;
         next.Replaces = (session.Server, session.ConnectionId);
+        next.MayBeOn = session.MayBeOn;
         await ForgetAsync(session, ct);
         return _sessions[next.ClientAddress] = next;
     }
@@ -565,8 +575,9 @@ internal sealed partial class Relay(
         if (earlier is { Player: not null }) session.Replaces ??= (earlier.Server, connection);
         if (earlier is not null) await ForgetAsync(earlier, ct);
         // Or they would count twice until it notices by itself.
-        if (session.Replaces is { Connection: { } old } replaced && (replaced.Server != session.Server || old != connection))
-            replaced.Server.LeftBehind[old.ToString(CultureInfo.InvariantCulture)] = true;
+        if (session.Replaces is { Connection: { } old } replaced)
+            foreach (var server in new[] { replaced.Server, session.MayBeOn })
+                if (server is not null && (server != session.Server || old != connection)) server.LeftBehind[old.ToString(CultureInfo.InvariantCulture)] = true;
         return true;
     }
 

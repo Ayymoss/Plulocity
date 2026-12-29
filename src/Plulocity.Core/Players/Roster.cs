@@ -17,8 +17,9 @@ internal sealed partial class Roster(IGame game, Relay relay, ServerRegistry ser
     // a frozen game or a bad connection, and the server keeps their place for minutes.
     private static readonly TimeSpan GoneAfter = TimeSpan.FromSeconds(3), GivenUpAfter = TimeSpan.FromSeconds(60);
 
-    // For who is certain to be somewhere else.
-    private static readonly TimeSpan SilentAfter = TimeSpan.FromSeconds(1);
+    // For who seems to be back from another port. A game that stands still for a moment, or a bad line, is not that: it is
+    // worse to throw someone out than to count them twice for a few seconds.
+    private static readonly TimeSpan SilentAfter = TimeSpan.FromSeconds(10);
 
     // Longer than a server takes to list someone it was just given.
     private static readonly TimeSpan DroppedAfter = TimeSpan.FromSeconds(10);
@@ -100,10 +101,11 @@ internal sealed partial class Roster(IGame game, Relay relay, ServerRegistry ser
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
         while (await timer.WaitForNextTickAsync(ct))
         {
-            foreach (var session in relay.Known.All)
+            var all = relay.Known.All; // sorted each time
+            foreach (var session in all)
             {
                 if (session is not { Player: { } player, Paused: false }) continue;
-                if (relay.Known.All.Any(s => s.Player is { } here && here != player && IsBack(session, player, s, here.Id)))
+                if (session.InGameIdle > SilentAfter && all.Any(s => s.Player is { } here && here != player && IsBack(session, player, s, here.Id)))
                 {
                     await LeaveAsync(session, player, ct);
                     continue;
@@ -130,7 +132,8 @@ internal sealed partial class Roster(IGame game, Relay relay, ServerRegistry ser
     /// </summary>
     private static bool IsBack(Session before, Player player, Session now, string id) =>
         before != now && player.Id == id && id.AsSpan().Trim("0-").Length > 0 && before.Client.Address.Equals(now.Client.Address)
-        && before.InGameIdle > SilentAfter && now.Age < before.InGameIdle && now.Idle < SilentAfter;
+        && before is { MayBeLoading: false } && before.Age > Session.LoadingTime && before.InGameIdle > SilentAfter
+        && now.Age < before.InGameIdle && now.Idle < GoneAfter;
 
     /// <summary>They are back as somebody new. Their last server has not noticed yet, and is told to let go of who they were.</summary>
     private async Task LeaveAsync(Session session, Player player, CancellationToken ct)

@@ -308,6 +308,9 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
                 else
                 {
                     var reason = imported is AgentError error ? error.Reason : "";
+                    // It may still happen, and they would be on twice. If they are just logging in there, not before that is done.
+                    if (session.Next?.Server == target) session.MayBeOn = target;
+                    else target.LeftBehind[session.ConnectionId!.Value.ToString(CultureInfo.InvariantCulture)] = true;
                     LogRescueFailed(session.Id, source, target, reason);
                     return new Refused(reason);
                 }
@@ -327,7 +330,8 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
     {
         turnedBack.Forget(session.ClientAddress); // whatever was before this
         session.Route(target);
-        Tell(session, game.ChangeMap(level, target.Mod));
+        // Not if they have logged in again meanwhile, as that is about who they were.
+        if (!session.IsLoggingInAgain) Tell(session, game.ChangeMap(level, target.Mod));
     }
 
     /// <summary>
