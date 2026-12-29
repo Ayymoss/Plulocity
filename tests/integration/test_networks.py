@@ -1,4 +1,4 @@
-"""Several networks in one proxy, with simulated servers and players: test_networks.py [FOLDER_OF_THE_PROXY [files|isolation|listing|rescue|alone|permanent|plain|logs|agents|keys|maps|mods|hours|downloads|waits|asks|crowds|stays|leaves|forged|again|returns]]
+"""Several networks in one proxy, with simulated servers and players: test_networks.py [FOLDER_OF_THE_PROXY [files|isolation|listing|rescue|alone|permanent|plain|logs|agents|keys|maps|mods|hours|downloads|waits|asks|crowds|stays|leaves|forged|again|returns|claims]]
 
 Each part can run at the same time as the others.
 """
@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "sup
 from link import Tool, one, pack
 from simulation import *
 
-PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain", "logs", "agents", "keys", "maps", "mods", "hours", "downloads", "waits", "asks", "crowds", "stays", "leaves", "forged", "again", "returns"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
+PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain", "logs", "agents", "keys", "maps", "mods", "hours", "downloads", "waits", "asks", "crowds", "stays", "leaves", "forged", "again", "returns", "claims"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
 if PART not in (None, *PARTS): sys.exit(f"there is no part {PART}")
 SOURCE = sys.argv[1] if len(sys.argv) > 1 else "artifacts/proxy"
 # Below 32768, from where on Linux gives ports to connections, which may then have the one a server wants.
@@ -626,6 +626,25 @@ def forged(proxy, P):
     dan.play(4); check(52 in second.players and "release" not in second.asked and told_to(proxy, "bo", dan, None) == "second", "Black Ops III: the same")
 
 
+def claims(proxy, P):
+    """Play from the address of someone who is silent, as while they load a map, under another connection id."""
+    a, b = Server(P + 10, 1, slots=8), Server(P + 12, 2, slots=8, map="mp_b"); proxy.write("plugins/Watch.cs", plugin("Watch", """context.Network.Subscribe<PlayerLeft>((e, s) => { context.Logger.LogInformation("saw {P} leave", e.Player.Name); return ValueTask.CompletedTask; });""")); proxy.write("shared/plugins/Watch.json", "{}")
+    proxy.network("waw", P + 3, {"a": a, "b": b}, game="t4mp", default="a"); ann, bob, cat, dan = (Player(n, 50 + i, a, P + 3) for i, n in enumerate(("Ann", "Bob", "Cat", "Dan"))); proxy.start(); time.sleep(3)
+    def play(who, number): who.sock.sendto(struct.pack("<IhBii", 9, number, 7, 0, 0) + b"\1", who.to)
+    told_to(proxy, "waw", ann, "b"); until(lambda: ann.maps); ann.quiet = True; time.sleep(1.5); play(ann, 777); time.sleep(4); play(ann, 777); time.sleep(1)
+    check(ann.gone is None and "saw Ann leave" not in proxy.news, f"two such packets do not make someone leave who is loading ({ann.gone}, {'saw Ann leave' in proxy.news})")
+    ann.quiet = False; ann.heard = time.time(); time.sleep(1); check(time.time() - ann.heard < .3 and told_to(proxy, "waw", ann, None) == "b", "they play on where they were")
+    bob.quiet = True; time.sleep(1.5); stop = time.time() + 6; bob.longest = 0; bob.heard = time.time(); play(bob, 778); bob.quiet = False
+    while time.time() < stop: play(bob, 778); time.sleep(.2)
+    check(bob.gone is None and bob.longest < .6, f"nor do many keep someone out who comes back from loading ({bob.gone}, {bob.longest:.1f} s)")
+    # After a forged login their old session is gone, and there is nobody yet to be protected.
+    cat.quiet = True; time.sleep(1.5); cat.sock.sendto(OOB + b"getchallenge 1", cat.to); time.sleep(.3); play(cat, 779); time.sleep(3.5); play(cat, 779); time.sleep(.5); check(cat.gone is None, "also after a forged login"); cat.longest = 0; cat.heard = time.time(); cat.quiet = False; stop = time.time() + 4
+    while time.time() < stop: play(cat, 779); time.sleep(.2)
+    check(cat.gone is None and cat.longest < .6 and told_to(proxy, "waw", cat, None) == "a", f"and they get back in ({cat.gone}, {cat.longest:.1f} s)")
+    # What this is for: a router gives the port of someone who has left to someone else behind it, in the middle of the game.
+    bob.quiet = dan.quiet = True; a.players.pop(51, None); time.sleep(2.5); bob.number = 53; bob.maps.clear(); bob.gone = None; bob.heard = time.time(); bob.quiet = False; time.sleep(1.5); check(time.time() - bob.heard < .3 and bob.gone is None and told_to(proxy, "waw", bob, None) == "a", "someone else at that address goes on playing there")
+
+
 def again(proxy, P):
     """Someone who has to join again: their game does not hear of it, what plugins see, and what happens if the proxy starts over."""
     lobby, custom, scripts = Fetcher(P + 10, 1, slots=8, map="mp_castle"), Fetcher(P + 12, 2, slots=8, map="mp_custom"), Fetcher(P + 14, 3, slots=8, map="mp_dome"); custom.mod = "mods/custom"; scripts.mod = "mods/iw4madmin"
@@ -652,7 +671,7 @@ def returns(proxy, P):
     check((told, lobby.logins - before[0], custom.logins - before[1]) == ("zm_zod", 1, 0), f"having played there, they start where everyone does when they come back ({told}, {lobby.logins - before[0]}, {custom.logins - before[1]})")
 
 
-for part in (files, isolation, logs, listing, rescue, alone, permanent, plain, agents, keys, maps, mods, hours, downloads, waits, asks, crowds, stays, leaves, forged, again, returns):
+for part in (files, isolation, logs, listing, rescue, alone, permanent, plain, agents, keys, maps, mods, hours, downloads, waits, asks, crowds, stays, leaves, forged, again, returns, claims):
     if PART not in (None, part.__name__): continue
     print("==", part.__name__); base = port(part.__name__); proxy = Proxy(SOURCE, base + 2)
     try: part(proxy, base)

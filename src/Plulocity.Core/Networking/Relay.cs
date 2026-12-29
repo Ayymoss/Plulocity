@@ -220,8 +220,8 @@ internal sealed partial class Relay(
         if (connection is { } other && session.ConnectionId is { } own && other != own)
         {
             // Routers hand out the ports of people who left to others, who may be mid-game.
-            // As for anyone claiming an address, not believed while the first still talks.
-            if (session.Paused || session.InGameIdle <= Quiet) return;
+            // As for anyone claiming an address, not believed while the first still talks, or is only silent as they load a map.
+            if (session.Paused || !MayReplace(session, own, other)) return;
             await ForgetAsync(session, ct);
             session = await OpenAsync(from, door, isNew: false, ct, session.Envelope);
         }
@@ -460,7 +460,8 @@ internal sealed partial class Relay(
             // have answered at all. A real player will wait.
             if (session.Age < Patience || servers.StillAsking && Stopwatch.GetElapsedTime(_started) < StartupTime) return false;
             // A game that does not know its server has forgotten it. Telling it saves the player a long wait.
-            if (session.TakeTurn(TimeSpan.FromSeconds(1))) Inject(session, game.Disconnect());
+            // Not if it could be a claim about someone who is in the game.
+            if (!servers.HasSomeoneAt(session.Client) && session.TakeTurn(TimeSpan.FromSeconds(1))) Inject(session, game.Disconnect());
             return false;
         }
 
@@ -471,6 +472,18 @@ internal sealed partial class Relay(
         StartedPlaying?.Invoke(session);
         if (earlier is not null) Close(earlier);
         return true;
+    }
+
+    /// <summary>
+    /// Whether someone in the game may be another than their address was last known for. A server or this proxy has to know them,
+    /// unless the first has left.
+    /// </summary>
+    private bool MayReplace(Session session, long own, long other)
+    {
+        var isKnown = servers.Locate(session.Client, other) is not null || Known.With(other).Any(s => s != session && s.Client.Address.Equals(session.Client.Address));
+        // Nobody has vouched for the first either.
+        if (!session.Identified) return isKnown || session.InGameIdle > Quiet;
+        return session.InGameIdle > Quiet && (isKnown || session.Server.Occupants?.Any(o => o.ConnectionId == own) != true);
     }
 
     private async ValueTask<Session> OpenAsync(SocketAddress from, Socket door, bool isNew, CancellationToken ct, IEnvelope? envelope = null)

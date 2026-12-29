@@ -143,6 +143,9 @@ internal sealed partial class ServerRegistry
         .OrderBy(s => s.Occupant!.Arriving)
         .FirstOrDefault().Server;
 
+    /// <summary>True if a server has someone who plays from exactly there.</summary>
+    public bool HasSomeoneAt(IPEndPoint client) => All.Any(s => s.Occupants?.Any(o => client.Equals(o.Address)) == true);
+
     /// <summary>The server a client was being moved to when the last proxy died, if they are still on another as well.</summary>
     public GameServer? LocateArrival(IPEndPoint client, long connection, GameServer from) =>
         All.FirstOrDefault(s => s != from && s.Occupants?.Any(o => o.Arriving && o.Matches(client, connection)) == true);
