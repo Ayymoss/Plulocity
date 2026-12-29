@@ -2,6 +2,7 @@
 #pragma once
 #define NOT_PLUTONIUM
 #include "console.h"
+#include "downloads.h"
 #include "own_host.h"
 #include "scripts.h"
 #include "startup.h"
@@ -88,6 +89,7 @@ void* on_load(const char* name, char* path, void** entry, void* calls) {
         started = true;
         is_ready = start(&server);
         if (is_ready) {
+            offer_downloads();
             offer_console();
             offer_log();
             offer_scripts();
@@ -103,6 +105,8 @@ int on_typed(void* game, int what, int slot) {
     return engine::call<int>(engine::address::call_game, game, what, slot);
 }
 
+const char* settings_for_clients(int kind) { return engine::with_mod_named(engine::call<const char*>(engine::address::settings_text, kind)); }
+
 __attribute__((constructor)) void step_in_everywhere() {
     unsetenv("LD_PRELOAD");  // this is for the server alone
     if (!engine::is_supported()) { std::fprintf(stderr, "plulocity: this is not the server the agent is for\n"); return; }
@@ -112,6 +116,7 @@ __attribute__((constructor)) void step_in_everywhere() {
                redirect_call(typed_call, call_game, reinterpret_cast<const void*>(&on_typed)) & step_in(script_function_call, function_before, &find_function) & step_in(script_method_call, method_before, &find_method);
     for (const auto call : lan_calls) all &= redirect_call(call, is_lan_address, reinterpret_cast<const void*>(&is_lan));
     for (const auto call : authorize_calls) all &= redirect_call(call, engine::address::authorize, reinterpret_cast<const void*>(&ask_about));
+    for (const auto call : settings_calls) all &= redirect_call(call, settings_text, reinterpret_cast<const void*>(&settings_for_clients));
     if (!all) std::fprintf(stderr, "plulocity: not everything in this server is where it should be\n");
 }
 

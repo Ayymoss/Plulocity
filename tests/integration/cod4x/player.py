@@ -10,7 +10,7 @@ from link import only_for
 
 O, ZOMBIES, STACK, GATEWAY, IW4MADMIN = 400, False, "plucod4", "172.16.253.1", "172.16.253.110:1624"
 SERVERS = {30271: "172.16.253.11", 30272: "172.16.253.12"}  # agents, by the number the tests know them by
-if __name__ == "player": only_for("cod4")
+if __name__ == "player": only_for("cod4", "cc-cod4")
 ALPHA, BRAVO = (30261, 30271), (30262, 30272)
 HIGH = range(33000, 65000)
 MAPS = {"alpha": "mp_crash\nwar", "bravo": "mp_strike\nwar"}

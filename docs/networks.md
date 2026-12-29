@@ -36,12 +36,14 @@ Servers of one network can have different custom maps and mods. A player's game 
 | Black Ops zombies, Modern Warfare 3 | Part of a mod | As World at War | Not yet |
 | World at War, Black Ops and Black Ops II multiplayer, Black Ops II zombies | Part of a mod | As World at War, by what is in Plutonium's client | No |
 | IW4x | Loads it. Without the files it leaves, downloads it, and joins again | Leaves, downloads it if needed, and joins again | Not yet |
+| Call of Duty, United Offensive, Call of Duty 2, CoD2x, CoD4x | Stays connected, downloads what is missing, and plays on | The same | Not yet |
 
 **On the server with the mod**
 
 - **Plutonium's games:** `sv_allowDownload 1`, `sv_wwwDownload 1`, and `sv_wwwBaseURL` with the address of a web server that has the `mods` folder. In World at War by HTTP, not HTTPS. The game server lists the files by itself.
 - **World at War:** leave `sv_pure` at 0. With 1, a server with only part of the game's files kicks real players.
 - **Modern Warfare 3:** the mod has to be in Plutonium's `storage/iw5/mods` as well, and named in `fs_game` in the settings file, which else empties it.
+- **The games up to Call of Duty 4:** `sv_allowDownload 1`. For anything large also `sv_wwwDownload 1` and `sv_wwwBaseURL`, as over the connection a megabyte takes most of a minute. The agent turns `sv_wwwDlDisconnected` off when someone is moved to its server, as they would leave for the download and come back on the default server.
 - **IW4x:** players download over TCP at the network's own port, so forward it for TCP as well as UDP. The proxy only listens there while a server has a custom map or a mod, and only passes on the files of those. It takes 16 downloads at once from players it has moved, 16 from others, and 4 for each address, and ends those slower than 32 KB a second. How much of the line they take together has no limit, and restarting the proxy cuts them off. So for large files, set `sv_wwwDownload` and `sv_wwwBaseUrl` on the server. Only the list of files then comes through the proxy.
 
 **Good to know**

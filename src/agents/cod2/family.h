@@ -15,6 +15,7 @@
 #include <string_view>
 
 #include "../common/log_hook.h"
+#include "../common/no_mod.h"
 #include "../common/patch.h"
 #include "../common/settings.h"
 
@@ -51,7 +52,7 @@ constexpr std::uint32_t drop_client = 0x808F02E, send_command = 0x8094A10, send_
 constexpr std::uint32_t entity_of = 0x80916F8, new_script_id = 0x807BCA8, free_script_id = 0x8096558, netchan_setup = 0x806B9D0;
 constexpr std::uint32_t script_get_string = 0x8084BB2, script_add_string = 0x8085262, script_add_int = 0x8085164;
 constexpr std::uint32_t authorize = 0x808CFC6, take_packet = 0x80960E2, is_lan = 0x80D5638;  // SV_AuthorizeRequest, SV_PacketEvent, Sys_IsLANAddress
-constexpr std::uint32_t execute_message = 0x809114E, say = 0x80FF734, log_print = 0x8109992, change_map_text = 0x814AFDA;
+constexpr std::uint32_t settings_text = 0x80641EA, execute_message = 0x809114E, say = 0x80FF734, log_print = 0x8109992, change_map_text = 0x814AFDA;
 // Calls, which may already go elsewhere
 constexpr std::uint32_t userinfo_changed_call = 0x808EEDB;                // in SV_DirectConnect
 constexpr std::uint32_t say_call = 0x80FFB54;                             // the one for what players type
@@ -268,6 +269,17 @@ inline void say_hook(const std::int32_t* entity, void* to, int mode, const char*
 inline bool hook_chat(void (*listener)(const char*, const std::int32_t*, int)) {
     say_listener = listener;
     return (say_before = take_call(address::say_call, reinterpret_cast<const void*>(&say_hook)));
+}
+
+inline std::uint32_t settings_before;
+inline const char* settings_hook(int kind) {
+    constexpr int for_clients = 8;
+    const char* const text = function<const char*(int)>(settings_before)(kind);
+    return kind == for_clients ? with_mod_named(text) : text;
+}
+inline bool name_mods() {
+    constexpr std::uint8_t first[] = {0x55, 0x89, 0xE5, 0x83, 0xEC, 0x18};
+    return (settings_before = take_function(address::settings_text, first, reinterpret_cast<const void*>(&settings_hook)));
 }
 
 // Text commands that players type. The target hands on what it does not want with act_on_typed.

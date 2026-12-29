@@ -7,7 +7,7 @@ from fake_player import ask as _ask
 from link import only_for
 
 GAME = os.environ.get("GAME", "")
-if __name__ == "player": only_for("cod1", "coduo", "cod2", "cod2x")
+if __name__ == "player": only_for("cod1", "coduo", "cod2", "cod2x", *(f"cc-{g}" for g in ("cod1", "coduo", "cod2", "cod2x")))
 O, ZOMBIES, STACK, GATEWAY = int(os.environ["O"]), False, f"plu{GAME}", os.environ["STACK_GATEWAY"]
 NET = GATEWAY.rsplit(".", 1)[0]; IW4MADMIN = f"{NET}.110:1624"
 SERVERS = {O + 29871: f"{NET}.11", O + 29872: f"{NET}.12"}  # agents, by the number the tests know them by

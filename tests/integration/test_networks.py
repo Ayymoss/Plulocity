@@ -1,4 +1,4 @@
-"""Several networks in one proxy, with simulated servers and players: test_networks.py [FOLDER_OF_THE_PROXY [files|isolation|listing|rescue|alone|permanent|plain|logs|agents|keys|maps|mods|hours|downloads|waits|asks|crowds]]
+"""Several networks in one proxy, with simulated servers and players: test_networks.py [FOLDER_OF_THE_PROXY [files|isolation|listing|rescue|alone|permanent|plain|logs|agents|keys|maps|mods|hours|downloads|waits|asks|crowds|stays]]
 
 Each part can run at the same time as the others.
 """
@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "sup
 from link import Tool, one, pack
 from simulation import *
 
-PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain", "logs", "agents", "keys", "maps", "mods", "hours", "downloads", "waits", "asks", "crowds"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
+PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain", "logs", "agents", "keys", "maps", "mods", "hours", "downloads", "waits", "asks", "crowds", "stays"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
 if PART not in (None, *PARTS): sys.exit(f"there is no part {PART}")
 SOURCE = sys.argv[1] if len(sys.argv) > 1 else "artifacts/proxy"
 # Below 32768, from where on Linux gives ports to connections, which may then have the one a server wants.
@@ -361,7 +361,7 @@ def maps(proxy, P):
     # With the map, they play on, and later leave as from anywhere else.
     move(cat, "custom"); cat.play(3); cat.play(6); custom.players.pop(52, None); time.sleep(1.5); check(cat.map() == "zm_zod", "someone who had the map starts anew after leaving"); before = custom.logins; cat.ask(b"getchallenge 1"); check(custom.logins == before and lobby.logins, "where everyone does")
     # Their server is gone by the time they are back.
-    dan = Fan(53, lobby, P + 3); time.sleep(.5); dan.play(1.2); move(dan, "custom"); dan.play(3); custom.stop(); check(proxy.wait("custom is down"), "the server goes down"); check(dan.map() == "zm_zod", "then they are told the usual map")
+    dan = Fan(53, lobby, P + 3); time.sleep(.5); dan.play(1.2); move(dan, "custom"); dan.play(3); custom.stop(); check(proxy.wait("custom is down"), "the server goes down"); told = [dan.map()]; until(lambda: told[-1] or told.append(dan.map()), 3); check(told[-1] == "zm_zod" and len(told) < 3, f"then they are told the usual map, or nothing for the moment in which they are rescued {told}")
 
 
 def hours(proxy, P):
@@ -532,7 +532,24 @@ def asks(proxy, P):
     told = [info(fay)]; send(fay, b"moddl_list"); check(info(gus) == "mp_castle", "someone else is told of the usual server"); time.sleep(16); told.append(info(fay)); send(fay, b"moddl_list", b"getchallenge 1"); check(told == ["mp_custom"] * 2 and (hub.logins, modded.logins) == (0, 1), f"whoever has to join again is told of the server they are going to {told}, and joins there ({hub.logins}, {modded.logins})")
 
 
-for part in (files, isolation, logs, listing, rescue, alone, permanent, plain, agents, keys, maps, mods, hours, downloads, waits, asks, crowds):
+def stays(proxy, P):
+    """Someone is moved to a mod that their game does not have, in those where it stays connected and downloads: up to Call of Duty 4."""
+    for i, game in enumerate(("cod2", "cod4x")):
+        at = P + 10 + 10 * i; lobby, custom = Fetcher(at, 1, map="mp_carentan"), Fetcher(at + 2, 2, map="mp_custom"); custom.mod = "mods/custom"; proxy.network(game, P + 3 + i, {"lobby": lobby, "custom": custom}, game=game, default="lobby")
+        ann, bob = Player("Ann", 60 + 2 * i, lobby, P + 3 + i), Player("Bob", 61 + 2 * i, lobby, P + 3 + i); setattr(proxy, game, (lobby, custom, ann, bob))
+    proxy.start(); time.sleep(3)
+    for game in ("cod2", "cod4x"):
+        lobby, custom, ann, bob = getattr(proxy, game)
+        def move(who): ident = re.search(r"#?(\d+)[^\n]*127\.0\.0\.1:%d\b" % who.sock.getsockname()[1], proxy.control(f"{game} sessions"))[1]; proxy.control(f"{game} switch {ident} custom")
+        for who in (ann, bob): move(who)
+        check(until(lambda: ann.maps and bob.maps), f"{game}: two are moved"); ann.quiet = bob.quiet = True
+        # Once a second, as they do then. Longer than it takes until someone counts as gone.
+        for _ in range(14): time.sleep(1); ann.sock.sendto(struct.pack("<IhBii", ann.sequence, ann.number, 7, 0, 0) + b"\1", ann.to); ann.sequence += 1; bob.sock.sendto(struct.pack("<IhBii", bob.sequence, bob.number, 7, 0, 0) + b"\1", bob.to); bob.sequence += 1
+        ann.quiet = False; time.sleep(.5); check(ann.number in custom.players and ann.gone is None and len(ann.maps) == 1 and re.search(r":%d on custom" % ann.sock.getsockname()[1], proxy.control(f"{game} sessions")) and "Ann (1060) left" not in proxy.news and "Ann (1062) left" not in proxy.news, "whoever downloads for a while stays there, with one loading screen")
+        custom.players.pop(bob.number); time.sleep(2); bob.sock.sendto(OOB + b"getchallenge 1", bob.to); time.sleep(.5); check((lobby.logins, custom.logins) == (1, 0), f"whoever gives up and joins again starts where everyone does ({lobby.logins}, {custom.logins})")
+
+
+for part in (files, isolation, logs, listing, rescue, alone, permanent, plain, agents, keys, maps, mods, hours, downloads, waits, asks, crowds, stays):
     if PART not in (None, part.__name__): continue
     print("==", part.__name__); base = port(part.__name__); proxy = Proxy(SOURCE, base + 2)
     try: part(proxy, base)

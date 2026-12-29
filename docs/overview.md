@@ -20,7 +20,7 @@ These are not features of the proxy. They are what people can build once a playe
 - Game modes larger than one server: tournaments with brackets and spectators, elimination events that funnel many matches into a final, campaigns that carry on from map to map.
 - Matchmaking and ranked play on community servers, with whatever rules the community wants.
 - Progress that follows the player: points, unlocks, loadouts or quest state, handed from one server's scripts to the next.
-- Servers with different modes, settings or, [in some games](networks.md#custom-maps-and-mods), custom maps and mods, presented as one place.
+- Servers with different modes, settings, [custom maps and mods](networks.md#custom-maps-and-mods), presented as one place. Players get what they lack on the way.
 
 **For hosts**
 - Start servers when they are needed and stop them when they are not, instead of paying for empty ones.

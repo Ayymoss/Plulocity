@@ -2,6 +2,7 @@
 #pragma once
 #define NOT_PLUTONIUM
 #include "console.h"
+#include "downloads.h"
 #include "own_host.h"
 #include "scripts.h"
 #include "startup.h"
@@ -65,6 +66,7 @@ void frame() {
 // When the game begins, and before it loads its first map.
 void begin() {
     if (!start(&server)) return;
+    offer_downloads();
     offer_console();
     offer_log();
     offer_scripts();
@@ -73,6 +75,7 @@ void begin() {
     if (!function_before || !method_before) server.logging.warn("plulocity: scripts cannot reach plugins");
     if (!engine::hook_commands(on_typed)) server.logging.warn("plulocity: players cannot type proxy commands");
     if (!engine::hook_authorization([](const engine::netadr& from) { return is_proxy_address(from.ip); })) server.logging.warn("plulocity: the server will not find out who players are");
+    if (!engine::name_mods()) server.logging.warn("plulocity: players who come from a server with a mod may keep it here");
     if (!engine::lift_limits()) server.logging.warn("plulocity: this version of zk_libcod will let only a few players log in at a time");
     if (!engine::hook_frames(frame)) server.logging.error("plulocity: this server is not one the agent can work in");
 }

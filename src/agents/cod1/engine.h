@@ -37,6 +37,7 @@ constexpr std::uint32_t is_lan_address = 0x80D4EBC, authorize = 0x8088E3B;
 constexpr std::uint32_t frame_call = 0x8071920, frame = 0x80942A1, execute_message_call = 0x8093CE6, execute_message = 0x808CDD0;
 constexpr std::uint32_t typed_call = 0x808C851, load_call = 0x809AE28, load = 0x80D3CDD, status_address_call = 0x80882B3;
 constexpr std::uint32_t script_function_call = 0x809D8F5, script_method_call = 0x809DB31;
+constexpr std::uint32_t settings_text = 0x8074228, settings_calls[] = {0x80912BB, 0x8094665};  // of a kind, when a map starts and when one has changed
 constexpr std::uint32_t lan_calls[] = {0x8088B4C, 0x808CF1A}, authorize_calls[] = {0x8088E2F, 0x808CF68};
 }  // namespace address
 

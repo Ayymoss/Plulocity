@@ -36,6 +36,7 @@ constexpr std::uint32_t is_lan_address = 0x80CA1BC, authorize = 0x8089C3F;
 constexpr std::uint32_t frame_call = 0x8071F9E, frame = 0x8095202, execute_message_call = 0x8094C47, execute_message = 0x808DBA1;
 constexpr std::uint32_t typed_call = 0x808D622, load_call = 0x809BE20, load = 0x80C9071, status_address_call = 0x80890B4;
 constexpr std::uint32_t script_function_call = 0x809E8ED, script_method_call = 0x809EB29;
+constexpr std::uint32_t settings_text = 0x80748C0, settings_calls[] = {0x8092119, 0x80955CD};
 constexpr std::uint32_t lan_calls[] = {0x8089950, 0x808DCEB}, authorize_calls[] = {0x8089C33, 0x808DD39};
 }  // namespace address
 

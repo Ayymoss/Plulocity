@@ -11,6 +11,7 @@
 #include <string>
 
 #include "../common/log_hook.h"
+#include "../common/no_mod.h"
 #include "../common/patch.h"
 #include "../common/plutonium.h"
 
