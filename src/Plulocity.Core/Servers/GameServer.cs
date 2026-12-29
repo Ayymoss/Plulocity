@@ -23,8 +23,7 @@ internal sealed class GameServer(string name, ServerConfig config, IPEndPoint? d
 
     public ServerHealth Health { get; } = new(starting);
 
-    /// <summary>Players who are somewhere else by now, and whom the server has yet to let go of. It may be frozen, or loading a map.</summary>
-    public ConcurrentDictionary<string, bool> LeftBehind { get; } = new();
+    public LeftBehind LeftBehind { get; } = new();
 
     /// <summary>Differs each time the server process starts. Null until it is first heard from.</summary>
     public string? StartStamp { get; private set; }

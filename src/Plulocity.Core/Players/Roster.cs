@@ -143,7 +143,7 @@ internal sealed partial class Roster(IGame game, Relay relay, ServerRegistry ser
         session.Player = null;
         relay.Drop(session);
         if (!player.Leave()) return;
-        if (session.ConnectionId is { } connection) session.Server.LeftBehind[connection.ToString(CultureInfo.InvariantCulture)] = true;
+        if (session.ConnectionId is { } connection) session.Server.LeftBehind.Add(connection.ToString(CultureInfo.InvariantCulture));
         LogLeft(player);
         await events.PublishAsync(new PlayerLeft(player), ct);
     }

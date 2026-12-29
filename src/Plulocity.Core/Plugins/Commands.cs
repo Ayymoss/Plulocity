@@ -46,13 +46,13 @@ internal sealed partial class Commands(Relay relay, ServerRegistry servers, Swit
             }
             if (server.Health.IsDown || server.CurrentStart is null) continue;
             await RegisterWithAsync(server, ct);
-            foreach (var player in server.LeftBehind.Keys)
+            foreach (var player in server.LeftBehind.Players)
             {
                 var isBack = relay.Known.On(server).Any(s => s.Identified && s.ConnectionId?.ToString(CultureInfo.InvariantCulture) == player);
                 // Until they are gone: it says no while it loads a map, and the connection for this can come back a moment
                 // later than the one that says the server is up.
-                if (!isBack && await server.Link.SendAsync("release", ct, player) is AgentError { Reason: not "no such client" }) break;
-                server.LeftBehind.TryRemove(player, out _);
+                if (isBack) server.LeftBehind.Remove(player);
+                else if (!await server.LeftBehind.ReleaseAsync(player, async () => await server.Link.SendAsync("release", ct, player) is AgentOk or AgentError { Reason: "no such client" })) break;
             }
         }
     }

@@ -1,4 +1,4 @@
-"""Several networks in one proxy, with simulated servers and players: test_networks.py [FOLDER_OF_THE_PROXY [files|isolation|listing|rescue|alone|permanent|plain|logs|agents|keys|maps|mods|hours|downloads|waits|asks|crowds|stays|leaves|forged|again|returns|claims|beside|wrapped|between|comeback|counted|greeted|rescued]]
+"""Several networks in one proxy, with simulated servers and players: test_networks.py [FOLDER_OF_THE_PROXY [files|isolation|listing|rescue|alone|permanent|plain|logs|agents|keys|maps|mods|hours|downloads|waits|asks|crowds|stays|leaves|forged|again|returns|claims|beside|wrapped|between|comeback|counted|greeted|rescued|crowded]]
 
 Each part can run at the same time as the others.
 """
@@ -8,7 +8,7 @@ from link import Tool, one, pack
 from simulation import *
 from real import Person, Real
 
-PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain", "logs", "agents", "keys", "maps", "mods", "hours", "downloads", "waits", "asks", "crowds", "stays", "leaves", "forged", "again", "returns", "claims", "beside", "wrapped", "between", "comeback", "counted", "greeted", "rescued"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
+PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain", "logs", "agents", "keys", "maps", "mods", "hours", "downloads", "waits", "asks", "crowds", "stays", "leaves", "forged", "again", "returns", "claims", "beside", "wrapped", "between", "comeback", "counted", "greeted", "rescued", "crowded"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
 if PART not in (None, *PARTS): sys.exit(f"there is no part {PART}")
 SOURCE = sys.argv[1] if len(sys.argv) > 1 else "artifacts/proxy"
 # Below 32768, from where on Linux gives ports to connections, which may then have the one a server wants.
@@ -818,6 +818,23 @@ def rescued(proxy, P):
     c.asked.clear(); c.slow = .9; threading.Thread(target=told_to, args=(proxy, "t4mp", cat, "c")).start(); until(lambda: "import" in c.asked, 3); a.takes = lambda p: None; cat.next = 0; until(lambda: cat.joined, 15); time.sleep(5); check(cat.plays and cat.maps == [] and len(on("t4mp", cat)) == 1, f"someone who logs in during a move of who they were hears nothing of it ({cat.maps}, {on('t4mp', cat)})")
 
 
+def crowded(proxy, P):
+    """A server dies, and the only other one loads a map or stands still just then. It gets them all as soon as it can, and lets nobody go again."""
+    games = "t4mp", "boiii"; nets = {g: real_network(proxy, P, g, 4 + 20 * i, g, 2) for i, g in enumerate(games)}; people = {g: [Person(f"P{n}x{i}", P + 4 + 20 * i, g, load=2) for n in range(14)] for i, g in enumerate(games)}
+    for a, b in nets.values(): a.slots = b.slots = 32; a.takes_ms = b.takes_ms = 30
+    proxy.start(); time.sleep(4)
+    for g in games: [p.join() for p in people[g]]
+    check(all_on(*[p for g in games for p in people[g]]), "28 log in and play")
+    for g in games:
+        (a, b), who = nets[g], people[g]
+        for dying, other, what in ((a, b, "loads"), (b, a, "stands still")):
+            if what == "loads": other.loads = True; dying.stop(); time.sleep(5); other.loads = False
+            else: other.frozen = time.time() + 6; dying.stop(); time.sleep(6)
+            until(lambda: all(p.id in other.players for p in who), 25); time.sleep(6)
+            check(all(p.plays and not p.gone for p in who) and sum(p.id in other.players for p in who) == 14, f"{g}: the other {what}, and all 14 play on ({sum(p.plays for p in who)} play, {sum(p.gone > 0 for p in who)} thrown out)")
+            dying.start(); time.sleep(4); [p.join() for p in who if not p.plays]; time.sleep(4)
+
+
 def greeted(proxy, P):
     """Black Ops: greetings by others in someone's name, and by the same person again."""
     a, b, c = real_network(proxy, P, "bo", 4, "t5mp", 3); ann, bob, cat = (Person(n, P + 4, "t5mp", load=6) for n in ("Ann", "Bob", "Cat")); proxy.start(); time.sleep(4)
@@ -855,7 +872,7 @@ def returns(proxy, P):
     check((told, lobby.logins - before[0], custom.logins - before[1]) == ("zm_zod", 1, 0), f"having played there, they start where everyone does when they come back ({told}, {lobby.logins - before[0]}, {custom.logins - before[1]})")
 
 
-for part in (files, isolation, logs, listing, rescue, alone, permanent, plain, agents, keys, maps, mods, hours, downloads, waits, asks, crowds, stays, leaves, forged, again, returns, claims, beside, wrapped, between, comeback, counted, greeted, rescued):
+for part in (files, isolation, logs, listing, rescue, alone, permanent, plain, agents, keys, maps, mods, hours, downloads, waits, asks, crowds, stays, leaves, forged, again, returns, claims, beside, wrapped, between, comeback, counted, greeted, rescued, crowded):
     if PART not in (None, part.__name__): continue
     print("==", part.__name__); base = port(part.__name__); proxy = Proxy(SOURCE, base + 2)
     try: part(proxy, base)

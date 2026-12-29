@@ -577,7 +577,7 @@ internal sealed partial class Relay(
         // Or they would count twice until it notices by itself.
         if (session.Replaces is { Connection: { } old } replaced)
             foreach (var server in new[] { replaced.Server, session.MayBeOn })
-                if (server is not null && (server != session.Server || old != connection)) server.LeftBehind[old.ToString(CultureInfo.InvariantCulture)] = true;
+                if (server is not null && (server != session.Server || old != connection)) server.LeftBehind.Add(old.ToString(CultureInfo.InvariantCulture));
         return true;
     }
 

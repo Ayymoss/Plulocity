@@ -75,7 +75,7 @@ internal sealed partial class Rescuer(Relay relay, ServerRegistry servers, Netwo
             if (await switcher.RescueAsync(session, target, ct) is not Switched) continue;
             var player = session.ConnectionId!.Value.ToString(CultureInfo.InvariantCulture);
             _ = TellAsync(target, player, target == from ? $"{from} restarted, and you are back on it" : $"{from} went down, so you were moved to {target}", ct);
-            if (target != from) from.LeftBehind[player] = true;
+            if (target != from) from.LeftBehind.Add(player);
             return;
         }
         LogNowhere(session.Id, from);

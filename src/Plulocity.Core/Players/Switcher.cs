@@ -203,6 +203,7 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
         var source = session.Server;
         var started = Stopwatch.GetTimestamp();
         AgentReply imported;
+        bool wasLeftBehind;
         try
         {
             if (source == target) return new Refused($"already on {target}");
@@ -211,7 +212,8 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
             if (await Copies.FetchAsync(session, source, ct, StepTimeout) is not AgentOk exported)
                 return new Refused($"{source} is not ready to let you go, try again");
 
-            target.LeftBehind.TryRemove(connection, out _); // before they are there again
+            if (await target.LeftBehind.TakeBackAsync(connection, StepTimeout) is not { } was) return Restarting(target);
+            wasLeftBehind = was;
             if (TryRejoin(session, target))
             {
                 LogRejoins(session.Id, source, target, WhyRejoin(source, target));
@@ -231,9 +233,8 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
         var held = Stopwatch.GetElapsedTime(started);
         if (imported is AgentError { Reason: var reason } problem)
         {
-            // An import that timed out may still happen later. The agent takes requests in
-            // order, so this undoes it. The player is already playing on the source again.
-            target.LeftBehind[connection] = true;
+            // The player is already playing on the source again.
+            if (MayHaveThem(problem, wasLeftBehind)) target.LeftBehind.Add(connection);
             LogFailed(session.Id, source, target, reason, held.TotalMilliseconds);
             return IsPassing(problem) ? Restarting(target) : new Refused($"{target}: {reason}");
         }
@@ -242,6 +243,12 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
         if (await source.Link.SendAsync("release", CancellationToken.None, connection) is AgentError left) LeaveBehind(session, source, connection, left);
         return new Switched(held);
     }
+
+    /// <summary>
+    /// An import that timed out may still happen later. The agent takes requests in order, so asking it to let go of them
+    /// undoes that. If it said no there is nothing to undo, except for what was there before.
+    /// </summary>
+    private static bool MayHaveThem(AgentError failed, bool wasLeftBehind) => wasLeftBehind || failed.Kind != AgentFailure.Refused;
 
     // A game does nothing else while it loads a map, and may not have said yet that it does.
     private static bool IsPassing(AgentError error) => error is { Kind: not AgentFailure.Refused } or { Reason: "loading a map" };
@@ -273,7 +280,7 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
     /// <summary>The server did not let go of someone who has moved on. It is asked again until it does.</summary>
     private void LeaveBehind(Session session, GameServer source, string connection, AgentError why)
     {
-        source.LeftBehind[connection] = true;
+        source.LeftBehind.Add(connection);
         LogReleaseFailed(session.Id, source, why.Reason);
     }
 
@@ -292,7 +299,8 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
                 // Only the server they were on could have had them do so, and their game would hang.
                 if (HasToLeaveFor(session, target)) return new Refused("has other files");
                 var progress = session.Progress.Describe();
-                target.LeftBehind.TryRemove(session.ConnectionId!.Value.ToString(CultureInfo.InvariantCulture), out _);
+                var connection = session.ConnectionId!.Value.ToString(CultureInfo.InvariantCulture);
+                if (await target.LeftBehind.TakeBackAsync(connection, StepTimeout) is not { } wasLeftBehind) return Restarting(target);
                 if (TryRejoin(session, target))
                 {
                     LogRejoins(session.Id, source, target, WhyRejoin(source, target));
@@ -308,9 +316,12 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
                 else
                 {
                     var reason = imported is AgentError error ? error.Reason : "";
-                    // It may still happen, and they would be on twice. If they are just logging in there, not before that is done.
-                    if (session.Next?.Server == target) session.MayBeOn = target;
-                    else target.LeftBehind[session.ConnectionId!.Value.ToString(CultureInfo.InvariantCulture)] = true;
+                    // Or they would be on twice. If they are just logging in there, not before that is done.
+                    if (imported is AgentError failed && MayHaveThem(failed, wasLeftBehind))
+                    {
+                        if (session.Next?.Server == target) session.MayBeOn = target;
+                        else target.LeftBehind.Add(connection);
+                    }
                     LogRescueFailed(session.Id, source, target, reason);
                     return new Refused(reason);
                 }

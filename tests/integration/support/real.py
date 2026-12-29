@@ -8,7 +8,7 @@ def xor(data): return bytes(c ^ SESSION[i % 8] for i, c in enumerate(data))
 
 class Real(Server):
     """As the engine does it: a slot for each upstream address or id, challenges, a full server, and silence for a while until it lets go."""
-    def __init__(self, *a, game="t4mp", online=False, keeps=40, **k): self.kind, self.online, self.keeps, self.challenges, self.where = game, online, keeps, {}, {}; super().__init__(*a, **k)
+    def __init__(self, *a, game="t4mp", online=False, keeps=40, **k): self.kind, self.online, self.keeps, self.challenges, self.where = game, online, keeps, {}, {}; self.frame, self.takes_ms, self.loads = threading.Lock(), 0, False; super().__init__(*a, **k)
     def start(self):
         super().start(); self.where = {}
         if self.online: self.others = soon(lambda: bound(self.agent)); threading.Thread(target=self.play, args=(self.others,), daemon=True).start()  # where its own players come in
@@ -21,7 +21,13 @@ class Real(Server):
             time.sleep(.2)
             for n, (_, heard) in list(self.where.items()):
                 if n in self.players and time.time() - heard > self.keeps: self.players.pop(n, None); self.where.pop(n, None)
-    def answer(self, command, m): return ("", SESSION) if command == "session" else super().answer(command, m)
+    def answer(self, command, m):
+        if command == "session": return "", SESSION
+        if command not in ("import", "release"): return super().answer(command, m)
+        with self.frame:  # one after the other, in the game's own time
+            time.sleep(self.takes_ms / 1000)
+            if self.loads: raise LookupError("loading a map")
+            return super().answer(command, m)
     def change(self, map):
         self.map = map
         for n, (at, _) in list(self.where.items()):
