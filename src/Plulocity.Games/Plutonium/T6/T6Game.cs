@@ -15,6 +15,7 @@ public abstract class T6Game : IGame
     public abstract string Name { get; }
     public abstract int ListedSlots { get; }
     public IStatusProtocol Status { get; } = new T6Status();
+    public bool ClientsFetchMods => true;
 
     public ClientPacket ReadClient(ReadOnlySpan<byte> packet)
     {
@@ -50,7 +51,8 @@ public abstract class T6Game : IGame
     public IProgress FollowProgress() => new T5Progress();
 
     /// <param name="level">The map and game type.</param>
-    public byte[] ChangeMap(string level) => OutOfBand.Create($"loadingnewmap\n{level.Replace(' ', '\n')}");
+    /// <param name="modFolder">Not said. Clients find out.</param>
+    public byte[] ChangeMap(string level, string modFolder) => OutOfBand.Create($"loadingnewmap\n{level.Replace(' ', '\n')}");
 
     public byte[] Disconnect() => OutOfBand.Create("disconnect");
 }

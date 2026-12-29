@@ -34,6 +34,7 @@ namespace {
 struct agent final : agent_base {
     void on_startup(pluto::iinterface* i, pluto::game) override {
         if (!start(i)) return;
+        if (!engine::hook_system_info()) i->log()->warn("plulocity: cannot tell clients that this server has no mod, so those who come from one with a mod keep it");
         offer_console();
         if (!console::hook()) i->log()->warn("plulocity: what console commands answer cannot be read");
         offer_log();

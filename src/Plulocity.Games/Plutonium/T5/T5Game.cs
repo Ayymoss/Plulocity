@@ -20,6 +20,7 @@ public abstract class T5Game : IGame
     public virtual bool ClientsGreet => true;
     public virtual IRegistration? NewRegistration() => null;
     public IStatusProtocol Status { get; } = new T5Status();
+    public bool ClientsFetchMods => true;
 
     public virtual IEnvelope? NewEnvelope() => new T5Envelope();
     public virtual IEnvelope? RestoreEnvelope(ReadOnlySpan<byte> state) => T5Envelope.Restore(state);
@@ -55,7 +56,8 @@ public abstract class T5Game : IGame
     public IProgress FollowProgress() => new T5Progress();
 
     /// <param name="level">The map and game type.</param>
-    public byte[] ChangeMap(string level) => OutOfBand.Create($"loadingnewmap\n{level.Replace(' ', '\n')}");
+    /// <param name="modFolder">Not said. Clients find out.</param>
+    public byte[] ChangeMap(string level, string modFolder) => OutOfBand.Create($"loadingnewmap\n{level.Replace(' ', '\n')}");
 
     public byte[] Disconnect() => OutOfBand.Create("disconnect");
 }

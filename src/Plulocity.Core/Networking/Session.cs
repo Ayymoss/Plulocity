@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
 
@@ -45,6 +46,15 @@ internal sealed class Session(int id, SocketAddress client, Socket door, Socket 
     public bool HasAnswered { get; private set; }
 
     public bool IsClosed { get; private set; }
+
+    /// <summary>
+    /// What their server knows them by from before, if they are logging in there again and it may not have noticed that they
+    /// left. It would refuse them, as someone who is on already.
+    /// </summary>
+    public long? Before { get; set; }
+
+    /// <summary>What they have sent while the server is told to forget who they were. Null if it is not.</summary>
+    public ConcurrentQueue<byte[]>? Waiting { get; set; }
 
     /// <summary>True if the player was already in the game when the proxy started.</summary>
     public bool Restored { get; set; }

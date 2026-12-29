@@ -55,7 +55,7 @@ public sealed class CoD4xMultiplayer : IGame
     /// Clients pay no attention to this. They take it from a server's numbered text commands, so the
     /// agent of the server they go to sends that. Nothing would do as well, but a packet has to be sent.
     /// </summary>
-    public byte[] ChangeMap(string level) => OutOfBand.Create($"loadingnewmap\n{level.Replace(' ', '\n')}");
+    public byte[] ChangeMap(string level, string modFolder) => OutOfBand.Create($"loadingnewmap\n{level.Replace(' ', '\n')}");
 
     public byte[] Disconnect() => OutOfBand.Create("disconnect");
 }

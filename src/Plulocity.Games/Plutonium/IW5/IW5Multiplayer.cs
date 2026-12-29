@@ -15,9 +15,11 @@ public sealed class IW5Multiplayer : InfinityWardGame
     public override IRegistration NewRegistration() => new PlutoniumRegistration(_ => "", tellsVoice: false);
 
     public override IStatusProtocol Status { get; } = new IW5Status();
+    public override bool ClientsFetchMods => true;
 
     // Plutonium's own form. Clients ignore the older games', and stand still until the map itself arrives.
-    // What the last two are is not known: servers without a mod send these.
-    public override byte[] ChangeMap(string level) =>
-        OutOfBand.Create($"loadingnewmap {string.Join(' ', level.Split(' ').Select(word => $"\"{word}\""))} \"\" 0\0");
+    // After map and mode come the mod, for which clients leave and join again if it is another than theirs, and whether the
+    // map is one of someone's own, outside of a mod.
+    public override byte[] ChangeMap(string level, string modFolder) =>
+        OutOfBand.Create($"loadingnewmap {string.Join(' ', level.Split(' ').Select(word => $"\"{word}\""))} \"{modFolder}\" 0\0");
 }

@@ -18,5 +18,5 @@ public sealed class IW4xMultiplayer : InfinityWardGame
     public override IStatusProtocol Status { get; } = new IW4xStatus();
 
     // Its servers send one more line than the older games'.
-    public override byte[] ChangeMap(string level) => OutOfBand.Create($"loadingnewmap\n{level.Replace(' ', '\n')}\n0\0");
+    public override byte[] ChangeMap(string level, string modFolder) => OutOfBand.Create($"loadingnewmap\n{level.Replace(' ', '\n')}\n0\0");
 }

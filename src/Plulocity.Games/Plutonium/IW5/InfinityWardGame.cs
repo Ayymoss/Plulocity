@@ -18,6 +18,7 @@ public abstract class InfinityWardGame : IGame
     public virtual IRegistration? NewRegistration() => null;
     public virtual IAnnouncement? Announcement => null;
     public abstract IStatusProtocol Status { get; }
+    public virtual bool ClientsFetchMods => false;
 
     // In game: sequence (4 bytes), connection id (2), then what T4Progress reads.
     public ClientPacket ReadClient(ReadOnlySpan<byte> packet)
@@ -53,7 +54,8 @@ public abstract class InfinityWardGame : IGame
     public IProgress FollowProgress() => new T4Progress();
 
     /// <param name="level">The map and game type.</param>
-    public virtual byte[] ChangeMap(string level) => OutOfBand.Create($"loadingnewmap\n{level.Replace(' ', '\n')}");
+    /// <param name="modFolder">Not said. Clients find out.</param>
+    public virtual byte[] ChangeMap(string level, string modFolder) => OutOfBand.Create($"loadingnewmap\n{level.Replace(' ', '\n')}");
 
     public byte[] Disconnect() => OutOfBand.Create("disconnect");
 }

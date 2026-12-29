@@ -276,7 +276,7 @@ internal sealed partial class Switcher(IGame game, Relay relay, EventBus events,
     private void ChangeMap(Session session, string level)
     {
         session.LoadsMap();
-        relay.Inject(session, game.ChangeMap(level));
+        relay.Inject(session, game.ChangeMap(level, session.Server.Mod));
     }
 
     /// <summary>For someone whose server started its next game before they were in. It holds that back until told.</summary>

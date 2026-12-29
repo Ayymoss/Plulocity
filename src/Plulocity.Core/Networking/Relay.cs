@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using Microsoft.Extensions.Hosting;
@@ -144,7 +145,7 @@ internal sealed partial class Relay(
     private async ValueTask HandleAsync(Memory<byte> packet, SocketAddress from, Socket door, Opened? known, CancellationToken ct)
     {
         _sessions.TryGetValue(from, out var session);
-        if (game.ClientsFetchMaps && game.Status.TryReadPublic(packet.Span, out _, out _) && _turnedBack.ForQuestion(from, session, servers.Default) is { } theirs)
+        if (game.ClientsFetchMaps && game.Status.TryReadPublic(packet.Span, out _, out _) && _turnedBack.ForQuestion(from, session) is { } theirs)
         {
             if (!_ownAnswerLimit.Allows(from) || !MayPass(session, from)) return;
             session ??= await OpenAsync(from, door, isNew: true, ct);
@@ -187,7 +188,12 @@ internal sealed partial class Relay(
         // Admin tools reach the servers, or the admin view, privately.
         if (kind is ClientPacketKind.Refused or ClientPacketKind.RemoteControl) return;
         if (!MayPass(session, from)) return;
-        if (game.ClientsFetchMods && session is not null && kind is ClientPacketKind.Query or ClientPacketKind.LoginStart) _turnedBack.Note(session, servers.Entry);
+        if (game.ClientsFetchMods && kind is ClientPacketKind.Query or ClientPacketKind.LoginStart && _turnedBack.Note(from, session)
+            && session is not null && session.Server != servers.Entry && IsReturning(session))
+        {
+            await ForgetAsync(session, ct);
+            session = null;
+        }
         session ??= await OpenAsync(from, door, isNew: kind != ClientPacketKind.Play, ct, envelope);
 
         if (kind == ClientPacketKind.LoginStart && (IsReturning(session) || IsStranded(session)))
@@ -207,7 +213,38 @@ internal sealed partial class Relay(
         if (command is not null) LogFromClient(session.Id, session.Server, command, packet.Length);
         session.ConnectionId ??= connection;
         if (connection is { } claimed && !Identify(session, claimed)) return;
-        SendToServer(session, kind == ClientPacketKind.LoginStart ? game.Introduce(packet, session.Client) : packet);
+        ReadOnlyMemory<byte> toServer = kind == ClientPacketKind.LoginStart ? game.Introduce(packet, session.Client) : packet;
+        // Not before they have answered, as until then the address may be forged, and it could be someone who is playing.
+        if (session is { Before: { } before, HasAnswered: true })
+        {
+            session.Before = null;
+            session.Waiting = new([toServer.ToArray()]);
+            _ = ForgetBeforeAsync(session, before, ct);
+        }
+        else if (session.Waiting is { } waiting)
+        {
+            if (waiting.Count < MostWaiting) waiting.Enqueue(toServer.ToArray());
+        }
+        else SendToServer(session, toServer);
+    }
+
+    // A login can be in several packets.
+    private const int MostWaiting = 32;
+
+    /// <summary>Has the server let go of who someone was before they left, and then passes on what they have sent since.</summary>
+    private async Task ForgetBeforeAsync(Session session, long before, CancellationToken ct)
+    {
+        // It says no while it loads a map.
+        for (var i = 0; i < 20 && !session.IsClosed; i++)
+        {
+            if (await session.Server.Link.SendAsync("release", ct, before.ToString(CultureInfo.InvariantCulture)) is AgentOk or AgentError { Reason: "no such client" }) break;
+            await Task.Delay(200, ct);
+        }
+        lock (_newcomers)
+        {
+            foreach (var packet in session.Waiting!) SendToServer(session, packet);
+            session.Waiting = null;
+        }
     }
 
     private void SendToServer(Session session, ReadOnlyMemory<byte> packet)
@@ -414,11 +451,13 @@ internal sealed partial class Relay(
         var client = new SocketAddress(from.Family, from.Size);
         from.Buffer.Span[..from.Size].CopyTo(client.Buffer.Span);
         var back = isNew ? _turnedBack.ForLogin(client) : null;
-        var choice = new ChoosingServer(((IPEndPoint)new IPEndPoint(IPAddress.Any, 0).Create(client)).Address) { Server = back ?? servers.Entry };
+        var choice = new ChoosingServer(((IPEndPoint)new IPEndPoint(IPAddress.Any, 0).Create(client)).Address) { Server = servers.Entry };
         // Someone on their way back has been told which map to load, so there is nothing to choose.
         if (isNew && back is null) await events.PublishAsync(choice, ct);
-        var server = choice.Server is GameServer { TakesPlayers: true, FreeSlots: > 0 } chosen ? chosen : servers.Entry;
+        // Nor if that server has filled up since: it says so itself, while their game would fail on another.
+        var server = back?.Server ?? (choice.Server is GameServer { TakesPlayers: true, FreeSlots: > 0 } chosen ? chosen : servers.Entry);
         var session = new Session(++_nextId, client, door, CreateSocket(new IPEndPoint(IPAddress.Any, 0)), server, game.FollowProgress(), envelope, Known.Update);
+        if (server == back?.Server) session.Before = back?.Connection;
         _strangers.Admit(session);
         _sessions[client] = session;
         remembered.Forget(client);

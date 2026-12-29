@@ -71,7 +71,8 @@ public interface IGame
 
     /// <summary>Has a client load the map of the server they were just moved to, as if their own had changed maps.</summary>
     /// <param name="level">What that server's agent answered when it took them in.</param>
-    byte[] ChangeMap(string level);
+    /// <param name="modFolder">The folder of that server's mod, for games that say so. Empty if it has none.</param>
+    byte[] ChangeMap(string level, string modFolder);
 
     /// <summary>Tells a client that the server no longer knows them.</summary>
     byte[] Disconnect();

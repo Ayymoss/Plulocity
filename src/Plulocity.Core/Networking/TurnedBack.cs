@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Net;
 
 namespace Plulocity.Core.Networking;
@@ -14,26 +15,41 @@ namespace Plulocity.Core.Networking;
 /// </remarks>
 internal sealed class TurnedBack
 {
-    // Long enough to download a map, while the game says nothing.
-    private static readonly TimeSpan Longest = TimeSpan.FromMinutes(10);
+    // Long enough to download a map, while the game says nothing. Black Ops III's can have 7 GB. Tests shorten it.
+    private static readonly TimeSpan Longest = TimeSpan.FromSeconds(AppContext.GetData("Plulocity.LongestDownloadSeconds") is string s ? double.Parse(s, CultureInfo.InvariantCulture) : 3600);
 
-    // A game may ask more than once for one answer.
-    private static readonly TimeSpan OneQuestion = TimeSpan.FromSeconds(3), ThenJoins = TimeSpan.FromSeconds(30);
+    // How often they are sent there. Whoever has not got in by then, or does not want the download, starts where new players do.
+    private const int MostTries = 3;
 
-    // Before the download and after it. Whoever still cannot join then is better off where new players start.
-    private const int MostQuestions = 2;
+    // What a game asks in a row belongs to one try.
+    private static readonly TimeSpan OneQuestion = TimeSpan.FromSeconds(3), OneModRequest = TimeSpan.FromSeconds(15);
 
-    private sealed class Entry(GameServer server, long told)
+    // Black Ops III also asks as soon as it is told of a map, whether it has that or not, and not in order to join.
+    private static readonly TimeSpan AtOnce = TimeSpan.FromSeconds(2);
+
+    // From an answer to the login, for a game that takes long to get ready.
+    private static readonly TimeSpan ThenJoins = TimeSpan.FromMinutes(5);
+
+    private sealed class Entry(Session session)
     {
-        public GameServer Server => server;
-        public long Told => told;
+        public GameServer Server { get; } = session.Server;
+        public long? Connection { get; } = session.ConnectionId;
+        public long Told { get; } = session.ToldToLoad;
         public long Since { get; } = Environment.TickCount64;
         public long Asked { get; set; } = long.MinValue / 2;
-        public int Questions { get; set; }
+        public int Tries { get; set; }
 
-        /// <summary>They got what they need from the server itself, and just log in when they have it.</summary>
-        public bool AsksNothing { get; init; }
-        public bool IsOver => Environment.TickCount64 - Since > Longest.TotalMilliseconds;
+        /// <summary>
+        /// The last answer was the usual one, so that is where they join. Only an answer changes this, not the time: their
+        /// game has prepared for the map or mod it was told, and fails with any other.
+        /// </summary>
+        public bool ToldUsual { get; set; }
+
+        /// <summary>True if they have had their time or their tries, or their server cannot take them.</summary>
+        public bool IsOver => IsOld || Tries > MostTries || !Server.TakesPlayers || Server.FreeSlots < 1 && !HasSlot;
+        // It may still have them from the move, and that slot is theirs.
+        private bool HasSlot => Server.Occupants?.Any(o => o.ConnectionId == Connection) == true;
+        public bool IsOld => Environment.TickCount64 - Since > Longest.TotalMilliseconds;
     }
 
     // Changed by the one thread that handles newcomers, except that old ones are removed by another.
@@ -42,39 +58,50 @@ internal sealed class TurnedBack
     /// <summary>The server whose map this client has to be told, or null if the usual answer is right.</summary>
     /// <param name="from">Who asks.</param>
     /// <param name="session">Theirs, if there is one.</param>
-    /// <param name="usual">The server that the usual answer is from.</param>
-    public GameServer? ForQuestion(SocketAddress from, Session? session, GameServer usual)
+    public GameServer? ForQuestion(SocketAddress from, Session? session)
     {
-        // Only for those a server knew, so nobody can fill this up with forged addresses.
-        if (session is { Identified: true, HasTurnedBack: true } && session.Server != usual
-            && !(_entries.TryGetValue(from, out var known) && known.Told == session.ToldToLoad)) _entries[session.ClientAddress] = new(session.Server, session.ToldToLoad);
-        if (!_entries.TryGetValue(from, out var entry) || entry.IsOver || entry.Server is not { TakesPlayers: true, FreeSlots: > 0 }) return null;
-        if (Environment.TickCount64 - entry.Asked > OneQuestion.TotalMilliseconds)
+        if (Find(from, session) is not { } entry) return null;
+        if (Environment.TickCount64 - entry.Told > AtOnce.TotalMilliseconds && Environment.TickCount64 - entry.Asked > OneQuestion.TotalMilliseconds)
         {
-            if (entry.Questions == MostQuestions) return null;
-            entry.Questions++;
+            entry.Tries++;
             entry.Asked = Environment.TickCount64;
         }
-        return entry.Server;
+        entry.ToldUsual = entry.IsOver;
+        return entry.ToldUsual ? null : entry.Server;
     }
 
-    /// <summary>Someone in a game whose clients fetch mods has sent something that is not play.</summary>
-    /// <param name="session">Theirs.</param>
-    /// <param name="usual">Where they would go otherwise.</param>
-    public void Note(Session session, GameServer usual)
+    /// <summary>
+    /// Someone in a game whose clients fetch mods has sent something that is not play. True if they have had their tries, and
+    /// are to start where everyone does.
+    /// </summary>
+    /// <param name="from">Who.</param>
+    /// <param name="session">Theirs, if there is one.</param>
+    public bool Note(SocketAddress from, Session? session)
     {
-        if (session is { Identified: true, HasTurnedBack: true } && session.Server != usual) _entries[session.ClientAddress] = new(session.Server, session.ToldToLoad) { AsksNothing = true };
+        if (Find(from, session) is not { } entry) return false;
+        if (Environment.TickCount64 - entry.Asked > OneModRequest.TotalMilliseconds) entry.Tries++;
+        entry.Asked = Environment.TickCount64;
+        return entry.ToldUsual = entry.IsOver;
     }
 
-    /// <summary>The server that a client who joins was just told the map of, or whose mod it has fetched, or null.</summary>
-    public GameServer? ForLogin(SocketAddress from) =>
-        _entries.TryGetValue(from, out var entry) && (entry.AsksNothing ? !entry.IsOver : Environment.TickCount64 - entry.Asked < ThenJoins.TotalMilliseconds) ? entry.Server : null;
+    /// <summary>What is known about someone, if they have turned back or just do. Also from where new players start, which may still have them too.</summary>
+    private Entry? Find(SocketAddress from, Session? session)
+    {
+        _entries.TryGetValue(from, out var entry);
+        // Only for those a server knew, so nobody can fill this up with forged addresses.
+        return session is { Identified: true, HasTurnedBack: true } && entry?.Told != session.ToldToLoad ? _entries[session.ClientAddress] = new(session) : entry;
+    }
+
+    /// <summary>The server that a client who joins was just told the map of, or whose mod it has fetched, or null.
+    /// With what that server knows them by from before.</summary>
+    public (GameServer Server, long? Connection)? ForLogin(SocketAddress from) =>
+        _entries.TryGetValue(from, out var entry) && !entry.ToldUsual ? (entry.Server, entry.Connection) : null;
 
     /// <summary>They are in the game again.</summary>
     public void Forget(SocketAddress who) => _entries.TryRemove(who, out _);
 
     public void ForgetOld()
     {
-        foreach (var (who, entry) in _entries) if (entry.IsOver) _entries.TryRemove(who, out _);
+        foreach (var (who, entry) in _entries) if (entry.IsOld && Environment.TickCount64 - entry.Asked > ThenJoins.TotalMilliseconds) _entries.TryRemove(who, out _);
     }
 }

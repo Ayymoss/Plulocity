@@ -252,6 +252,9 @@ class Proxy:
         threading.Thread(target=self.read, args=(self.process,), daemon=True).start(); self.wait(text, seconds); return time.time() - began
     def read(self, process):
         for line in process.stdout: self.said += line
+    def shorten_downloads(self, seconds):
+        """How long someone who has to download something may take. An hour otherwise."""
+        path = os.path.join(self.folder, "Plulocity.Proxy.runtimeconfig.json"); d = json.load(open(path)); d["runtimeOptions"].setdefault("configProperties", {})["Plulocity.LongestDownloadSeconds"] = str(seconds); json.dump(d, open(path, "w"))
     def stop(self):
         if self.process: self.process.kill(); self.process.wait(); self.process = None; time.sleep(.1)
     @property

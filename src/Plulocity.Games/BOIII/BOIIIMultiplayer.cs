@@ -97,7 +97,8 @@ public sealed class BOIIIMultiplayer : IGame
     public IProgress FollowProgress() => new BOIIIProgress();
 
     /// <param name="level">The map and game type.</param>
-    public byte[] ChangeMap(string level) => [ToClient, .. OutOfBand.Create($"loadingnewmap\n{level.Replace(' ', '\n')}")];
+    /// <param name="modFolder">Not said. Clients find out.</param>
+    public byte[] ChangeMap(string level, string modFolder) => [ToClient, .. OutOfBand.Create($"loadingnewmap\n{level.Replace(' ', '\n')}")];
 
     public byte[] Disconnect() => [ToClient, .. OutOfBand.Create("disconnect")];
 }
