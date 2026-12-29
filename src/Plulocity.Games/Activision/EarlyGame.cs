@@ -20,6 +20,9 @@ public abstract class EarlyGame : IGame
 
     public virtual bool HasToRejoin(ServerFiles current, ServerFiles target) => false;
 
+    /// <summary>By what the agents say. One from before they did says nothing, and then servers count as having the same.</summary>
+    protected static bool HaveOtherFiles(ServerFiles current, ServerFiles target) => current.Allowed.Length > 0 && target.Allowed.Length > 0 && current.Allowed != target.Allowed;
+
     /// <summary>Whether players send something made from their key along, which the server has to get.</summary>
     protected virtual bool SendsProof => false;
 
@@ -93,7 +96,7 @@ public sealed class CoD2Multiplayer : EarlyGame
     public override string Id => "cod2";
     public override string Name => "Call of Duty 2";
     // With sv_pure, it only starts over with another list of files when it joins.
-    public override bool HasToRejoin(ServerFiles current, ServerFiles target) => current.Allowed != target.Allowed;
+    public override bool HasToRejoin(ServerFiles current, ServerFiles target) => HaveOtherFiles(current, target);
     protected override bool SendsProof => true;
     public override IAnnouncement? Announcement { get; } = new ActivisionMasters("COD-2", ("cod2master.activision.com", 20700), "\"\"", ("cod2master.activision.com", 20710));
 }
@@ -106,7 +109,7 @@ public sealed class CoD2xMultiplayer : EarlyGame
 {
     public override string Id => "cod2x";
     public override string Name => "CoD2x";
-    public override bool HasToRejoin(ServerFiles current, ServerFiles target) => current.Allowed != target.Allowed;
+    public override bool HasToRejoin(ServerFiles current, ServerFiles target) => HaveOtherFiles(current, target);
     protected override bool SendsProof => true;
     public override IAnnouncement? Announcement { get; } = new ActivisionMasters("COD-2", ("cod2master.activision.com", 20700), "\"\"", ("cod2master.activision.com", 20710), ("master.cod2x.me", 20710));
 }

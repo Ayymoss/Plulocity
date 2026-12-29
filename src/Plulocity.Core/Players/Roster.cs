@@ -11,7 +11,7 @@ namespace Plulocity.Core.Players;
 /// Keeps track of who is where by what the servers say, gives them players' real addresses,
 /// and announces arrivals and departures.
 /// </summary>
-internal sealed partial class Roster(Relay relay, ServerRegistry servers, Switcher switcher, Permissions permissions, EventBus events, ILogger<Roster> log) : BackgroundService
+internal sealed partial class Roster(IGame game, Relay relay, ServerRegistry servers, Switcher switcher, Permissions permissions, EventBus events, ILogger<Roster> log) : BackgroundService
 {
     // Someone who quits falls silent and is let go by their server. Silence alone may only be
     // a frozen game or a bad connection, and the server keeps their place for minutes.
@@ -44,7 +44,7 @@ internal sealed partial class Roster(Relay relay, ServerRegistry servers, Switch
             server.Number = (int)state.Number;
             server.ProxyAddress = state.ProxyAddress.Length > 0 ? state.ProxyAddress : null;
             server.More = state.More;
-            server.Mod = state.Dvars.GetValueOrDefault("fs_game", "");
+            server.Mod = game.PlayersMod(state.Dvars.GetValueOrDefault("fs_game", ""));
             server.AllowedFiles = state.Dvars.GetValueOrDefault("plulocity_files", "");
             int? round = state.Round > 0 ? (int)state.Round : null;
             var newRound = !first && round is not null && round != server.Round;

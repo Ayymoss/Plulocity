@@ -53,6 +53,20 @@ internal sealed class Session(int id, SocketAddress client, Socket door, Socket 
     /// </summary>
     public long? Before { get; set; }
 
+    /// <summary>What their server wants to hear back when they log in, as text. Only someone who gets what is sent to their address knows it.</summary>
+    public byte[]? Challenge { get; set; }
+
+    /// <summary>True for a login with that in it, in games that send it back as it is.</summary>
+    public bool IsProof(ReadOnlySpan<byte> packet)
+    {
+        if (Challenge is not { Length: > 0 } challenge) return false;
+        var name = "\\challenge\\"u8;
+        // Only the first, or one packet could try thousands.
+        if (packet.IndexOf(name) is not (>= 0 and var at)) return false;
+        packet = packet[(at + name.Length)..];
+        return packet.StartsWith(challenge) && (packet.Length == challenge.Length || packet[challenge.Length] is (byte)'\\' or (byte)'"');
+    }
+
     /// <summary>What they have sent while the server is told to forget who they were. Null if it is not.</summary>
     public ConcurrentQueue<byte[]>? Waiting { get; set; }
 
@@ -92,8 +106,11 @@ internal sealed class Session(int id, SocketAddress client, Socket door, Socket 
     /// True from when they were told to leave and join again at their server, which does not know them. It is not to hear of
     /// what they still send as a player.
     /// </summary>
-    public bool IsRejoining { get => Volatile.Read(ref _rejoining); set => Volatile.Write(ref _rejoining, value); }
-    private bool _rejoining;
+    public bool IsRejoining => Rejoin is not null;
+
+    /// <summary>What told them to.</summary>
+    public byte[]? Rejoin { get => Volatile.Read(ref _rejoin); set => Volatile.Write(ref _rejoin, value); }
+    private byte[]? _rejoin;
 
     /// <summary>When they were last told to load a map.</summary>
     public long ToldToLoad => Volatile.Read(ref _toldToLoad);
@@ -104,19 +121,19 @@ internal sealed class Session(int id, SocketAddress client, Socket door, Socket 
     /// </summary>
     public bool HasTurnedBack => !Paused && MayBeLoading && Volatile.Read(ref _lastInGame) - ToldToLoad < 5000;
 
+    /// <summary>
+    /// For how long they have played without a break since then, up to the last they were heard of. Loading a map is one.
+    /// </summary>
+    public TimeSpan PlayedOn => TimeSpan.FromMilliseconds(Math.Max(0, Volatile.Read(ref _lastInGame) - Math.Max(ToldToLoad, Volatile.Read(ref _playsSince))));
+    private long _playsSince = Environment.TickCount64;
+
     /// <summary>False if the client has been silent for longer than this, and not because it is loading a map.</summary>
     public bool IsThere(TimeSpan patience) => Idle < patience || Player is not null && MayBeLoading;
 
-    /// <summary>True if they were last told to load a map because they were moved, and not as their server changed its own.</summary>
-    public bool LoadsForMove { get => Volatile.Read(ref _loadsForMove); private set => Volatile.Write(ref _loadsForMove, value); }
-    private bool _loadsForMove;
-
     /// <summary>Notes that the client has been told to load a map.</summary>
-    public void LoadsMap(bool forMove)
-    {
-        LoadsForMove = forMove;
-        Volatile.Write(ref _toldToLoad, Environment.TickCount64);
-    }
+    public void LoadsMap() => Volatile.Write(ref _toldToLoad, Environment.TickCount64);
+
+    private static readonly TimeSpan Break = TimeSpan.FromSeconds(1);
 
     /// <summary>Time since the player's last in-game packet, whatever else has arrived from their address.</summary>
     public TimeSpan InGameIdle => TimeSpan.FromMilliseconds(Environment.TickCount64 - Volatile.Read(ref _lastInGame));
@@ -165,6 +182,7 @@ internal sealed class Session(int id, SocketAddress client, Socket door, Socket 
         Interlocked.Increment(ref _clientPackets);
         if (Interlocked.Read(ref _serverPackets) > 0) HasAnswered = true;
         if (kind != ClientPacketKind.Play) return;
+        if (InGameIdle > Break) Volatile.Write(ref _playsSince, Environment.TickCount64);
         Volatile.Write(ref _lastInGame, Environment.TickCount64);
         progress.FromClient(packet);
     }
@@ -176,7 +194,7 @@ internal sealed class Session(int id, SocketAddress client, Socket door, Socket 
         if (kind == ServerPacketKind.Play) progress.FromServer(packet);
         // The server's word for it, not the client's.
         else if (kind == ServerPacketKind.LoginAccepted) LoggedIn = true;
-        else if (kind == ServerPacketKind.MapChange) LoadsMap(forMove: false);
+        else if (kind == ServerPacketKind.MapChange) LoadsMap();
     }
 
     public override string ToString() =>

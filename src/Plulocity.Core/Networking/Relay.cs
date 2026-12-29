@@ -137,7 +137,13 @@ internal sealed partial class Relay(
         if (game.ReadClient(packet.Span) is not { Kind: ClientPacketKind.Play, ConnectionId: { } connection } || connection != session.ConnectionId) return false;
         if (!session.IsWithinReason()) return true;
         session.FromClient(ClientPacketKind.Play, packet.Span);
-        if (!session.IsRejoining) SendToServer(session, packet);
+        if (session.Rejoin is not { } rejoin) SendToServer(session, packet);
+        // It has not left, so it may not have got that. It cannot go on where it is.
+        else if (Environment.TickCount64 - session.ToldToLoad > 1000)
+        {
+            session.LoadsMap();
+            Inject(session, rejoin);
+        }
         return true;
     }
 
@@ -206,7 +212,7 @@ internal sealed partial class Relay(
         if (kind == ClientPacketKind.LoginStart && session is { IsPlayer: true } && session.InGameIdle <= Quiet && turnedBack.IsSent(from)) return;
         session ??= await OpenAsync(from, door, isNew: kind != ClientPacketKind.Play, ct, envelope);
 
-        if (kind == ClientPacketKind.LoginStart && (IsReturning(session) || IsStranded(session)))
+        if (kind == ClientPacketKind.LoginStart && (IsReturning(session) || IsStranded(session) || !session.IsPlayer && session.Server != servers.Entry && turnedBack.IsToldOther(from, session.Server)))
         {
             await ForgetAsync(session, ct);
             session = await OpenAsync(from, door, isNew: true, ct, session.Envelope);
@@ -224,8 +230,8 @@ internal sealed partial class Relay(
         session.ConnectionId ??= connection;
         if (connection is { } claimed && !Identify(session, claimed)) return;
         ReadOnlyMemory<byte> toServer = kind == ClientPacketKind.LoginStart ? game.Introduce(packet, session.Client) : packet;
-        // Not before they have answered, as until then the address may be forged, and it could be someone who is playing.
-        if (session is { Before: { } before, HasAnswered: true })
+        // Only for who has heard from that server, as otherwise the address may be forged, and it could be someone who is loading.
+        if (session.Before is { } before && string.Equals(command, "connect", StringComparison.OrdinalIgnoreCase) && session.IsProof(toServer.Span))
         {
             session.Before = null;
             session.Waiting = new([toServer.ToArray()]);
@@ -337,6 +343,7 @@ internal sealed partial class Relay(
                 ReadOnlyMemory<byte> packet = buffer.AsMemory(0, length);
                 var (kind, command) = game.ReadServer(packet.Span);
                 session.FromServer(kind, packet.Span);
+                if (string.Equals(command, "challengeResponse", StringComparison.OrdinalIgnoreCase)) session.Challenge = ReadChallenge(packet.Span);
                 if (command is not null) LogFromServer(session.Id, session.Server, command, length);
                 capture.Write(session.Id, 'S', session.Server.Name, packet.Span);
                 // A server that has started again tells players it does not know to leave. They are about to be taken back in.
@@ -354,6 +361,15 @@ internal sealed partial class Relay(
             // Never let one bad packet end this: the player would hear nothing more from any server.
             catch (Exception e) { LogForwardFaulted(e, session.Id, session.Server); }
         }
+    }
+
+    // What comes after the command: a number, and in some games more.
+    private static byte[] ReadChallenge(ReadOnlySpan<byte> packet)
+    {
+        var rest = packet[(packet.IndexOf(" "u8) + 1)..];
+        var length = 0;
+        while (length < rest.Length && (rest[length] == '-' || char.IsAsciiDigit((char)rest[length]))) length++;
+        return rest[..length].ToArray();
     }
 
     /// <summary>Sends something from the public port, which is how others learn of it.</summary>
@@ -449,6 +465,7 @@ internal sealed partial class Relay(
         }
 
         session.Identified = true;
+        session.Before = null; // that is who they are
         turnedBack.Forget(session.ClientAddress);
         LogPlayer(session.Id, session.Client, session.Server);
         StartedPlaying?.Invoke(session);

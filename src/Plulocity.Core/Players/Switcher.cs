@@ -7,7 +7,7 @@ using Plulocity.Api.Players;
 namespace Plulocity.Core.Players;
 
 /// <param name="Held">How long nothing was passed on.</param>
-/// <param name="IsLeaving">True if they are still where they were, about to leave and log in at the other server.</param>
+/// <param name="IsLeaving">True if they are not handed over, but leave and log in at the other server.</param>
 internal sealed record Switched(TimeSpan Held, bool IsLeaving = false);
 /// <param name="Reason">In words for a player.</param>
 /// <param name="Passes">True if the server only stands still for a moment, as while it loads a map.</param>
@@ -215,7 +215,7 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
             {
                 LogRejoins(session.Id, source, target, WhyRejoin(source, target));
                 if (await source.Link.SendAsync("release", CancellationToken.None, connection) is AgentError still) LeaveBehind(session, source, connection, still);
-                return new Switched(Stopwatch.GetElapsedTime(started));
+                return new Switched(Stopwatch.GetElapsedTime(started), IsLeaving: true);
             }
             // From here on it is finished, also if whoever asked for it is gone. Each step has a limit of its own.
             imported = await target.Link.SendAsync("import", CancellationToken.None, payload: exported.Payload, timeout: StepTimeout, from: source.Name);
@@ -323,6 +323,7 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
     /// <summary>Tells the client to expect a new map, exactly as a server changing maps would.</summary>
     private void Arrive(Session session, GameServer target, string level)
     {
+        turnedBack.Forget(session.ClientAddress); // whatever was before this
         session.Route(target);
         Tell(session, game.ChangeMap(level, target.Mod));
     }
@@ -335,7 +336,7 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
     {
         if (session.Server.Mod.Equals(target.Mod, StringComparison.OrdinalIgnoreCase) || game.Rejoin($"{target.Map} {target.Mode}{(target.More.Length > 0 ? " " + target.More : "")}", target.Mod) is not { } rejoin) return false;
         session.LastCopy = null; // there is nothing to rescue until they are back
-        session.IsRejoining = true;
+        session.Rejoin = rejoin;
         session.Route(target);
         Tell(session, rejoin);
         return true;
@@ -355,7 +356,7 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
     {
         var source = session.Server;
         // Already about to: only where to has changed.
-        if (turnedBack.IsSent(session.ClientAddress)) turnedBack.Send(session, target);
+        if (turnedBack.IsAboutToLeave(session)) turnedBack.Send(session, target);
         else
         {
             var (started, connection) = (Stopwatch.GetTimestamp(), session.ConnectionId!.Value.ToString(CultureInfo.InvariantCulture));
@@ -372,7 +373,7 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
 
     private void Tell(Session session, byte[] change)
     {
-        session.LoadsMap(forMove: true);
+        session.LoadsMap();
         relay.Inject(session, change);
     }
 

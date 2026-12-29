@@ -91,6 +91,12 @@ public interface IGame
     byte[]? Rejoin(string level, string modFolder) => null;
 
     /// <summary>
+    /// The mod that players have to have, by the folder a server names. Empty if there is none, or if it only has scripts for
+    /// the server, and players' games do not mind.
+    /// </summary>
+    string PlayersMod(string modFolder) => modFolder;
+
+    /// <summary>
     /// Whether a client cannot go from one server to another while it stays connected, and only the server it is on can have it
     /// leave and join again. The proxy then asks the agent there to, with "rejoin", and sends the login that follows to the other.
     /// </summary>
@@ -111,7 +117,7 @@ public interface IGame
 
 /// <summary>What a server has its players use.</summary>
 /// <param name="Mod">The folder of its mod. Empty if it has none.</param>
-/// <param name="Allowed">The same on servers whose players may use the same files. Empty if they may use any, or in games where the agent does not say.</param>
+/// <param name="Allowed">The same on servers whose players may use the same files. Empty if the agent does not say, as in most games or if it is an older one.</param>
 public readonly record struct ServerFiles(string Mod, string Allowed);
 
 /// <summary>What a client's packet is for.</summary>

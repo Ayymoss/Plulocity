@@ -142,7 +142,7 @@ void offer_log() {
 
 // ---- state ----
 
-// Something short that is the same on servers whose players may use the same files. Empty if they may use any.
+// Something short that is the same on servers whose players may use the same files, such as "any". Empty in games where it does not matter.
 std::string (*allowed_files)() = [] { return std::string(); };
 
 std::string describe() {

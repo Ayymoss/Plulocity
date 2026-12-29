@@ -108,7 +108,6 @@ internal sealed partial class Downloads(IGame game, NetworkConfig config, Server
         {
             var from = ((IPEndPoint)player.RemoteEndPoint!).Address;
             var theirs = turnedBack.ForDownload(from);
-            if (!MayAsk((IPEndPoint)player.RemoteEndPoint)) return;
             place = await TakeAsync(from, theirs is not null, limit, ct);
             if (place is null) return;
             var server = theirs ?? (servers.Default.IsOnline ? servers.Default : servers.Entry);
@@ -177,15 +176,17 @@ internal sealed partial class Downloads(IGame game, NetworkConfig config, Server
     /// <summary>A place, after waiting for one if need be. Null if there is none.</summary>
     private async Task<Place?> TakeAsync(IPAddress from, bool isMoved, CancellationTokenSource ending, CancellationToken ct)
     {
-        var began = Environment.TickCount64;
+        var (began, allowed) = (Environment.TickCount64, false);
         var waiting = Interlocked.Increment(ref _waiting);
         try
         {
             while (true)
             {
                 var place = new Place(from, isMoved, ending);
-                if (TryTake(place)) return place;
-                if (waiting > MostWaiting || Environment.TickCount64 - began > PlaceWait.TotalMilliseconds) break;
+                // Those who were moved are few, and a mod can have many small files.
+                if (!allowed) allowed = isMoved || MayAsk(from);
+                if (allowed && TryTake(place)) return place;
+                if (!isMoved && waiting > MostWaiting || Environment.TickCount64 - began > PlaceWait.TotalMilliseconds) break;
                 await Task.Delay(100, ct);
             }
         }
@@ -194,7 +195,7 @@ internal sealed partial class Downloads(IGame game, NetworkConfig config, Server
         return null;
     }
 
-    private bool MayAsk(IPEndPoint from) { lock (_lock) return _requests.Allows(from.Serialize()); }
+    private bool MayAsk(IPAddress from) { lock (_lock) return _requests.Allows(new IPEndPoint(from, 0).Serialize()); }
 
     private bool TryTake(Place place)
     {

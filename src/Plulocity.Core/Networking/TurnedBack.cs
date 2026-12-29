@@ -37,13 +37,20 @@ internal sealed class TurnedBack(IGame game)
     // have to ask twice. Whoever takes longer has quit, and starts where everyone does.
     private static readonly TimeSpan ThenReturns = TimeSpan.FromSeconds(30);
 
+    // Since the last piece of a file. Meanwhile, questions are not new tries, and may come from others with a forged address.
+    private static readonly TimeSpan StillAtIt = TimeSpan.FromSeconds(30);
+
+    // Longer than what a game still sends as it leaves.
+    private static readonly TimeSpan Plays = TimeSpan.FromSeconds(5);
+
     /// <param name="session">Who.</param>
     /// <param name="sentTo">Where their next login is to go, if they have been made to leave. That server knows nothing of them.</param>
     private sealed class Entry(Session session, GameServer? sentTo = null)
     {
         public GameServer Server { get; } = sentTo ?? session.Server;
         public bool IsSent => sentTo is not null;
-        public long? Connection { get; } = sentTo is null ? session.ConnectionId : null;
+        // Whoever was told to join again was not handed over, so that server does not have them.
+        public long? Connection { get; } = sentTo is null && !session.IsRejoining ? session.ConnectionId : null;
         public long Told { get; } = session.ToldToLoad;
         public long Since { get; } = Environment.TickCount64;
         public long Asked { get; set; } = long.MinValue / 2;
@@ -60,6 +67,9 @@ internal sealed class TurnedBack(IGame game)
         public bool IsOver => IsOld || Tries > MostTries || !Server.TakesPlayers || Server.FreeSlots < 1 && !HasSlot;
         // It may still have them from the move, and that slot is theirs.
         private bool HasSlot => Server.Occupants?.Any(o => o.ConnectionId == Connection) == true;
+        /// <summary>They had the map after all, as they play. Black Ops III asks for it either way.</summary>
+        public bool HasIt => !IsSent && session.PlayedOn > Plays;
+        public bool IsDownloading => Environment.TickCount64 - Downloaded < StillAtIt.TotalMilliseconds;
         public bool IsLate => Environment.TickCount64 - Since > ThenJoins.TotalMilliseconds;
         public bool HasQuit => session.InGameIdle > ThenReturns;
         public bool IsOld => Environment.TickCount64 - Since > Longest.TotalMilliseconds;
@@ -75,7 +85,7 @@ internal sealed class TurnedBack(IGame game)
     public GameServer? ForQuestion(SocketAddress from, Session? session, bool asksForMod)
     {
         if (Find(from, session) is not { } entry) return null;
-        if (Environment.TickCount64 - entry.Told > AtOnce.TotalMilliseconds && Environment.TickCount64 - entry.Asked > (asksForMod ? OneModRequest : OneQuestion).TotalMilliseconds)
+        if (!entry.IsDownloading && Environment.TickCount64 - entry.Told > AtOnce.TotalMilliseconds && Environment.TickCount64 - entry.Asked > (asksForMod ? OneModRequest : OneQuestion).TotalMilliseconds)
         {
             entry.Tries++;
             entry.Asked = Environment.TickCount64;
@@ -93,33 +103,49 @@ internal sealed class TurnedBack(IGame game)
     public bool Note(SocketAddress from, Session? session)
     {
         if (Find(from, session) is not { } entry) return false;
-        if (Environment.TickCount64 - entry.Asked > OneModRequest.TotalMilliseconds) entry.Tries++;
+        if (!entry.IsDownloading && Environment.TickCount64 - entry.Asked > OneModRequest.TotalMilliseconds) entry.Tries++;
         entry.Asked = Environment.TickCount64;
         return entry.ToldUsual = entry.IsOver;
     }
 
     /// <summary>What is known about someone, if they have turned back or just do. Also from where new players start, which may still have them too.</summary>
     /// <remarks>
-    /// Where a game only fetches mods, nobody leaves for a download when their server changes its own map: the mod stays.
-    /// Someone who leaves then has just left.
+    /// Where a game only fetches mods, only those who were told to join again leave for a download. Someone else who leaves has
+    /// just left.
     /// </remarks>
     private Entry? Find(SocketAddress from, Session? session)
     {
-        _entries.TryGetValue(from, out var entry);
+        var entry = Current(from);
         // Only for those a server knew, so nobody can fill this up with forged addresses.
-        return session is { Identified: true, HasTurnedBack: true } && (game.ClientsFetchMaps || session.LoadsForMove) && entry?.Told != session.ToldToLoad ? _entries[session.ClientAddress] = new(session) : entry;
+        return session is { Identified: true, HasTurnedBack: true } && (game.ClientsFetchMaps || session.IsRejoining) && entry?.Told != session.ToldToLoad ? _entries[session.ClientAddress] = new(session) : entry;
     }
+
+    private Entry? Current(SocketAddress who)
+    {
+        if (!_entries.TryGetValue(who, out var entry) || !entry.HasIt) return entry;
+        _entries.TryRemove(new(who, entry));
+        return null;
+    }
+
+    /// <summary>
+    /// True if this client was told what is on where everyone starts, having had their tries, and not on this server. Their
+    /// game has prepared for that then, so it is where they have to log in.
+    /// </summary>
+    public bool IsToldOther(SocketAddress who, GameServer server) => game.ClientsFetchMaps && Current(who) is { ToldUsual: true, IsSent: false } entry && entry.Server == server;
 
     /// <summary>The server that a client who joins was just told the map of, or whose mod it has fetched, or null.
     /// With what that server knows them by from before.</summary>
     public (GameServer Server, long? Connection)? ForLogin(SocketAddress from) =>
-        _entries.TryGetValue(from, out var entry) && !(entry.IsSent ? entry.IsLate || entry.HasQuit || entry.IsOver : entry.ToldUsual) ? (entry.Server, entry.Connection) : null;
+        Current(from) is { } entry && !(entry.IsSent ? entry.IsLate || entry.HasQuit || entry.IsOver : entry.ToldUsual) ? (entry.Server, entry.Connection) : null;
 
     /// <summary>Someone's server has them leave and log in again, and that login is to go to another server.</summary>
     public void Send(Session session, GameServer target) => _entries[session.ClientAddress] = new(session, target);
 
     /// <summary>True if they were made to leave a short while ago, and have not logged in since.</summary>
     public bool IsSent(SocketAddress who) => _entries.TryGetValue(who, out var entry) && entry is { IsSent: true, IsLate: false };
+
+    /// <summary>True if they are still about to leave. Someone who plays on for long has not done so, and will not.</summary>
+    public bool IsAboutToLeave(Session session) => IsSent(session.ClientAddress) && session.PlayedOn < Plays;
 
     /// <summary>
     /// Whose files someone at this address wants. A download is another connection, which only has the address in common. So if
@@ -134,7 +160,7 @@ internal sealed class TurnedBack(IGame game)
     private Entry? Downloading(IPAddress from)
     {
         var host = new IPEndPoint(from, 0).Serialize().Host;
-        return _entries.Where(e => e.Key.Host == host && !e.Value.ToldUsual && Environment.TickCount64 - Math.Max(e.Value.Asked, e.Value.Downloaded) < ThenDownloads.TotalMilliseconds)
+        return _entries.Where(e => e.Key.Host == host && !e.Value.HasIt && (!e.Value.ToldUsual || e.Value.IsDownloading) && Environment.TickCount64 - Math.Max(e.Value.Asked, e.Value.Downloaded) < ThenDownloads.TotalMilliseconds)
             .Select(e => e.Value).MaxBy(e => e.Asked);
     }
 

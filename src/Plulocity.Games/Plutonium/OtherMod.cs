@@ -10,6 +10,12 @@ internal static class OtherMod
 {
     private const string NoMap = "plulocity_other_mod";
 
+    // Plutainer's own, which has nothing in it but scripts for the server.
+    private const string ScriptsOnly = "mods/iw4madmin";
+
+    /// <summary>See <see cref="Core.Games.IGame.PlayersMod"/>.</summary>
+    public static string PlayersMod(string modFolder) => modFolder.Equals(ScriptsOnly, StringComparison.OrdinalIgnoreCase) ? "" : modFolder;
+
     /// <summary>True for what clients ask a server that they are about to join: what is on, and which files its mod has.</summary>
     public static bool IsQuestion(ReadOnlySpan<byte> command) => OutOfBand.Same(command, "connectReq"u8) || OutOfBand.Same(command, "moddl_list"u8);
 

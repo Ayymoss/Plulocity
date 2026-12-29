@@ -1,4 +1,4 @@
-"""Several networks in one proxy, with simulated servers and players: test_networks.py [FOLDER_OF_THE_PROXY [files|isolation|listing|rescue|alone|permanent|plain|logs|agents|keys|maps|mods|hours|downloads|waits|asks|crowds|stays]]
+"""Several networks in one proxy, with simulated servers and players: test_networks.py [FOLDER_OF_THE_PROXY [files|isolation|listing|rescue|alone|permanent|plain|logs|agents|keys|maps|mods|hours|downloads|waits|asks|crowds|stays|leaves|forged|again|returns]]
 
 Each part can run at the same time as the others.
 """
@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "sup
 from link import Tool, one, pack
 from simulation import *
 
-PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain", "logs", "agents", "keys", "maps", "mods", "hours", "downloads", "waits", "asks", "crowds", "stays", "leaves"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
+PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain", "logs", "agents", "keys", "maps", "mods", "hours", "downloads", "waits", "asks", "crowds", "stays", "leaves", "forged", "again", "returns"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
 if PART not in (None, *PARTS): sys.exit(f"there is no part {PART}")
 SOURCE = sys.argv[1] if len(sys.argv) > 1 else "artifacts/proxy"
 # Below 32768, from where on Linux gives ports to connections, which may then have the one a server wants.
@@ -283,11 +283,12 @@ def agents(proxy, P):
 
 class Fetcher(Server):
     """A Black Ops III server, as far as someone sees of it whose game lacks its map."""
-    def __init__(self, *a, **more): self.logins = 0; self.entered = []; self.questions = []; self.changes = None; super().__init__(*a, **more)
+    def __init__(self, *a, **more): self.logins = 0; self.entered = []; self.questions = []; self.changes = None; self.challenge = 1; self.strict = False; super().__init__(*a, **more)
     def reply(self, game, p, sender):
         if self.changes and p[:4] != OOB: self.send(game, OOB + f"loadingnewmap\n{self.changes}\nzom".encode(), sender); self.changes = None
         if p[4:] in (b"connectReq", b"moddl_list"): self.questions.append(p[4:].decode()); return
-        if p.startswith(OOB + b"getchallenge"): self.logins += 1; return self.send(game, OOB + b"challengeResponse 1", sender)
+        if p.startswith(OOB + b"getchallenge"): self.logins += 1; return self.send(game, OOB + b"challengeResponse %d" % self.challenge, sender)
+        if self.strict and p.startswith(OOB + b"connect ") and b"\\challenge\\%d\\" % self.challenge not in p: return self.send(game, OOB + b"error\nNo or bad challenge for address.", sender)
         if p.startswith(OOB + b"connect "): self.entered.append(not self.players)
         if p[1:2] == b"\xe0": return self.send(game, b"\4\xe0" + p[10:18] + p[2:10], sender) if struct.unpack_from("<q", p, 10)[0] in self.players else None
         super().reply(game, p, sender)
@@ -327,16 +328,15 @@ def mods(proxy, P):
     def send(who, *what): [(who.sock.sendto(OOB + w, who.to), time.sleep(.3)) for w in what]
     move(ann, "custom"); check(until(lambda: ann.maps) and ann.maps == ["plulocity_other_mod"], f"a player is moved, and told a map that makes their game join again, as only then it takes on another mod {ann.maps}"); ann.quiet = True; time.sleep(2)
     send(ann, b"connectReq"); time.sleep(12); send(ann, b"connectReq", b"getchallenge 1"); check((lobby.logins, custom.logins) == (0, 1), f"their game fetches the mod and logs in again, on the same server ({lobby.logins}, {custom.logins})")
-    # A server refuses whoever is on already, such as someone whose game has crashed.
-    check("import" not in custom.asked and 50 not in custom.players and 50 not in lobby.players, "until then that server knows nothing of them, as its scripts would see someone come and leave"); check("release" not in custom.asked, "nobody is let go for a login that anyone could have forged"); custom.loading = True; ann.sock.sendto(OOB + b"connect 1", ann.to); time.sleep(.5); check(custom.entered == [], "their next step waits"); custom.loading = False
-    check(until(lambda: custom.entered == [True]), f"until the server has let go of who they were ({custom.entered})")
+    check("import" not in custom.asked and 50 not in custom.players and 50 not in lobby.players, "until then that server knows nothing of them, as its scripts would see someone come and leave"); ann.sock.sendto(OOB + b"connect 1", ann.to)
+    check(until(lambda: custom.entered == [True]) and "release" not in custom.asked, f"so there is nobody to let go of ({custom.entered})")
     # Someone who does not want the download is not sent to it for ever.
     cat = Player("Cat", 52, lobby, P + 3); time.sleep(1.5); move(cat, "custom"); until(lambda: cat.maps); cat.quiet = True; time.sleep(2); before = lobby.logins, custom.logins
     send(cat, b"connectReq", b"moddl_list"); time.sleep(3); send(cat, b"connectReq"); time.sleep(16); send(cat, b"connectReq", b"moddl_list"); time.sleep(16); send(cat, b"connectReq"); time.sleep(16)
     send(cat, b"connectReq", b"getchallenge 1"); check((lobby.logins - before[0], custom.logins - before[1]) == (1, 0), f"three tries, then whoever does not want the download starts where everyone does ({lobby.logins}, {custom.logins})"); custom.players.pop(52, None)
     # Back to where everyone starts, their game reloads as well, and that server has them from the move too.
     dan = Player("Dan", 53, custom, P + 3); time.sleep(1.5); move(dan, "lobby"); until(lambda: dan.maps); dan.quiet = True; time.sleep(2); lobby.entered.clear(); before = lobby.logins
-    lobby.players.pop(51, None); bob.quiet = True; send(dan, b"connectReq", b"getchallenge 1", b"connect 1"); check(lobby.logins == before + 1 and until(lambda: lobby.entered == [True]), f"the first server lets go of them as well ({lobby.entered})"); before = lobby.logins
+    lobby.players.pop(51, None); bob.quiet = True; send(dan, b"connectReq", b"getchallenge 1", b"connect 1"); check(lobby.logins == before + 1 and until(lambda: lobby.entered == [True]), f"the first server lets them in as well ({lobby.entered})"); before = lobby.logins
     bob.quiet = False; lobby.players[51] = {"id": "1051", "name": "Bob", "address": "127.0.0.1:%d" % bob.sock.getsockname()[1]}; time.sleep(3)
     bob.quiet = True; lobby.players.pop(51, None); time.sleep(2); send(bob, b"connectReq", b"getchallenge 1"); check((lobby.logins, custom.logins) == (before + 1, 1), f"someone who just left and comes back starts where everyone does ({lobby.logins}, {custom.logins})")
     # Their game still has the mod loaded, and drops it only if the server it joins says that it has none.
@@ -360,7 +360,7 @@ def maps(proxy, P):
     time.sleep(2.5); check(ann.map() == "zm_custom", "their game lacks the map, asks what is on, and is told that one"); check(bob.map() == "zm_zod" and query(P + 3, "getinfo")[0]["mapname"] == "zm_zod", "nobody else is, at the same address")
     # Their game can take its time between the last answer and the login, and the server still has them from the move.
     time.sleep(3.5); check(ann.map() == "zm_custom", "again after the download"); time.sleep(33); ann.ask(b"getchallenge 1"); check((lobby.logins, custom.logins) == (0, 1), f"and joins there ({lobby.logins}, {custom.logins})")
-    ann.ask(b"connect 1"); check(until(lambda: custom.entered == [True]), f"once the server has let go of who they were ({custom.entered})"); check(ann.map() == "zm_custom", "a third time, if they need it")
+    ann.ask(b"connect 1"); check(until(lambda: custom.entered) and "release" not in custom.asked, f"where the game gives them their slot from the move ({custom.entered})"); check(ann.map() == "zm_custom", "a third time, if they need it")
     time.sleep(3.5); check(ann.map() == "zm_zod", "whoever cannot join even then is told the usual map"); ann.s.close(); before = custom.logins
     # What they are told and where they join always go together, or their game has prepared for another map.
     eve = Fan(54, lobby, P + 3); time.sleep(.5); eve.play(1.2); move(eve, "custom"); eve.play(3); time.sleep(2.5); told = [eve.map()]
@@ -435,6 +435,7 @@ class Soldier:
             self.got[f["name"]] = data = self.fetch(prefix + f["name"].replace(" ", "%20"))
             if hashlib.sha256(data).hexdigest() != f["hash"]: return False
         return True
+    def connect(self, challenge): self.s.sendto(OOB + b"connect" + b' \x01\x02"\\cg_predictItems\\1\\challenge\\' + challenge.encode() + b'\\qport\\%d"' % self.number, self.to)
     def join(self):
         """Reconnects. Returns the map it joined on, having fetched what it lacks."""
         for _ in range(6):
@@ -445,7 +446,7 @@ class Soldier:
             elif info["fs_game"] != self.mod:
                 if info["fs_game"] and not self.download("/list", "/file/"): return "failed"
                 self.mod = info["fs_game"]
-            else: self.ask(b"getchallenge 1"); self.s.sendto(OOB + b"connect 1", self.to); time.sleep(1); return info["mapname"]
+            else: self.connect(self.ask(b"getchallenge 1").split()[-1]); time.sleep(1); return info["mapname"]
         return "never"
 
 
@@ -466,6 +467,16 @@ def downloads(proxy, P):
     told = move(ann, "mod"); check(told == ["mp_stock2", "dm", "1"], f"to another mod on the game's own map, for which it has to leave {told}"); check(ann.join() == "mp_stock2" and ann.mod == "mods/one" and ann.got["mod.ff"] == modded["mod.ff"] and logins() == (0, 1, 1, 1), f"and gets that ({logins()})"); on(ann, mod)
     told = move(ann, "lobby"); check(told[2] == "1" and ann.join() == "mp_stock1" and ann.mod == "" and logins() == (1, 1, 1, 1), f"without a mod again, it leaves that behind ({logins()})"); on(ann, lobby)
     bob.play(1); move(bob, "custom"); bob.play(6); time.sleep(1.5); custom.players.pop(51, None); check(bob.join() == "mp_stock1" and logins()[0] == 2, "someone who leaves and comes back starts where everyone does")
+
+    # A mod of many small files, as fast as they come, for someone who was moved and for someone who joins by themselves.
+    many = {**{f"mod{i}.iwd": b"x" * (100 + i) for i in range(14)}, "mod.ff": b"mod" * 9}; mod.files = many; mod.mod = "mods/three"; time.sleep(1.5); fay = Soldier(53, lobby, P + 3); fay.play(1.2); move(fay, "mod")
+    try: joined = fay.join()
+    except OSError as e: joined = repr(e)
+    check(joined == "mp_stock2" and fay.got == many, f"a mod of {len(many)} small files comes whole ({joined}, {len(fay.got)})"); on(fay, mod); move(fay, "lobby")
+    lobby.files, lobby.mod = many, "mods/four"; time.sleep(1.5); gus = Soldier(54, custom, P + 3); custom.players.pop(54)
+    try: joined = gus.join()
+    except OSError as e: joined = repr(e)
+    check(joined == "mp_stock1" and gus.got == many, f"also for someone new, if slower ({joined}, {len(gus.got)})"); lobby.files, lobby.mod = {}, ""; time.sleep(1.5)
 
     # A slow one, and one that is called off.
     move(cat, "custom"); time.sleep(2); cat.ask(b"getinfo abc"); slow = socket.create_connection(cat.to, 5); slow.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096); slow.sendall(b"GET /file/map/mp_yard.ff HTTP/1.1\r\n\r\n"); slow.recv(100); time.sleep(2)
@@ -581,9 +592,67 @@ def leaves(proxy, P):
     here = lambda who: re.search(r"#?(\d+)[^\n]*127\.0\.0\.1:%d on (\w+)" % who.sock.getsockname()[1], proxy.control("two sessions"))
     proxy.control(f"two switch {here(eve)[1]} b"); check(a.asked.count("rejoin") == 1 and "import" not in b.asked and here(eve)[2] == "a", "Call of Duty 2: to a server with other files they leave and join")
     proxy.control(f"two switch {here(fay)[1]} c"); check(a.asked.count("rejoin") == 1 and "import" in c.asked and here(fay)[2] == "c", "with the same ones they are handed over")
+    # An agent from before says nothing of files, and may well have the same.
+    c.allowed = ""; time.sleep(1.5); proxy.control(f"two switch {here(fay)[1]} b"); check(b.asked.count("import") == 1 and here(fay)[2] == "b", "nor do they leave if one of the two agents does not say, as before an update"); b.allowed = "any"; b.asked.clear(); time.sleep(5)
+    proxy.control(f"two switch {here(fay)[1]} a"); check("rejoin" in b.asked and "import" not in a.asked, "but they do if one says that any will do, and the other does not")
+    # Someone is told to leave and does not, as their game took no notice.
+    b.asked.clear(); time.sleep(2); proxy.control(f"two switch {here(fay)[1]} a"); check("rejoin" not in b.asked, "just after, another move changes nothing"); time.sleep(6); proxy.control(f"two switch {here(fay)[1]} a"); check(b.asked.count("rejoin") == 1, f"if they still play later, they are told again ({b.asked.count('rejoin')})")
+    # The proxy starts over in between: they play on, and whoever leaves starts where everyone does.
+    proxy.stop(); proxy.start(); check(until(lambda: here(fay) and here(fay)[2] == "b", 15), "after a restart of the proxy they are where they were"); fay.quiet = True; time.sleep(2); before = a.logins, b.logins; fay.sock.sendto(OOB + b"getchallenge 1", fay.to); time.sleep(1)
+    check((a.logins - before[0], b.logins - before[1]) == (1, 0), f"and log in where everyone starts ({a.logins - before[0]}, {b.logins - before[1]})")
 
 
-for part in (files, isolation, logs, listing, rescue, alone, permanent, plain, agents, keys, maps, mods, hours, downloads, waits, asks, crowds, stays, leaves):
+def told_to(proxy, net, who, server):
+    at = (who.sock if hasattr(who, "sock") else who.s).getsockname()[1]; found = re.search(r"#?(\d+)[^\n]*127\.0\.0\.1:%d on (\w+)" % at, proxy.control(net + " sessions"))
+    return proxy.control(f"{net} switch {found[1]} {server}") if server else found and found[2]
+
+
+def forged(proxy, P):
+    """Packets that others send with the address of someone who was moved, and is loading. What the server says goes to that address, so they do not hear it."""
+    plain, other = Fetcher(P + 10, 1, map="mp_castle"), Fetcher(P + 12, 2, map="mp_b"); proxy.network("waw", P + 3, {"plain": plain, "other": other}, game="t4mp", default="plain")
+    lobby, custom = Host(P + 14, 1, "mp_stock1"), Host(P + 16, 2, "mp_stock2"); custom.challenge = 987654; proxy.network("mw", P + 4, {"lobby": lobby, "custom": custom}, game="iw4x", default="lobby")
+    first, second = Fetcher(P + 18, 1, map="zm_zod"), Fetcher(P + 20, 2, map="zm_castle"); proxy.network("bo", P + 5, {"first": first, "second": second}, game="boiii", default="first")
+    for s in (plain, other, lobby, custom, first, second): s.strict = True
+    ann, cat, dan = Player("Ann", 50, plain, P + 3), Soldier(51, lobby, P + 4), Fan(52, first, P + 5); proxy.start(); time.sleep(3)
+    told_to(proxy, "waw", ann, "other"); until(lambda: ann.maps); ann.quiet = True; time.sleep(2)
+    for what in (b"getchallenge 1", b"connect 1", b"connectReq", b"getchallenge 1", b'connect "\\challenge\\2"', b"moddl_list"): ann.sock.sendto(OOB + what, ann.to); time.sleep(.5)
+    ann.quiet = False; time.sleep(6); check(50 in other.players and "release" not in other.asked and ann.gone is None and told_to(proxy, "waw", ann, None) == "other", f"World at War: someone who loads stays, whatever comes from their address ({other.asked.count('release')}, {ann.gone})")
+    cat.play(1.2); told_to(proxy, "mw", cat, "custom"); cat.play(3); time.sleep(2)
+    for what in (b"getinfo x", b"getchallenge 1", b"getchallenge 1"): cat.s.sendto(OOB + what, cat.to); time.sleep(.5)
+    cat.connect("1"); time.sleep(.3); cat.connect("98765"); cat.connect("9876543"); time.sleep(.7); check(51 in custom.players and "release" not in custom.asked, "Modern Warfare 2: also with a login that has another challenge"); cat.play(3); check(51 in custom.players and "release" not in custom.asked and told_to(proxy, "mw", cat, None) == "custom", "and when they play on")
+    cat.connect("987654"); time.sleep(1); check("release" not in custom.asked, "and later, as they are who they were")
+    dan.play(1.2); told_to(proxy, "bo", dan, "second"); dan.play(3); time.sleep(2)
+    for what in (b"getinfo x", b"getchallenge 1", b"connect 1", b"connect 1"): dan.s.sendto(OOB + what, dan.to); time.sleep(.5)
+    dan.play(4); check(52 in second.players and "release" not in second.asked and told_to(proxy, "bo", dan, None) == "second", "Black Ops III: the same")
+
+
+def again(proxy, P):
+    """Someone who has to join again: their game does not hear of it, what plugins see, and what happens if the proxy starts over."""
+    lobby, custom, scripts = Fetcher(P + 10, 1, slots=8, map="mp_castle"), Fetcher(P + 12, 2, slots=8, map="mp_custom"), Fetcher(P + 14, 3, slots=8, map="mp_dome"); custom.mod = "mods/custom"; scripts.mod = "mods/iw4madmin"
+    proxy.write("plugins/Watch.cs", plugin("Watch", """context.Network.Subscribe<PlayerMoved>((e, s) => { context.Logger.LogInformation("saw {P} moved to {T}", e.Player.Name, e.To.Name); return ValueTask.CompletedTask; });""")); proxy.write("shared/plugins/Watch.json", "{}")
+    proxy.network("waw", P + 3, {"lobby": lobby, "custom": custom, "scripts": scripts}, game="t4mp", default="lobby")
+    ann, bob, cat = (Player(n, 50 + i, lobby, P + 3) for i, n in enumerate(("Ann", "Bob", "Cat"))); proxy.start(); time.sleep(3)
+    told_to(proxy, "waw", ann, "custom"); time.sleep(4.5); check(3 <= len(ann.maps) <= 6 and set(ann.maps) == {"plulocity_other_mod"}, f"told again while they play on, as the first may be lost ({len(ann.maps)})")
+    ann.quiet = True; time.sleep(2); count = len(ann.maps); ann.sock.sendto(OOB + b"connectReq", ann.to); time.sleep(.5); ann.sock.sendto(OOB + b"getchallenge 1", ann.to); time.sleep(2); check(len(ann.maps) == count and (lobby.logins, custom.logins) == (0, 1), f"and not once they have left, after which they log in there ({lobby.logins}, {custom.logins})")
+    check("saw Ann moved" not in proxy.news, "for plugins they are not moved, but leave and join")
+    told_to(proxy, "waw", bob, "scripts"); check(until(lambda: bob.maps == ["mp_dome"]) and "import" in scripts.asked and proxy.wait("saw Bob moved to scripts"), f"to a mod that only has scripts for the server, they are handed over ({bob.maps})")
+    # The proxy starts over just after someone was told to join again. It knows nothing of that, and they start where everyone does.
+    told_to(proxy, "waw", cat, "custom"); until(lambda: cat.maps); cat.quiet = True; proxy.stop(); proxy.start(); time.sleep(3); before = lobby.logins; [(cat.sock.sendto(OOB + w, cat.to), time.sleep(.5)) for w in (b"connectReq", b"moddl_list", b"getchallenge 1")]
+    check(lobby.logins == before + 1 and lobby.questions[-2:] == ["connectReq", "moddl_list"], f"after a restart of the proxy, they start where everyone does, and that server says which mod it has ({lobby.logins - before}, {lobby.questions})")
+
+
+def returns(proxy, P):
+    """Black Ops III asks what map is on whenever it is told of one, and logs in without asking who that was for."""
+    lobby, custom = Fetcher(P + 10, 1, slots=8, map="zm_zod"), Fetcher(P + 12, 2, slots=8, map="zm_custom"); proxy.network("bo", P + 3, {"lobby": lobby, "custom": custom}, game="boiii", default="lobby")
+    ann, bob = Fan(50, lobby, P + 3), Fan(51, lobby, P + 3); proxy.start(); time.sleep(1); ann.play(1.5); bob.play(1.2)
+    told_to(proxy, "bo", ann, "custom"); ann.play(3); custom.players.pop(50, None); time.sleep(2.5); tries = []
+    for _ in range(4): before = lobby.logins, custom.logins; told = ann.map(); ann.ask(b"getchallenge 1"); tries.append((told, lobby.logins - before[0], custom.logins - before[1])); time.sleep(3.3)
+    check(tries == [("zm_custom", 0, 1)] * 3 + [("zm_zod", 1, 0)], f"they log in on the server whose map they were told, also after their last try {tries}")
+    told_to(proxy, "bo", bob, "custom"); bob.play(3); check(bob.map() == "zm_custom", "someone who has the map asks as well"); bob.play(7); custom.players.pop(51, None); time.sleep(2); before = lobby.logins, custom.logins; told = bob.map(); bob.ask(b"getchallenge 1")
+    check((told, lobby.logins - before[0], custom.logins - before[1]) == ("zm_zod", 1, 0), f"having played there, they start where everyone does when they come back ({told}, {lobby.logins - before[0]}, {custom.logins - before[1]})")
+
+
+for part in (files, isolation, logs, listing, rescue, alone, permanent, plain, agents, keys, maps, mods, hours, downloads, waits, asks, crowds, stays, leaves, forged, again, returns):
     if PART not in (None, part.__name__): continue
     print("==", part.__name__); base = port(part.__name__); proxy = Proxy(SOURCE, base + 2)
     try: part(proxy, base)

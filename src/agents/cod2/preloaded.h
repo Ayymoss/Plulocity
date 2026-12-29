@@ -73,7 +73,7 @@ std::string files_of_pure_server() {
     for (const unsigned char ch : list) sum = (sum ^ ch) * 0x100000001B3;
     char text[17];
     std::snprintf(text, sizeof text, "%016llx", static_cast<unsigned long long>(sum));
-    return list.empty() ? "" : text;
+    return list.empty() ? "any" : text;
 }
 
 // When the game begins, and before it loads its first map.
