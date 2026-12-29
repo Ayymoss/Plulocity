@@ -1,4 +1,4 @@
-"""Several networks in one proxy, with simulated servers and players: test_networks.py [FOLDER_OF_THE_PROXY [files|isolation|listing|rescue|alone|permanent|plain|logs|agents|keys|maps|mods|hours|downloads|waits|asks|crowds|stays|leaves|forged|again|returns|claims]]
+"""Several networks in one proxy, with simulated servers and players: test_networks.py [FOLDER_OF_THE_PROXY [files|isolation|listing|rescue|alone|permanent|plain|logs|agents|keys|maps|mods|hours|downloads|waits|asks|crowds|stays|leaves|forged|again|returns|claims|beside|wrapped|between]]
 
 Each part can run at the same time as the others.
 """
@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "sup
 from link import Tool, one, pack
 from simulation import *
 
-PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain", "logs", "agents", "keys", "maps", "mods", "hours", "downloads", "waits", "asks", "crowds", "stays", "leaves", "forged", "again", "returns", "claims"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
+PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain", "logs", "agents", "keys", "maps", "mods", "hours", "downloads", "waits", "asks", "crowds", "stays", "leaves", "forged", "again", "returns", "claims", "beside", "wrapped", "between"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
 if PART not in (None, *PARTS): sys.exit(f"there is no part {PART}")
 SOURCE = sys.argv[1] if len(sys.argv) > 1 else "artifacts/proxy"
 # Below 32768, from where on Linux gives ports to connections, which may then have the one a server wants.
@@ -597,6 +597,12 @@ def leaves(proxy, P):
     proxy.control(f"two switch {here(fay)[1]} a"); check("rejoin" in b.asked and "import" not in a.asked, "but they do if one says that any will do, and the other does not")
     # Someone is told to leave and does not, as their game took no notice.
     b.asked.clear(); time.sleep(2); proxy.control(f"two switch {here(fay)[1]} a"); check("rejoin" not in b.asked, "just after, another move changes nothing"); time.sleep(6); proxy.control(f"two switch {here(fay)[1]} a"); check(b.asked.count("rejoin") == 1, f"if they still play later, they are told again ({b.asked.count('rejoin')})")
+    # Their server changes maps just after their game was told what to do then, which it does before it can hear otherwise.
+    gus, hal = Player("Gus", 82, a, P + 4), Player("Hal", 83, a, P + 4); check(until(lambda: here(gus) and here(hal), 8), "two more play"); time.sleep(1); a.changes_map = True
+    a.not_yet = 2; said = proxy.control(f"two switch {here(gus)[1]} b"); gus.quiet = True; check("not ready" in said, f"their server changes maps in the middle of it ({said.strip()})"); time.sleep(3); gus.quiet = False; time.sleep(.2); gus.quiet = True; a.players.pop(82); time.sleep(1.5); before = a.logins, b.logins
+    gus.sock.sendto(OOB + b"getchallenge 1", gus.to); time.sleep(.5); check((a.logins - before[0], b.logins - before[1]) == (0, 1), f"if they leave and join again all the same, it is where they wanted to go ({a.logins - before[0]}, {b.logins - before[1]})")
+    a.not_yet = 2; proxy.control(f"two switch {here(hal)[1]} b"); a.changes_map = False; time.sleep(7); before = a.logins, b.logins, a.asked.count("rejoin"); hal.quiet = True; a.players.pop(83); time.sleep(1.5); hal.sock.sendto(OOB + b"getchallenge 1", hal.to); time.sleep(.5)
+    check((a.logins - before[0], b.logins - before[1]) == (1, 0), f"but not if they have played on since ({a.logins - before[0]}, {b.logins - before[1]})")
     # The proxy starts over in between: they play on, and whoever leaves starts where everyone does.
     proxy.stop(); proxy.start(); check(until(lambda: here(fay) and here(fay)[2] == "b", 15), "after a restart of the proxy they are where they were"); fay.quiet = True; time.sleep(2); before = a.logins, b.logins; fay.sock.sendto(OOB + b"getchallenge 1", fay.to); time.sleep(1)
     check((a.logins - before[0], b.logins - before[1]) == (1, 0), f"and log in where everyone starts ({a.logins - before[0]}, {b.logins - before[1]})")
@@ -645,6 +651,88 @@ def claims(proxy, P):
     bob.quiet = dan.quiet = True; a.players.pop(51, None); time.sleep(2.5); bob.number = 53; bob.maps.clear(); bob.gone = None; bob.heard = time.time(); bob.quiet = False; time.sleep(1.5); check(time.time() - bob.heard < .3 and bob.gone is None and told_to(proxy, "waw", bob, None) == "a", "someone else at that address goes on playing there")
 
 
+def beside(proxy, P):
+    """A login from the address of someone who is loading a map may be forged, so it goes on beside their session. And whoever does log in again gets in."""
+    a, b, c = Fetcher(P + 10, 1, slots=9), Fetcher(P + 12, 2, slots=9, map="mp_b"), Fetcher(P + 14, 3, slots=9, map="mp_custom"); c.mod = "mods/custom"
+    proxy.write("plugins/Watch.cs", plugin("Watch", """context.Network.Subscribe<PlayerLeft>((e, s) => { context.Logger.LogInformation("saw {P} leave", e.Player.Name); return ValueTask.CompletedTask; });""")); proxy.write("shared/plugins/Watch.json", "{}")
+    for s in (a, b, c): s.strict = True
+    proxy.network("waw", P + 3, {"a": a, "b": b, "c": c}, game="t4mp", default="a"); ann, bob, cat, dan, eve = (Player(n, 50 + i, a, P + 3) for i, n in enumerate(("Ann", "Bob", "Cat", "Dan", "Eve"))); proxy.start(); time.sleep(3)
+    say = lambda who, *what: [(who.sock.sendto(OOB + w, who.to), time.sleep(.3)) for w in what]; left = lambda name: f"saw {name} leave" in proxy.news
+    # Forged, while she loads.
+    told_to(proxy, "waw", ann, "b"); until(lambda: ann.maps); ann.quiet = True; time.sleep(1.5); a.questions.clear(); b.questions.clear(); say(ann, b"connectReq", b"moddl_list", b"getchallenge 1", b'connect "\\challenge\\2\\"', b"getinfo x"); time.sleep(.5)
+    check(not left("Ann") and (a.questions, b.questions) == (["connectReq", "moddl_list"], []), f"a forged login while someone loads does not end their session ({a.questions}, {b.questions})"); ann.quiet = False; ann.heard = time.time(); time.sleep(1.5); check(not left("Ann") and time.time() - ann.heard < .3 and told_to(proxy, "waw", ann, None) == "b", "they play on")
+    # Her own, as when the game has crashed while it loaded.
+    told_to(proxy, "waw", bob, "b"); until(lambda: bob.maps); bob.quiet = True; time.sleep(1.5); logins = a.logins; say(bob, b"connectReq", b"moddl_list", b"getchallenge 1", b'connect "\\challenge\\1\\"'); check(a.logins == logins + 1, "someone who logs in again from there is let in"); b.players.pop(51, None)
+    a.players[51] = {"id": "1051", "name": "Bob", "address": "127.0.0.1:%d" % bob.sock.getsockname()[1]}; bob.quiet = False; bob.heard = time.time(); check(until(lambda: left("Bob"), 3), "their old session ends then"); time.sleep(1.5); check(time.time() - bob.heard < .3 and bob.gone is None and told_to(proxy, "waw", bob, None) == "a", f"and they play where they logged in ({bob.gone})")
+    # Back at once from being told to join again, before their last packet is a second old.
+    told_to(proxy, "waw", cat, "c"); until(lambda: cat.maps); time.sleep(.5); cat.quiet = True; time.sleep(.2); say(cat, b"connectReq", b"getchallenge 1", b'connect "\\challenge\\1\\"'); c.players[52] = {"id": "1052", "name": "Cat", "address": "127.0.0.1:%d" % cat.sock.getsockname()[1]}
+    c.first.pop(52, None); cat.maps.clear(); cat.quiet = False; time.sleep(3); check(52 in c.first and cat.maps == [], f"someone who joins again very fast is heard by their server, and not told once more ({52 in c.first}, {len(cat.maps)})")
+    # Others ask in their name while they download. Then their own question, and login.
+    told_to(proxy, "waw", dan, "c"); until(lambda: dan.maps); dan.quiet = True; time.sleep(2); say(dan, b"connectReq")
+    for _ in range(4): time.sleep(15.3); say(dan, b"connectReq")
+    time.sleep(16); before = a.logins, c.logins; c.questions.clear(); say(dan, b"connectReq", b"moddl_list", b"getchallenge 1"); check((a.logins - before[0], c.logins - before[1]) == (0, 1) and c.questions == ["connectReq", "moddl_list"], f"questions that others ask in someone's name do not cost them their destination ({a.logins - before[0]}, {c.logins - before[1]}, {c.questions})")
+    # Someone who has had their tries, and needs a while for the mod of the server where everyone starts.
+    a.mod = "mods/first"; fay = Player("Fay", 55, a, P + 3); time.sleep(4); told_to(proxy, "waw", fay, "c"); until(lambda: fay.maps); fay.quiet = True; time.sleep(2); say(fay, b"connectReq")
+    for _ in range(3): time.sleep(15.3); say(fay, b"connectReq")
+    a.players.pop(55, None); time.sleep(12); before = a.logins, c.logins; say(fay, b"getchallenge 1"); check((a.logins - before[0], c.logins - before[1]) == (1, 0), f"whoever has had their tries logs in where they were told, also after a while ({a.logins - before[0]}, {c.logins - before[1]})"); a.mod = ""; time.sleep(1.5)
+    # The copy for a rescue is kept too.
+    told_to(proxy, "waw", eve, "b"); until(lambda: eve.maps); eve.quiet = False; time.sleep(6); eve.quiet = True; time.sleep(1.5); say(eve, b"connectReq", b"getchallenge 1"); eve.quiet = False; eve.maps.clear(); time.sleep(.3); b.stop(); check(until(lambda: told_to(proxy, "waw", eve, None) in ("a", "c"), 12), "and they can still be rescued if their server dies just then")
+
+
+def between(proxy, P):
+    """Black Ops III and Modern Warfare 2: between the map they were told of and their first question. And two players behind one address who fetch from different servers."""
+    a, b = Fetcher(P + 10, 1, slots=9, map="zm_zod"), Fetcher(P + 12, 2, slots=9, map="zm_custom"); proxy.network("bo", P + 3, {"a": a, "b": b}, game="boiii", default="a")
+    lobby, yard, pool = Host(P + 14, 1, "mp_stock1"), Host(P + 16, 2, "mp_yard", 77, files={"mp_yard.ff": b"y" * 5000}), Host(P + 18, 3, "mp_pool", 88, files={"mp_pool.ff": b"p" * 5000}); proxy.network("mw", P + 4, {"lobby": lobby, "yard": yard, "pool": pool}, game="iw4x", default="lobby")
+    ann, bob, cat, dan, eve = Fan(50, a, P + 3), Fan(51, a, P + 3), Soldier(52, lobby, P + 4), Soldier(53, lobby, P + 4), Soldier(54, lobby, P + 4); proxy.start(); time.sleep(2)
+    for who, forged in ((ann, OOB + b"getchallenge 1"), (bob, struct.pack("<BBqq", 0, 0xE0, 0, 999) + b"\x80" + bytes(20))):
+        who.play(1.3); told_to(proxy, "bo", who, "b"); who.play(3); b.players.pop(who.number, None); time.sleep(2.2); who.s.sendto(forged, who.to); time.sleep(1); before = a.logins, b.logins; told = who.map(); who.ask(b"getchallenge 1"); check((told, a.logins - before[0], b.logins - before[1]) == ("zm_custom", 0, 1), f"a forged packet before their first question does not cost them their destination ({told}, {a.logins - before[0]}, {b.logins - before[1]})"); time.sleep(1.2)
+    for who, where in ((cat, "pool"), (dan, "yard")): who.play(1.2); told_to(proxy, "mw", who, where); who.play(3)
+    time.sleep(3); cat.ask(b"getinfo x"); time.sleep(.2); dan.ask(b"getinfo x"); first = dan.fetch("/map"); time.sleep(3.3); cat.ask(b"getinfo x"); second = dan.fetch("/map"); check(first == second and b"mp_yard" in (first or b""), f"someone who downloads goes on with the same server, whatever others at their address ask ({first and first[:30]}, {second and second[:30]})")
+    time.sleep(11); cat.ask(b"getinfo x"); check(b"mp_pool" in (cat.fetch("/map") or b""), "after that, it is the other one's turn")
+    # Their tries are used up before they have begun to download.
+    eve.play(1.2); told_to(proxy, "mw", eve, "yard"); eve.play(3); time.sleep(3); eve.ask(b"getinfo x")
+    for _ in range(3): time.sleep(3.2); eve.ask(b"getinfo x")
+    check(b"mp_yard" in (eve.fetch("/map") or b""), "nor does it keep someone from what they were told to fetch")
+
+
+SESSION = b"SESSION8"
+class Online(Fetcher):
+    """A Black Ops server that is logged in to the online service, whose players greet it first."""
+    def start(self): super().start(); self.others = soon(lambda: bound(self.agent)); threading.Thread(target=self.play, args=(self.others,), daemon=True).start()  # where its own players come in
+    def answer(self, command, m): return ("", SESSION) if command == "session" else super().answer(command, m)
+    def reply(self, game, p, sender):
+        if p[0] in (1, 3, 13): return self.send(game, bytes([{1: 2, 3: 4, 13: 12}[p[0]], 2, 0, 16]) + b"hi", sender)
+        super().reply(game, p, sender)
+
+
+def wrapped(proxy, P):
+    """Black Ops, whose players wrap what they send. A greeting with the address of someone who loads does not take that from them."""
+    a, b = Online(P + 10, 1, slots=8, map="mp_nuked"), Fetcher(P + 12, 2, slots=8, map="mp_b"); proxy.network("bo", P + 3, {"a": a, "b": b}, game="t5mp", default="a")
+    class One:
+        def __init__(self, number, server): self.s = bound(0); self.s.settimeout(1); self.to, self.tag, self.n, self.number = ("127.0.0.1", P + 3), os.urandom(8), 0, number; server.players[number] = {"id": str(1000 + number), "name": f"One{number}", "address": "127.0.0.1:%d" % self.s.getsockname()[1]}
+        def greet(self, *kinds): return [(self.s.sendto(bytes([k, 2, 0, 0]) + b"x" * 25 + (SESSION + b"k" * 40 if k == 3 else b""), self.to), self.s.recv(4096)[:1])[1] for k in kinds]
+        def wrap(self, p): q = p + b"\1" * (-len(p) % 8); self.n += 1; self.s.sendto(struct.pack("<BBHH", 6, 2, 7, self.n) + self.tag + struct.pack("<H", len(p)) + bytes(c ^ SESSION[i % 8] for i, c in enumerate(q)), self.to)
+        def play(self, seconds):
+            end, heard = time.time() + seconds, 0
+            while time.time() < end:
+                self.wrap(struct.pack("<IhBii", 9, self.number, 7, 0, 0) + b"\1" * 5); time.sleep(.05); self.s.setblocking(False)
+                try:
+                    while True: heard += self.s.recv(4096)[0] == 6
+                except OSError: pass
+                self.s.settimeout(1)
+            return heard
+    ann, bob, cat = One(50, a), One(51, a), One(52, a); proxy.start(); time.sleep(4)
+    for who in (ann, bob, cat): who.greet(13, 1, 3); heard = who.play(3); check(heard > 20, f"someone plays ({heard})")
+    for who in (ann, bob, cat): told_to(proxy, "bo", who, "b"); who.play(.5)
+    time.sleep(1.5); ann.greet(1); time.sleep(.5); check(ann.play(3) > 20 and told_to(proxy, "bo", ann, None) == "b", "after one forged greeting while they load, they play on")
+    # And a game that starts over does get in.
+    bob.tag, bob.n = os.urandom(8), 0; bob.greet(1, 3); bob.wrap(OOB + b"getchallenge 1"); time.sleep(.3); bob.wrap(OOB + b'connect "\\challenge\\1\\"'); time.sleep(.5); b.players.pop(51, None); a.players[51] = {"id": "1051", "name": "One51", "address": "127.0.0.1:%d" % bob.s.getsockname()[1]}
+    # Or logs in again without greeting anew, though somebody else has greeted in their name.
+    cat.greet(1); cat.wrap(OOB + b"getchallenge 1"); time.sleep(.3); cat.wrap(OOB + b'connect "\\challenge\\1\\"'); time.sleep(.5); b.players.pop(52, None); a.players[52] = {"id": "1052", "name": "One52", "address": "127.0.0.1:%d" % cat.s.getsockname()[1]}
+    heard = cat.play(3); check(heard > 20 and told_to(proxy, "bo", cat, None) == "a", f"someone who only logs in again gets in too ({heard})")
+    heard = bob.play(4); check(heard > 20 and told_to(proxy, "bo", bob, None) == "a", f"someone who greets and logs in again gets in ({heard})")
+
+
 def again(proxy, P):
     """Someone who has to join again: their game does not hear of it, what plugins see, and what happens if the proxy starts over."""
     lobby, custom, scripts = Fetcher(P + 10, 1, slots=8, map="mp_castle"), Fetcher(P + 12, 2, slots=8, map="mp_custom"), Fetcher(P + 14, 3, slots=8, map="mp_dome"); custom.mod = "mods/custom"; scripts.mod = "mods/iw4madmin"
@@ -671,7 +759,7 @@ def returns(proxy, P):
     check((told, lobby.logins - before[0], custom.logins - before[1]) == ("zm_zod", 1, 0), f"having played there, they start where everyone does when they come back ({told}, {lobby.logins - before[0]}, {custom.logins - before[1]})")
 
 
-for part in (files, isolation, logs, listing, rescue, alone, permanent, plain, agents, keys, maps, mods, hours, downloads, waits, asks, crowds, stays, leaves, forged, again, returns, claims):
+for part in (files, isolation, logs, listing, rescue, alone, permanent, plain, agents, keys, maps, mods, hours, downloads, waits, asks, crowds, stays, leaves, forged, again, returns, claims, beside, wrapped, between):
     if PART not in (None, part.__name__): continue
     print("==", part.__name__); base = port(part.__name__); proxy = Proxy(SOURCE, base + 2)
     try: part(proxy, base)

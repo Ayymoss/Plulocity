@@ -125,7 +125,7 @@ internal sealed partial class Relay(
     private bool TryPassOn(Memory<byte> packet, SocketAddress from, out Opened? opened)
     {
         opened = null;
-        if (!_sessions.TryGetValue(from, out var session) || !session.Identified) return false;
+        if (!_sessions.TryGetValue(from, out var session) || !session.Identified || session.Next is not null) return false;
         if (online.IsUsed)
         {
             if (session.Envelope is not { } envelope) return false;
@@ -181,10 +181,16 @@ internal sealed partial class Relay(
             return;
         }
         IEnvelope? envelope = null;
+        var isOfNext = false;
         if (online.IsUsed)
         {
             envelope = session?.Envelope ?? remembered.Find(from) ?? game.NewEnvelope()!;
             var opened = known ?? envelope.FromClient(packet.Span, online.Sessions);
+            if (opened.Kind == EnvelopeKind.Refused && session?.Next?.Envelope is { } ofNext)
+            {
+                opened = ofNext.FromClient(packet.Span, online.Sessions);
+                isOfNext = true;
+            }
             if (opened.Kind is EnvelopeKind.Start or EnvelopeKind.Greeting or EnvelopeKind.UnknownSession && MayPass(session, from)) await GreetAsync(from, door, session, envelope, opened.Kind, packet, ct);
             if (opened.Kind != EnvelopeKind.Packet) return;
             packet = packet[opened.Content];
@@ -195,7 +201,22 @@ internal sealed partial class Relay(
         if (kind is ClientPacketKind.Refused or ClientPacketKind.RemoteControl) return;
         if (!MayPass(session, from)) return;
         if (session is { IsRejoining: true } && kind is ClientPacketKind.Play or ClientPacketKind.PlayerData) return;
-        if (game.ClientsFetchMods && kind is ClientPacketKind.Query or ClientPacketKind.BeforeLogin or ClientPacketKind.LoginStart && turnedBack.Note(from, session)
+        var isInGame = kind is ClientPacketKind.Play or ClientPacketKind.PlayerData;
+        if (isInGame && session?.Next is { } next)
+        {
+            // Only someone who heard what the server answered can have logged in there.
+            if (next.LoggedIn && !session.Paused && (isOfNext || next.Envelope == session.Envelope)) session = await TakeOverAsync(session, next, ct);
+            else if (isOfNext) return;
+            else if (kind == ClientPacketKind.Play && connection == session.ConnectionId) DropNext(session);
+        }
+        else if (!isInGame && session is not null && await FindNextAsync(session, kind, isOfNext, door, ct) is { } login)
+        {
+            login.FromClient(kind, packet.Span);
+            if (command is not null) LogFromClient(login.Id, login.Server, command, packet.Length);
+            PassOn(login, kind, packet, command, ct);
+            return;
+        }
+        if (game.ClientsFetchMods && kind is ClientPacketKind.Query or ClientPacketKind.BeforeLogin or ClientPacketKind.LoginStart && turnedBack.Note(from, session, kind == ClientPacketKind.LoginStart)
             && session is not null && session.Server != servers.Entry && IsReturning(session))
         {
             await ForgetAsync(session, ct);
@@ -212,7 +233,8 @@ internal sealed partial class Relay(
         if (kind == ClientPacketKind.LoginStart && session is { IsPlayer: true } && session.InGameIdle <= Quiet && turnedBack.IsSent(from)) return;
         session ??= await OpenAsync(from, door, isNew: kind != ClientPacketKind.Play, ct, envelope);
 
-        if (kind == ClientPacketKind.LoginStart && (IsReturning(session) || IsStranded(session) || !session.IsPlayer && session.Server != servers.Entry && turnedBack.IsToldOther(from, session.Server)))
+        if (kind is ClientPacketKind.LoginStart or ClientPacketKind.BeforeLogin && IsMisplaced(session)
+            || kind == ClientPacketKind.LoginStart && (IsReturning(session) || IsStranded(session) || session is { HasClaimed: true, Identified: false, LoggedIn: false }))
         {
             await ForgetAsync(session, ct);
             session = await OpenAsync(from, door, isNew: true, ct, session.Envelope);
@@ -227,8 +249,12 @@ internal sealed partial class Relay(
         }
         session.FromClient(kind, packet.Span);
         if (command is not null) LogFromClient(session.Id, session.Server, command, packet.Length);
-        session.ConnectionId ??= connection;
         if (connection is { } claimed && !Identify(session, claimed)) return;
+        PassOn(session, kind, packet, command, ct);
+    }
+
+    private void PassOn(Session session, ClientPacketKind kind, ReadOnlyMemory<byte> packet, string? command, CancellationToken ct)
+    {
         ReadOnlyMemory<byte> toServer = kind == ClientPacketKind.LoginStart ? game.Introduce(packet, session.Client) : packet;
         // Only for who has heard from that server, as otherwise the address may be forged, and it could be someone who is loading.
         if (session.Before is { } before && string.Equals(command, "connect", StringComparison.OrdinalIgnoreCase) && session.IsProof(toServer.Span))
@@ -263,6 +289,49 @@ internal sealed partial class Relay(
         }
     }
 
+    /// <summary>
+    /// True for someone in the game who is silent because they load a map. Anyone could send a login from their address, so theirs
+    /// goes on beside that.
+    /// </summary>
+    private bool IsLoading(Session session) => session is { Identified: true, MayBeLoading: true, IsRejoining: false } && IsReturning(session)
+        && !turnedBack.IsSent(session.ClientAddress) && session.Server.Has(session.ConnectionId);
+
+    /// <summary>The login that this packet belongs to, beside the session of someone who may still be loading a map. Null if there is none.</summary>
+    private async ValueTask<Session?> FindNextAsync(Session session, ClientPacketKind kind, bool isOfNext, Socket door, CancellationToken ct)
+    {
+        if (session.Next is { } next)
+        {
+            // One in another envelope than what came now is not theirs.
+            var isOther = !isOfNext && next.Envelope != session.Envelope && !next.LoggedIn;
+            if (kind != ClientPacketKind.LoginStart) return isOther ? null : next;
+            if (!isOther && !IsMisplaced(next)) return next;
+            var envelope = isOther ? session.Envelope : next.Envelope;
+            DropNext(session);
+            return session.Next = await OpenAsync(session.ClientAddress, door, isNew: true, ct, envelope, isBeside: true);
+        }
+        if (!IsLoading(session) || kind != ClientPacketKind.LoginStart && (kind != ClientPacketKind.BeforeLogin || turnedBack.ForLogin(session.ClientAddress) is not null)) return null;
+        return session.Next = await OpenAsync(session.ClientAddress, door, isNew: true, ct, session.Envelope, isBeside: true);
+    }
+
+    /// <summary>True for someone who is not in the game yet, and was told of another server's map or mod than of the one they would log in to.</summary>
+    private bool IsMisplaced(Session session) => session is { IsPlayer: false, LoggedIn: false }
+        && (turnedBack.ForLogin(session.ClientAddress) is { } back ? back.Server != session.Server : session.Server != servers.Entry && turnedBack.IsToldOther(session.ClientAddress, session.Server));
+
+    private async ValueTask<Session> TakeOverAsync(Session session, Session next, CancellationToken ct)
+    {
+        session.Next = null;
+        await ForgetAsync(session, ct);
+        return _sessions[next.ClientAddress] = next;
+    }
+
+    private void DropNext(Session session)
+    {
+        if (session.Next is not { } next) return;
+        session.Next = null;
+        next.Dispose();
+        Known.Update(next);
+    }
+
     private void SendToServer(Session session, ReadOnlyMemory<byte> packet)
     {
         capture.Write(session.Id, 'C', session.Server.Name, packet.Span);
@@ -293,15 +362,21 @@ internal sealed partial class Relay(
         if (kind == EnvelopeKind.Start)
         {
             // Someone coming back, from the same port. As with logins, anyone could claim that.
-            if (session is { IsPlayer: true } && !IsReturning(session)) return;
+            if (session is { IsPlayer: true } && !IsReturning(session) || session?.Next is { LoggedIn: true }) return;
             envelope = game.NewEnvelope()!;
-            if (session is { IsPlayer: true })
+            if (session is not null && IsLoading(session))
+            {
+                DropNext(session);
+                session.Next = await OpenAsync(from, door, isNew: true, ct, envelope, isBeside: true);
+            }
+            else if (session is { IsPlayer: true })
             {
                 await ForgetAsync(session, ct);
                 session = null;
             }
-            session?.Envelope = envelope;
+            if (session is { Next: null }) session.Envelope = envelope;
         }
+        if (session?.Next is { Envelope: not null } login && login.Envelope != session.Envelope) session = login;
         session ??= await OpenAsync(from, door, isNew: true, ct, envelope);
         session.FromClient(ClientPacketKind.Query, packet.Span);
         if (kind == EnvelopeKind.UnknownSession && Stopwatch.GetElapsedTime(_looked) > TimeSpan.FromSeconds(1))
@@ -346,8 +421,10 @@ internal sealed partial class Relay(
                 if (string.Equals(command, "challengeResponse", StringComparison.OrdinalIgnoreCase)) session.Challenge = ReadChallenge(packet.Span);
                 if (command is not null) LogFromServer(session.Id, session.Server, command, length);
                 capture.Write(session.Id, 'S', session.Server.Name, packet.Span);
+                if (session.Next is { LoggedIn: true } && kind != ServerPacketKind.Other) continue; // they are in the game elsewhere, or anew
                 // A server that has started again tells players it does not know to leave. They are about to be taken back in.
-                if (command == "disconnect" && (session.IsLost || session is { LastCopy: not null, Server.CurrentStart: null })) continue;
+                // Or the client logs in again, and that is about who they were.
+                if (command == "disconnect" && (session.Next is not null || session.IsLost || session is { LastCopy: not null, Server.CurrentStart: null })) continue;
                 SendToClient(session, status.Rewrite(packet).Span);
             }
             catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException
@@ -414,6 +491,7 @@ internal sealed partial class Relay(
     private bool Identify(Session session, long connection)
     {
         if (session.Identified) return true;
+        session.HasClaimed = true;
 
         // Their router gave them a new port mid-game. Same person, same id.
         var earlier = Known.With(connection).FirstOrDefault(s =>
@@ -452,7 +530,11 @@ internal sealed partial class Relay(
             session.Restored = starting < StartupTime;
             // The last proxy died while moving them, and may or may not have told them. Either way
             // it is safe to go on with it, and not to go back: they could be loading the next map.
-            if (servers.LocateArrival(session.Client, connection, server) is { } next && session.TryPause()) FinishMove?.Invoke(session, next);
+            if (servers.LocateArrival(session.Client, connection, server) is { } next && session.TryPause())
+            {
+                session.ConnectionId = connection;
+                FinishMove?.Invoke(session, next);
+            }
         }
         else
         {
@@ -465,6 +547,7 @@ internal sealed partial class Relay(
             return false;
         }
 
+        session.ConnectionId = connection;
         session.Identified = true;
         session.Before = null; // that is who they are
         turnedBack.Forget(session.ClientAddress);
@@ -481,12 +564,10 @@ internal sealed partial class Relay(
     private bool MayReplace(Session session, long own, long other)
     {
         var isKnown = servers.Locate(session.Client, other) is not null || Known.With(other).Any(s => s != session && s.Client.Address.Equals(session.Client.Address));
-        // Nobody has vouched for the first either.
-        if (!session.Identified) return isKnown || session.InGameIdle > Quiet;
-        return session.InGameIdle > Quiet && (isKnown || session.Server.Occupants?.Any(o => o.ConnectionId == own) != true);
+        return session.InGameIdle > Quiet && (isKnown || !session.Server.Has(own));
     }
 
-    private async ValueTask<Session> OpenAsync(SocketAddress from, Socket door, bool isNew, CancellationToken ct, IEnvelope? envelope = null)
+    private async ValueTask<Session> OpenAsync(SocketAddress from, Socket door, bool isNew, CancellationToken ct, IEnvelope? envelope = null, bool isBeside = false)
     {
         var client = new SocketAddress(from.Family, from.Size);
         from.Buffer.Span[..from.Size].CopyTo(client.Buffer.Span);
@@ -498,9 +579,12 @@ internal sealed partial class Relay(
         var server = back?.Server ?? (choice.Server is GameServer { TakesPlayers: true, FreeSlots: > 0 } chosen ? chosen : servers.Entry);
         var session = new Session(++_nextId, client, door, CreateSocket(new IPEndPoint(IPAddress.Any, 0)), server, game.FollowProgress(), envelope, Known.Update);
         if (server == back?.Server) session.Before = back?.Connection;
-        _strangers.Admit(session);
-        _sessions[client] = session;
-        remembered.Forget(client);
+        if (!isBeside)
+        {
+            _strangers.Admit(session);
+            _sessions[client] = session;
+            remembered.Forget(client);
+        }
         _ = PumpAsync(session, ct); // ends when the session is closed
         return session;
     }
@@ -525,6 +609,7 @@ internal sealed partial class Relay(
     private async ValueTask ForgetAsync(Session session, CancellationToken ct)
     {
         if (session.IsKnown) LogReplaced(session.Id);
+        turnedBack.Remember(session);
         Close(session);
         if (session.Player is not { } player) return;
         session.Player = null;
@@ -535,6 +620,7 @@ internal sealed partial class Relay(
     private void Close(Session session)
     {
         if (!_sessions.TryRemove(new(session.ClientAddress, session))) return;
+        DropNext(session);
         session.Dispose();
         Known.Update(session);
     }
@@ -546,6 +632,7 @@ internal sealed partial class Relay(
         {
             foreach (var session in _sessions.Values)
             {
+                if (session.Next is { } next && next.Idle > QueryTimeout) DropNext(session);
                 if (session.Idle < (session.IsPlayer ? PlayerTimeout : QueryTimeout)) continue;
                 if (session.IsKnown) LogClosed(session);
                 Close(session);

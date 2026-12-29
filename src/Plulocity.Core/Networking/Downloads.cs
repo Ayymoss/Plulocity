@@ -107,10 +107,12 @@ internal sealed partial class Downloads(IGame game, NetworkConfig config, Server
         try
         {
             var from = ((IPEndPoint)player.RemoteEndPoint!).Address;
-            var theirs = turnedBack.ForDownload(from);
+            // Their tries may be over, or others have used them up. The server where everyone starts has nothing for them then.
+            var usual = servers.Default.IsOnline ? servers.Default : servers.Entry;
+            var theirs = turnedBack.ForDownload(from, alsoAfterTries: !usual.HasFiles);
             place = await TakeAsync(from, theirs is not null, limit, ct);
             if (place is null) return;
-            var server = theirs ?? (servers.Default.IsOnline ? servers.Default : servers.Entry);
+            var server = theirs ?? usual;
             if (!server.HasFiles) return;
 
             limit.CancelAfter(RequestLimit);

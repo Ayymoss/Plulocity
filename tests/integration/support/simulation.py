@@ -197,6 +197,7 @@ class Server:
         if command == "rejoin":
             client(arg); self.not_yet = getattr(self, "not_yet", 0) - 1
             if self.not_yet >= 0: raise LookupError("not yet")
+            if getattr(self, "changes_map", False): raise LookupError("client is still loading")
             return f"{self.map} {self.mode}", b""
         if command == "tell": self.told.append((client(arg), body.decode("latin-1")))
         if command == "kick": self.players.pop(client(arg))

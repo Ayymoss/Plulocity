@@ -105,6 +105,9 @@ internal sealed class GameServer(string name, ServerConfig config, IPEndPoint? d
     /// <summary>See <see cref="ServerFiles"/>.</summary>
     public string AllowedFiles { get; set; } = "";
 
+    /// <summary>True if it says that it has someone with this connection id.</summary>
+    public bool Has(long? connection) => Occupants?.Any(o => o.ConnectionId == connection) == true;
+
     public ServerFiles Files => new(Mod, AllowedFiles);
 
     /// <summary>Whether it runs something that players may have to download, in games where <see cref="IGame.Downloads"/> says what.</summary>

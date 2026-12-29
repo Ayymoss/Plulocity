@@ -360,10 +360,20 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
         else
         {
             var (started, connection) = (Stopwatch.GetTimestamp(), session.ConnectionId!.Value.ToString(CultureInfo.InvariantCulture));
-            AgentReply reply;
-            while ((reply = await source.Link.SendAsync("rejoin", ct, connection, timeout: StepTimeout)) is AgentError { Reason: "not yet" } && Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(3))
+            var (reply, mayLeave) = (await AskAsync(), false);
+            while (reply is AgentError { Reason: "not yet" } && Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(3))
+            {
+                mayLeave = true;
                 await Task.Delay(50, ct);
-            if (reply is not AgentOk { Text: var level }) return new Refused($"{source} is not ready to let you go, try again");
+                reply = await AskAsync();
+            }
+            if (reply is not AgentOk { Text: var level })
+            {
+                // Their game knows to leave with the next map, and that can come before the agent has taken it back.
+                if (mayLeave || reply is AgentError { Kind: not AgentFailure.Refused }) turnedBack.Send(session, target, isUnsure: true);
+                return new Refused($"{source} is not ready to let you go, try again");
+            }
+            Task<AgentReply> AskAsync() => source.Link.SendAsync("rejoin", ct, connection, timeout: StepTimeout);
             LogRejoins(session.Id, source, target, WhyRejoin(source, target));
             turnedBack.Send(session, target);
             await TellOfMapAsync(session, level, ct);

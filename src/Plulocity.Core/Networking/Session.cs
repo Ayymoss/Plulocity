@@ -33,6 +33,16 @@ internal sealed class Session(int id, SocketAddress client, Socket door, Socket 
     /// <summary>The number the client's server knows them by.</summary>
     public long? ConnectionId { get; set; }
 
+    /// <summary>True if something came with a connection id that nobody has vouched for yet.</summary>
+    public bool HasClaimed { get; set; }
+
+    /// <summary>
+    /// The same client logging in again, if it is that: they were loading a map when it began, and what says so may be forged.
+    /// It takes the place of this one once a server lets them in, and is dropped if this one plays on.
+    /// </summary>
+    public Session? Next { get => Volatile.Read(ref _next); set => Volatile.Write(ref _next, value); }
+    private Session? _next;
+
     /// <summary>True if the server accepted a login on this session, so it is a fresh join.</summary>
     public bool LoggedIn { get; private set { field = value; changed(this); } }
 
@@ -193,7 +203,7 @@ internal sealed class Session(int id, SocketAddress client, Socket door, Socket 
         Interlocked.Increment(ref _serverPackets);
         if (kind == ServerPacketKind.Play) progress.FromServer(packet);
         // The server's word for it, not the client's.
-        else if (kind == ServerPacketKind.LoginAccepted) LoggedIn = true;
+        else if (kind == ServerPacketKind.LoginAccepted) (LoggedIn, Rejoin) = (true, null);
         else if (kind == ServerPacketKind.MapChange) LoadsMap();
     }
 
