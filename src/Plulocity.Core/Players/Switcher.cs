@@ -213,7 +213,7 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
             target.LeftBehind.TryRemove(connection, out _); // before they are there again
             if (TryRejoin(session, target))
             {
-                LogRejoins(session.Id, source, target, target.Mod.Length > 0 ? target.Mod : "none");
+                LogRejoins(session.Id, source, target, WhyRejoin(source, target));
                 if (await source.Link.SendAsync("release", CancellationToken.None, connection) is AgentError still) LeaveBehind(session, source, connection, still);
                 return new Switched(Stopwatch.GetElapsedTime(started));
             }
@@ -293,7 +293,7 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
                 target.LeftBehind.TryRemove(session.ConnectionId!.Value.ToString(CultureInfo.InvariantCulture), out _);
                 if (TryRejoin(session, target))
                 {
-                    LogRejoins(session.Id, source, target, target.Mod.Length > 0 ? target.Mod : "none");
+                    LogRejoins(session.Id, source, target, WhyRejoin(source, target));
                     return new Switched(TimeSpan.Zero);
                 }
                 var imported = await target.Link.SendAsync("import", ct, progress, copy.Player, from: source.Name);
@@ -341,6 +341,10 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
         return true;
     }
 
+    // For the log.
+    private static string WhyRejoin(GameServer source, GameServer target) => source.Mod.Equals(target.Mod, StringComparison.OrdinalIgnoreCase) ? "its game files are others"
+        : target.Mod.Length > 0 ? $"it has the mod {target.Mod}" : "it has no mod";
+
     private bool HasToLeaveFor(Session session, GameServer target) => game.HasToRejoin(session.Server.Files, target.Files);
 
     /// <summary>
@@ -359,7 +363,7 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
             while ((reply = await source.Link.SendAsync("rejoin", ct, connection, timeout: StepTimeout)) is AgentError { Reason: "not yet" } && Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(3))
                 await Task.Delay(50, ct);
             if (reply is not AgentOk { Text: var level }) return new Refused($"{source} is not ready to let you go, try again");
-            LogRejoins(session.Id, source, target, target.Mod.Length > 0 ? target.Mod : "none");
+            LogRejoins(session.Id, source, target, WhyRejoin(source, target));
             turnedBack.Send(session, target);
             await TellOfMapAsync(session, level, ct);
         }
@@ -368,7 +372,7 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
 
     private void Tell(Session session, byte[] change)
     {
-        session.LoadsMap();
+        session.LoadsMap(forMove: true);
         relay.Inject(session, change);
     }
 
@@ -386,8 +390,8 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
         await server.Link.SendAsync("announced", ct, session.ConnectionId!.Value.ToString(CultureInfo.InvariantCulture));
     }
 
-    [LoggerMessage(LogLevel.Information, "#{Session} is sent from {Source} to {Target}, and has to join again there for its mod ({Mod})")]
-    private partial void LogRejoins(int session, GameServer source, GameServer target, string mod);
+    [LoggerMessage(LogLevel.Information, "#{Session} is sent from {Source} to {Target}, and has to join again there: {Why}")]
+    private partial void LogRejoins(int session, GameServer source, GameServer target, string why);
     [LoggerMessage(LogLevel.Information, "{Server} started its next game while #{Session} was on their way in")]
     private partial void LogMapStarted(int session, GameServer server);
     [LoggerMessage(LogLevel.Information, "#{Session} was being moved {Source} -> {Target}, and now has been")]

@@ -31,25 +31,25 @@ Servers of one network can have different custom maps and mods. A player's game 
 
 | Game | Custom map | Another mod, or none | Tried with a real player |
 |---|---|---|---|
-| World at War zombies | Part of a mod | Leaves, downloads it if needed, and joins again | Yes |
-| Black Ops zombies, Modern Warfare 3 | Part of a mod | As World at War | Yes |
+| World at War | Part of a mod | Leaves, downloads it if needed, and joins again | Yes |
+| Black Ops zombies, Black Ops II, Modern Warfare 3 | Part of a mod | As World at War | Yes |
+| Black Ops multiplayer | Part of a mod | As World at War, as it shares everything with zombies | No |
 | Black Ops III | Loads it. Without the files it leaves, offers the download, and joins again | Not tried | Maps, yes |
-| World at War, Black Ops and Black Ops II multiplayer, Black Ops II zombies | Part of a mod | As World at War, by what is in Plutonium's client | No |
-| IW4x | Loads it. Without the files it leaves, downloads it, and joins again | Leaves, downloads it if needed, and joins again | Not yet |
-| Call of Duty, United Offensive, Call of Duty 2, CoD2x | Stays connected, downloads what is missing, and plays on | The same | Not yet |
-| CoD4x | As above, and only with a mod | Loads the map it is on once more, leaves, and joins again, with the download if needed | Not yet |
+| IW4x | Loads it. Without the files it leaves, downloads it, and joins again | Leaves, downloads it if needed, and joins again | Yes |
+| Call of Duty, United Offensive | Stays connected, downloads what is missing, and plays on | The same | Yes |
+| Call of Duty 2, CoD2x | As Call of Duty. With `sv_pure 1`, it leaves and joins again if the servers have other files | The same | Yes |
+| CoD4x | Stays connected and downloads, and only with a mod | Loads the map it is on once more, leaves, and joins again, with the download if needed | From none to a mod, yes. Not back |
 
 **On the server with the mod**
 
-- **Plutonium's games:** `sv_allowDownload 1`, `sv_wwwDownload 1`, and `sv_wwwBaseURL` with the address of a web server that has the `mods` folder. In World at War by HTTP, not HTTPS. The game server lists the files by itself.
+- **Plutonium's games:** `sv_allowDownload 1`, `sv_wwwDownload 1`, and `sv_wwwBaseURL` with the address of a web server that has the `mods` folder. In World at War by HTTP, not HTTPS. The game server lists the files by itself. A mod's loose `scripts` folder is not downloaded, and without it some mods end in "EXE_CLIENT_FIELD_MISMATCH": players have to install those by hand.
 - **World at War and CoD4x:** leave `sv_pure` at 0, unless the server has all of the game's files. With 1, it keeps players from using their own files that it lacks, and World at War kicks them. Some mods, such as Promod, turn it on by themselves.
 - **Modern Warfare 3:** the mod has to be in Plutonium's `storage/iw5/mods` as well, and named in `fs_game` in the settings file, which else empties it.
-- **The games up to Call of Duty 4:** `sv_allowDownload 1`. For anything large also `sv_wwwDownload 1` and `sv_wwwBaseURL`, as over the connection a megabyte takes most of a minute. The agent turns `sv_wwwDlDisconnected` off when someone is moved to its server, as they would leave for the download and come back on the default server.
+- **The games up to Call of Duty 4:** `sv_allowDownload 1`. For anything large also `sv_wwwDownload 1` and `sv_wwwBaseURL`, as over the connection it is 15 to 20 KB a second. The agent turns `sv_wwwDlDisconnected` off when someone is moved to its server, as they would leave for the download and come back on the default server.
+- **Call of Duty and United Offensive:** put the mod in a folder of its own next to `main`, not in `mods/`, and name that in `fs_game`, as Call of Duty refuses downloads from `mods/` ("unsafe name"). On a player's computer the two games share their folder, so a mod with the same folder and file names in both clashes. United Offensive keeps an outdated file of the same name, also without a proxy: give each version of a mod a new file name.
 - **IW4x:** players download over TCP at the network's own port, so forward it for TCP as well as UDP. The proxy only listens there while a server has a custom map or a mod, and only passes on the files of those. It takes 16 downloads at once from players it has moved, 16 from others, and 4 for each address, and ends those slower than 32 KB a second. How much of the line they take together has no limit, and restarting the proxy cuts them off. So for large files, set `sv_wwwDownload` and `sv_wwwBaseUrl` on the server. Only the list of files then comes through the proxy.
-
+- **CoD4x:** custom maps need a mod. With one, a server reads its weapons from the `.iwd` files of the full game. If they are missing, players are thrown out with "Weapon index mismatch".
 - **A mod's own settings**, such as `zm_gamemode` of Black Ops Reimagined, belong in the server's settings file. Neither the server nor the players get them with the mod.
-
-- **CoD4x:** with a mod, a server reads its weapons from the `.iwd` files of the full game. If they are missing, players are thrown out with "Weapon index mismatch".
 
 **Good to know**
 
@@ -58,6 +58,8 @@ Servers of one network can have different custom maps and mods. A player's game 
 - **For how long:** a player is taken back to that server for an hour, and three times. After that, or if it is full or down, they join where new players start. So whoever does not want a download gets out by joining again a few times.
 - **A change of mod is a new login.** For plugins and admin tools the player leaves and joins. Their game may show for a moment that it does not have the map `plulocity_other_mod`: that is how it is told to join again, and nothing of that name is saved.
 - **Black Ops III** joins again by itself only once for each address, which all servers of a network share. The next time a map is missing it says "Missing map!", and the player has to connect again. They then get the download, and land on the right server.
+- **IW4x** may say "Server connection timed out" once after a change of mod, as it takes longer than its own 10 seconds to restart. Connecting again lands on the right server.
+- **A player who has turned downloads off** (`cl_allowDownload 0`) does not get what they lack. Call of Duty then says "Couldn't load maps/mp/...".
 - **Some custom maps do not start over** once everyone has left, and whoever comes next sees the end of the last game. That is so without a proxy too. Restarting the map helps.
 
 One proxy is enough for everything one owner runs. A second one is for someone else's networks, or to keep a crash or an update of one from touching the other.

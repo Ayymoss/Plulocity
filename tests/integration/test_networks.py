@@ -283,8 +283,9 @@ def agents(proxy, P):
 
 class Fetcher(Server):
     """A Black Ops III server, as far as someone sees of it whose game lacks its map."""
-    def __init__(self, *a, **more): self.logins = 0; self.entered = []; self.questions = []; super().__init__(*a, **more)
+    def __init__(self, *a, **more): self.logins = 0; self.entered = []; self.questions = []; self.changes = None; super().__init__(*a, **more)
     def reply(self, game, p, sender):
+        if self.changes and p[:4] != OOB: self.send(game, OOB + f"loadingnewmap\n{self.changes}\nzom".encode(), sender); self.changes = None
         if p[4:] in (b"connectReq", b"moddl_list"): self.questions.append(p[4:].decode()); return
         if p.startswith(OOB + b"getchallenge"): self.logins += 1; return self.send(game, OOB + b"challengeResponse 1", sender)
         if p.startswith(OOB + b"connect "): self.entered.append(not self.players)
@@ -343,6 +344,9 @@ def mods(proxy, P):
     send(eve, b"moddl_list"); check((lobby.questions, custom.questions) == ([], ["moddl_list"]), f"nobody is cut off by such a question while they play ({lobby.questions}, {custom.questions})"); custom.questions.clear()
     eve.quiet = True; custom.players.pop(54, None); time.sleep(2); before = lobby.logins, custom.logins; send(eve, b"connectReq", b"moddl_list", b"getchallenge 1")
     check((lobby.questions, custom.questions) == (["connectReq", "moddl_list"], []) and (lobby.logins, custom.logins) == (before[0] + 1, before[1]), f"after leaving, their game hears of the mod of the server it logs in to, not of the one it left ({lobby.questions}, {custom.questions})")
+    # A server's own next map has the same mod, so whoever leaves then does not do so for a download.
+    gil = Player("Gil", 55, custom, P + 3); time.sleep(4); custom.changes = "nazi_zombie_next"; check(until(lambda: gil.maps == ["nazi_zombie_next"]), "a server changes its own map"); time.sleep(1)
+    gil.quiet = True; custom.players.pop(55, None); time.sleep(2); before = lobby.logins, custom.logins; send(gil, b"connectReq", b"moddl_list", b"getchallenge 1"); check((lobby.logins, custom.logins) == (before[0] + 1, before[1]), f"whoever leaves just then and comes back starts where everyone does ({lobby.logins}, {custom.logins})")
 
 
 def maps(proxy, P):
@@ -351,7 +355,6 @@ def maps(proxy, P):
     ann, bob, cat = Fan(50, lobby, P + 3), Fan(51, lobby, P + 3), Fan(52, lobby, P + 3); proxy.start(); time.sleep(1.5)
     def move(who, server): ident = re.search(r"#?(\d+)[^\n]*127\.0\.0\.1:%d\b" % who.s.getsockname()[1], proxy.control("bo sessions"))[1]; proxy.control(f"bo switch {ident} {server}")
     for who in (ann, bob, cat): who.play(1.2)
-    check(proxy.wait("custom has the mod usermaps and lobby has none") and proxy.news.count("has the mod") == 1, "servers with and without a mod are named, once")
     # In the game, it does not matter what they ask.
     check(ann.map() == "zm_zod", "someone who plays is told the usual map"); move(ann, "custom"); check(ann.play(3) == "zm_custom" and until(lambda: 50 in custom.players), "a player is moved"); check(ann.map() == "zm_custom", "their game asks at once, which is not one of its tries")
     time.sleep(2.5); check(ann.map() == "zm_custom", "their game lacks the map, asks what is on, and is told that one"); check(bob.map() == "zm_zod" and query(P + 3, "getinfo")[0]["mapname"] == "zm_zod", "nobody else is, at the same address")

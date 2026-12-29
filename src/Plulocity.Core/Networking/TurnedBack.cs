@@ -13,7 +13,7 @@ namespace Plulocity.Core.Networking;
 /// By address and port, which the game keeps while it runs. Two people at one address differ in the port, and nobody but
 /// them is told anything else than before.
 /// </remarks>
-internal sealed class TurnedBack
+internal sealed class TurnedBack(IGame game)
 {
     // Long enough to download a map, while the game says nothing. Black Ops III's can have 7 GB. Tests shorten it.
     private static readonly TimeSpan Longest = TimeSpan.FromSeconds(AppContext.GetData("Plulocity.LongestDownloadSeconds") is string s ? double.Parse(s, CultureInfo.InvariantCulture) : 3600);
@@ -99,11 +99,15 @@ internal sealed class TurnedBack
     }
 
     /// <summary>What is known about someone, if they have turned back or just do. Also from where new players start, which may still have them too.</summary>
+    /// <remarks>
+    /// Where a game only fetches mods, nobody leaves for a download when their server changes its own map: the mod stays.
+    /// Someone who leaves then has just left.
+    /// </remarks>
     private Entry? Find(SocketAddress from, Session? session)
     {
         _entries.TryGetValue(from, out var entry);
         // Only for those a server knew, so nobody can fill this up with forged addresses.
-        return session is { Identified: true, HasTurnedBack: true } && entry?.Told != session.ToldToLoad ? _entries[session.ClientAddress] = new(session) : entry;
+        return session is { Identified: true, HasTurnedBack: true } && (game.ClientsFetchMaps || session.LoadsForMove) && entry?.Told != session.ToldToLoad ? _entries[session.ClientAddress] = new(session) : entry;
     }
 
     /// <summary>The server that a client who joins was just told the map of, or whose mod it has fetched, or null.

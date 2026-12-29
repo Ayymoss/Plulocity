@@ -107,8 +107,16 @@ internal sealed class Session(int id, SocketAddress client, Socket door, Socket 
     /// <summary>False if the client has been silent for longer than this, and not because it is loading a map.</summary>
     public bool IsThere(TimeSpan patience) => Idle < patience || Player is not null && MayBeLoading;
 
+    /// <summary>True if they were last told to load a map because they were moved, and not as their server changed its own.</summary>
+    public bool LoadsForMove { get => Volatile.Read(ref _loadsForMove); private set => Volatile.Write(ref _loadsForMove, value); }
+    private bool _loadsForMove;
+
     /// <summary>Notes that the client has been told to load a map.</summary>
-    public void LoadsMap() => Volatile.Write(ref _toldToLoad, Environment.TickCount64);
+    public void LoadsMap(bool forMove)
+    {
+        LoadsForMove = forMove;
+        Volatile.Write(ref _toldToLoad, Environment.TickCount64);
+    }
 
     /// <summary>Time since the player's last in-game packet, whatever else has arrived from their address.</summary>
     public TimeSpan InGameIdle => TimeSpan.FromMilliseconds(Environment.TickCount64 - Volatile.Read(ref _lastInGame));
@@ -168,7 +176,7 @@ internal sealed class Session(int id, SocketAddress client, Socket door, Socket 
         if (kind == ServerPacketKind.Play) progress.FromServer(packet);
         // The server's word for it, not the client's.
         else if (kind == ServerPacketKind.LoginAccepted) LoggedIn = true;
-        else if (kind == ServerPacketKind.MapChange) LoadsMap();
+        else if (kind == ServerPacketKind.MapChange) LoadsMap(forMove: false);
     }
 
     public override string ToString() =>

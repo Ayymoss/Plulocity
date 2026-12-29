@@ -46,7 +46,6 @@ internal sealed partial class Roster(Relay relay, ServerRegistry servers, Switch
             server.More = state.More;
             server.Mod = state.Dvars.GetValueOrDefault("fs_game", "");
             server.AllowedFiles = state.Dvars.GetValueOrDefault("plulocity_files", "");
-            WarnOfMods();
             int? round = state.Round > 0 ? (int)state.Round : null;
             var newRound = !first && round is not null && round != server.Round;
             server.Round = round;
@@ -64,18 +63,6 @@ internal sealed partial class Roster(Relay relay, ServerRegistry servers, Switch
             foreach (var occupant in occupants) await SeenAsync(server, occupant, ct);
         }
     }
-
-    // Plutainer's own, which has nothing in it but scripts for the server.
-    private const string ScriptsOnly = "mods/iw4madmin";
-
-    private void WarnOfMods()
-    {
-        GameServer[] known = [.. servers.All.Where(s => s is { IsOnline: true, StartStamp: not null })];
-        if (known.FirstOrDefault(s => s.Mod is not ("" or ScriptsOnly)) is not { } modded || known.FirstOrDefault(s => s.Mod is "" or ScriptsOnly) is not { } plain) return;
-        if (Interlocked.Exchange(ref _warnedOfMods, 1) == 0) LogMods(modded, modded.Mod, plain);
-    }
-
-    private int _warnedOfMods;
 
     private async Task SeenAsync(GameServer server, Occupant occupant, CancellationToken ct)
     {
@@ -135,8 +122,6 @@ internal sealed partial class Roster(Relay relay, ServerRegistry servers, Switch
         && session.Server is { IsOnline: true, CurrentStart: { } start, Occupants: { } on }
         && (session.LastCopy is null || session.LastCopy.Server == start) && !on.Any(o => o.ConnectionId == session.ConnectionId);
 
-    [LoggerMessage(LogLevel.Warning, "{Modded} has the mod {Mod} and {Plain} has none. In some games, players who come from one with a mod may keep it loaded where there is none. If that happens, give every server a mod")]
-    private partial void LogMods(GameServer modded, string mod, GameServer plain);
     [LoggerMessage(LogLevel.Information, "{Player} joined on {Server}")]
     private partial void LogJoined(Player player, GameServer server);
     [LoggerMessage(LogLevel.Information, "{Player} was already on {Server}")]
