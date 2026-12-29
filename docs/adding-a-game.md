@@ -17,7 +17,7 @@ Then add the adapter to `src/Plulocity.Proxy/Program.cs`. If something in `Plulo
 
 Some games' clients only connect to a server in the public list, and wrap everything for it from then on. `IEnvelope` is for those: `ClientsGreet` is then true, the default server greets clients, and its agent has another way in for the proxy. See `T5` and `src/agents/t5mp/side_door.h`. Other games leave both out.
 
-What a client does when it is moved to a map or mod it lacks differs from game to game, so watch a real one with `capture`. If it leaves, asks and joins again, `ClientsFetchMaps` or `ClientsFetchMods` has the proxy take it back to that server, and `Rejoin` is for clients that take on another mod only when they join. See `T4Game`. What it asks before it logs in decides which mod it loads: name that `BeforeLogin`, or someone who left a server with a mod and joins again keeps it. If it stays connected and downloads, as in the games up to Call of Duty 4, none of them is needed.
+What a client does when it is moved to a map or mod it lacks differs from game to game, so watch a real one with `capture`. If it leaves, asks and joins again, `ClientsFetchMaps` or `ClientsFetchMods` has the proxy take it back to that server, and `Rejoin` is for clients that take on another mod only when they join. See `T4Game`. What it asks before it logs in decides which mod it loads: name that `BeforeLogin`, or someone who left a server with a mod and joins again keeps it. If it stays connected and downloads, as in the games up to Call of Duty 2, none of them is needed. If it stays connected but cannot take on another mod that way, as in CoD4x, `ServersHaveClientsRejoin` has the agent of the server they are on make it leave and come back: see `src/agents/cod4x/rejoin.h`.
 
 How a network gets into the game's list is up to `IAnnouncement`, if the list goes by the address it hears from, or `IRegistration`, if it asks for a key.
 
@@ -37,6 +37,7 @@ That is [`src/contract/link.proto`](../src/contract/link.proto): messages on a T
 | `agent.import` | `-`, or for a rescue what `IProgress.Describe` gave | Takes the payload in. Reason: passed to `IGame.ChangeMap` |
 | `agent.release` | `<id>` | Forgets a player who has moved on |
 | `agent.arrival` | `<id>` | Reason: what `agent.import` answered, for someone still on their way in. Refused for anyone else |
+| `agent.rejoin` | `<id>` | Only for games with `ServersHaveClientsRejoin`: has a player leave and log in again. Refuses with `not yet` until it is done, and is asked again |
 | `agent.announced` | `<id>` | They have been told to expect the map in `proxy.level`. The agent holds it back until then, or for 1.5 seconds |
 | `agent.kick` | `<id>` | Removes a player. Payload: the reason |
 | `agent.tell` | `<id>` | Shows a player the payload. Refused while they load |

@@ -33,10 +33,17 @@ internal sealed class TurnedBack
     // From an answer to the login, for a game that takes long to get ready.
     private static readonly TimeSpan ThenJoins = TimeSpan.FromMinutes(5);
 
-    private sealed class Entry(Session session)
+    // From when someone who was made to leave does, to their login. Their game first waits in its menu for a few seconds, and may
+    // have to ask twice. Whoever takes longer has quit, and starts where everyone does.
+    private static readonly TimeSpan ThenReturns = TimeSpan.FromSeconds(30);
+
+    /// <param name="session">Who.</param>
+    /// <param name="sentTo">Where their next login is to go, if they have been made to leave. That server knows nothing of them.</param>
+    private sealed class Entry(Session session, GameServer? sentTo = null)
     {
-        public GameServer Server { get; } = session.Server;
-        public long? Connection { get; } = session.ConnectionId;
+        public GameServer Server { get; } = sentTo ?? session.Server;
+        public bool IsSent => sentTo is not null;
+        public long? Connection { get; } = sentTo is null ? session.ConnectionId : null;
         public long Told { get; } = session.ToldToLoad;
         public long Since { get; } = Environment.TickCount64;
         public long Asked { get; set; } = long.MinValue / 2;
@@ -53,6 +60,8 @@ internal sealed class TurnedBack
         public bool IsOver => IsOld || Tries > MostTries || !Server.TakesPlayers || Server.FreeSlots < 1 && !HasSlot;
         // It may still have them from the move, and that slot is theirs.
         private bool HasSlot => Server.Occupants?.Any(o => o.ConnectionId == Connection) == true;
+        public bool IsLate => Environment.TickCount64 - Since > ThenJoins.TotalMilliseconds;
+        public bool HasQuit => session.InGameIdle > ThenReturns;
         public bool IsOld => Environment.TickCount64 - Since > Longest.TotalMilliseconds;
     }
 
@@ -100,7 +109,13 @@ internal sealed class TurnedBack
     /// <summary>The server that a client who joins was just told the map of, or whose mod it has fetched, or null.
     /// With what that server knows them by from before.</summary>
     public (GameServer Server, long? Connection)? ForLogin(SocketAddress from) =>
-        _entries.TryGetValue(from, out var entry) && !entry.ToldUsual ? (entry.Server, entry.Connection) : null;
+        _entries.TryGetValue(from, out var entry) && !(entry.IsSent ? entry.IsLate || entry.HasQuit || entry.IsOver : entry.ToldUsual) ? (entry.Server, entry.Connection) : null;
+
+    /// <summary>Someone's server has them leave and log in again, and that login is to go to another server.</summary>
+    public void Send(Session session, GameServer target) => _entries[session.ClientAddress] = new(session, target);
+
+    /// <summary>True if they were made to leave a short while ago, and have not logged in since.</summary>
+    public bool IsSent(SocketAddress who) => _entries.TryGetValue(who, out var entry) && entry is { IsSent: true, IsLate: false };
 
     /// <summary>
     /// Whose files someone at this address wants. A download is another connection, which only has the address in common. So if
@@ -124,6 +139,6 @@ internal sealed class TurnedBack
 
     public void ForgetOld()
     {
-        foreach (var (who, entry) in _entries) if (entry.IsOld && Environment.TickCount64 - entry.Asked > ThenJoins.TotalMilliseconds) _entries.TryRemove(who, out _);
+        foreach (var (who, entry) in _entries) if (entry is { IsSent: true, IsLate: true } || entry.IsOld && Environment.TickCount64 - entry.Asked > ThenJoins.TotalMilliseconds) _entries.TryRemove(who, out _);
     }
 }

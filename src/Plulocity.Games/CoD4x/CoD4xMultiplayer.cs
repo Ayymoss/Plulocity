@@ -57,5 +57,7 @@ public sealed class CoD4xMultiplayer : IGame
     /// </summary>
     public byte[] ChangeMap(string level, string modFolder) => OutOfBand.Create($"loadingnewmap\n{level.Replace(' ', '\n')}");
 
+    public bool ServersHaveClientsRejoin => true;
+
     public byte[] Disconnect() => OutOfBand.Create("disconnect");
 }

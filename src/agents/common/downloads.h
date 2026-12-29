@@ -19,6 +19,9 @@ void keep_those_who_download() {
 void offer_downloads() {
     static const auto take = requests["import"];
     requests["import"] = [](const request& r) { keep_those_who_download(); return take(r); };
+    // The proxy asks this before every move, also of those who then log in here instead of being handed over.
+    static const auto about = requests["arrival"];
+    requests["arrival"] = [](const request& r) { keep_those_who_download(); return about(r); };
 }
 
 }  // namespace

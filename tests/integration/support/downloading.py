@@ -57,12 +57,12 @@ class Downloading(t.Player):
         return False
 
 
-def join(kind, q, www=1):
-    """Someone on alpha, as after joining there."""
-    copy = t.blob(q, 7, f"Dora{q}"); more = b"\\cl_wwwDownload\\%d" % www; end = copy.index(b"\0", copy.index(b"\\name\\")); print("  ", t.ask(0, "import", payload=copy[:end] + more + copy[end + len(more):])[:2])
-    p = kind(q, 0, 7); ok = p.play(30, lambda: p.states and p.is_in(0))
-    if not ok: print("  ", p.states, p.map, p.packets, p.log[-4:], t.ask(0, "status")[1][-400:]); raise SystemExit("cannot get onto alpha")
-    check(ok, "is on alpha"); return p
+def join(kind, q, www=1, server=0):
+    """Someone on alpha or another server, as after joining there."""
+    copy = t.blob(q, 7, f"Dora{q}"); more = b"\\cl_wwwDownload\\%d" % www; end = copy.index(b"\0", copy.index(b"\\name\\")); print("  ", t.ask(server, "import", payload=copy[:end] + more + copy[end + len(more):])[:2])
+    p = kind(q, 0, 7); ok = p.play(30, lambda: p.states and p.is_in(server))
+    if not ok: print("  ", p.states, p.map, p.packets, p.log[-4:], t.ask(server, "status")[1][-400:]); raise SystemExit(f"cannot get onto {NAMES[server]}")
+    check(ok, f"is on {NAMES[server]}"); return p
 
 def send(p, server): found = re.search(r"#?(\d+)[^\n]*:%d\b" % p.sock.getsockname()[1], control("main sessions")); print("  ", control(f"main switch {found[1]} {NAMES[server]}").strip()[:120])
 def move(p, server, seconds=int(os.environ.get('WITHIN', 300))):

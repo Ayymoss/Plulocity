@@ -202,6 +202,8 @@ internal sealed partial class Relay(
             await ForgetAsync(session, ct);
             session = null;
         }
+        // They have only just left, which is not believed yet. They ask again in 2 seconds.
+        if (kind == ClientPacketKind.LoginStart && session is { IsPlayer: true } && session.InGameIdle <= Quiet && turnedBack.IsSent(from)) return;
         session ??= await OpenAsync(from, door, isNew: kind != ClientPacketKind.Play, ct, envelope);
 
         if (kind == ClientPacketKind.LoginStart && (IsReturning(session) || IsStranded(session)))

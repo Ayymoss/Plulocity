@@ -3,6 +3,7 @@
 #include "console.h"
 #include "downloads.h"
 #include "own_host.h"
+#include "rejoin.h"
 #include "scripts.h"
 #include "startup.h"
 
@@ -46,6 +47,7 @@ FROM_SERVER int OnInit() {
     offer_downloads();
     offer_console();
     offer_log();
+    offer_rejoin();
     offer_scripts();
     if (!engine::hook_commands(on_typed)) server.logging.warn("plulocity: players cannot type proxy commands");
     return 0;

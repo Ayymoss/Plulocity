@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "sup
 from link import Tool, one, pack
 from simulation import *
 
-PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain", "logs", "agents", "keys", "maps", "mods", "hours", "downloads", "waits", "asks", "crowds", "stays"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
+PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain", "logs", "agents", "keys", "maps", "mods", "hours", "downloads", "waits", "asks", "crowds", "stays", "leaves"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
 if PART not in (None, *PARTS): sys.exit(f"there is no part {PART}")
 SOURCE = sys.argv[1] if len(sys.argv) > 1 else "artifacts/proxy"
 # Below 32768, from where on Linux gives ports to connections, which may then have the one a server wants.
@@ -539,12 +539,12 @@ def asks(proxy, P):
 
 
 def stays(proxy, P):
-    """Someone is moved to a mod that their game does not have, in those where it stays connected and downloads: up to Call of Duty 4."""
-    for i, game in enumerate(("cod2", "cod4x")):
+    """Someone is moved to a mod that their game does not have, in those where it stays connected and downloads: up to Call of Duty 2."""
+    for i, game in enumerate(("cod2", "coduo")):
         at = P + 10 + 10 * i; lobby, custom = Fetcher(at, 1, map="mp_carentan"), Fetcher(at + 2, 2, map="mp_custom"); custom.mod = "mods/custom"; proxy.network(game, P + 3 + i, {"lobby": lobby, "custom": custom}, game=game, default="lobby")
         ann, bob = Player("Ann", 60 + 2 * i, lobby, P + 3 + i), Player("Bob", 61 + 2 * i, lobby, P + 3 + i); setattr(proxy, game, (lobby, custom, ann, bob))
     proxy.start(); time.sleep(3)
-    for game in ("cod2", "cod4x"):
+    for game in ("cod2", "coduo"):
         lobby, custom, ann, bob = getattr(proxy, game)
         def move(who): ident = re.search(r"#?(\d+)[^\n]*127\.0\.0\.1:%d\b" % who.sock.getsockname()[1], proxy.control(f"{game} sessions"))[1]; proxy.control(f"{game} switch {ident} custom")
         for who in (ann, bob): move(who)
@@ -555,7 +555,26 @@ def stays(proxy, P):
         custom.players.pop(bob.number); time.sleep(2); bob.sock.sendto(OOB + b"getchallenge 1", bob.to); time.sleep(.5); check((lobby.logins, custom.logins) == (1, 0), f"whoever gives up and joins again starts where everyone does ({lobby.logins}, {custom.logins})")
 
 
-for part in (files, isolation, logs, listing, rescue, alone, permanent, plain, agents, keys, maps, mods, hours, downloads, waits, asks, crowds, stays):
+def leaves(proxy, P):
+    """Someone in Call of Duty 4 is moved to another mod, which their game only takes on when it joins. Their own server has it leave and come back."""
+    lobby, custom, twin = Fetcher(P + 10, 1, map="mp_crash"), Fetcher(P + 12, 2, slots=9, map="mp_custom"), Fetcher(P + 14, 3, map="mp_strike"); custom.mod = "mods/custom"; proxy.network("four", P + 3, {"lobby": lobby, "custom": custom, "twin": twin}, game="cod4x", default="lobby")
+    ann, bob, cat = Player("Ann", 70, lobby, P + 3), Player("Bob", 71, lobby, P + 3), Player("Cat", 72, lobby, P + 3); proxy.start(); time.sleep(3)
+    where = lambda who: re.search(r"#?(\d+)[^\n]*127\.0\.0\.1:%d on (\w+)" % who.sock.getsockname()[1], proxy.control("four sessions"))
+    def move(who, server): return proxy.control(f"four switch {where(who)[1]} {server}")
+    lobby.not_yet = 3; said = move(ann, "custom"); check("ok" in said and lobby.asked.count("rejoin") == 4 and "import" not in custom.asked, f"their server is asked until their game knows what to do, and they are not handed over ({said.strip()})")
+    check("ok" in move(ann, "custom") and lobby.asked.count("rejoin") == 4, "once is enough"); time.sleep(3); check(where(ann)[2] == "lobby" and ann.gone is None and "Ann (1070) left" not in proxy.news, "they are where they were until they leave")
+    ann.quiet = True; ann.sock.sendto(OOB + b"getchallenge 1", ann.to); time.sleep(.5); check((lobby.logins, custom.logins) == (0, 0), "a login right after they played is not believed yet")
+    time.sleep(1.5); ann.sock.sendto(OOB + b"getchallenge 1", ann.to); check(until(lambda: custom.logins == 1) and lobby.logins == 0, f"the next one goes to the server they were sent to ({lobby.logins}, {custom.logins})"); check(proxy.wait(r"#\d+ has gone"), "for plugins they have left")
+    lobby.players.pop(70); ann.sock.sendto(OOB + b"connect x", ann.to); time.sleep(.3); custom.players[70] = {"id": "1070", "name": "Ann", "address": "127.0.0.1:%d" % ann.sock.getsockname()[1]}; ann.quiet = False; check(until(lambda: "Ann (1070) joined on custom" in proxy.news), "and joined")
+    ann.quiet = True; custom.players.pop(70); time.sleep(2); ann.sock.sendto(OOB + b"getchallenge 1", ann.to); time.sleep(.5); check((lobby.logins, custom.logins) == (1, 1), f"whoever leaves later starts where everyone does ({lobby.logins}, {custom.logins})")
+    check("ok" in move(bob, "twin") and "import" in twin.asked and lobby.asked.count("rejoin") == 4 and where(bob)[2] == "twin", "with the same mod they are handed over as ever")
+    dan = Player("Dan", 73, lobby, P + 3); time.sleep(1.5); before = lobby.logins, custom.logins; check("ok" in move(dan, "custom"), "another is sent"); dan.quiet = True; lobby.players.pop(73); time.sleep(32)
+    dan.sock.sendto(OOB + b"getchallenge 1", dan.to); time.sleep(.5); check((lobby.logins - before[0], custom.logins - before[1]) == (1, 0), "whoever quits instead, and joins later, starts where everyone does")
+    lobby.not_yet = 999; said = move(cat, "custom"); check("not ready" in said and where(cat)[2] == "lobby", f"someone whose game does not answer stays ({said.strip()})")
+    custom.asked.clear(); lobby.stop(); check(until(lambda: where(cat)[2] == "twin", 12) and "import" not in custom.asked, "when a server goes down, its players only go to one with the same mod")
+
+
+for part in (files, isolation, logs, listing, rescue, alone, permanent, plain, agents, keys, maps, mods, hours, downloads, waits, asks, crowds, stays, leaves):
     if PART not in (None, part.__name__): continue
     print("==", part.__name__); base = port(part.__name__); proxy = Proxy(SOURCE, base + 2)
     try: part(proxy, base)

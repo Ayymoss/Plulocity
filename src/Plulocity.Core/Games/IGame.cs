@@ -90,6 +90,12 @@ public interface IGame
     /// <param name="modFolder">The folder of its mod. Empty if it has none.</param>
     byte[]? Rejoin(string level, string modFolder) => null;
 
+    /// <summary>
+    /// Whether a client hangs when its mod changes while it stays connected, and only its own server can have it leave and join
+    /// again. The proxy then asks the agent there to, with "rejoin", and sends the login that follows to the other server.
+    /// </summary>
+    bool ServersHaveClientsRejoin => false;
+
     /// <summary>Tells a client that the server no longer knows them.</summary>
     byte[] Disconnect();
 

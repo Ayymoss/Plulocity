@@ -194,6 +194,9 @@ class Server:
         if command == "release":
             if getattr(self, "loading", False): raise LookupError("loading a map")
             self.players.pop(client(arg))
+        if command == "rejoin":
+            client(arg); self.not_yet = getattr(self, "not_yet", 0) - 1
+            if self.not_yet >= 0: raise LookupError("not yet")
         if command == "tell": self.told.append((client(arg), body.decode("latin-1")))
         if command == "kick": self.players.pop(client(arg))
         if command == "address": n, address = arg.split(","); self.players[int(n)]["address"] = address; self.addressed.setdefault(int(n), time.time())

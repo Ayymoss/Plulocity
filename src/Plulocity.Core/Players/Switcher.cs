@@ -6,7 +6,9 @@ using Plulocity.Api.Players;
 
 namespace Plulocity.Core.Players;
 
-internal sealed record Switched(TimeSpan Held);
+/// <param name="Held">How long nothing was passed on.</param>
+/// <param name="IsLeaving">True if they are still where they were, about to leave and log in at the other server.</param>
+internal sealed record Switched(TimeSpan Held, bool IsLeaving = false);
 /// <param name="Reason">In words for a player.</param>
 /// <param name="Passes">True if the server only stands still for a moment, as while it loads a map.</param>
 /// <param name="IsReplaced">True if another move began while this one waited.</param>
@@ -15,7 +17,7 @@ internal sealed record Refused(string Reason, bool Passes = false, bool IsReplac
 internal union SwitchResult(Switched, Refused);
 
 /// <summary>Moves live players between backends.</summary>
-internal sealed partial class Switcher(IGame game, Relay relay, EventBus events, ILogger<Switcher> log)
+internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turnedBack, EventBus events, ILogger<Switcher> log)
 {
     /// <summary>Clients give up after about 3 seconds of silence, and a switch takes two of these steps.</summary>
     private static readonly TimeSpan StepTimeout = TimeSpan.FromSeconds(1);
@@ -111,6 +113,7 @@ internal sealed partial class Switcher(IGame game, Relay relay, EventBus events,
         try
         {
             result = _finishing ? new Refused("the network is being updated, try again in a moment")
+                : HasToLeaveFor(session, target) ? await HaveRejoinAsync(session, target, ct)
                 : !session.TryPause() ? new Refused("already switching")
                 : await SwitchPausedAsync(session, id.ToString(CultureInfo.InvariantCulture), target, ct);
         }
@@ -121,7 +124,7 @@ internal sealed partial class Switcher(IGame game, Relay relay, EventBus events,
             if (result is not Switched) reservation?.PutBack();
             slot.Dispose(); // they count as being there now
         }
-        if (result is Switched) await AnnounceAsync(session, source, target, rescued: false, CancellationToken.None);
+        if (result is Switched { IsLeaving: false }) await AnnounceAsync(session, source, target, rescued: false, CancellationToken.None);
         return result;
     }
 
@@ -284,6 +287,8 @@ internal sealed partial class Switcher(IGame game, Relay relay, EventBus events,
             try
             {
                 if (session.LastCopy is not { } copy) return new Refused("no copy to restore from");
+                // Only the server they were on could have had them do so, and their game would hang.
+                if (HasToLeaveFor(session, target)) return new Refused("has another mod");
                 var progress = session.Progress.Describe();
                 target.LeftBehind.TryRemove(session.ConnectionId!.Value.ToString(CultureInfo.InvariantCulture), out _);
                 if (TryRejoin(session, target))
@@ -334,6 +339,29 @@ internal sealed partial class Switcher(IGame game, Relay relay, EventBus events,
         session.Route(target);
         Tell(session, rejoin);
         return true;
+    }
+
+    private bool HasToLeaveFor(Session session, GameServer target) => game.ServersHaveClientsRejoin && !session.Server.Mod.Equals(target.Mod, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Has the server of a player make them leave and log in again, which then goes to the target. They are not handed over, and
+    /// for plugins they leave and join.
+    /// </summary>
+    private async Task<SwitchResult> HaveRejoinAsync(Session session, GameServer target, CancellationToken ct)
+    {
+        var source = session.Server;
+        if (!turnedBack.IsSent(session.ClientAddress))
+        {
+            var (started, connection) = (Stopwatch.GetTimestamp(), session.ConnectionId!.Value.ToString(CultureInfo.InvariantCulture));
+            AgentReply reply;
+            while ((reply = await source.Link.SendAsync("rejoin", ct, connection, timeout: StepTimeout)) is AgentError { Reason: "not yet" } && Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(3))
+                await Task.Delay(50, ct);
+            if (reply is not AgentOk) return new Refused($"{source} is not ready to let you go, try again");
+            session.LoadsMap();
+            LogRejoins(session.Id, source, target, target.Mod.Length > 0 ? target.Mod : "none");
+        }
+        turnedBack.Send(session, target);
+        return new Switched(TimeSpan.Zero, IsLeaving: true);
     }
 
     private void Tell(Session session, byte[] change)
