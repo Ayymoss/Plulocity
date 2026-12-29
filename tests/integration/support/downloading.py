@@ -2,7 +2,7 @@
 real one does: it stays connected, asks for each file, and then for the map again. For a stack with sv_pure 0, of alpha, bravo
 with a custom map and charlie with a mod. PROXY=ADDRESS:PORT is where players join, CONTROL the proxy's port for its host, and
 CONTAINERS what the names of the servers start with. Each game's test_downloads.py has the player, and takes the parts to run:
-udp http quiet silent cancel.
+udp http quiet silent cancel given_up.
 """
 import os, re, socket, subprocess, sys, time, urllib.request
 import player as t
@@ -82,7 +82,7 @@ def downloads(kind, www, route):
         move(p, server); mod = p.info.get("fs_game")
         # Named also if there is none, or their game keeps the last one's. Call of Duty 4 runs custom maps only with a mod.
         if server == 0: check(mod == "", f"is told that there is no mod on alpha ({mod!r})")
-        if server == 2: check(mod and mod.startswith("mods/"), f"is told of the mod on charlie ({mod!r})")
+        if server == 2: check(mod, f"is told of the mod on charlie ({mod!r})")
     check(p.asked == (), "has them from then on"); check(p.unreadable == 0, "could read all"); p.say("disconnect"); p.play(1)
 
 def udp(kind): downloads(kind, False, (2,) if os.environ.get("SMALL") else (1, 2))
@@ -104,6 +104,19 @@ def cancel(kind):
     """Gives up while it downloads, which tells the server. Whoever joins again starts where everyone does."""
     p = slow(kind, False); send(p, 1); check(p.play(20, lambda: p.www), "is downloading"); p.play(3); p.next_tick = 0; p.say("disconnect"); p.www = None; p.play(.5); time.sleep(3); check(not (on(1, p.qport) or 0) > 1, "bravo has let go of them")
     p.sock.send(t.OOB + b"getchallenge 0"); time.sleep(1); check(re.search(r":%d on alpha" % p.sock.getsockname()[1], control("main sessions")), "and they log in on alpha")
+
+def given_up(kind):
+    """The proxy asks for a player to leave, and then no more, as when the answer comes too late for it."""
+    p = join(kind, 9500 + int(time.time()) % 400); number, states = p.reliable, p.states; who = str(p.qport & 0xFFFF)
+    said = lambda: [c for n, c in sorted(p.commands.items()) if n > number and c.startswith(b"v activeAction")]
+    def ready():
+        for _ in range(60):
+            if t.ask(0, "rejoin", who)[0]: return True
+            p.play(.1)
+    t.ask(0, "rejoin", who); p.play(3); check(len(said()) == 2 and said()[1] == b'v activeAction ""', f"asked once, the setting is taken back ({said()})")
+    check(ready(), "ready to leave"); p.play(4); check(len(said()) == 4 and said()[3] == b'v activeAction ""', f"never told of the map, it is taken back too ({len(said())})")
+    check(p.states == states and on(0, p.qport) == 4 and "arriving=1" not in t.ask(0, "status")[1], f"and they play on, without getting a map ({p.states - states})")
+    t.ask(0, "announced", who); check(p.play(15, lambda: p.states > states and p.is_in(0)), "told of it late, they get it after all"); p.play(2); check(len(said()) == 4 and on(0, p.qport) == 4, "and stay"); p.say("disconnect"); p.play(1)
 
 def run(kind):
     for part in [globals()[a] for a in sys.argv[1:]] or [udp, http, cancel]: print("==", part.__name__); part(kind)

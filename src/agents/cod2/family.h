@@ -131,11 +131,10 @@ inline void print(std::uint8_t* c, const std::string& text) {
 
 // A setting of the player's game, as when a script calls setClientCvar.
 inline void set_client_setting(std::uint8_t* c, const char* name, const char* value) { function<void(std::uint8_t*, int, const char*, ...)>(address::send_command)(c, 1, "v %s \"%s\"", name, value); }
-// Someone who plays here is to get the map again. As when they are taken in, with something to confirm that they only get with it.
+// Someone who plays here is to get the map again, as when they are taken in.
 inline void expect_map(std::uint8_t* c) {
     field<int>(c, cl::gamestate_message) = -1;
     field<int>(c, cl::state) = cs_connected;
-    print(c, "");
 }
 
 inline const char* script_argument(int n) { const char* text = function<const char*(unsigned)>(address::script_get_string)(n); return text ? text : ""; }

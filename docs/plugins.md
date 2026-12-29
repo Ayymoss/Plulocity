@@ -73,7 +73,7 @@ And:
 | | |
 |---|---|
 | `Network.Servers`, `Network.Players` | See every server and player |
-| `player.MoveToAsync(server)` | Move someone. If it fails they stay put, and you get the reason. A server that is just starting a map is tried again for up to 10 seconds. To one with another mod, [they join again](networks.md#custom-maps-and-mods): `PlayerLeft`, then `PlayerJoined` |
+| `player.MoveToAsync(server)` | Move someone. If it fails they stay put, and you get the reason. A server that is just starting a map is tried again for up to 10 seconds. In some games they have to [join again](networks.md#custom-maps-and-mods) if that server has another mod, or other files in Call of Duty 2 with `sv_pure 1`: `PlayerLeft`, then `PlayerJoined`. In the others they stay connected, and you get `PlayerMoved` |
 | `Network.MoveGroupAsync(players, server)` | Move several people together, or nobody |
 | `server.Bots` | How many bots it has. They take slots but are not players |
 | `server.Round` | The round of a zombies game, and `RoundStarted` when the next one begins |

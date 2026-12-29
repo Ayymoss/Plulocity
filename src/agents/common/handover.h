@@ -17,15 +17,35 @@ struct blob {
 // servers can easily share. For an imported player the agent decides instead, by the whole
 // byte: the bottom half is the server's own number, so ids from different servers differ.
 //
-// Should the ids match anyway (a map restart also counts in the bottom half), the fallback
-// is that importing queues commands, which the client can only confirm once it has them.
-// That can be wrong if the map state is lost and more commands follow it.
+// The ids can match anyway: a map restart also counts in the bottom half, and someone may get the same map again. Then the
+// map state goes out together with a command, and nothing else does until that is confirmed, or the client would get the
+// command without the map. A client that goes on talking and does not confirm it has lost it. One that says nothing is loading,
+// and hears from us again after a while, as some give up on a server that is silent for 10 seconds.
 //
 // A server may also start its next game while someone is on their way in, perhaps with half of
 // the last one sent. A client that gets a map it was not told to expect goes silent for good, so
 // what is left of the old one is dropped, and the new one waits until the proxy has announced it.
-struct arrival { bool pending; int gamestate_reliable, imported_at, last_packet, waits_since, old_id, new_id; bool unannounced; std::uint32_t restarted_at; bool rescued; };
+struct arrival { bool pending; int gamestate_reliable, imported_at, last_packet, waits_since, old_id, new_id; bool unannounced; std::uint32_t restarted_at; bool rescued; std::uint32_t sent_at, heard_at; bool held; };
 arrival arrivals[64];
+
+constexpr std::uint32_t lost_after_ms = 1500, silent_for_ms = 5000;
+bool (*has_same_map)(std::uint8_t* c);  // for a game that can tell in another way. Then nothing is held back
+
+// Keeps the server from sending anything after the map state, and lets it again.
+void hold(int slot) { engine::field<int>(engine::client(slot), engine::cl::next_snapshot_time) = engine::time() + 1000; arrivals[slot].held = true; }
+void let_through(int slot) {
+    if (arrivals[slot].held) engine::field<int>(engine::client(slot), engine::cl::next_snapshot_time) = engine::time();
+    arrivals[slot].held = false;
+}
+
+void keep_holding(int slot) {
+    auto& a = arrivals[slot];
+    if (!a.pending || !a.held) return;
+    if (engine::chan(engine::client(slot)).unsent_fragments) { a.sent_at = milliseconds(); return; }  // the rest of it has to go out
+    const std::uint32_t now = milliseconds();
+    if (std::min(now - a.sent_at, now - a.heard_at) > silent_for_ms) let_through(slot);
+    else hold(slot);
+}
 
 // Whatever a server had not confirmed when it died, the client sends again to the next one: what was typed last, and may
 // be what it died of. The first message of someone rescued has all of it, and nothing in there reaches the game. What
@@ -50,6 +70,7 @@ bool never_showed_up(int slot) {
 bool moved_on[64];
 
 void (*on_let_go)(int slot, bool arrived);
+void (*watch_rejoins)();  // in every frame, in games that have it
 
 void let_go(std::uint8_t* c) {
     if (on_let_go) on_let_go(engine::slot_of(c), !arrivals[engine::slot_of(c)].pending);
@@ -84,6 +105,9 @@ void watch_arrival(int slot) {
     if (chan(c).unsent_fragments) { chan(c).unsent_fragments = 0; ++chan(c).outgoing_sequence; }
     field<int>(c, cl::gamestate_message) = -1;
     a.new_id = server_id();
+    let_through(slot);
+    a.sent_at = 0;
+    a.gamestate_reliable = 0;
     a.unannounced = true;
     a.restarted_at = milliseconds();
     tell_proxy("proxy.level", connection_id(c), level());
@@ -99,10 +123,12 @@ void on_client_message(void* message, std::uint8_t* c) {
     auto& a = arrivals[slot];
     if (a.unannounced && milliseconds() - a.restarted_at < announce_within_ms) return;
     a.unannounced = false;
-    const bool has_map_state = a.old_id != server_id() ? field<int>(c, cl::server_id) == server_id()
-                                                       : field<int>(c, cl::reliable_acknowledge) >= a.gamestate_reliable;
+    a.heard_at = milliseconds();
+    const bool same_id = a.old_id == server_id();
+    const bool has_map_state = same_id ? a.sent_at && (has_same_map ? has_same_map(c) : field<int>(c, cl::reliable_acknowledge) >= a.gamestate_reliable) : field<int>(c, cl::server_id) == server_id();
     if (field<int>(c, cl::state) == cs_loading && has_map_state) {
         a.pending = false;
+        let_through(static_cast<int>(slot));
         if (a.rescued) repeating = static_cast<int>(slot);
         execute_client_message(message, c);
         repeating = -1;
@@ -110,9 +136,16 @@ void on_client_message(void* message, std::uint8_t* c) {
     }
     // Nothing in the message matters until then. It is not even readable for a rescued
     // player, whose last server took the text it is scrambled with down with it.
-    if (field<int>(c, cl::message_acknowledge) <= field<int>(c, cl::gamestate_message)) return;
+    const bool lost = same_id && !has_same_map && a.sent_at && !chan(c).unsent_fragments && milliseconds() - a.sent_at > lost_after_ms;
+    if (!lost && field<int>(c, cl::message_acknowledge) <= field<int>(c, cl::gamestate_message)) return;
+    if (same_id && !a.sent_at && !has_same_map) print(c, "");
     send_map_state(c);
-    if (field<int>(c, cl::state) == cs_loading) a.gamestate_reliable = field<int>(c, cl::reliable_sequence);
+    if (!same_id || field<int>(c, cl::state) != cs_loading) return;
+    if (!a.sent_at) a.gamestate_reliable = field<int>(c, cl::reliable_sequence);
+    a.sent_at = milliseconds();
+    if (has_same_map) return;
+    a.held = true;
+    if (!chan(c).unsent_fragments) hold(static_cast<int>(slot));
 }
 
 // The copies that were last sent, by slot. The proxy fetches one of everyone every few seconds, and little of it changes.
@@ -196,11 +229,11 @@ reply import_client(const request& r) {
     field<int>(c, cl::gamestate_message) = -1;
     field<int>(c, cl::state) = cs_connected;
     userinfo_changed(c);
-    // Something to confirm, for when the map ids are the same. And a text that both sides have: messages are scrambled
-    // with the last one, and what a server said just before it died is not in the copy of someone being rescued.
+    // A text that both sides have: messages are scrambled with the last one, and what a server said just before it died is
+    // not in the copy of someone being rescued.
     if (field<int>(c, cl::reliable_sequence) == restored_reliable) print(c, "");
     moved_on[slot] = false;
-    arrivals[slot] = {true, 0, time(), time(), time(), b.player.server_id, server_id(), false, 0, r.arg != "-"};
+    arrivals[slot] = {true, 0, time(), time(), time(), b.player.server_id, server_id(), false, 0, r.arg != "-", 0, 0, false};
     synthetic[slot] = b.synthetic != 0;
     std::memcpy(real_address[slot], b.real_address, sizeof b.real_address);
     real_address[slot][sizeof b.real_address - 1] = 0;
@@ -223,10 +256,13 @@ reply about_arrival(const request& r) {
     return {true, level(), {}};
 }
 
+void (*on_announced)(std::uint8_t* c);
+
 // The proxy has told them to expect the map that started while they were on their way in.
 reply announced(const request& r) {
     auto* c = find_client(r.arg, engine::cs_connected);
     if (!c) return fail("no such client");
+    if (on_announced) on_announced(c);
     arrivals[engine::slot_of(c)].unannounced = false;
     return {true, "", {}};
 }

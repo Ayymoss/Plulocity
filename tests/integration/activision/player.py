@@ -91,7 +91,9 @@ class Player:
         s.server_ack, = struct.unpack_from("<i", message)
         body = inflate(scramble(message[4:], (seq ^ s.challenge) & 255, s.sent.get(s.server_ack, b""))); at = 0
         while at < len(body) and body[at] == COMMAND:  # text commands come first
-            number, = struct.unpack_from("<i", body, at + 1); end = body.find(b"\0", at + 5); text = body[at + 5:end]; at = end + 1
+            number, = struct.unpack_from("<i", body, at + 1); end = body.find(b"\0", at + 5)
+            if end < 0: s.unreadable += 1; s.log.append(b"cannot read " + body[:40]); return
+            text = body[at + 5:end]; at = end + 1
             if number == s.reliable + 1: s.reliable = number; s.commands[number] = text; s.commands.pop(number - 200, None)
             elif number > s.reliable: s.unreadable += 1; s.log.append(b"missed a command")
         if at + 5 <= len(body) and body[at] == MAP:

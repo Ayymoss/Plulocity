@@ -171,13 +171,13 @@ inline void renew_ticket(std::uint8_t* c) {
 // ---- the map ----
 
 // What someone arriving has been told to load, and the number of the command that said so.
-struct told { int map, command, at, settings; };
+struct told { int map, command, at, settings, end; };  // the last: where the map ends in the second channel
 inline told arrivals_told[64];
 
 inline void tell_to_load(std::uint8_t* c) {
     SV_SendServerCommandNoLoss(c, "%c \"%s\" \"%s\"", 'l', map_name(), gametype());
     field<std::uint8_t>(c, cl::map_state_sent) = 0;
-    arrivals_told[slot_of(c)] = {server_id(), field<int>(c, cl::reliable_sequence), time(), 0};
+    arrivals_told[slot_of(c)] = {server_id(), field<int>(c, cl::reliable_sequence), time(), 0, 0};
     SV_SendClientSnapshot(c);  // without a view of the map, as they are not in it
 }
 
@@ -194,6 +194,7 @@ inline void send_map_state(std::uint8_t* c) {
     if (field<std::uint8_t>(c, cl::map_state_sent)) return;
     second_channel(c)->remote = chan(c).remote;  // the first has followed them to where they are to this server
     SV_SendClientGameState(c);
+    if (field<std::uint8_t>(c, cl::map_state_sent)) t.end = second_channel(c)->out.next;
     t.settings = field<int>(c, cl::settings_acknowledge);
 }
 
@@ -201,11 +202,17 @@ inline void set_client_setting(std::uint8_t* c, const char* name, const char* va
 // Someone who plays here is to get the map again.
 inline void expect_map(std::uint8_t* c) { arrivals_told[slot_of(c)] = {}; }
 
+// For when its id does not tell: whether they have confirmed all of it.
+inline bool has_map(std::uint8_t* c) {
+    const auto& t = arrivals_told[slot_of(c)];
+    return t.map == server_id() && t.end && second_channel(c) && second_channel(c)->out.confirmed >= t.end;
+}
+
 // Until they have the map, clients keep confirming the last server's settings. This one may not have
 // changed its own as often, and would throw them out for knowing more than it does.
 inline void forget_old_settings(std::uint8_t* c) {
     const auto& t = arrivals_told[slot_of(c)];
-    if (t.map == server_id() && field<int>(c, cl::server_id) != t.map) field<int>(c, cl::settings_acknowledge) = t.settings;
+    if (t.map == server_id() && (field<int>(c, cl::server_id) != t.map || !has_map(c))) field<int>(c, cl::settings_acknowledge) = t.settings;
 }
 
 inline void execute_client_message(void* message, std::uint8_t* c) { SV_ExecuteClientMessage(c, message); }
@@ -286,6 +293,7 @@ inline const char* restore(int slot, const carried& p, const char* progress) {
     auto* c = client(slot);
     if (second_channel(c)) SV_DisconnectReliableMessageProtocol(c);  // of someone who has left
     std::memset(c, 0, client_size);
+    arrivals_told[slot] = {};
     std::memcpy(c + cl::version, p.version, sizeof p.version);
     std::memcpy(c + cl::account, p.account, sizeof p.account);
     std::memcpy(c + cl::name, p.name, sizeof p.name);

@@ -48,6 +48,7 @@ FROM_SERVER int OnInit() {
     offer_console();
     offer_log();
     offer_rejoin();
+    has_same_map = engine::has_map;
     offer_scripts();
     if (!engine::hook_commands(on_typed)) server.logging.warn("plulocity: players cannot type proxy commands");
     return 0;

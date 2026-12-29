@@ -108,7 +108,10 @@ class Player:
                 if at + 6 > len(body): return
                 number, = struct.unpack_from("<i", body, at); at += 4
                 if kind == LONG_COMMAND: length, = struct.unpack_from("<H", body, at); text = b"Z"; at += 2 + length
-                else: end = body.find(b"\0", at); text = body[at:end]; at = end + 1
+                else:
+                    end = body.find(b"\0", at)
+                    if end < 0: s.unreadable += 1; s.log.append(b"cannot read " + body[:40]); return
+                    text = body[at:end]; at = end + 1
                 if number == s.reliable + 1: s.reliable = number; s.commands[number] = text; s.commands.pop(number - 200, None)
                 elif number > s.reliable: s.unreadable += 1; s.log.append(b"missed a command")
             elif kind == MAP:  # everything about the map
