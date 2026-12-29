@@ -4,6 +4,7 @@
 #include "console.h"
 #include "downloads.h"
 #include "own_host.h"
+#include "rejoin.h"  // see allowed_files
 #include "scripts.h"
 #include "startup.h"
 
@@ -63,12 +64,27 @@ void frame() {
     tell_addresses();
 }
 
+// With sv_pure, clients only open files that are on a list from their server. If they are moved to one with another list, they stop
+// with "impure client": on the way there, as they show the picture of the next map while the last list still holds, or that
+// server throws them out. So the proxy has them leave and join again, which has them start over with their files.
+std::string files_of_pure_server() {
+    std::uint64_t sum = 0xCBF29CE484222325;  // FNV-1a
+    const std::string list = engine::dvar_text("sv_iwds");
+    for (const unsigned char ch : list) sum = (sum ^ ch) * 0x100000001B3;
+    char text[17];
+    std::snprintf(text, sizeof text, "%016llx", static_cast<unsigned long long>(sum));
+    return list.empty() ? "" : text;
+}
+
 // When the game begins, and before it loads its first map.
 void begin() {
     if (!start(&server)) return;
     offer_downloads();
     offer_console();
     offer_log();
+    offer_rejoin();
+    allowed_files = files_of_pure_server;
+    engine::explain_impure();
     offer_scripts();
     function_before = engine::take_script_call(engine::address::script_function_call, &find_function);
     method_before = engine::take_script_call(engine::address::script_method_call, &find_method);

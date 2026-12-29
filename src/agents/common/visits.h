@@ -142,6 +142,9 @@ void offer_log() {
 
 // ---- state ----
 
+// Something short that is the same on servers whose players may use the same files. Empty if they may use any.
+std::string (*allowed_files)() = [] { return std::string(); };
+
 std::string describe() {
     wire::writer w;
     int free = 0;
@@ -151,6 +154,7 @@ std::string describe() {
     w.number(19, std::max(round_now(), 0));
     for (const char* name : {"gamename", "version", "shortversion", "fs_game", "fs_basepath", "fs_homepath", "sv_running", "g_log", "logfile", "_website"})
         if (const std::string value = engine::dvar_text(name); !value.empty()) { wire::writer pair; w.message(12, pair.text(1, name).text(2, wire::utf8(value)).out); }
+    if (const auto files = allowed_files(); !files.empty()) { wire::writer pair; w.message(12, pair.text(1, "plulocity_files").text(2, files).out); }
     std::lock_guard guard(visits_lock);
     for (int i = 0; i < std::min(engine::max_clients(), 64); ++i) {
         auto* c = engine::client(i);

@@ -34,7 +34,7 @@ constexpr std::uint32_t reliable_sequence = 0x2080C, reliable_acknowledge = 0x20
 constexpr std::uint32_t challenge = 0x20820, last_command = 0x20840, last_command_text = 0x20844;
 constexpr std::uint32_t entity = 0x20C44;  // end of that block
 constexpr std::uint32_t name = 0x20C48, name_end = 0x20C68;
-constexpr std::uint32_t last_packet_time = 0x20E20, last_connect_time = 0x20E24, next_snapshot_time = 0x20E28, ping = 0x6E6B4;
+constexpr std::uint32_t last_packet_time = 0x20E20, last_connect_time = 0x20E24, next_snapshot_time = 0x20E28, ping = 0x6E6B4, pure = 0x6E6C0;
 constexpr std::uint32_t netchan = 0x6E6C4;
 constexpr std::uint32_t guid = 0xAE704, script_id = 0xAE708, is_bot = 0xAE70C, server_id = 0xAE710;
 constexpr std::uint32_t send_voice = 0xB1020, identity = 0xB1021;  // two texts of 33, to 0xB1063
@@ -53,6 +53,7 @@ constexpr std::uint32_t entity_of = 0x80916F8, new_script_id = 0x807BCA8, free_s
 constexpr std::uint32_t script_get_string = 0x8084BB2, script_add_string = 0x8085262, script_add_int = 0x8085164;
 constexpr std::uint32_t authorize = 0x808CFC6, take_packet = 0x80960E2, is_lan = 0x80D5638;  // SV_AuthorizeRequest, SV_PacketEvent, Sys_IsLANAddress
 constexpr std::uint32_t settings_text = 0x80641EA, execute_message = 0x809114E, say = 0x80FF734, log_print = 0x8109992, change_map_text = 0x814AFDA;
+constexpr std::uint32_t verify_entry = 0x817D9F4, pure_checksums = 0x8065A0E;  // SV_VerifyIwds_f in the list of commands, FS_LoadedIwdPureChecksums
 // Calls, which may already go elsewhere
 constexpr std::uint32_t userinfo_changed_call = 0x808EEDB;                // in SV_DirectConnect
 constexpr std::uint32_t say_call = 0x80FFB54;                             // the one for what players type
@@ -126,6 +127,15 @@ inline void send_map_state(std::uint8_t* c) { function<void(std::uint8_t*)>(addr
 // 1 is for commands that must arrive. Others are thrown away, and those not sent yet with them, for anyone who is not playing.
 inline void print(std::uint8_t* c, const std::string& text) {
     function<void(std::uint8_t*, int, const char*, ...)>(address::send_command)(c, 1, "%s", ((text.empty() ? "e \"" : "h \"\x15") + text + "\"").c_str());
+}
+
+// A setting of the player's game, as when a script calls setClientCvar.
+inline void set_client_setting(std::uint8_t* c, const char* name, const char* value) { function<void(std::uint8_t*, int, const char*, ...)>(address::send_command)(c, 1, "v %s \"%s\"", name, value); }
+// Someone who plays here is to get the map again. As when they are taken in, with something to confirm that they only get with it.
+inline void expect_map(std::uint8_t* c) {
+    field<int>(c, cl::gamestate_message) = -1;
+    field<int>(c, cl::state) = cs_connected;
+    print(c, "");
 }
 
 inline const char* script_argument(int n) { const char* text = function<const char*(unsigned)>(address::script_get_string)(n); return text ? text : ""; }
@@ -345,6 +355,25 @@ inline bool hook_start(void (*target)()) { on_init = target; return (init_before
 // Both add-ons have changed where these calls go, and are asked after us.
 using find_script = void* (*)(const char** name, int* developer);
 inline find_script take_script_call(std::uint32_t call, find_script ours) { return reinterpret_cast<find_script>(take_call(call, reinterpret_cast<const void*>(ours))); }
+
+// With sv_pure, a server throws out those whose game has used a file that it does not have, and does not say which. This does.
+inline std::uint32_t verify_before;
+inline void verify_hook(std::uint8_t* c) {
+    std::string used;
+    for (int i = 2; i < argc() - 1; ++i) used += std::string(argv(i)) + " ";  // after "cp @", and the last is a sum of all
+    function<void(std::uint8_t*)>(verify_before)(c);
+    if (field<int>(c, cl::pure) != 2) return;
+    const std::string ours = std::string(" ") + function<const char*()>(address::pure_checksums)();
+    int count = 0, unknown = 0;
+    for (std::size_t at = 0, end; (end = used.find(' ', at)) != std::string::npos; at = end + 1) { ++count; unknown += ours.find(" " + used.substr(at, end - at) + " ") == std::string::npos; }
+    function<void(const char*, ...)>(address::print)("plulocity: %s fails the file check of sv_pure: %d of the %d .iwd files their game has used are not on this server\n", reinterpret_cast<const char*>(c + cl::name), unknown, count);
+}
+inline void explain_impure() {
+    if (std::strcmp(at<const char*>(address::verify_entry - 4), "cp")) return;
+    auto& handler = at<std::uint32_t>(address::verify_entry);
+    verify_before = handler;  // an add-on may have put its own there
+    handler = reinterpret_cast<std::uint32_t>(&verify_hook);
+}
 
 inline bool hook_frames(void (*target)()) { on_frame = target; return (frame_before = take_call(address::frame_call, reinterpret_cast<const void*>(&frame_hook))); }
 

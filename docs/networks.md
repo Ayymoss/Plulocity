@@ -54,6 +54,7 @@ Servers of one network can have different custom maps and mods. A player's game 
 **Good to know**
 
 - **CoD4x hangs if its mod changes while it stays connected,** so its server has it leave and come back. When a server dies, its players are only moved to one with the same mod.
+- **Call of Duty 2 and CoD2x with `sv_pure 1`,** which is the default, do the same whenever the `.iwd` files of the two servers differ, not only the mod. So a rescue only goes to a server with the same files. For moves without leaving, put the same files on every server of the network, or set `sv_pure 0` on all of them.
 - **For how long:** a player is taken back to that server for an hour, and three times. After that, or if it is full or down, they join where new players start. So whoever does not want a download gets out by joining again a few times.
 - **A change of mod is a new login.** For plugins and admin tools the player leaves and joins. Their game may show for a moment that it does not have the map `plulocity_other_mod`: that is how it is told to join again, and nothing of that name is saved.
 - **Black Ops III** joins again by itself only once for each address, which all servers of a network share. The next time a map is missing it says "Missing map!", and the player has to connect again. They then get the download, and land on the right server.

@@ -102,6 +102,11 @@ internal sealed class GameServer(string name, ServerConfig config, IPEndPoint? d
     /// <summary>The folder of its mod. Empty if it has none.</summary>
     public string Mod { get; set; } = "";
 
+    /// <summary>See <see cref="ServerFiles"/>.</summary>
+    public string AllowedFiles { get; set; } = "";
+
+    public ServerFiles Files => new(Mod, AllowedFiles);
+
     /// <summary>Whether it runs something that players may have to download, in games where <see cref="IGame.Downloads"/> says what.</summary>
     public bool HasFiles => IsOnline && (Mod.Length > 0 || More.Length > 0);
     public int Bots { get; set; }

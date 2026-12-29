@@ -558,10 +558,11 @@ def stays(proxy, P):
 def leaves(proxy, P):
     """Someone in Call of Duty 4 is moved to another mod, which their game only takes on when it joins. Their own server has it leave and come back."""
     lobby, custom, twin = Fetcher(P + 10, 1, map="mp_crash"), Fetcher(P + 12, 2, slots=9, map="mp_custom"), Fetcher(P + 14, 3, map="mp_strike"); custom.mod = "mods/custom"; proxy.network("four", P + 3, {"lobby": lobby, "custom": custom, "twin": twin}, game="cod4x", default="lobby")
+    a, b, c = Fetcher(P + 20, 1, map="mp_carentan"), Fetcher(P + 22, 2, map="mp_custom"), Fetcher(P + 24, 3, map="mp_carentan"); a.allowed, b.allowed, c.allowed, c.mod = "11", "22", "11", "mods/custom"; proxy.network("two", P + 4, {"a": a, "b": b, "c": c}, game="cod2", default="a")
     ann, bob, cat = Player("Ann", 70, lobby, P + 3), Player("Bob", 71, lobby, P + 3), Player("Cat", 72, lobby, P + 3); proxy.start(); time.sleep(3)
     where = lambda who: re.search(r"#?(\d+)[^\n]*127\.0\.0\.1:%d on (\w+)" % who.sock.getsockname()[1], proxy.control("four sessions"))
     def move(who, server): return proxy.control(f"four switch {where(who)[1]} {server}")
-    lobby.not_yet = 3; said = move(ann, "custom"); check("ok" in said and lobby.asked.count("rejoin") == 4 and "import" not in custom.asked, f"their server is asked until their game knows what to do, and they are not handed over ({said.strip()})")
+    lobby.not_yet = 3; ann.maps.clear(); said = move(ann, "custom"); check("ok" in said and lobby.asked.count("rejoin") == 4 and "import" not in custom.asked, f"their server is asked until their game knows what to do, and they are not handed over ({said.strip()})"); check(until(lambda: ann.maps == ["mp_crash"]) and until(lambda: "announced" in lobby.asked), f"then they are told of the map they are on ({ann.maps})")
     check("ok" in move(ann, "custom") and lobby.asked.count("rejoin") == 4, "once is enough"); time.sleep(3); check(where(ann)[2] == "lobby" and ann.gone is None and "Ann (1070) left" not in proxy.news, "they are where they were until they leave")
     ann.quiet = True; ann.sock.sendto(OOB + b"getchallenge 1", ann.to); time.sleep(.5); check((lobby.logins, custom.logins) == (0, 0), "a login right after they played is not believed yet")
     time.sleep(1.5); ann.sock.sendto(OOB + b"getchallenge 1", ann.to); check(until(lambda: custom.logins == 1) and lobby.logins == 0, f"the next one goes to the server they were sent to ({lobby.logins}, {custom.logins})"); check(proxy.wait(r"#\d+ has gone"), "for plugins they have left")
@@ -572,6 +573,11 @@ def leaves(proxy, P):
     dan.sock.sendto(OOB + b"getchallenge 1", dan.to); time.sleep(.5); check((lobby.logins - before[0], custom.logins - before[1]) == (1, 0), "whoever quits instead, and joins later, starts where everyone does")
     lobby.not_yet = 999; said = move(cat, "custom"); check("not ready" in said and where(cat)[2] == "lobby", f"someone whose game does not answer stays ({said.strip()})")
     custom.asked.clear(); lobby.stop(); check(until(lambda: where(cat)[2] == "twin", 12) and "import" not in custom.asked, "when a server goes down, its players only go to one with the same mod")
+    # Call of Duty 2 minds the mod only if sv_pure is on, but then any other file as well.
+    eve, fay = Player("Eve", 80, a, P + 4), Player("Fay", 81, a, P + 4); check(until(lambda: len(re.findall(r" on a\b", proxy.control("two sessions"))) == 2, 15), "two play Call of Duty 2"); time.sleep(1)
+    here = lambda who: re.search(r"#?(\d+)[^\n]*127\.0\.0\.1:%d on (\w+)" % who.sock.getsockname()[1], proxy.control("two sessions"))
+    proxy.control(f"two switch {here(eve)[1]} b"); check(a.asked.count("rejoin") == 1 and "import" not in b.asked and here(eve)[2] == "a", "Call of Duty 2: to a server with other files they leave and join")
+    proxy.control(f"two switch {here(fay)[1]} c"); check(a.asked.count("rejoin") == 1 and "import" in c.asked and here(fay)[2] == "c", "with the same ones they are handed over")
 
 
 for part in (files, isolation, logs, listing, rescue, alone, permanent, plain, agents, keys, maps, mods, hours, downloads, waits, asks, crowds, stays, leaves):

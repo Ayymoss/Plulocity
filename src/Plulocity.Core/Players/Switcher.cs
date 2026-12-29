@@ -288,7 +288,7 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
             {
                 if (session.LastCopy is not { } copy) return new Refused("no copy to restore from");
                 // Only the server they were on could have had them do so, and their game would hang.
-                if (HasToLeaveFor(session, target)) return new Refused("has another mod");
+                if (HasToLeaveFor(session, target)) return new Refused("has other files");
                 var progress = session.Progress.Describe();
                 target.LeftBehind.TryRemove(session.ConnectionId!.Value.ToString(CultureInfo.InvariantCulture), out _);
                 if (TryRejoin(session, target))
@@ -341,7 +341,7 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
         return true;
     }
 
-    private bool HasToLeaveFor(Session session, GameServer target) => game.ServersHaveClientsRejoin && !session.Server.Mod.Equals(target.Mod, StringComparison.OrdinalIgnoreCase);
+    private bool HasToLeaveFor(Session session, GameServer target) => game.HasToRejoin(session.Server.Files, target.Files);
 
     /// <summary>
     /// Has the server of a player make them leave and log in again, which then goes to the target. They are not handed over, and
@@ -350,17 +350,19 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
     private async Task<SwitchResult> HaveRejoinAsync(Session session, GameServer target, CancellationToken ct)
     {
         var source = session.Server;
-        if (!turnedBack.IsSent(session.ClientAddress))
+        // Already about to: only where to has changed.
+        if (turnedBack.IsSent(session.ClientAddress)) turnedBack.Send(session, target);
+        else
         {
             var (started, connection) = (Stopwatch.GetTimestamp(), session.ConnectionId!.Value.ToString(CultureInfo.InvariantCulture));
             AgentReply reply;
             while ((reply = await source.Link.SendAsync("rejoin", ct, connection, timeout: StepTimeout)) is AgentError { Reason: "not yet" } && Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(3))
                 await Task.Delay(50, ct);
-            if (reply is not AgentOk) return new Refused($"{source} is not ready to let you go, try again");
-            session.LoadsMap();
+            if (reply is not AgentOk { Text: var level }) return new Refused($"{source} is not ready to let you go, try again");
             LogRejoins(session.Id, source, target, target.Mod.Length > 0 ? target.Mod : "none");
+            turnedBack.Send(session, target);
+            await TellOfMapAsync(session, level, ct);
         }
-        turnedBack.Send(session, target);
         return new Switched(TimeSpan.Zero, IsLeaving: true);
     }
 
@@ -373,9 +375,14 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
     /// <summary>For someone whose server started its next game before they were in. It holds that back until told.</summary>
     public async Task AnnounceMapAsync(Session session, string level, CancellationToken ct)
     {
+        LogMapStarted(session.Id, session.Server);
+        await TellOfMapAsync(session, level, ct);
+    }
+
+    private async Task TellOfMapAsync(Session session, string level, CancellationToken ct)
+    {
         var server = session.Server;
         Tell(session, game.ChangeMap(level, server.Mod));
-        LogMapStarted(session.Id, server);
         await server.Link.SendAsync("announced", ct, session.ConnectionId!.Value.ToString(CultureInfo.InvariantCulture));
     }
 

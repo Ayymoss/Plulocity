@@ -1,16 +1,15 @@
-// Players who are moved to a server with another mod. A client can only take one on when it joins: if it changes under a
-// client that stays connected, as in a move, that hangs while it loads the map. It also does if it joins from inside a game,
-// so it has to be back in its menu first.
+// Players who are moved to a server that their client can only take on by joining it: see where each game includes this. Its
+// adapter has set_client_setting(c, name, value), which must arrive, and expect_map(c).
 //
-// No message says so. But clients have a setting with what to do when they get into a map, "activeAction", which they empty
-// before they do it. So it is set to leave and join again, and they are told to load the map that they are on once more. They
-// then log in at the address they joined, which is the proxy's, and it takes them to the other server.
+// No message has a client leave and come back. But they have a setting with what to do when they get into a map,
+// "activeAction", which they empty before they do it. So it is set to that, and they are told to load the map that they are on
+// once more. They then log in at the address they joined, which is the proxy's, and it takes them to the other server.
 #pragma once
 #include "handover.h"
 
 namespace {
 
-// Clients count a wait down twice in each frame. So this is a second at 125 frames per second, and 4 at 30.
+// Clients count a wait down once or twice in each frame. So this is a second or two at 125 frames per second.
 constexpr char leave_and_join[] = "disconnect; wait 250; reconnect";
 
 struct leaving { int command; std::uint32_t heard_at; };
@@ -26,17 +25,18 @@ reply have_rejoin(const request& r) {
     auto& l = those_who_leave[slot];
     if (arrivals[slot].pending || field<int>(c, cl::state) != cs_active) return fail("client is still loading");
     if (!l.command) {
-        SV_SendServerCommandNoLoss(c, "%c activeAction \"%s\"", 'v', leave_and_join);
+        set_client_setting(c, "activeAction", leave_and_join);
         l = {field<int>(c, cl::reliable_sequence), 0};
     }
     if (field<int>(c, cl::reliable_acknowledge) < l.command) return fail("not yet");
     if (!l.heard_at) l.heard_at = milliseconds();
     if (milliseconds() - l.heard_at < until_done) return fail("not yet");
     l = {};
-    // As if they came from elsewhere, but they stay in the game: they are gone as soon as they have loaded.
-    arrivals_told[slot] = {};
-    arrivals[slot] = {true, 0, time(), time(), time(), server_id(), server_id(), false, 0, false};
-    return {true, "", {}};
+    // As if they came from elsewhere, but they stay in the game: they are gone as soon as they have loaded. The proxy tells
+    // them of the map first, as if it had just started.
+    expect_map(c);
+    arrivals[slot] = {true, 0, time(), time(), time(), server_id(), server_id(), true, milliseconds(), false};
+    return {true, level(), {}};
 }
 
 void offer_rejoin() {

@@ -91,10 +91,10 @@ public interface IGame
     byte[]? Rejoin(string level, string modFolder) => null;
 
     /// <summary>
-    /// Whether a client hangs when its mod changes while it stays connected, and only its own server can have it leave and join
-    /// again. The proxy then asks the agent there to, with "rejoin", and sends the login that follows to the other server.
+    /// Whether a client cannot go from one server to another while it stays connected, and only the server it is on can have it
+    /// leave and join again. The proxy then asks the agent there to, with "rejoin", and sends the login that follows to the other.
     /// </summary>
-    bool ServersHaveClientsRejoin => false;
+    bool HasToRejoin(ServerFiles current, ServerFiles target) => false;
 
     /// <summary>Tells a client that the server no longer knows them.</summary>
     byte[] Disconnect();
@@ -108,6 +108,11 @@ public interface IGame
     /// <summary>Server queries, as in server browsers.</summary>
     IStatusProtocol Status { get; }
 }
+
+/// <summary>What a server has its players use.</summary>
+/// <param name="Mod">The folder of its mod. Empty if it has none.</param>
+/// <param name="Allowed">The same on servers whose players may use the same files. Empty if they may use any, or in games where the agent does not say.</param>
+public readonly record struct ServerFiles(string Mod, string Allowed);
 
 /// <summary>What a client's packet is for.</summary>
 public enum ClientPacketKind

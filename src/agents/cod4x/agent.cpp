@@ -3,7 +3,7 @@
 #include "console.h"
 #include "downloads.h"
 #include "own_host.h"
-#include "rejoin.h"
+#include "rejoin.h"  // they hang if their mod changes while they stay connected, or if they join from inside a game
 #include "scripts.h"
 #include "startup.h"
 

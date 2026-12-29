@@ -18,6 +18,8 @@ public abstract class EarlyGame : IGame
     public abstract IAnnouncement? Announcement { get; }
     public IStatusProtocol Status { get; } = new EarlyStatus();
 
+    public virtual bool HasToRejoin(ServerFiles current, ServerFiles target) => false;
+
     /// <summary>Whether players send something made from their key along, which the server has to get.</summary>
     protected virtual bool SendsProof => false;
 
@@ -90,6 +92,8 @@ public sealed class CoD2Multiplayer : EarlyGame
 {
     public override string Id => "cod2";
     public override string Name => "Call of Duty 2";
+    // With sv_pure, it only starts over with another list of files when it joins.
+    public override bool HasToRejoin(ServerFiles current, ServerFiles target) => current.Allowed != target.Allowed;
     protected override bool SendsProof => true;
     public override IAnnouncement? Announcement { get; } = new ActivisionMasters("COD-2", ("cod2master.activision.com", 20700), "\"\"", ("cod2master.activision.com", 20710));
 }
@@ -102,6 +106,7 @@ public sealed class CoD2xMultiplayer : EarlyGame
 {
     public override string Id => "cod2x";
     public override string Name => "CoD2x";
+    public override bool HasToRejoin(ServerFiles current, ServerFiles target) => current.Allowed != target.Allowed;
     protected override bool SendsProof => true;
     public override IAnnouncement? Announcement { get; } = new ActivisionMasters("COD-2", ("cod2master.activision.com", 20700), "\"\"", ("cod2master.activision.com", 20710), ("master.cod2x.me", 20710));
 }

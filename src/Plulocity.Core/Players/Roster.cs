@@ -45,6 +45,7 @@ internal sealed partial class Roster(Relay relay, ServerRegistry servers, Switch
             server.ProxyAddress = state.ProxyAddress.Length > 0 ? state.ProxyAddress : null;
             server.More = state.More;
             server.Mod = state.Dvars.GetValueOrDefault("fs_game", "");
+            server.AllowedFiles = state.Dvars.GetValueOrDefault("plulocity_files", "");
             WarnOfMods();
             int? round = state.Round > 0 ? (int)state.Round : null;
             var newRound = !first && round is not null && round != server.Round;

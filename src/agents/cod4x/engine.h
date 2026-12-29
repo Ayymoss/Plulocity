@@ -197,6 +197,10 @@ inline void send_map_state(std::uint8_t* c) {
     t.settings = field<int>(c, cl::settings_acknowledge);
 }
 
+inline void set_client_setting(std::uint8_t* c, const char* name, const char* value) { SV_SendServerCommandNoLoss(c, "%c %s \"%s\"", 'v', name, value); }
+// Someone who plays here is to get the map again.
+inline void expect_map(std::uint8_t* c) { arrivals_told[slot_of(c)] = {}; }
+
 // Until they have the map, clients keep confirming the last server's settings. This one may not have
 // changed its own as often, and would throw them out for knowing more than it does.
 inline void forget_old_settings(std::uint8_t* c) {
