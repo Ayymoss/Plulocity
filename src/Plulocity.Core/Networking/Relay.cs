@@ -137,14 +137,15 @@ internal sealed partial class Relay(
         if (game.ReadClient(packet.Span) is not { Kind: ClientPacketKind.Play, ConnectionId: { } connection } || connection != session.ConnectionId) return false;
         if (!session.IsWithinReason()) return true;
         session.FromClient(ClientPacketKind.Play, packet.Span);
-        SendToServer(session, packet);
+        if (!session.IsRejoining) SendToServer(session, packet);
         return true;
     }
 
     private async ValueTask HandleAsync(Memory<byte> packet, SocketAddress from, Socket door, Opened? known, CancellationToken ct)
     {
         _sessions.TryGetValue(from, out var session);
-        if (game.ClientsFetchMaps && game.Status.TryReadPublic(packet.Span, out _, out _) && turnedBack.ForQuestion(from, session) is { } theirs)
+        // Browsers may ask more, but what a game asks to join is this.
+        if ((game.ClientsFetchMaps || game.ClientsFetchMods) && game.Status.TryReadPublic(packet.Span, out var question, out _) && game.Status.IsToJoin(question) && turnedBack.ForQuestion(from, session, game.ClientsFetchMods) is { } theirs)
         {
             if (!_ownAnswerLimit.Allows(from) || !MayPass(session, from)) return;
             session ??= await OpenAsync(from, door, isNew: true, ct);
@@ -168,9 +169,9 @@ internal sealed partial class Relay(
             if (config.Announce && !toOther.IsEmpty && _othersLimit.Allows(from)) Send(door, toOther.Span, from);
             return;
         }
-        if (config.Announce && game.Announcement?.TryProve(packet.Span, from.ToEndPoint(), out var question, out var whom) == true)
+        if (config.Announce && game.Announcement?.TryProve(packet.Span, from.ToEndPoint(), out var proof, out var whom) == true)
         {
-            if (whom is not null && _othersLimit.Allows(from)) Announce(question.Span, whom);
+            if (whom is not null && _othersLimit.Allows(from)) Announce(proof.Span, whom);
             return;
         }
         IEnvelope? envelope = null;
@@ -187,6 +188,7 @@ internal sealed partial class Relay(
         // Admin tools reach the servers, or the admin view, privately.
         if (kind is ClientPacketKind.Refused or ClientPacketKind.RemoteControl) return;
         if (!MayPass(session, from)) return;
+        if (session is { IsRejoining: true } && kind is ClientPacketKind.Play or ClientPacketKind.PlayerData) return;
         if (game.ClientsFetchMods && kind is ClientPacketKind.Query or ClientPacketKind.LoginStart && turnedBack.Note(from, session)
             && session is not null && session.Server != servers.Entry && IsReturning(session))
         {

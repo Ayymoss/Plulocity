@@ -88,6 +88,13 @@ internal sealed class Session(int id, SocketAddress client, Socket door, Socket 
     public bool IsLost => this is { LastCopy: { } copy, Server: var server }
         && (server.Health.IsDown || copy.Server is not null && server.CurrentStart is not null && copy.Server != server.CurrentStart);
 
+    /// <summary>
+    /// True from when they were told to leave and join again at their server, which does not know them. It is not to hear of
+    /// what they still send as a player.
+    /// </summary>
+    public bool IsRejoining { get => Volatile.Read(ref _rejoining); set => Volatile.Write(ref _rejoining, value); }
+    private bool _rejoining;
+
     /// <summary>When they were last told to load a map.</summary>
     public long ToldToLoad => Volatile.Read(ref _toldToLoad);
 

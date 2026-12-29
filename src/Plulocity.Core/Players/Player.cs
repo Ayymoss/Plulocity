@@ -22,6 +22,11 @@ internal sealed class Player(string id, string name, Session session, Switcher s
     public IGameServer Server => _session.Server;
     public bool IsConnected { get => _connected; set => _connected = value; }
 
+    /// <summary>The number of a move that begins. One that still waits for its server ends then.</summary>
+    public int NextMove() => Interlocked.Increment(ref _lastMove);
+    public int LastMove => Volatile.Read(ref _lastMove);
+    private int _lastMove;
+
     /// <summary>From the test tools. Never listed.</summary>
     public required bool IsEmulated { get; init; }
 
@@ -29,15 +34,17 @@ internal sealed class Player(string id, string name, Session session, Switcher s
 
     public bool HasPermission(string permission, bool otherwise = false) => permissions.Check(this, permission) ?? otherwise;
 
-    public async Task<MoveResult> MoveToAsync(IGameServer target, CancellationToken cancellationToken = default) =>
+    public async Task<MoveResult> MoveToAsync(IGameServer target, Func<Task>? whenWaiting, CancellationToken cancellationToken = default) =>
         !IsConnected ? new NotMoved("no longer connected")
         : target is not GameServer server ? throw new ArgumentException("not a server of this proxy", nameof(target))
-        : await switcher.SwitchAsync(_session, server, cancellationToken) is Refused refused ? new NotMoved(refused.Reason) : new Moved();
+        : await switcher.MoveAsync(this, server, cancellationToken, whenWaiting: whenWaiting) is Refused refused ? new NotMoved(refused.Reason) { IsReplaced = refused.IsReplaced } : new Moved();
+
+    public Task<MoveResult> MoveToAsync(IGameServer target, CancellationToken cancellationToken = default) => MoveToAsync(target, null, cancellationToken);
 
     public async Task<MoveResult> MoveToAsync(IReservation reservation, CancellationToken cancellationToken = default) =>
         !IsConnected ? new NotMoved("no longer connected")
         : reservation is not Reservation reserved ? throw new ArgumentException("not a reservation of this proxy", nameof(reservation))
-        : await switcher.SwitchAsync(_session, reserved.Target, cancellationToken, reserved) is Refused refused ? new NotMoved(refused.Reason) : new Moved();
+        : await switcher.MoveAsync(this, reserved.Target, cancellationToken, reserved) is Refused refused ? new NotMoved(refused.Reason) { IsReplaced = refused.IsReplaced } : new Moved();
 
     public async Task<bool> SendMessageAsync(string text, CancellationToken cancellationToken = default) =>
         IsConnected && await _session.Server.Link.SendAsync("tell", cancellationToken, Connection, Encoding.Latin1.GetBytes(text)) is AgentOk;

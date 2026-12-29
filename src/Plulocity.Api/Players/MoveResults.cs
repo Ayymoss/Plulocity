@@ -5,7 +5,11 @@ public sealed record Moved;
 
 /// <summary>The player was not moved.</summary>
 /// <param name="Reason">Why, in words fit to show the player.</param>
-public sealed record NotMoved(string Reason);
+public sealed record NotMoved(string Reason)
+{
+    /// <summary>True if they asked for another move while this one waited, so there is nothing to tell them.</summary>
+    public bool IsReplaced { get; init; }
+}
 
 /// <summary>How an attempt to move a player went.</summary>
 public union MoveResult(Moved, NotMoved);

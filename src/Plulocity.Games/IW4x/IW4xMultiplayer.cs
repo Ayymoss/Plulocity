@@ -30,5 +30,5 @@ public sealed partial class IW4xMultiplayer : InfinityWardGame
     private static byte[] ChangeMap(string[] level) => OutOfBand.Create($"loadingnewmap\n{level[0]}\n{level[1]}\n{(level.Length > 2 ? level[2] : "0")}\0");
 
     // With a hash that nobody's files have.
-    public override byte[] ChangeMod(string level, string modFolder) => ChangeMap([.. level.Split(' ')[..2], "1"]);
+    public override byte[]? Rejoin(string level, string modFolder) => ChangeMap([.. level.Split(' ')[..2], "1"]);
 }

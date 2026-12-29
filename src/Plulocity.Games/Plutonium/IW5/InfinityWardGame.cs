@@ -60,7 +60,7 @@ public abstract class InfinityWardGame : IGame
     /// <param name="modFolder">Not said. Clients find out.</param>
     public virtual byte[] ChangeMap(string level, string modFolder) => OutOfBand.Create($"loadingnewmap\n{level.Replace(' ', '\n')}");
 
-    public virtual byte[] ChangeMod(string level, string modFolder) => ChangeMap(level, modFolder);
+    public virtual byte[]? Rejoin(string level, string modFolder) => null;
 
     public byte[] Disconnect() => OutOfBand.Create("disconnect");
 }

@@ -34,8 +34,17 @@ public interface IPlayer
     /// <param name="otherwise">The answer if no plugin has one.</param>
     bool HasPermission(string permission, bool otherwise = false);
 
-    /// <summary>Moves them to another server. They see a map change. If it fails they stay where they are.</summary>
+    /// <summary>
+    /// Moves them to another server. They see a map change. If it fails they stay where they are. If that server is just
+    /// starting a map, this tries again for up to 10 seconds, while they play on.
+    /// </summary>
     Task<MoveResult> MoveToAsync(IGameServer target, CancellationToken cancellationToken = default);
+
+    /// <summary>The same, for a move that they have asked for.</summary>
+    /// <param name="target">Where to.</param>
+    /// <param name="whenWaiting">Called once if they have to wait, to tell them so.</param>
+    /// <param name="cancellationToken">Gives up.</param>
+    Task<MoveResult> MoveToAsync(IGameServer target, Func<Task>? whenWaiting, CancellationToken cancellationToken = default);
 
     /// <summary>Moves them into a reserved slot. If it fails, the slot stays reserved.</summary>
     Task<MoveResult> MoveToAsync(IReservation reservation, CancellationToken cancellationToken = default);

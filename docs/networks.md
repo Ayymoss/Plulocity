@@ -20,23 +20,36 @@ A network is a house with one front door. You come in by its door, and to be som
 Ask: should players be able to walk between these without reconnecting? If so, it is one. But only if they can. Everything in a network has to have the same
 
 - **game and mode of play.** Multiplayer and zombies are two networks, also in Black Ops III, where both are the same program.
-- **mod**, if players need anything of it. A mod of scripts for the server alone may differ: that works in Call of Duty 2. For others, see [below](#custom-maps-and-mods).
+- **mod**, in games whose players cannot get another one on the way: see [below](#custom-maps-and-mods). A mod of scripts for the server alone may differ.
 - **maps the players own.** A game checks for a map's DLC before it joins, but not when it is moved.
 
 A network has at most 16 servers. Their numbers, 0 to 15 (`PLULOCITY_SERVER_NUMBER`), are how a player's game tells one server's map from another's.
 
 ### Custom maps and mods
 
-What a player's game does when it is moved to a map or mod of someone's own. This is from the games' code. **Moves to a custom map or to another mod have not been tried with a real player yet.**
+Servers of one network can have different custom maps and mods. A player's game gets what it lacks when they are moved, and the proxy takes them back to the server they were going to.
 
-| Game | Has the files | Does not have them |
-|---|---|---|
-| Black Ops III | Loads a custom map. Another mod only when it joins | Leaves, downloads the map, and joins again. The proxy sends it back to the server it was going to |
-| IW4x | Loads a custom map. Another mod probably only when it joins | Leaves and joins again, which is where new players start. It cannot download through the proxy, so players need the map beforehand |
-| World at War, CoD4x | Loads the other mod, but may keep it when moved to a server without one. So give all servers a mod, even an empty one | Should download it, or leaves with an error |
+| Game | Custom map | Another mod, or none | Tried with a real player |
+|---|---|---|---|
+| World at War zombies | Part of a mod | Leaves, downloads it if needed, and joins again | Yes |
+| Black Ops III | Loads it. Without the files it leaves, offers the download, and joins again | Not tried | Maps, yes |
+| Black Ops zombies, Modern Warfare 3 | Part of a mod | As World at War | Not yet |
+| World at War, Black Ops and Black Ops II multiplayer, Black Ops II zombies | Part of a mod | As World at War, by what is in Plutonium's client | No |
+| IW4x | Loads it. Without the files it leaves, downloads it, and joins again | Leaves, downloads it if needed, and joins again | Not yet |
 
-- **In Black Ops III**, a player gets two tries within 10 minutes. After that, or if the server has closed or filled up, they join where new players start. So do those whose router gives them another port meanwhile.
-- The proxy's log names servers of a network where one has a mod and another has none.
+**On the server with the mod**
+
+- **Plutonium's games:** `sv_allowDownload 1`, `sv_wwwDownload 1`, and `sv_wwwBaseURL` with the address of a web server that has the `mods` folder. In World at War by HTTP, not HTTPS. The game server lists the files by itself.
+- **World at War:** leave `sv_pure` at 0. With 1, a server with only part of the game's files kicks real players.
+- **Modern Warfare 3:** the mod has to be in Plutonium's `storage/iw5/mods` as well, and named in `fs_game` in the settings file, which else empties it.
+- **IW4x:** players download over TCP at the network's own port, so forward it for TCP as well as UDP. The proxy only listens there while a server has a custom map or a mod, and only passes on the files of those. It takes 16 downloads at once from players it has moved, 16 from others, and 4 for each address, and ends those slower than 32 KB a second. How much of the line they take together has no limit, and restarting the proxy cuts them off. So for large files, set `sv_wwwDownload` and `sv_wwwBaseUrl` on the server. Only the list of files then comes through the proxy.
+
+**Good to know**
+
+- **For how long:** a player is taken back to that server for an hour, and three times. After that, or if it is full or down, they join where new players start. So whoever does not want a download gets out by joining again a few times.
+- **A change of mod is a new login.** For plugins and admin tools the player leaves and joins. Their game may show for a moment that it does not have the map `plulocity_other_mod`: that is how it is told to join again, and nothing of that name is saved.
+- **Black Ops III** joins again by itself only once for each address, which all servers of a network share. The next time a map is missing it says "Missing map!", and the player has to connect again. They then get the download, and land on the right server.
+- **Some custom maps do not start over** once everyone has left, and whoever comes next sees the end of the last game. That is so without a proxy too. Restarting the map helps.
 
 One proxy is enough for everything one owner runs. A second one is for someone else's networks, or to keep a crash or an update of one from touching the other.
 
@@ -322,4 +335,3 @@ After `restart`, players stay on, as when the proxy restarts. So **changed setti
 - **Adding and removing networks while the proxy runs.** Players stay on through a restart, so little is lost.
 - **A line of its own for each network's servers.** There is one for the whole proxy. Only the owner has it, and nobody but the proxy should reach the agents.
 - **Checking maps, mods and DLC before a move.** The proxy cannot see what files a player has.
-- **Downloads from IW4x servers.** Players get maps and mods over TCP from the address they joined, and the proxy only passes on UDP.

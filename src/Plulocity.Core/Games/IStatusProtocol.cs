@@ -24,6 +24,9 @@ public interface IStatusProtocol
     /// <summary>The queries that anyone may ask, and that get everyone the same answer apart from a text of their own in it.</summary>
     IReadOnlyList<string> PublicQueries { get; }
 
+    /// <summary>Whether this one of <see cref="PublicQueries"/> is also what a game asks a server just before it joins.</summary>
+    bool IsToJoin(string query) => query == "getinfo";
+
     /// <summary>Writes one of <see cref="PublicQueries"/>.</summary>
     /// <param name="text">What the answer repeats.</param>
     byte[] Ask(string query, string text);

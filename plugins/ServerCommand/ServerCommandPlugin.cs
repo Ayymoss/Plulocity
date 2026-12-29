@@ -18,7 +18,7 @@ public sealed class ServerCommandPlugin : Plugin
                 await call.ReplyAsync("Servers: " + string.Join(", ", network.Servers.Select(s => Describe(s, call.Player.Server))), ct);
             else if (network.FindServer(name) is not { } target)
                 await call.ReplyAsync($"no server called {name}", ct);
-            else if (await call.Player.MoveToAsync(target, ct) is NotMoved refusal)
+            else if (await call.Player.MoveToAsync(target, () => call.ReplyAsync($"{target.Name} is restarting, moving you in a moment", ct), ct) is NotMoved { IsReplaced: false } refusal)
                 await call.ReplyAsync(refusal.Reason, ct);
         });
         network.RegisterCommand("commands", "show this list", async (call, ct) =>

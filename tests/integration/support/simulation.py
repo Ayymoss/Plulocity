@@ -40,6 +40,7 @@ def soon(work):
 
 class Server:
     """A game server with its agent. Without `queries`, as a game that does not say who is on."""
+    frozen = 0  # until when the game stands still
     def __init__(self, port, number, slots=4, map="mp_castle", mode="dm"):
         self.port, self.agent, self.number, self.slots, self.map, self.mode = port, port + 1, number, slots, map, mode
         self.stamp = int(time.time()); self.players, self.typed, self.told, self.asked, self.reported, self.up = {}, [], [], [], None, False; self.first, self.addressed = {}, {}; self.bots = 0; self.cuts = 0; self.late = 0; self.slow = 0; self.asked_for = []; self.clock = 0; self.mod = self.more = ""; self.version = "dev"; self.platform = b"5417"; self.log = b"  0:01 J;1;0;Before\n"; self.start()
@@ -142,6 +143,10 @@ class Server:
                 m = lane.read()
                 if m.kind == link.ALIVE and m.request: lane.send(link.message(link.ALIVE, link.pack((1, 5)), request=m.request))
                 if m.kind != link.COMMAND: continue
+                if m.type.startswith("agent.") and self.frozen > time.time():  # the game stands still, and later finds that nobody waits any more
+                    end = time.time() + link.one(m.fields, 3) / 1000
+                    while time.time() < min(end, self.frozen): time.sleep(.02)
+                    if time.time() >= end: continue
                 try: text, payload = self.answer(m.type.removeprefix("agent."), m); outcome = 0
                 except LookupError as e: outcome, text, payload = 1, str(e.args[0]), b""
                 lane.send(link.message(link.RESULT, link.pack((1, outcome), (2, text), (3, payload)), request=m.request))
@@ -205,14 +210,13 @@ class Player:
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); self.sock.bind(("127.0.0.1", 0)); self.sock.setblocking(False); self.to = ("127.0.0.1", proxy_port)
         server.players[number] = {"id": str(1000 + number), "name": name, "address": f"127.0.0.1:{self.sock.getsockname()[1]}"}
         if not Player.everyone: threading.Thread(target=Player.play, daemon=True).start()
-        Player.everyone.append(self); self.longest = 0
+        Player.everyone.append(self); self.longest = 0; self.info = ""
 
     @staticmethod
     def play():
         while True:
             for p in list(Player.everyone):
-                if p.quiet: continue
-                try: p.sock.sendto(struct.pack("<IhBii", p.sequence, p.number, 7, 0, 0) + b"\1", p.to); p.sequence += 1
+                try: p.quiet or p.sock.sendto(struct.pack("<IhBii", p.sequence, p.number, 7, 0, 0) + b"\1", p.to); p.sequence += not p.quiet
                 except OSError: pass
                 while True:
                     try: data = p.sock.recv(65535)
@@ -221,6 +225,7 @@ class Player:
                     p.longest = max(p.longest, time.time() - p.heard); p.heard = time.time()
                     if data.startswith(OOB + b"loadingnewmap"): p.maps.append(data.split(b"\n")[1].decode())
                     elif data.startswith(OOB + b"disconnect"): p.gone = True
+                    elif b"\\mapname\\" in data: p.info = data.split(b"\\mapname\\")[1].split(b"\\")[0].decode()
             time.sleep(.05)
 
     def leave(self): self.quiet = True

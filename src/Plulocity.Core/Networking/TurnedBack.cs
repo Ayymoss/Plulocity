@@ -27,6 +27,9 @@ internal sealed class TurnedBack
     // Black Ops III also asks as soon as it is told of a map, whether it has that or not, and not in order to join.
     private static readonly TimeSpan AtOnce = TimeSpan.FromSeconds(2);
 
+    // From an answer to the download, as a game may ask the player first.
+    private static readonly TimeSpan ThenDownloads = TimeSpan.FromMinutes(3);
+
     // From an answer to the login, for a game that takes long to get ready.
     private static readonly TimeSpan ThenJoins = TimeSpan.FromMinutes(5);
 
@@ -38,6 +41,7 @@ internal sealed class TurnedBack
         public long Since { get; } = Environment.TickCount64;
         public long Asked { get; set; } = long.MinValue / 2;
         public int Tries { get; set; }
+        public long Downloaded { get; set; } = long.MinValue / 2;
 
         /// <summary>
         /// The last answer was the usual one, so that is where they join. Only an answer changes this, not the time: their
@@ -58,10 +62,11 @@ internal sealed class TurnedBack
     /// <summary>The server whose map this client has to be told, or null if the usual answer is right.</summary>
     /// <param name="from">Who asks.</param>
     /// <param name="session">Theirs, if there is one.</param>
-    public GameServer? ForQuestion(SocketAddress from, Session? session)
+    /// <param name="asksForMod">True if their game then asks the server for its mod, which is the same try: see <see cref="Note"/>.</param>
+    public GameServer? ForQuestion(SocketAddress from, Session? session, bool asksForMod)
     {
         if (Find(from, session) is not { } entry) return null;
-        if (Environment.TickCount64 - entry.Told > AtOnce.TotalMilliseconds && Environment.TickCount64 - entry.Asked > OneQuestion.TotalMilliseconds)
+        if (Environment.TickCount64 - entry.Told > AtOnce.TotalMilliseconds && Environment.TickCount64 - entry.Asked > (asksForMod ? OneModRequest : OneQuestion).TotalMilliseconds)
         {
             entry.Tries++;
             entry.Asked = Environment.TickCount64;
@@ -99,12 +104,19 @@ internal sealed class TurnedBack
 
     /// <summary>
     /// Whose files someone at this address wants. A download is another connection, which only has the address in common. So if
-    /// two people there are on their way to different servers, it is the one that was asked about last.
+    /// two people there are on their way to different servers, it is the one that was asked about last. Whoever has neither
+    /// asked nor downloaded for a while does not count, so that they do not stand in the way of others there.
     /// </summary>
-    public GameServer? ForDownload(IPAddress from)
+    public GameServer? ForDownload(IPAddress from) => Downloading(from)?.Server;
+
+    /// <summary>They are still at it.</summary>
+    public void StillDownloads(IPAddress from) => Downloading(from)?.Downloaded = Environment.TickCount64;
+
+    private Entry? Downloading(IPAddress from)
     {
         var host = new IPEndPoint(from, 0).Serialize().Host;
-        return _entries.Where(e => e.Key.Host == host && !e.Value.ToldUsual).Select(e => e.Value).MaxBy(e => e.Asked)?.Server;
+        return _entries.Where(e => e.Key.Host == host && !e.Value.ToldUsual && Environment.TickCount64 - Math.Max(e.Value.Asked, e.Value.Downloaded) < ThenDownloads.TotalMilliseconds)
+            .Select(e => e.Value).MaxBy(e => e.Asked);
     }
 
     /// <summary>They are in the game again.</summary>

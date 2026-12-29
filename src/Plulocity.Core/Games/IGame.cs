@@ -83,10 +83,12 @@ public interface IGame
     byte[] ChangeMap(string level, string modFolder);
 
     /// <summary>
-    /// The same if that server has another mod than theirs. In games whose clients only take on a mod when they join, this
-    /// has them do that.
+    /// Has a client leave and join again by itself, for a server with another mod than theirs. For games whose clients load and
+    /// unload a mod only when they join. They are not handed over then, as they log in as anyone does. Null for other games.
     /// </summary>
-    byte[] ChangeMod(string level, string modFolder) => ChangeMap(level, modFolder);
+    /// <param name="level">That server's map and mode.</param>
+    /// <param name="modFolder">The folder of its mod. Empty if it has none.</param>
+    byte[]? Rejoin(string level, string modFolder) => null;
 
     /// <summary>Tells a client that the server no longer knows them.</summary>
     byte[] Disconnect();

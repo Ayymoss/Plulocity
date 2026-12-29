@@ -54,5 +54,7 @@ public abstract class T6Game : IGame
     /// <param name="modFolder">Not said. Clients find out.</param>
     public byte[] ChangeMap(string level, string modFolder) => OutOfBand.Create($"loadingnewmap\n{level.Replace(' ', '\n')}");
 
+    public byte[]? Rejoin(string level, string modFolder) => ChangeMap(OtherMod.Level(level), modFolder);
+
     public byte[] Disconnect() => OutOfBand.Create("disconnect");
 }

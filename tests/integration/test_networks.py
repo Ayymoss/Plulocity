@@ -1,4 +1,4 @@
-"""Several networks in one proxy, with simulated servers and players: test_networks.py [FOLDER_OF_THE_PROXY [files|isolation|listing|rescue|alone|permanent|plain|logs|agents|keys|maps|mods|hours|downloads]]
+"""Several networks in one proxy, with simulated servers and players: test_networks.py [FOLDER_OF_THE_PROXY [files|isolation|listing|rescue|alone|permanent|plain|logs|agents|keys|maps|mods|hours|downloads|waits|asks|crowds]]
 
 Each part can run at the same time as the others.
 """
@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "sup
 from link import Tool, one, pack
 from simulation import *
 
-PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain", "logs", "agents", "keys", "maps", "mods", "hours", "downloads"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
+PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain", "logs", "agents", "keys", "maps", "mods", "hours", "downloads", "waits", "asks", "crowds"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
 if PART not in (None, *PARTS): sys.exit(f"there is no part {PART}")
 SOURCE = sys.argv[1] if len(sys.argv) > 1 else "artifacts/proxy"
 # Below 32768, from where on Linux gives ports to connections, which may then have the one a server wants.
@@ -323,10 +323,10 @@ def mods(proxy, P):
     ann, bob = Player("Ann", 50, lobby, P + 3), Player("Bob", 51, lobby, P + 3); proxy.start(); time.sleep(3)
     def move(who, server): ident = re.search(r"#?(\d+)[^\n]*127\.0\.0\.1:%d\b" % who.sock.getsockname()[1], proxy.control("zm sessions"))[1]; proxy.control(f"zm switch {ident} {server}")
     def send(who, *what): [(who.sock.sendto(OOB + w, who.to), time.sleep(.3)) for w in what]
-    move(ann, "custom"); check(until(lambda: ann.maps), "a player is moved"); ann.quiet = True; time.sleep(2)
+    move(ann, "custom"); check(until(lambda: ann.maps) and ann.maps == ["plulocity_other_mod"], f"a player is moved, and told a map that makes their game join again, as only then it takes on another mod {ann.maps}"); ann.quiet = True; time.sleep(2)
     send(ann, b"connectReq"); time.sleep(12); send(ann, b"connectReq", b"getchallenge 1"); check((lobby.logins, custom.logins) == (0, 1), f"their game fetches the mod and logs in again, on the same server ({lobby.logins}, {custom.logins})")
-    # The server still has them from the move, and refuses whoever is on already.
-    check(50 in custom.players and "release" not in custom.asked, "nobody is let go for a login that anyone could have forged"); custom.loading = True; ann.sock.sendto(OOB + b"connect 1", ann.to); time.sleep(.5); check(custom.entered == [], "their next step waits"); custom.loading = False
+    # A server refuses whoever is on already, such as someone whose game has crashed.
+    check("import" not in custom.asked and 50 not in custom.players and 50 not in lobby.players, "until then that server knows nothing of them, as its scripts would see someone come and leave"); check("release" not in custom.asked, "nobody is let go for a login that anyone could have forged"); custom.loading = True; ann.sock.sendto(OOB + b"connect 1", ann.to); time.sleep(.5); check(custom.entered == [], "their next step waits"); custom.loading = False
     check(until(lambda: custom.entered == [True]), f"until the server has let go of who they were ({custom.entered})")
     # Someone who does not want the download is not sent to it for ever.
     cat = Player("Cat", 52, lobby, P + 3); time.sleep(1.5); move(cat, "custom"); until(lambda: cat.maps); cat.quiet = True; time.sleep(2); before = lobby.logins, custom.logins
@@ -461,7 +461,14 @@ def downloads(proxy, P):
     # A slow one, and one that is called off.
     move(cat, "custom"); time.sleep(2); cat.ask(b"getinfo abc"); slow = socket.create_connection(cat.to, 5); slow.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096); slow.sendall(b"GET /file/map/mp_yard.ff HTTP/1.1\r\n\r\n"); slow.recv(100); time.sleep(2)
     began = time.time(); check(cat.fetch("/file/map/mp_yard.ff") == big and time.time() - began < 5, "a slow download holds nobody up"); slow.close(); check(proxy.wait("mp_yard.ff of custom, [0-9]{5,7} bytes .*and broke off"), "one that is called off ends"); check(cat.join() == "mp_yard", "and can be done again")
-    # Only for files.
+
+
+def crowds(proxy, P):
+    """What else someone may send there, and how many at a time."""
+    big = os.urandom(1 << 20) * 48; yard = {"mp_yard.ff": big, "mp_yard.iwd": b"yard" * 999}; lobby = Host(P + 10, 1, "mp_stock1"); custom = Host(P + 12, 2, "mp_yard", -77, files=yard); servers = (lobby, custom)
+    proxy.network("mw", P + 3, {"lobby": lobby, "custom": custom}, game="iw4x", default="lobby"); cat = Soldier(52, lobby, P + 3); proxy.start(); time.sleep(2); cat.play(1.2)
+    def move(who, server): ident = re.search(r"#?(\d+)[^\n]*127\.0\.0\.1:%d\b" % who.s.getsockname()[1], proxy.control("mw sessions"))[1]; proxy.control(f"mw switch {ident} {server}"); return who.play(3)
+    move(cat, "custom"); time.sleep(2); cat.ask(b"getinfo abc"); check(cat.fetch("/map") is not None, "someone who was moved gets files")
     def closed(data, wait=3):
         with socket.create_connection(cat.to, 5) as s:
             s.settimeout(wait)
@@ -478,17 +485,54 @@ def downloads(proxy, P):
         try: return s if s.recv(1) else None
         except BlockingIOError: return s
         except OSError: return None
-    held = [hold("127.0.0.9") for _ in range(6)]; check([h is not None for h in held] == [True] * 4 + [False] * 2, "each address has only so many at once"); held += [hold(f"127.0.0.{20 + i // 4}") for i in range(16)]; check(sum(h is not None for h in held) == 16, f"all strangers together too ({sum(h is not None for h in held)})")
-    check(dan.fetch("/map") is not None, "which leaves room for those who were moved"); check(until(lambda: hold("127.0.0.9") is not None, 9), "and nobody keeps it for long without asking for something")
+    def alive(s):
+        try: return s is not None and s.recv(1) != b""
+        except BlockingIOError: return True
+        except OSError: return False
+    held = [hold("127.0.0.9") for _ in range(5)] + [hold(f"127.0.0.{20 + i // 4}") for i in range(16)]; time.sleep(3); left = [alive(h) for h in held]; check(sum(left[:5]) == 4, f"each address has only so many at once {left[:5]}"); check(sum(left) == 16, f"all strangers together too, and the rest wait a little for a place ({sum(left)})")
+    check(dan.fetch("/map") is not None, "which leaves room for those who were moved"); time.sleep(3); check(alive(hold("127.0.0.9")) and not any(map(alive, held)), "and nobody keeps it for long without asking for something")
+    # Those who take their time have to make room.
+    lobby.files = yard; slow = []
+    for i in range(16): s = socket.create_connection(dan.to, 5, (f"127.0.0.{40 + i // 4}", 0)); s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096); s.sendall(b"GET /file/map/mp_yard.ff HTTP/1.1\r\n\r\n"); slow.append(s); time.sleep(.05)
+    time.sleep(6); began = time.time(); check(dan.fetch("/file/map/mp_yard.ff", "127.0.0.60") == big and time.time() - began < 5, f"a newcomer gets their files though all places are taken by slow ones ({time.time() - began:.1f} s)"); [s.close() for s in slow]
     # The port is only open for as long as there is something to get.
     for s in servers: s.more = s.mod = ""
     def refused():
         try: socket.create_connection(dan.to, 3).close()
         except OSError: return True
-    check(until(refused), "without a custom map or a mod, nothing listens"); custom.more = "5"; check(until(lambda: not refused()), "until there is one again")
+    check(not refused(), "it stays open while a server may just be restarting"); check(until(refused, 35), "but without a custom map or a mod, nothing listens"); custom.more = "5"; check(until(lambda: not refused()), "until there is one again")
 
 
-for part in (files, isolation, logs, listing, rescue, alone, permanent, plain, agents, keys, maps, mods, hours, downloads):
+def waits(proxy, P):
+    """Moves to a server that stands still, as one does that is just starting its next game."""
+    a, b, c = (Server(P + 10 + 2 * i, i + 1, 8) for i in range(3)); proxy.network("w", P + 3, {"a": a, "b": b, "c": c}, default="a", game="t4mp"); proxy.write("shared/plugins/ServerCommand.json", "{}"); proxy.write("shared/plugins/Mover.json", "{}")
+    proxy.write("plugins/Mover.cs", plugin("Mover", """context.Network.Subscribe<PlayerChat>((e, stop) => { _ = Go(); return ValueTask.CompletedTask;
+            async Task Go() { var to = context.Network.FindServer(e.Text.Split(' ')[1])!; context.Logger.LogInformation("{Who} by plugin: {Result}", e.Player.Name, await e.Player.MoveToAsync(to) switch { Plulocity.Api.Players.NotMoved no => no.Reason, _ => "moved" }); } });"""))
+    ann, bob, cat, dan, eve = everyone = [Player(n, 50 + i, a, P + 3) for i, n in enumerate(("Ann", "Bob", "Cat", "Dan", "Eve"))]; proxy.start(); time.sleep(3.5)
+    def told(who): return [t for n, t in a.told + b.told + c.told if n == who.number]
+    def on(who, server): return who.number in server.players and bool(who.maps)
+    for p in everyone: p.longest = 0
+    b.frozen = time.time() + 3; a.typed.append("50 server b"); a.typed.append("! 51 all go b"); began = time.time()
+    check(until(lambda: on(ann, b) and on(bob, b), 8), f"both get there once it goes on, after {time.time() - began:.1f} s"); time.sleep(.5)
+    check(told(ann) == ["b is restarting, moving you in a moment"], f"who asked for it is told once {told(ann)}"); check(told(bob) == [] and "Bob by plugin: moved" in proxy.news, f"who did not is told nothing {told(bob)}"); check(max(ann.longest, bob.longest) < .6, f"they played on meanwhile ({ann.longest:.2f} s, {bob.longest:.2f} s)")
+    # Another one instead, and someone who leaves.
+    b.frozen = time.time() + 30; a.typed.append("52 server b"); a.typed.append("! 53 all go b"); a.typed.append("54 server b"); time.sleep(1.5); a.typed.append("52 server c"); check(until(lambda: on(cat, c), 3), "another command takes the place of one that waits")
+    eve.leave(); a.players.pop(54); began = time.time(); check(until(lambda: "Dan by plugin: b did not come back" in proxy.news, 14), f"it gives up in the end, and says so in plain words ({time.time() - began:.1f} s)"); check(53 in a.players and told(dan) == [] and dan.longest < .6, "the player has noticed nothing")
+    check(told(cat) == ["b is restarting, moving you in a moment"] and 52 in c.players and 52 not in b.players, f"the first command is forgotten {told(cat)}"); check(len(told(eve)) == 1 and 54 not in b.players, f"and so is that of someone who left {told(eve)}")
+    a.typed.append("53 server b"); check(until(lambda: len(told(dan)) == 2, 14) and told(dan)[1] == "b did not come back, try again in a moment", f"with a command they are told {told(dan)}")
+    b.frozen = 0; c.slots = 1; time.sleep(1); a.told.clear(); began = time.time(); a.typed.append("53 server c"); check(until(lambda: told(dan), 3) and "full" in told(dan)[0] and time.time() - began < 1, f"a full server is said to be so at once {told(dan)}")
+
+
+def asks(proxy, P):
+    """In World at War multiplayer, the game asks what is on before it joins, and takes the mod from that answer."""
+    hub, modded = Fetcher(P + 10, 1, map="mp_castle"), Fetcher(P + 12, 2, map="mp_custom"); modded.mod = "mods/other"; proxy.network("mp", P + 3, {"hub": hub, "modded": modded}, game="t4mp", default="hub"); fay, gus = Player("Fay", 60, hub, P + 3), Player("Gus", 61, hub, P + 3); proxy.start(); time.sleep(3)
+    def info(who): who.info = ""; who.sock.sendto(OOB + b"getinfo abc", who.to); until(lambda: who.info, 2); return who.info
+    def send(who, *what): [(who.sock.sendto(OOB + w, who.to), time.sleep(.3)) for w in what]
+    ident = re.search(r"#?(\d+)[^\n]*127\.0\.0\.1:%d\b" % fay.sock.getsockname()[1], proxy.control("mp sessions"))[1]; proxy.control(f"mp switch {ident} modded"); until(lambda: fay.maps); fay.quiet = True; time.sleep(3)
+    told = [info(fay)]; send(fay, b"moddl_list"); check(info(gus) == "mp_castle", "someone else is told of the usual server"); time.sleep(16); told.append(info(fay)); send(fay, b"moddl_list", b"getchallenge 1"); check(told == ["mp_custom"] * 2 and (hub.logins, modded.logins) == (0, 1), f"whoever has to join again is told of the server they are going to {told}, and joins there ({hub.logins}, {modded.logins})")
+
+
+for part in (files, isolation, logs, listing, rescue, alone, permanent, plain, agents, keys, maps, mods, hours, downloads, waits, asks, crowds):
     if PART not in (None, part.__name__): continue
     print("==", part.__name__); base = port(part.__name__); proxy = Proxy(SOURCE, base + 2)
     try: part(proxy, base)

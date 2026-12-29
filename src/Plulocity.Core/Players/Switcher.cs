@@ -7,7 +7,10 @@ using Plulocity.Api.Players;
 namespace Plulocity.Core.Players;
 
 internal sealed record Switched(TimeSpan Held);
-internal sealed record Refused(string Reason);
+/// <param name="Reason">In words for a player.</param>
+/// <param name="Passes">True if the server only stands still for a moment, as while it loads a map.</param>
+/// <param name="IsReplaced">True if another move began while this one waited.</param>
+internal sealed record Refused(string Reason, bool Passes = false, bool IsReplaced = false);
 
 internal union SwitchResult(Switched, Refused);
 
@@ -49,8 +52,36 @@ internal sealed partial class Switcher(IGame game, Relay relay, EventBus events,
         bool IsOn(Session s) => s.Identified && s.IsThere(TimeSpan.FromSeconds(3));
     }
 
+    // When to try again, from the first try on. An empty zombies server stands still for 2 seconds or so as it starts over.
+    private static readonly TimeSpan[] Again = [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(10)];
+
     /// <summary>
-    /// The target accepts the player before the source lets go, so any failure up to
+    /// Moves a player, and tries again for a while if the server stands still. Meanwhile they play on.
+    /// </summary>
+    /// <param name="player">Who.</param>
+    /// <param name="target">Where to.</param>
+    /// <param name="ct">Stops trying.</param>
+    /// <param name="reservation">Where to take a slot from. Null to take any that is free.</param>
+    /// <param name="whenWaiting">Called once, if it does not work at once.</param>
+    public async Task<SwitchResult> MoveAsync(Player player, GameServer target, CancellationToken ct, Reservation? reservation = null, Func<Task>? whenWaiting = null)
+    {
+        var (started, source, move) = (Stopwatch.GetTimestamp(), player.Session.Server, player.NextMove());
+        var result = await SwitchAsync(player.Session, target, ct, reservation);
+        foreach (var next in Again)
+        {
+            if (result is not Refused { Passes: true }) return result;
+            if (next == Again[0] && whenWaiting is not null) await whenWaiting();
+            if (next - Stopwatch.GetElapsedTime(started) is { Ticks: > 0 } pause) await Task.Delay(pause, ct);
+            if (!player.IsConnected) return new Refused($"{player.Name} has left");
+            if (player.LastMove != move || player.Session.Server != source) return new Refused("another move took its place", IsReplaced: true);
+            // Plugins have agreed already.
+            result = target.Health.IsDown ? new Refused("", Passes: true) : await SwitchAsync(player.Session, target, ct, reservation, agreed: true);
+        }
+        return result is Refused { Passes: true } ? new Refused($"{target} did not come back, try again in a moment") : result;
+    }
+
+    /// <summary>
+    /// One try. The target accepts the player before the source lets go, so any failure up to
     /// that point leaves the player where they were.
     /// </summary>
     /// <param name="session">Who.</param>
@@ -67,6 +98,9 @@ internal sealed partial class Switcher(IGame game, Relay relay, EventBus events,
         var source = session.Server;
         if (source == target) return new Refused($"already on {target}");
         if (!agreed && session.Player is { } player && await AskAsync(player, target, ct) is { } reason) return new Refused(reason);
+
+        // Before they are held, as they would stand still along with it.
+        if (target.Health.IsLoading || await target.Link.SendAsync("arrival", ct, id.ToString(CultureInfo.InvariantCulture), timeout: StepTimeout) is AgentError no && IsPassing(no)) return Restarting(target);
 
         using var slot = reservation is null ? target.ReserveOne() : reservation.TakeOne();
         if (slot is null) return new Refused(reservation is null ? $"{target}: server is full" : $"the slots reserved on {target} are used up or have expired");
@@ -174,6 +208,12 @@ internal sealed partial class Switcher(IGame game, Relay relay, EventBus events,
                 return new Refused($"{source} is not ready to let you go, try again");
 
             target.LeftBehind.TryRemove(connection, out _); // before they are there again
+            if (TryRejoin(session, target))
+            {
+                LogRejoins(session.Id, source, target, target.Mod.Length > 0 ? target.Mod : "none");
+                if (await source.Link.SendAsync("release", CancellationToken.None, connection) is AgentError still) LeaveBehind(session, source, connection, still);
+                return new Switched(Stopwatch.GetElapsedTime(started));
+            }
             // From here on it is finished, also if whoever asked for it is gone. Each step has a limit of its own.
             imported = await target.Link.SendAsync("import", CancellationToken.None, payload: exported.Payload, timeout: StepTimeout, from: source.Name);
             if (imported is AgentOk { Text: var level })
@@ -185,19 +225,23 @@ internal sealed partial class Switcher(IGame game, Relay relay, EventBus events,
         finally { session.Resume(); }
 
         var held = Stopwatch.GetElapsedTime(started);
-        if (imported is AgentError { Reason: var reason })
+        if (imported is AgentError { Reason: var reason } problem)
         {
             // An import that timed out may still happen later. The agent takes requests in
             // order, so this undoes it. The player is already playing on the source again.
             target.LeftBehind[connection] = true;
             LogFailed(session.Id, source, target, reason, held.TotalMilliseconds);
-            return new Refused($"{target}: {reason}");
+            return IsPassing(problem) ? Restarting(target) : new Refused($"{target}: {reason}");
         }
 
         LogSwitched(session.Id, source, target, held.TotalMilliseconds);
         if (await source.Link.SendAsync("release", CancellationToken.None, connection) is AgentError left) LeaveBehind(session, source, connection, left);
         return new Switched(held);
     }
+
+    // A game does nothing else while it loads a map, and may not have said yet that it does.
+    private static bool IsPassing(AgentError error) => error is { Kind: not AgentFailure.Refused } or { Reason: "loading a map" };
+    private static Refused Restarting(GameServer target) => new($"{target} is restarting, try again in a moment", Passes: true);
 
     /// <summary>
     /// Finishes a move the last proxy died in the middle of: both servers have the player, who is
@@ -242,6 +286,11 @@ internal sealed partial class Switcher(IGame game, Relay relay, EventBus events,
                 if (session.LastCopy is not { } copy) return new Refused("no copy to restore from");
                 var progress = session.Progress.Describe();
                 target.LeftBehind.TryRemove(session.ConnectionId!.Value.ToString(CultureInfo.InvariantCulture), out _);
+                if (TryRejoin(session, target))
+                {
+                    LogRejoins(session.Id, source, target, target.Mod.Length > 0 ? target.Mod : "none");
+                    return new Switched(TimeSpan.Zero);
+                }
                 var imported = await target.Link.SendAsync("import", ct, progress, copy.Player, from: source.Name);
                 if (imported is AgentOk { Text: var level })
                 {
@@ -269,9 +318,22 @@ internal sealed partial class Switcher(IGame game, Relay relay, EventBus events,
     /// <summary>Tells the client to expect a new map, exactly as a server changing maps would.</summary>
     private void Arrive(Session session, GameServer target, string level)
     {
-        var isSameMod = session.Server.Mod.Equals(target.Mod, StringComparison.OrdinalIgnoreCase);
         session.Route(target);
-        Tell(session, isSameMod ? game.ChangeMap(level, target.Mod) : game.ChangeMod(level, target.Mod));
+        Tell(session, game.ChangeMap(level, target.Mod));
+    }
+
+    /// <summary>
+    /// For another mod, the client has to join again. Handing them over as well would have the map's scripts see someone come
+    /// and leave at once, and some then end the game.
+    /// </summary>
+    private bool TryRejoin(Session session, GameServer target)
+    {
+        if (session.Server.Mod.Equals(target.Mod, StringComparison.OrdinalIgnoreCase) || game.Rejoin($"{target.Map} {target.Mode}{(target.More.Length > 0 ? " " + target.More : "")}", target.Mod) is not { } rejoin) return false;
+        session.LastCopy = null; // there is nothing to rescue until they are back
+        session.IsRejoining = true;
+        session.Route(target);
+        Tell(session, rejoin);
+        return true;
     }
 
     private void Tell(Session session, byte[] change)
@@ -289,6 +351,8 @@ internal sealed partial class Switcher(IGame game, Relay relay, EventBus events,
         await server.Link.SendAsync("announced", ct, session.ConnectionId!.Value.ToString(CultureInfo.InvariantCulture));
     }
 
+    [LoggerMessage(LogLevel.Information, "#{Session} is sent from {Source} to {Target}, and has to join again there for its mod ({Mod})")]
+    private partial void LogRejoins(int session, GameServer source, GameServer target, string mod);
     [LoggerMessage(LogLevel.Information, "{Server} started its next game while #{Session} was on their way in")]
     private partial void LogMapStarted(int session, GameServer server);
     [LoggerMessage(LogLevel.Information, "#{Session} was being moved {Source} -> {Target}, and now has been")]

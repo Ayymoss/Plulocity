@@ -48,8 +48,6 @@ constexpr std::uint32_t say = 0x4F4CD0, say_calls[] = {0x4F4EBA};
 constexpr std::uint32_t typed_call = 0x63099D;
 constexpr std::uint32_t log_print = 0x67D3D0, level_time = 0x18F6DC8;
 constexpr std::uint8_t log_print_start[] = {0x81, 0xEC, 0, 0x08, 0, 0};
-// What goes through all variables, its calls that collect those clients take over from the server, and where into.
-constexpr std::uint32_t each_dvar = 0x5EC670, each_dvar_calls[] = {0x631E69, 0x6364E9}, system_info = 0x1FE6FC8, system_info_size = 0x2000;
 }  // namespace address
 
 }  // namespace engine
@@ -75,26 +73,6 @@ extern "C" __attribute__((naked, used)) inline void message_hook() {
 extern "C" __attribute__((naked, used)) inline void say_hook() {
     asm volatile("pushl %%eax\n\tpushl $0\n\tpushl 12(%%esp)\n\tpushl 8(%%esp)\n\tcall *%0\n\taddl $12, %%esp\n\tpopl %%eax\n\tjmp *%1"
                  : : "m"(say_listener), "m"(say_target));
-}
-
-// A server without a mod says nothing of that, as empty variables are left out. Clients that come from one with a mod
-// then keep theirs, and run its scripts and models here. Multiplayer's servers add this themselves.
-inline void __cdecl say_no_mod() {
-    auto* const info = reinterpret_cast<char*>(address::system_info);
-    constexpr char none[] = "\\fs_game\\\\";
-    if (!std::strstr(info, "\\fs_game\\") && std::strlen(info) + sizeof none <= address::system_info_size) std::strcat(info, none);
-}
-inline const std::uint32_t each_dvar_target = address::each_dvar;
-inline void (__cdecl* const after_each_dvar)() = &say_no_mod;
-
-// What to do with each is on the stack, and what to pass on to that in edi.
-extern "C" __attribute__((naked, used)) inline void system_info_hook() {
-    asm volatile("pushl 4(%%esp)\n\tcall *%0\n\taddl $4, %%esp\n\tcall *%1\n\tret" : : "m"(each_dvar_target), "m"(after_each_dvar));
-}
-inline bool hook_system_info() {
-    bool all = true;
-    for (const auto call : address::each_dvar_calls) all &= redirect_call(call, address::each_dvar, reinterpret_cast<const void*>(&system_info_hook));
-    return all;
 }
 
 }  // namespace engine

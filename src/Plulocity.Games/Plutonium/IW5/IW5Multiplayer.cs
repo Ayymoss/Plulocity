@@ -22,4 +22,7 @@ public sealed class IW5Multiplayer : InfinityWardGame
     // map is one of someone's own, outside of a mod.
     public override byte[] ChangeMap(string level, string modFolder) =>
         OutOfBand.Create($"loadingnewmap {string.Join(' ', level.Split(' ').Select(word => $"\"{word}\""))} \"{modFolder}\" 0\0");
+
+    // For which the mod is enough.
+    public override byte[]? Rejoin(string level, string modFolder) => ChangeMap(level, modFolder);
 }

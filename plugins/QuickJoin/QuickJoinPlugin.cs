@@ -35,7 +35,7 @@ public sealed class QuickJoinPlugin : Plugin
         {
             var target = Busiest(network, call.Player);
             if (target is null || target == call.Player.Server) await call.ReplyAsync("you are already in the best place to play", ct);
-            else if (await call.Player.MoveToAsync(target, ct) is NotMoved refusal) await call.ReplyAsync(refusal.Reason, ct);
+            else if (await call.Player.MoveToAsync(target, () => call.ReplyAsync($"{target.Name} is restarting, moving you in a moment", ct), ct) is NotMoved { IsReplaced: false } refusal) await call.ReplyAsync(refusal.Reason, ct);
         });
         return ValueTask.CompletedTask;
     }
