@@ -77,6 +77,17 @@ internal sealed class Session(int id, SocketAddress client, Socket door, Socket 
         return packet.StartsWith(challenge) && (packet.Length == challenge.Length || packet[challenge.Length] is (byte)'\\' or (byte)'"');
     }
 
+    /// <summary>True once they have sent that.</summary>
+    public bool HasProof { get; set; }
+
+    /// <summary>
+    /// True if whoever this is has certainly left, and logs in again. They are not to be moved then, as they would be on twice.
+    /// </summary>
+    public bool IsLoggingInAgain => Next is { HasProof: true } or { LoggedIn: true };
+
+    /// <summary>Who they were before they logged in again, and where. That server may take a while to notice that they have left.</summary>
+    public (GameServer Server, long? Connection)? Replaces { get; set; }
+
     /// <summary>What they have sent while the server is told to forget who they were. Null if it is not.</summary>
     public ConcurrentQueue<byte[]>? Waiting { get; set; }
 
@@ -103,7 +114,7 @@ internal sealed class Session(int id, SocketAddress client, Socket door, Socket 
     public TimeSpan Idle => TimeSpan.FromMilliseconds(Environment.TickCount64 - Volatile.Read(ref _lastActivity));
 
     // Clients say nothing at all while they load a map, 7 seconds in Black Ops II on a good computer.
-    private static readonly TimeSpan LoadingTime = TimeSpan.FromSeconds(45);
+    public static readonly TimeSpan LoadingTime = TimeSpan.FromSeconds(45);
 
     /// <summary>True if they were told to load a map a short while ago, so that silence does not mean they have left.</summary>
     public bool MayBeLoading => Environment.TickCount64 - Volatile.Read(ref _toldToLoad) < LoadingTime.TotalMilliseconds;

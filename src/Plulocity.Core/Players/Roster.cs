@@ -17,6 +17,9 @@ internal sealed partial class Roster(IGame game, Relay relay, ServerRegistry ser
     // a frozen game or a bad connection, and the server keeps their place for minutes.
     private static readonly TimeSpan GoneAfter = TimeSpan.FromSeconds(3), GivenUpAfter = TimeSpan.FromSeconds(60);
 
+    // For who is certain to be somewhere else.
+    private static readonly TimeSpan SilentAfter = TimeSpan.FromSeconds(1);
+
     // Longer than a server takes to list someone it was just given.
     private static readonly TimeSpan DroppedAfter = TimeSpan.FromSeconds(10);
 
@@ -75,6 +78,8 @@ internal sealed partial class Roster(IGame game, Relay relay, ServerRegistry ser
         var arrived = session.Player is null;
         if (arrived && session.Idle >= GoneAfter) return; // left, and the server has not noticed yet
         if (arrived && occupant.Id == Occupant.NotKnownYet) return; // plugins must not take them for someone else
+        // Before they are announced as someone who has come.
+        if (arrived) foreach (var other in relay.Known.All) if (other.Player is { } gone && IsBack(other, gone, session, occupant.Id)) await LeaveAsync(other, gone, ct);
         var player = session.Player ??= new Player(occupant.Id, occupant.Name, session, switcher, permissions) { IsEmulated = occupant.IsEmulated };
         (player.Ping, player.Score) = (occupant.Ping, occupant.Score);
         if (!arrived)
@@ -98,6 +103,11 @@ internal sealed partial class Roster(IGame game, Relay relay, ServerRegistry ser
             foreach (var session in relay.Known.All)
             {
                 if (session is not { Player: { } player, Paused: false }) continue;
+                if (relay.Known.All.Any(s => s.Player is { } here && here != player && IsBack(session, player, s, here.Id)))
+                {
+                    await LeaveAsync(session, player, ct);
+                    continue;
+                }
                 var dropped = WasDropped(session);
                 if (!dropped && session.Idle < GoneAfter) continue;
                 var kept = session.Server.Occupants?.Any(o => o.ConnectionId == session.ConnectionId) == true
@@ -106,11 +116,33 @@ internal sealed partial class Roster(IGame game, Relay relay, ServerRegistry ser
                 session.Player = null;
                 session.Restored = false;
                 session.LastCopy = null; // nobody to rescue
-                player.IsConnected = false;
+                if (!player.Leave()) continue;
                 LogLeft(player);
                 await events.PublishAsync(new PlayerLeft(player), ct);
             }
         }
+    }
+
+    /// <summary>
+    /// Whether this is the same account at the same address. In most games someone has another connection id each time the game
+    /// starts, so if it comes from another port as well, only this tells that they are back. That session began after they were
+    /// last heard here, unlike that of somebody else with the same account, if a game allows that.
+    /// </summary>
+    private static bool IsBack(Session before, Player player, Session now, string id) =>
+        before != now && player.Id == id && id.AsSpan().Trim("0-").Length > 0 && before.Client.Address.Equals(now.Client.Address)
+        && before.InGameIdle > SilentAfter && now.Age < before.InGameIdle && now.Idle < SilentAfter;
+
+    /// <summary>They are back as somebody new. Their last server has not noticed yet, and is told to let go of who they were.</summary>
+    private async Task LeaveAsync(Session session, Player player, CancellationToken ct)
+    {
+        // Not in the middle of a move. It is looked at again.
+        if (!session.TryPause()) return;
+        session.Player = null;
+        relay.Drop(session);
+        if (!player.Leave()) return;
+        if (session.ConnectionId is { } connection) session.Server.LeftBehind[connection.ToString(CultureInfo.InvariantCulture)] = true;
+        LogLeft(player);
+        await events.PublishAsync(new PlayerLeft(player), ct);
     }
 
     /// <summary>

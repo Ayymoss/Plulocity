@@ -51,6 +51,7 @@ The agent may say `unsupported game binary`. People can still join that server t
 - **Servers behind the proxy need no real key**, only some text in its place. The proxy has it: see [Listings](networks.md#listings).
 - **Black Ops multiplayer is the exception.** Players' games first contact a server that is logged in to the online service, so the network's default server has the key, and runs without `-lan`, on the port number of `listen`, with 18 slots. The proxy sends it players' packets by the agent's port, over UDP. The [quickstart](quickstart.md#black-ops-multiplayer) has what to set.
 - **Black Ops servers run with `-lan`** otherwise: all of them for zombies, and all but the default one for multiplayer.
+- **Black Ops multiplayer:** if the proxy restarts just as someone logs in again after a crash, they have to join once more.
 - **Black Ops and Black Ops II answer admin tools only at addresses they are told of.** That only matters for an [IW4MAdmin without support for Plulocity](iw4madmin.md#without-support-for-plulocity).
 - World at War sometimes crashes while it starts, also without the agent. Have something start it again, as Plutainer and Docker do.
 - For zombies, see [Zombies and co-op](co-op.md).

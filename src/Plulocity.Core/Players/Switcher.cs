@@ -51,7 +51,7 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
         }
         return relay.Known.On(server).Count(IsOn);
 
-        bool IsOn(Session s) => s.Identified && s.IsThere(TimeSpan.FromSeconds(3));
+        bool IsOn(Session s) => s is { Identified: true, IsLoggingInAgain: false } && s.IsThere(TimeSpan.FromSeconds(3));
     }
 
     // When to try again, from the first try on. An empty zombies server stands still for 2 seconds or so as it starts over.
@@ -93,7 +93,7 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
     /// <param name="ct">Stops the proxy.</param>
     public async Task<SwitchResult> SwitchAsync(Session session, GameServer target, CancellationToken ct, Reservation? reservation = null, bool agreed = false)
     {
-        if (session.ConnectionId is not { } id) return new Refused("not in game yet");
+        if (session.ConnectionId is not { } id || session.IsLoggingInAgain) return new Refused("not in game yet");
         if (target.Health.IsDown) return new Refused($"{target} is offline");
         if (!target.TakesPlayers) return new Refused($"{target} is not taking players right now");
 
@@ -207,6 +207,7 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
         {
             if (source == target) return new Refused($"already on {target}");
             await Task.Delay(Settle, ct);
+            if (session.IsClosed || session.IsLoggingInAgain) return new Refused("not in game yet");
             if (await Copies.FetchAsync(session, source, ct, StepTimeout) is not AgentOk exported)
                 return new Refused($"{source} is not ready to let you go, try again");
 
@@ -286,6 +287,7 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
             if (!session.TryPause()) return new Refused("already switching");
             try
             {
+                if (session.IsClosed || session.IsLoggingInAgain) return new Refused("logs in again");
                 if (session.LastCopy is not { } copy) return new Refused("no copy to restore from");
                 // Only the server they were on could have had them do so, and their game would hang.
                 if (HasToLeaveFor(session, target)) return new Refused("has other files");

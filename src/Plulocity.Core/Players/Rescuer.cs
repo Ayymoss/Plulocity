@@ -41,7 +41,7 @@ internal sealed partial class Rescuer(Relay relay, ServerRegistry servers, Netwo
             // Bounded by each target's arrival limit. Those with nowhere to go are retried on
             // the next tick, which also covers a lone server coming back after a restart.
             await Task.WhenAll(relay.Known.All
-                .Where(s => s.IsLost && s.IsThere(TimeSpan.FromSeconds(5)))
+                .Where(s => s is { IsLost: true, IsLoggingInAgain: false } && s.IsThere(TimeSpan.FromSeconds(5)))
                 .Select(s => RescueAsync(s, ct)));
         }
     }

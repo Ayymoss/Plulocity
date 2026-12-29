@@ -20,7 +20,15 @@ internal sealed class Player(string id, string name, Session session, Switcher s
     public int Ping { get; set; }
     public int Score { get; set; }
     public IGameServer Server => _session.Server;
-    public bool IsConnected { get => _connected; set => _connected = value; }
+    public bool IsConnected => _connected;
+
+    /// <summary>True for whoever is first to say that they have left.</summary>
+    public bool Leave()
+    {
+        lock (_leaving) return _connected && !(_connected = false);
+    }
+
+    private readonly Lock _leaving = new();
 
     /// <summary>The number of a move that begins. One that still waits for its server ends then.</summary>
     public int NextMove() => Interlocked.Increment(ref _lastMove);
