@@ -164,8 +164,42 @@ internal sealed class Session(int id, SocketAddress client, Socket door, Socket 
     public bool IsRejoining => Rejoin is not null;
 
     /// <summary>What told them to.</summary>
-    public byte[]? Rejoin { get => Volatile.Read(ref _rejoin); set => Volatile.Write(ref _rejoin, value); }
+    public byte[]? Rejoin
+    {
+        get => Volatile.Read(ref _rejoin);
+        set
+        {
+            (_toldAgain, _repeats, HasBegunToJoin) = (Environment.TickCount64, 0, false);
+            Volatile.Write(ref _rejoin, value);
+        }
+    }
     private byte[]? _rejoin;
+
+    /// <summary>True once their game has asked or logged in after it was told to join again, so it has heard that.</summary>
+    public bool HasBegunToJoin { get; set; }
+
+    // A game that waits for a server sends a packet each second. One in which somebody plays sends at least 15, and one that has
+    // heard it a few times and plays on will not leave.
+    private const int PlaysAt = 8, MostRepeats = 3;
+    private long _toldAgain, _counts;
+    private int _inThatSecond, _repeats;
+
+    /// <summary>
+    /// For each packet of the game's own while <see cref="IsRejoining"/>. True if they play on as before, which is what a game does
+    /// that has not heard that it is to join again.
+    /// </summary>
+    /// <param name="tellAgain">True if it is time to say so again. Each time has some games begin to join anew.</param>
+    public bool PlaysOn(out bool tellAgain)
+    {
+        tellAgain = false;
+        var now = Environment.TickCount64;
+        if (HasBegunToJoin || now - _toldAgain < 1000) return false; // what was on its way
+        if (now - _counts > 1000) (_counts, _inThatSecond) = (now, 0);
+        if (++_inThatSecond < PlaysAt) return false;
+        if (_inThatSecond > PlaysAt || _repeats >= MostRepeats) return true;
+        (_repeats, _toldAgain, _counts) = (_repeats + 1, now, 0);
+        return tellAgain = true;
+    }
 
     /// <summary>When they were last told to load a map.</summary>
     public long ToldToLoad => Volatile.Read(ref _toldToLoad);

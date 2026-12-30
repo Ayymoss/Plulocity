@@ -9,7 +9,7 @@ from simulation import *
 from real import Person, Real, signed
 import packing
 
-PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain", "logs", "agents", "keys", "maps", "mods", "hours", "downloads", "waits", "asks", "crowds", "stays", "leaves", "forged", "again", "returns", "claims", "beside", "wrapped", "between", "comeback", "counted", "greeted", "rescued", "crowded", "many", "tickets", "swaps", "flooded", "borrowed", "certain"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
+PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain", "logs", "agents", "keys", "maps", "mods", "hours", "downloads", "waits", "asks", "crowds", "stays", "leaves", "forged", "again", "returns", "claims", "beside", "wrapped", "between", "comeback", "counted", "greeted", "rescued", "crowded", "many", "tickets", "swaps", "flooded", "borrowed", "certain", "patient"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
 if PART not in (None, *PARTS): sys.exit(f"there is no part {PART}")
 SOURCE = sys.argv[1] if len(sys.argv) > 1 else "artifacts/proxy"
 # Below 32768, from where on Linux gives ports to connections, which may then have the one a server wants.
@@ -484,6 +484,35 @@ def downloads(proxy, P):
     # A slow one, and one that is called off.
     move(cat, "custom"); time.sleep(2); cat.ask(b"getinfo abc"); slow = socket.create_connection(cat.to, 5); slow.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096); slow.sendall(b"GET /file/map/mp_yard.ff HTTP/1.1\r\n\r\n"); slow.recv(100); time.sleep(2)
     began = time.time(); check(cat.fetch("/file/map/mp_yard.ff") == big and time.time() - began < 5, "a slow download holds nobody up"); slow.close(); check(proxy.wait("mp_yard.ff of custom, [0-9]{5,7} bytes .*and broke off"), "one that is called off ends"); check(cat.join() == "mp_yard", "and can be done again")
+
+
+def patient(proxy, P):
+    """A move to another mod, with games that send a packet each second while they wait to join again, as a real IW4x does. Each time it is told
+    to load a map, it begins to wait anew: ten seconds there, and three here."""
+    files = {"mod.ff": b"mod" * 99}; lobby, mod = Host(P + 10, 1, "mp_stock1"), Host(P + 12, 2, "mp_stock2", mod="mods/one", files=files); proxy.network("mw", P + 3, {"lobby": lobby, "mod": mod}, game="iw4x", default="lobby")
+    ann, bob, cat = (Soldier(50 + i, lobby, P + 3) for i in range(3)); proxy.start(); time.sleep(2)
+    def told(who, seconds, every, until_told=99):
+        """How often, while they send that often."""
+        n, end, who.last = 0, time.time() + seconds, time.time(); who.s.setblocking(False); at = 0
+        while time.time() < end and n < until_told:
+            if time.time() >= at: who.s.sendto(struct.pack("<IhBii", who.sequence, who.number, 7, 0, 0) + b"\1", who.to); who.sequence += 1; at = time.time() + every
+            try:
+                if who.s.recv(9999).startswith(OOB + b"loadingnewmap"): n += 1; who.last = time.time()
+            except OSError: time.sleep(.005)
+        who.s.settimeout(1); return n
+    def move(who, server): ident = re.search(r"#?(\d+)[^\n]*127\.0\.0\.1:%d\b" % who.s.getsockname()[1], proxy.control("mw sessions"))[1]; proxy.control(f"mw switch {ident} {server}")
+    for who in (ann, bob, cat): who.play(1.2)
+    # A question just after it was told, and what it downloads then.
+    dan = Soldier(54, lobby, P + 3); dan.play(1.5); threading.Thread(target=move, args=(dan, "mod"), daemon=True).start(); told(dan, 3, .01, 1); time.sleep(.3); found = dan.ask(b"getinfo abc"); got = dan.fetch("/list"); check("mods/one" in found and got and b"mod.ff" in got, f"a game that asks at once gets the files as well ({got})")
+    move(ann, "mod"); first = told(ann, 2, .01, 1); more = told(ann, 9, 1.02); check((first, more) == (1, 0), f"a game that waits is told once ({first}, then {more} times more)")
+    joined = ann.join(); check(joined == "mp_stock2" and ann.got == files, f"and gets the mod and joins, eleven seconds after it was told ({joined}, {list(ann.got)})")
+    # It has not heard it, and plays on. Then it has.
+    move(bob, "mod"); again = told(bob, 2.8, .02); quiet = told(bob, 6, 1.02); joined = bob.join(); check(2 <= again <= 4 and quiet == 0 and joined == "mp_stock2", f"one that plays on is told again, until it waits ({again}, {quiet}, {joined})")
+    move(cat, "mod"); often = told(cat, 9, .02); check(3 <= often <= 4, f"but not for ever ({often})")
+    eve = Soldier(55, lobby, P + 3); eve.play(1.5); move(eve, "mod"); time.sleep(1.5)
+    for _ in range(6): eve.ask(b"getinfo abc"); told(eve, 3.2, 1.02)
+    last = eve.ask(b"getinfo abc"); check("mp_stock1" in last and "mods/one" not in last, f"whoever asks again and again ends up where everyone starts ({last[17:70]!r})")
+
 
 
 def crowds(proxy, P):
@@ -1137,7 +1166,7 @@ def returns(proxy, P):
     check((told, lobby.logins - before[0], custom.logins - before[1]) == ("zm_zod", 1, 0), f"having played there, they start where everyone does when they come back ({told}, {lobby.logins - before[0]}, {custom.logins - before[1]})")
 
 
-for part in (files, isolation, logs, listing, rescue, alone, permanent, plain, agents, keys, maps, mods, hours, downloads, waits, asks, crowds, stays, leaves, forged, again, returns, claims, beside, wrapped, between, comeback, counted, greeted, rescued, crowded, many, tickets, swaps, flooded, borrowed, certain):
+for part in (files, isolation, logs, listing, rescue, alone, permanent, plain, agents, keys, maps, mods, hours, downloads, waits, asks, crowds, stays, leaves, forged, again, returns, claims, beside, wrapped, between, comeback, counted, greeted, rescued, crowded, many, tickets, swaps, flooded, borrowed, certain, patient):
     if PART not in (None, part.__name__): continue
     print("==", part.__name__); base = port(part.__name__); proxy = Proxy(SOURCE, base + 2)
     try: part(proxy, base)

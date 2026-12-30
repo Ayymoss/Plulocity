@@ -60,6 +60,8 @@ internal sealed class TurnedBack(IGame game, ServerRegistry servers)
         public long Told { get; } = session.ToldToLoad;
         public long Since { get; } = Environment.TickCount64;
         public long Asked { get; set; } = long.MinValue / 2;
+        /// <summary>When they last heard an answer, whether that was a try or not. A download can follow each.</summary>
+        public long Answered { get; set; } = long.MinValue / 2;
         public int Tries { get; set; }
         public long Downloaded { get; set; } = long.MinValue / 2;
 
@@ -107,7 +109,8 @@ internal sealed class TurnedBack(IGame game, ServerRegistry servers)
     {
         if (Find(from, session) is not { } entry) return null;
         var isNewTry = !entry.IsDownloading && Environment.TickCount64 - entry.Told > AtOnce.TotalMilliseconds && Environment.TickCount64 - entry.Asked > (asksForMod ? OneModRequest : OneQuestion).TotalMilliseconds;
-        if (isNewTry) entry.Asked = Environment.TickCount64;
+        entry.Answered = Environment.TickCount64;
+        if (isNewTry) entry.Asked = entry.Answered;
         return entry.Ask(isNewTry, !UsualTakesLong) ? null : entry.Server;
     }
 
@@ -125,7 +128,7 @@ internal sealed class TurnedBack(IGame game, ServerRegistry servers)
     {
         if (Find(from, session) is not { } entry) return false;
         var isNewTry = !entry.IsDownloading && Environment.TickCount64 - entry.Asked > OneModRequest.TotalMilliseconds;
-        entry.Asked = Environment.TickCount64;
+        entry.Asked = entry.Answered = Environment.TickCount64;
         return entry.Ask(isNewTry, !isLogin && !UsualTakesLong);
     }
 
@@ -191,8 +194,8 @@ internal sealed class TurnedBack(IGame game, ServerRegistry servers)
     {
         var host = new IPEndPoint(from, 0).Serialize().Host;
         Entry[] theirs = [.. _entries.Where(e => e.Key.Host == host && !e.Value.HasIt && (alsoAfterTries || !e.Value.ToldUsual || e.Value.IsDownloading)
-            && Environment.TickCount64 - Math.Max(e.Value.Asked, e.Value.Downloaded) < ThenDownloads.TotalMilliseconds).Select(e => e.Value)];
-        return theirs.Where(e => Environment.TickCount64 - e.Downloaded < NextFile.TotalMilliseconds).MaxBy(e => e.Downloaded) ?? theirs.MaxBy(e => e.Asked);
+            && Environment.TickCount64 - Math.Max(e.Value.Answered, e.Value.Downloaded) < ThenDownloads.TotalMilliseconds).Select(e => e.Value)];
+        return theirs.Where(e => Environment.TickCount64 - e.Downloaded < NextFile.TotalMilliseconds).MaxBy(e => e.Downloaded) ?? theirs.MaxBy(e => e.Answered);
     }
 
     /// <summary>They are in the game again.</summary>

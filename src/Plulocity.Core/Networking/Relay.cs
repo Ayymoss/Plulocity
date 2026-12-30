@@ -142,14 +142,15 @@ internal sealed partial class Relay(
         }
         if (game.ReadClient(packet.Span) is not { Kind: ClientPacketKind.Play, ConnectionId: { } connection } || connection != session.ConnectionId) return false;
         if (!session.IsWithinReason()) return true;
-        session.FromClient(ClientPacketKind.Play, packet.Span);
-        if (session.Rejoin is not { } rejoin) SendToServer(session, packet);
-        // It has not left, so it may not have got that. It cannot go on where it is.
-        else if (Environment.TickCount64 - session.ToldToLoad > 1000)
+        if (session.Rejoin is { } rejoin)
         {
-            session.LoadsMap();
-            Inject(session, rejoin);
+            // If it has not left, it may not have got that. It cannot go on where it is.
+            session.FromClient(session.PlaysOn(out var tellAgain) ? ClientPacketKind.Play : ClientPacketKind.Query, packet.Span);
+            if (tellAgain) Inject(session, rejoin);
+            return true;
         }
+        session.FromClient(ClientPacketKind.Play, packet.Span);
+        SendToServer(session, packet);
         return true;
     }
 
@@ -159,6 +160,7 @@ internal sealed partial class Relay(
         // Browsers may ask more, but what a game asks to join is this.
         if ((game.ClientsFetchMaps || game.ClientsFetchMods) && game.Status.TryReadPublic(packet.Span, out var question, out _) && game.Status.IsToJoin(question) && turnedBack.ForQuestion(from, session, game.ClientsFetchMods) is { } theirs)
         {
+            if (session is { IsRejoining: true }) session.HasBegunToJoin = true;
             if (!_ownAnswerLimit.Allows(from) || !MayPass(session, from)) return;
             session ??= await OpenAsync(from, door, isNew: true, ct);
             if (!session.IsPlayer && session.Server != theirs) session.Route(theirs);
@@ -205,6 +207,7 @@ internal sealed partial class Relay(
         var (kind, connection, command) = game.ReadClient(packet.Span);
         // Admin tools reach the servers, or the admin view, privately.
         if (kind is ClientPacketKind.Refused or ClientPacketKind.RemoteControl) return;
+        if (session is { IsRejoining: true } && kind is ClientPacketKind.Query or ClientPacketKind.BeforeLogin or ClientPacketKind.LoginStart) session!.HasBegunToJoin = true;
         if (!MayPass(session, from)) return;
         if (session is { IsRejoining: true } && kind is ClientPacketKind.Play or ClientPacketKind.PlayerData) return;
         var isInGame = kind is ClientPacketKind.Play or ClientPacketKind.PlayerData;
