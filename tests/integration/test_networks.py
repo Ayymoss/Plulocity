@@ -234,7 +234,7 @@ def plain(proxy, P):
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
             sock.settimeout(.3); sock.bind(("127.0.0.1", 0)); end = time.time() + 5; sequence = 1; got = b""
             while time.time() < end and b"play" not in got:
-                sock.sendto(OOB + b"connect x" if b"connectResponse" not in got else struct.pack("<IhBii", sequence, number, 7, 0, 0) + b"\1", ("127.0.0.1", P + 3)); sequence += 1
+                sock.sendto(OOB + b'connect "\\name\\x"' if b"connectResponse" not in got else struct.pack("<IhBii", sequence, number, 7, 0, 0) + b"\1", ("127.0.0.1", P + 3)); sequence += 1
                 try: got += sock.recv(65535)
                 except OSError: pass
         return [x.number for x in s if number in x.first]
@@ -330,7 +330,7 @@ def mods(proxy, P):
     def send(who, *what): [(who.sock.sendto(OOB + w, who.to), time.sleep(.3)) for w in what]
     move(ann, "custom"); check(until(lambda: ann.maps) and ann.maps == ["plulocity_other_mod"], f"a player is moved, and told a map that makes their game join again, as only then it takes on another mod {ann.maps}"); ann.quiet = True; time.sleep(2)
     send(ann, b"connectReq"); time.sleep(12); send(ann, b"connectReq", b"getchallenge 1"); check((lobby.logins, custom.logins) == (0, 1), f"their game fetches the mod and logs in again, on the same server ({lobby.logins}, {custom.logins})")
-    check("import" not in custom.asked and 50 not in custom.players and 50 not in lobby.players, "until then that server knows nothing of them, as its scripts would see someone come and leave"); ann.sock.sendto(OOB + b"connect 1", ann.to)
+    check("import" not in custom.asked and 50 not in custom.players and 50 not in lobby.players, "until then that server knows nothing of them, as its scripts would see someone come and leave"); ann.sock.sendto(OOB + b'connect "\\name\\x"', ann.to)
     check(until(lambda: custom.entered == [True]) and "release" not in custom.asked, f"so there is nobody to let go of ({custom.entered})")
     # Someone who does not want the download is not sent to it for ever.
     cat = Player("Cat", 52, lobby, P + 3); time.sleep(1.5); move(cat, "custom"); until(lambda: cat.maps); cat.quiet = True; time.sleep(2); before = lobby.logins, custom.logins
@@ -338,7 +338,7 @@ def mods(proxy, P):
     send(cat, b"connectReq", b"getchallenge 1"); check((lobby.logins - before[0], custom.logins - before[1]) == (1, 0), f"three tries, then whoever does not want the download starts where everyone does ({lobby.logins}, {custom.logins})"); custom.players.pop(52, None)
     # Back to where everyone starts, their game reloads as well, and that server has them from the move too.
     dan = Player("Dan", 53, custom, P + 3); time.sleep(1.5); move(dan, "lobby"); until(lambda: dan.maps); dan.quiet = True; time.sleep(2); lobby.entered.clear(); before = lobby.logins
-    lobby.players.pop(51, None); bob.quiet = True; send(dan, b"connectReq", b"getchallenge 1", b"connect 1"); check(lobby.logins == before + 1 and until(lambda: lobby.entered == [True]), f"the first server lets them in as well ({lobby.entered})"); before = lobby.logins
+    lobby.players.pop(51, None); bob.quiet = True; send(dan, b"connectReq", b"getchallenge 1", b'connect "\\name\\x"'); check(lobby.logins == before + 1 and until(lambda: lobby.entered == [True]), f"the first server lets them in as well ({lobby.entered})"); before = lobby.logins
     bob.quiet = False; lobby.players[51] = {"id": "1051", "name": "Bob", "address": "127.0.0.1:%d" % bob.sock.getsockname()[1]}; time.sleep(3)
     bob.quiet = True; lobby.players.pop(51, None); time.sleep(2); send(bob, b"connectReq", b"getchallenge 1"); check((lobby.logins, custom.logins) == (before + 1, 1), f"someone who just left and comes back starts where everyone does ({lobby.logins}, {custom.logins})")
     # Their game still has the mod loaded, and drops it only if the server it joins says that it has none.
@@ -730,9 +730,9 @@ def wrapped(proxy, P):
     for who in (ann, bob, cat): told_to(proxy, "bo", who, "b"); who.play(.5)
     time.sleep(1.5); ann.greet(1); time.sleep(.5); check(ann.play(3) > 20 and told_to(proxy, "bo", ann, None) == "b", "after one forged greeting while they load, they play on")
     # And a game that starts over does get in.
-    bob.tag, bob.n = os.urandom(8), 0; bob.greet(1, 3); bob.wrap(OOB + b'getchallenge 41b "good.1051.One51" 5417'); time.sleep(.3); bob.wrap(OOB + b'connect "\\challenge\\1\\"'); time.sleep(.5); b.players.pop(51, None); a.players[51] = {"id": "1051", "name": "One51", "address": "127.0.0.1:%d" % bob.s.getsockname()[1]}
+    bob.tag, bob.n = os.urandom(8), 0; bob.greet(1, 3); bob.wrap(OOB + b'getchallenge 41b "good.1051.One51" 5417'); time.sleep(.3); bob.wrap(OOB + b'connect "\\name\\One51\\challenge\\1\\steamid\\0000041b01000000\\bdOnlineUserID\\10000000000041b"'); time.sleep(.5); b.players.pop(51, None); a.players[51] = {"id": "1051", "name": "One51", "address": "127.0.0.1:%d" % bob.s.getsockname()[1]}
     # Or logs in again without greeting anew, though somebody else has greeted in their name.
-    cat.greet(1); cat.wrap(OOB + b'getchallenge 41c "good.1052.One52" 5417'); time.sleep(.3); cat.wrap(OOB + b'connect "\\challenge\\1\\"'); time.sleep(.5); b.players.pop(52, None); a.players[52] = {"id": "1052", "name": "One52", "address": "127.0.0.1:%d" % cat.s.getsockname()[1]}
+    cat.greet(1); cat.wrap(OOB + b'getchallenge 41c "good.1052.One52" 5417'); time.sleep(.3); cat.wrap(OOB + b'connect "\\name\\One52\\challenge\\1\\steamid\\0000041c01000000\\bdOnlineUserID\\10000000000041c"'); time.sleep(.5); b.players.pop(52, None); a.players[52] = {"id": "1052", "name": "One52", "address": "127.0.0.1:%d" % cat.s.getsockname()[1]}
     heard = cat.play(3); check(heard > 20 and told_to(proxy, "bo", cat, None) == "a", f"someone who only logs in again gets in too ({heard})")
     heard = bob.play(4); check(heard > 20 and told_to(proxy, "bo", bob, None) == "a", f"someone who greets and logs in again gets in ({heard})")
 
