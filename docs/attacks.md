@@ -10,7 +10,7 @@ Everyone reaches a network through one address, so that is what gets attacked. W
 - **When more than 200 strangers arrive in a second, they have to ask twice.** Games do so by themselves, so joining takes a moment longer. The log says `far more strangers than usual`.
 - **At most 1000 new strangers a second reach the game servers**, and 500 packets a second from any one address of strangers. Far more made players on World at War stutter.
 
-- **Made-up logins** in Plutonium's games do not take up the servers' time: at most 100 tickets a second are asked about, 5 from one address. People who were let in within the last day have 40 of those for themselves, others who have shown that they are at their address another 40, and everyone else 20. While there are too many for some seconds, newcomers may read `Many people are joining right now. Join again.`, and get in the second time.
+- **Made-up logins** in Plutonium's games do not take up the servers' time: at most 100 tickets a second are asked about, 1 from one address. People who were let in within the last day have 40 of those for themselves, others who have shown that they are at their address another 40, and everyone else 20. While there are too many for some seconds, newcomers may read `Many people are joining right now. Join again.`, and get in the second time.
 
 `tests/integration/test_flood.py` does this to a test stack, with about 8000 packets a second.
 
@@ -28,7 +28,7 @@ Everyone reaches a network through one address, so that is what gets attacked. W
 ## What it cannot do
 
 - **A flood that fills the internet connection** never gets as far as the proxy. Only the hosting company can filter it, so choose one that does so for games. It has to know UDP.
-- **Made-up logins from hundreds of real addresses at once**, in Plutonium's games. Those cannot be told from people, so new players may have to try for a while. Those who play, or did in the last day, do not notice.
+- **Made-up logins from very many real addresses at once**, in Plutonium's games. Those cannot be told from people, so the more there are, the longer new players wait: with 200, about 6 seconds in our tests. Those who play, or did in the last day, do not notice.
 - **Someone who forges many addresses and repeats every packet** looks just like many people arriving. Players do not notice, but new ones may need several tries.
 - **A packet that crashes the game server itself.** The proxy keeps back the kinds known to, passes on the rest, and moves the players if a server dies.
 - **Someone who knows a player's address and port** can send in their name, as they could without a proxy.

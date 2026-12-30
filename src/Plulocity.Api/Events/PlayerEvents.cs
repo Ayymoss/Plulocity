@@ -18,7 +18,8 @@ public sealed record ChoosingServer(IPAddress Address) : NetworkEvent
 /// <summary>
 /// Someone is about to log in, and it is known who. For bans and whitelists, as no server has let them in yet. Raised for each
 /// login, also when someone joins again for a mod, but not for a move. Only in Plutonium's games: with others, servers find
-/// out who someone is, and <see cref="PlayerJoined"/> is the first to tell.
+/// out who someone is, and <see cref="PlayerJoined"/> is the first to tell. If a handler fails, or takes more than 5 seconds,
+/// nobody gets in, as it may be the one that knows who is banned.
 /// </summary>
 /// <param name="Address">Where they are connecting from.</param>
 /// <param name="Id">As in <see cref="IPlayer.Id"/>.</param>

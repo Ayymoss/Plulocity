@@ -885,13 +885,13 @@ context.Network.Subscribe<PlayerJoined>((e, s) => { context.Logger.LogInformatio
 
 class Hand:
     """A game whose every word is chosen by the test."""
-    def __init__(self, to, ip="127.0.0.1"): self.s = soon(lambda: bound(0, ip)); self.s.settimeout(1.5); self.to = ("127.0.0.1", to)
+    def __init__(self, to, ip="127.0.0.1", patience=1.5): self.patience = patience; self.s = soon(lambda: bound(0, ip)); self.to = ("127.0.0.1", to)
     def tell(self, text): self.s.sendto(OOB + text.encode("latin-1"), self.to)
     def ask(self, text):
         self.s.setblocking(False)
         try:
             while True: self.s.recv(9999)
-        except OSError: self.s.settimeout(1.5)
+        except OSError: self.s.settimeout(self.patience)
         self.tell(text)
         try: return self.s.recv(9999)[4:].decode("latin-1")
         except OSError: return None
@@ -909,7 +909,7 @@ def login(challenge, name, account, number, form='connect "%s"', xuid=None): ret
 def swaps(proxy, P):
     """One who logs in as somebody, and then as somebody else: what was found out or decided about the first says nothing about the second."""
     a, b = real_network(proxy, P, "waw", 4, "t4mp", 2, {"onlineMode": True}); c, = real_network(proxy, P, "mw", 24, "iw5mp", 1, {"onlineMode": True}); at = P + 4
-    proxy.write("plugins/Door.cs", plugin("Door", """context.Network.Subscribe<LoggingIn>(async (e, s) => { context.Logger.LogInformation("ASKED {I} {N}", e.Id, e.Name); if (e.Name.StartsWith("Slow")) await Task.Delay(1500, s); if (e.Name.EndsWith("Bad")) e.RefusedBecause = "You are banned."; });
+    proxy.write("plugins/Door.cs", plugin("Door", """var later = 0; context.Network.Subscribe<LoggingIn>(async (e, s) => { context.Logger.LogInformation("ASKED {I} {N}", e.Id, e.Name); if (e.Name.StartsWith("Slow")) await Task.Delay(1500, s); if (e.Name == "Slowest") await Task.Delay(9000); if (e.Name == "Broken") throw new InvalidOperationException("no list of bans"); if (e.Name == "Later" && ++later > 1) e.RefusedBecause = "You are banned."; if (e.Name.EndsWith("Bad")) e.RefusedBecause = "You are banned."; });
 context.Network.Subscribe<PlayerJoined>((e, s) => { context.Logger.LogInformation("JOINED {I} {N} {C}", e.Player.Id, e.Player.Name, e.Player.IsConfirmed); return ValueTask.CompletedTask; });""")); proxy.write("shared/plugins/Door.json", "{}")
     proxy.start(); time.sleep(4); on = lambda name: [s.number for s in (a, b, c) for p in s.players.values() if p["name"] == name]
     # With one account that may, and then from the same port with one that is banned.
@@ -924,10 +924,14 @@ context.Network.Subscribe<PlayerJoined>((e, s) => { context.Logger.LogInformatio
     while time.time() < end: z.tell(login(ch, "TooBad", 7005, 4003)); n += 1; time.sleep(.002)
     time.sleep(.5); check(proxy.said.count("ASKED 7005") == 1 and proxy.said.count("7005 away") <= 1, f"{n} logins of someone banned ask plugins once in 5 seconds, and are one line in the log ({proxy.said.count('ASKED 7005')}, {proxy.said.count('7005 away')})")
     time.sleep(3); z.ask(login(ch, "TooBad", 7005, 4003)); check(until(lambda: proxy.said.count("ASKED 7005") == 2, 3), "and later plugins are asked again, as they may think otherwise by then")
+    # A plugin that cannot say, and one that says something else later.
+    w = Hand(at, "127.0.0.8", patience=8); ch = w.challenge(7007, "Slowest"); r = w.ask(login(ch, "Slowest", 7007, 4007)); check(r and "Try again in a minute" in r and not on("Slowest") and "the plugin Door failed" in proxy.said, f"if a plugin takes too long, nobody gets in ({r!r})")
+    w = Hand(at); ch = w.challenge(7008, "Broken"); r = w.ask(login(ch, "Broken", 7008, 4008)); check(r and "Try again in a minute" in r and not on("Broken"), f"nor if it fails ({r!r})"); check("no list of bans" in proxy.said, "and the log has why")
+    w = Hand(at); ch = w.challenge(7009, "Later"); r = w.ask(login(ch, "Later", 7009, 4009)); time.sleep(6); r2 = w.ask(login(ch, "Later", 7009, 4009)); check(r == "connectResponse" and r2 and "banned" in r2, f"whoever is banned between two tries is refused at the second ({r!r}, {r2!r})")
     # Back from another port of the same address, before the old one has been silent for long.
     ann = Person("Ann", at, load=1).join(); until(lambda: ann.joined, 9); time.sleep(2); ann.crash(port="another"); time.sleep(.5); ann.join(); check(until(lambda: ann.joined, 12) and ann.told is None, f"whoever comes back at once from another port gets in after a moment, without being told anything ({ann.told!r})")
     # Modern Warfare 3's servers know players by all of their id.
-    m = Hand(P + 24); ch = m.challenge(7001, "Half", " 0"); r = m.ask(login(ch, "Half", 7001, 4005, xuid="deadbeef00001b59")); check(r and "could not be checked" in r and not on("Half"), f"an id of which only the lower half is right ({r!r})"); m.play(4005, .5)
+    m = Hand(P + 24); ch = m.challenge(7001, "Half", " 0"); r = m.ask(login(ch, "Half", 7001, 4005, xuid="deadbeef00001b59")); check(r and "could not be checked" in r and not on("Half"), f"an id of which only the lower half is right ({r!r})"); check("an id that begins with deadbeef" in proxy.said, "and the log says which other half came"); m.play(4005, .5)
     ch = m.challenge(7001, "Half", " 0"); r = m.ask(login(ch, "Half", 7001, 4005, xuid="0100000000001b59")); m.play(4005, 2); check(r == "connectResponse" and "JOINED 0100000000001b59 Half True" in proxy.said and "ASKED 0100000000001b59 Half" in proxy.said, f"the right one gets in, and plugins see the same id before and after ({r!r})")
     # A server without its agent compares nothing.
     a.slots = 1; b.stop(True); b.announced = False; b.up = True; check(proxy.wait("its agent does not answer", 40), "a server runs without its agent"); time.sleep(1); v = Hand(at); ch = v.challenge(7006, "Vic")
@@ -952,7 +956,21 @@ def flooded(proxy, P):
     for p in olds: p.ticket = f"good.{p.account}.{p.name}.again"
     for p in olds + news: p.join(); time.sleep(.17)
     until(lambda: all(p.joined for p in olds + news), 40); took = lambda ps: [p.joined and round(p.joined, 1) for p in ps]; end = time.time() - began; rate = (len(a.tickets) + len(b.tickets) - asked) / end
-    check(all(p.joined and p.joined < 10 for p in olds), f"with {(sent[0] - before) / end:.0f} made-up tickets a second, those who were here before get in ({took(olds)} s)"); check(all(p.joined and p.joined < 30 for p in news), f"and those who were not ({took(news)} s)"); check(rate < 110, f"the servers are asked {rate:.0f} times a second"); stop.append(1); [s.close() for s in socks]
+    check(all(p.joined and p.joined < 10 for p in olds), f"with {(sent[0] - before) / end:.0f} made-up tickets a second, those who were here before get in ({took(olds)} s)"); check(all(p.joined and p.joined < 30 for p in news), f"and those who were not ({took(news)} s)"); check(rate < 110, f"the servers are asked {rate:.0f} times a second")
+    # And from real addresses at the same time, which answer us and so are in the same share as newcomers who do.
+    for count in (int(n) for n in os.environ.get("REAL", "20").split(",")):
+        halt, bad = [], [Hand(at, f"127.0.4.{i + 1}") for i in range(count)]
+        def answers(x):
+            x.s.settimeout(.2)
+            while not halt:
+                x.tell('getchallenge 1 "%s" 5417' % os.urandom(16).hex())
+                try:
+                    if (r := x.s.recv(9999)[4:].decode("latin-1")).startswith("challengeResponse"): x.tell(r'connect "\\challenge\\%s\\name\\x"' % r.split()[1])
+                except OSError: pass
+                time.sleep(.05)
+        ts = [threading.Thread(target=answers, args=(x,), daemon=True) for x in bad]; [t.start() for t in ts]; time.sleep(8); news = people("Late%d_" % count, 110 + 7 * (count % 17)); [p.join() for p in news]; until(lambda: all(p.joined for p in news), 25)
+        check(all(p.joined and p.joined < 20 for p in news), f"with made-up tickets from {count} real addresses, newcomers get in ({took(news)} s)"); halt.append(1); [t.join() for t in ts]; [x.s.close() for x in bad]; [p.crash() for p in news]; time.sleep(2)
+    stop.append(1); [s.close() for s in socks]
 
 
 def many(proxy, P):

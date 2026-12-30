@@ -56,7 +56,7 @@ internal sealed class PlutoniumLogins(int ticketAt = 2, string idKey = "xuid", b
             if (parts[i].Equals("challenge", StringComparison.OrdinalIgnoreCase)) { if (challenge is not null) return new(true); challenge = parts[i + 1]; }
         }
         var account = id is null ? null : Account(id);
-        return new(id is not null && account is null, account, name is null ? null : Encoding.Latin1.GetBytes(name), int.TryParse(challenge, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number) ? number : null);
+        return new(id is not null && account is null, account, name is null ? null : Encoding.Latin1.GetBytes(name), int.TryParse(challenge, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number) ? number : null, id is not null && account is null && Hexadecimal(id) is not null ? (uint)(ulong.Parse(id, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture) >> 32) : null);
     }
 
     // The engine has room for 1024.

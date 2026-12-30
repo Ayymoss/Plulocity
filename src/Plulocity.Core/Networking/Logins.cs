@@ -36,7 +36,7 @@ internal sealed partial class Logins(NetworkConfig config, IGame game, ServerReg
     private readonly Dictionary<Id, (string Refusal, string Why, long Since)> _refused = [];
     private readonly Dictionary<uint, long> _known = []; // addresses that had a genuine ticket in the last day
     private readonly Dictionary<uint, long> _real = []; // addresses that got an answer of ours, and so are not forged
-    private readonly AddressLimit _limit = new(perSecond: 5);
+    private readonly AddressLimit _limit = new(perSecond: 1); // games ask again after two or three
 
     // How many tickets may be asked about in a second. Each group has its own share, so that nobody can use up another's.
     private const int ForKnown = 40, ForReal = 40, ForStrangers = 20, CrowdedAfter = 3;
@@ -94,7 +94,7 @@ internal sealed partial class Logins(NetworkConfig config, IGame game, ServerReg
         }
         // If it cannot be read here, the server's agent still compares what the game has made of it. Without one, nobody does.
         if (claim.IsMalformed || session.Server.IsPlain && !claim.IsReadable || claim.Account is { } account && account != who.Account || claim.Name is { } name && !name.AsSpan().SequenceEqual(who.Name))
-            return Refuse(session, NotChecked, "another id or name than the ticket's");
+            return Refuse(session, NotChecked, claim.OtherUpperHalf is { } half ? $"an id that begins with {half:x8}, unlike any known one" : "another id or name than the ticket's");
         if (others.FirstOrDefault(o => o.Player is { } player && !o.ClientAddress.Equals(session.ClientAddress) && !o.IsRejoining && o.InGameIdle < StillPlays && game.Logins.AccountOf(player.Id) == who.Account) is { } twin)
         {
             // Most likely the same person, whose game has just started anew. It asks again, and by then the old one has been silent for long enough.
@@ -188,7 +188,7 @@ internal sealed partial class Logins(NetworkConfig config, IGame game, ServerReg
         var now = Environment.TickCount64;
         if (_second != now / 1000)
         {
-            _crowdedFor = _fromStrangers > ForStrangers && _second == now / 1000 - 1 ? _crowdedFor + 1 : 0;
+            _crowdedFor = _fromStrangers >= ForStrangers && _second == now / 1000 - 1 ? _crowdedFor + 1 : 0;
             (_second, _fromKnown, _fromReal, _fromStrangers) = (now / 1000, 0, 0, 0);
         }
         bool IsIn(Dictionary<uint, long> group) => group.TryGetValue(from.Host, out var since) && now - since < TimeSpan.FromDays(1).TotalMilliseconds;

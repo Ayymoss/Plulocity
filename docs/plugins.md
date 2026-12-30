@@ -88,7 +88,7 @@ And:
 | `Network.Listing.Map`, `.Mode`, `.Round`, `.Description` | Set the text of the server list entry. [Not every game shows it](networks.md#a-map-and-mode-of-your-own). Counts are always real |
 | `Network.Subscribe<T>(handler)` | React to `ChoosingServer`, `LoggingIn`, `ChoosingRescue`, `PlayerJoined`, `PlayerChat`, `PlayerRenamed`, `PlayerMoving`, `PlayerMoved`, `PlayerLeft`, `PlayerRestored`, `MatchEnded`, `MatchStarted`, `RoundStarted`, `ScriptMessage`, `ServerAdded`, `ServerRemoved`, `ServerDown`, `ServerUp` |
 
-`ChoosingServer` decides where someone new goes. `LoggingIn` can turn someone away before any server hears of them, which is the place for bans and whitelists. It only comes in Plutonium's games. `PlayerMoving` can refuse a move. `ChoosingRescue` decides where players go when their server dies. `PlayerChat` tells you what was said, after the game has shown it, so it cannot hide a message.
+`ChoosingServer` decides where someone new goes. `LoggingIn` can turn someone away before any server hears of them, which is the place for bans and whitelists. If a plugin fails there, or takes more than 5 seconds, that player is not let in, as it may be the one that knows who is banned. It only comes in Plutonium's games. `PlayerMoving` can refuse a move. `ChoosingRescue` decides where players go when their server dies. `PlayerChat` tells you what was said, after the game has shown it, so it cannot hide a message.
 
 `MatchEnded` comes when the final scoreboard appears, some seconds before the next map. It is the best time to move people, because they are about to see a loading screen anyway:
 

@@ -49,7 +49,8 @@ public sealed record TicketClaim(uint? Account, byte[] Ticket, int Revision)
 /// <param name="Account">Whose number it names. Null if it does not say in a way that can be read.</param>
 /// <param name="Name">Null as well.</param>
 /// <param name="Challenge">The number from the server's answer to the first packet. Null as well.</param>
-public readonly record struct LoginClaim(bool IsMalformed, uint? Account = null, byte[]? Name = null, int? Challenge = null)
+/// <param name="OtherUpperHalf">What the id begins with, if that is what is wrong with it.</param>
+public readonly record struct LoginClaim(bool IsMalformed, uint? Account = null, byte[]? Name = null, int? Challenge = null, uint? OtherUpperHalf = null)
 {
     /// <summary>True if it says who they are in a way that can be read, and so be compared.</summary>
     public bool IsReadable => !IsMalformed && Account is not null && Name is not null;

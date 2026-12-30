@@ -333,8 +333,8 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
         return new Switched(TimeSpan.Zero);
     }
 
-    private ValueTask AnnounceAsync(Session session, GameServer source, GameServer target, bool rescued, CancellationToken ct) =>
-        session.Player is { } player ? events.PublishAsync(new PlayerMoved(player, source, target, rescued), ct) : ValueTask.CompletedTask;
+    private ValueTask<string?> AnnounceAsync(Session session, GameServer source, GameServer target, bool rescued, CancellationToken ct) =>
+        session.Player is { } player ? events.PublishAsync(new PlayerMoved(player, source, target, rescued), ct) : ValueTask.FromResult<string?>(null);
 
     /// <summary>Tells the client to expect a new map, exactly as a server changing maps would.</summary>
     private void Arrive(Session session, GameServer target, string level)

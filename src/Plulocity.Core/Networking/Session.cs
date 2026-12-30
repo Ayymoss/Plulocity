@@ -99,10 +99,10 @@ internal sealed class Session(int id, SocketAddress client, Socket door, Socket 
     public Confirmed? Confirmed { get; set; }
 
     /// <summary>
-    /// What plugins have said about a login: for which id and name, why not, or null if they may, and when. Someone can log in
+    /// What plugins have said about a login: for which id and name, what to tell them, or null if they may, why, and when. Someone can log in
     /// with one account and then with another.
     /// </summary>
-    public (string Id, string Name, string? Refusal, long Since)? Asked { get; set; }
+    public (string Id, string Name, string? Refusal, string Why, long Since)? Asked { get; set; }
 
     /// <summary>What the server they log in to is told to expect of them, in games whose proxy announces logins.</summary>
     public string LoginKey { get; } = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));

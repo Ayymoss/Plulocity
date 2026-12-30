@@ -335,8 +335,8 @@ internal sealed partial class Relay(
     // A login can be in several packets.
     private const int MostWaiting = 32;
 
-    // Games repeat a login that was refused, and plugins need not be asked each time.
-    private static readonly TimeSpan RefusalCounts = TimeSpan.FromSeconds(5);
+    // Games repeat a login, and plugins need not be asked each time. But someone can be banned between two.
+    private static readonly TimeSpan AnswerCounts = TimeSpan.FromSeconds(5);
 
     /// <summary>Readies the server for a login, and then passes on what they have sent since.</summary>
     /// <param name="session">Where someone logs in.</param>
@@ -357,12 +357,14 @@ internal sealed partial class Relay(
         {
             var claim = game.Logins!.ReadLogin(session.Waiting!.First());
             var asked = new LoggingIn(session.Client.Address, (who?.Account ?? claim.Account) is { } account ? game.Logins.IdOf(account) : "0", Encoding.Latin1.GetString(who?.Name ?? claim.Name ?? []), who is not null, session.Server);
-            if (session.Asked is not { } known || known.Id != asked.Id || known.Name != asked.Name || known.Refusal is not null && Environment.TickCount64 - known.Since > RefusalCounts.TotalMilliseconds)
+            if (session.Asked is not { } known || known.Id != asked.Id || known.Name != asked.Name || Environment.TickCount64 - known.Since > AnswerCounts.TotalMilliseconds)
             {
-                await events.PublishAsync(asked, ct);
-                session.Asked = known = (asked.Id, asked.Name, asked.RefusedBecause, Environment.TickCount64);
+                // It may be the one that knows who is banned.
+                var failed = await events.PublishAsync(asked, ct);
+                var why = asked.RefusedBecause is null && failed is not null ? $"the plugin {failed} failed, or took too long, to say whether {asked.Id} may" : $"a plugin turned {asked.Id} away";
+                session.Asked = known = (asked.Id, asked.Name, asked.RefusedBecause ?? (failed is null ? null : "Your login could not be checked. Try again in a minute."), why, Environment.TickCount64);
             }
-            if (known.Refusal is { } text) lock (_newcomers) refusal = logins.TurnAway(session, text, $"a plugin turned {asked.Id} away");
+            if (known.Refusal is { } text) lock (_newcomers) refusal = logins.TurnAway(session, text, known.Why);
             // If it cannot be told, their game asks again by itself.
             isReady = refusal is null && await Logins.AnnounceAsync(session, who, marked, claim.IsReadable, ct);
         }
