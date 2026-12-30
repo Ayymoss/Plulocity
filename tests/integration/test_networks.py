@@ -362,7 +362,7 @@ def maps(proxy, P):
     time.sleep(2.5); check(ann.map() == "zm_custom", "their game lacks the map, asks what is on, and is told that one"); check(bob.map() == "zm_zod" and query(P + 3, "getinfo")[0]["mapname"] == "zm_zod", "nobody else is, at the same address")
     # Their game can take its time between the last answer and the login, and the server still has them from the move.
     time.sleep(3.5); check(ann.map() == "zm_custom", "again after the download"); time.sleep(33); ann.ask(b"getchallenge 1"); check((lobby.logins, custom.logins) == (0, 1), f"and joins there ({lobby.logins}, {custom.logins})")
-    ann.ask(b"connect 1"); check(until(lambda: custom.entered) and "release" not in custom.asked, f"where the game gives them their slot from the move ({custom.entered})"); check(ann.map() == "zm_custom", "a third time, if they need it")
+    ann.ask(b"connect " + struct.pack("<QII", 1, 1, 0) + b'connect "\\xuid\\32"\0'); check(until(lambda: custom.entered) and "release" not in custom.asked, f"where the game gives them their slot from the move ({custom.entered})"); check(ann.map() == "zm_custom", "a third time, if they need it")
     time.sleep(3.5); check(ann.map() == "zm_zod", "whoever cannot join even then is told the usual map"); ann.s.close(); before = custom.logins
     # What they are told and where they join always go together, or their game has prepared for another map.
     eve = Fan(54, lobby, P + 3); time.sleep(.5); eve.play(1.2); move(eve, "custom"); eve.play(3); time.sleep(2.5); told = [eve.map()]
@@ -611,7 +611,7 @@ def leaves(proxy, P):
 
 
 def told_to(proxy, net, who, server):
-    at = (who.sock if hasattr(who, "sock") else who.s).getsockname()[1]; found = re.search(r"#?(\d+)[^\n]*127\.0\.0\.1:%d on (\w+)" % at, proxy.control(net + " sessions"))
+    at = (who.sock if hasattr(who, "sock") else who.s).getsockname(); found = re.search(r"#?(\d+)[^\n]*%s:%d on (\w+)" % (re.escape(at[0]), at[1]), proxy.control(net + " sessions"))
     return proxy.control(f"{net} switch {found[1]} {server}") if server else found and found[2]
 
 
@@ -1022,6 +1022,11 @@ def borrowed(proxy, P):
         check(proxy.said.count(f"saw Vic{g} join") == 1 and f"saw Vic{g} leave" not in proxy.said, f"{g}: nor is anyone taken for them ({seen(proxy, vic)}, {proxy.control(g + ' sessions')})"); mal.state = "off"
         eve = Person("Eve" + g, at, g, load=1).join(); check(all_on(eve) and eve.plays, f"{g}: others log in as ever ({eve.told!r})")
     check("cannot be read here" not in proxy.said, "the proxy can read all those logins")
+    # A game whose server makes another number of what it says than the proxy does. It has to be believed, or its players could never join.
+    a, b = nets["cod2"]; a.counts_otherwise = 1; odd = Person("Odd", P + 4 + 9 * games.index("cod2"), "cod2", load=1); own = odd.join().id; odd.plays_as = own ^ 1; check(until(lambda: odd.joined, 6) and own ^ 1 in a.players and seen(proxy, odd) == "+", f"what the server says counts more than what was read ({odd.joined})"); a.counts_otherwise = 0; odd.state = "off"
+    # Two who happen to have the same number, on two servers. One wants to go to the other's.
+    ann, ben = Person("Same1", P + 4, "t4mp", load=1), Person("Same2", P + 4, "t4mp", load=1); ben.s.close(); ben.s = bound(0, "127.0.0.4"); ann.join(); all_on(ann); told_to(proxy, "t4mp", ann, "b"); until(lambda: ann.id in nets["t4mp"][1].players, 6); time.sleep(2); ben.join(); ben.id = ann.id; check(all_on(ben), f"a second player with the same number gets in on another server ({ben.told!r})")
+    told_to(proxy, "t4mp", ben, "b"); time.sleep(4); check(ann.plays and ben.plays and not ann.gone and not ben.gone and ben.id in nets["t4mp"][0].players and (seen(proxy, ann), seen(proxy, ben)) == ("+", "+"), f"if one wants to go to the other's, they are refused there, and both play on ({ann.plays}, {ben.plays}, {seen(proxy, ann)}, {seen(proxy, ben)})"); print(proxy.said.splitlines()[-1][:200])
     # Logins made to have the proxy think of another number than the server does. Then they send as someone who is on the other server.
     def elsewhere(g): v = Person("Far" + g, P + 4 + 9 * games.index(g), g, load=1).join(); all_on(v); told_to(proxy, g, v, "b"); until(lambda: v.id in nets[g][1].players, 6); return v
     def tried(g, what, send, own):

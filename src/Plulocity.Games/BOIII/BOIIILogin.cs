@@ -11,12 +11,12 @@ namespace Plulocity.Games.BOIII;
 /// </summary>
 internal sealed class BOIIILogin : ILoginReader
 {
-    private const int Header = 16, MostPieces = 16, MostLogins = 64;
+    private const int Header = 16, MostPieces = 100, MostAtOnce = 2, MostLogins = 32;
 
     // Servers forget pieces after five seconds. So they could otherwise put others together than here.
-    private static readonly TimeSpan Together = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan Together = TimeSpan.FromSeconds(3), Forgotten = TimeSpan.FromSeconds(10);
 
-    private sealed class Login(uint count) { public readonly byte[]?[] Pieces = new byte[count][]; public readonly long Began = Environment.TickCount64; public bool IsDone; }
+    private sealed class Login(uint count) { public readonly byte[]?[] Pieces = new byte[count][]; public readonly long Began = Environment.TickCount64; public bool IsDone { get; private set; } public void End() { IsDone = true; Array.Clear(Pieces); } }
     private readonly Dictionary<ulong, Login> _logins = [];
 
     public LoginNumber Read(ReadOnlySpan<byte> login)
@@ -26,17 +26,22 @@ internal sealed class BOIIILogin : ILoginReader
         var id = BinaryPrimitives.ReadUInt64LittleEndian(body);
         var (count, index) = (BinaryPrimitives.ReadUInt32LittleEndian(body[8..]), BinaryPrimitives.ReadUInt32LittleEndian(body[12..]));
         if (count is 0 or > MostPieces || index >= count) return refused;
+        var now = Environment.TickCount64;
+        foreach (var (old, before) in _logins.Where(l => now - l.Value.Began > Together.TotalMilliseconds).ToArray())
+        {
+            if (now - before.Began > Forgotten.TotalMilliseconds) _logins.Remove(old);
+            else before.End();
+        }
         if (!_logins.TryGetValue(id, out var known))
         {
-            if (_logins.Count >= MostLogins) return refused;
+            if (_logins.Count >= MostLogins || _logins.Values.Count(l => !l.IsDone) >= MostAtOnce) return refused;
             _logins[id] = known = new(count);
         }
-        if (known.IsDone || known.Pieces.Length != count || known.Pieces[index] is not null || Environment.TickCount64 - known.Began > Together.TotalMilliseconds) return refused;
+        if (known.IsDone || known.Pieces.Length != count || known.Pieces[index] is not null) return refused;
         known.Pieces[index] = body[Header..].ToArray();
         if (known.Pieces.Contains(null)) return new(LoginNumberKind.Piece);
-        known.IsDone = true;
         byte[] whole = [.. known.Pieces.SelectMany(p => p!)];
-        Array.Clear(known.Pieces);
+        known.End();
         return new(LoginNumberKind.Whole, Account(whole));
     }
 

@@ -197,6 +197,7 @@ class Server:
         if command == "copy": return "", link.pack((1, 1), (2, json.dumps([client(arg), self.players[int(arg)]]).encode()))
         if command == "import":
             time.sleep(self.slow); n, p = json.loads(body)
+            if n in self.players and self.players[n].get("address") != p.get("address"): raise LookupError("client is already here")
             if len(self.players) >= self.slots: raise LookupError("server is full")
             self.players[n] = {**p, "from": link.text(f, 4)}; return f"{self.map} {self.mode} {self.more}".strip(), b""
         if command == "release":

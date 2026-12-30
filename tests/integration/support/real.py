@@ -17,6 +17,7 @@ def wire(kind, text):
 
 
 class Real(Server):
+    counts_otherwise = 0  # what it makes of the number in a login that the proxy does not
     """As the engine does it: a slot for each upstream address or id, challenges, a full server, and silence for a while until it lets go."""
     def __init__(self, *a, game="t4mp", online=False, keeps=40, **k): self.kind, self.online, self.keeps, self.challenges, self.where = game, online, keeps, {}, {}; self.frame, self.takes_ms, self.loads, self.turned_away = threading.Lock(), 0, False, []; super().__init__(*a, **k)
     def start(self):
@@ -59,7 +60,7 @@ class Real(Server):
             if self.kind[:3] in ("t4m", "t4s", "t5m", "t5s", "t6m", "t6z", "iw5") and self.announced:
                 account, name, address, until = self.expected.get(said.get(b"plulocity", b"").decode(), (0, "", "", 0))
                 if until < time.time() or account and account != (int(said[b"bdOnlineUserID"], 16 if self.kind == "t5mp" else 10) if self.kind[:2] == "t5" else int(said[b"xuid"], 16)) & 0xFFFFFFFF or name and name != said[b"name"].decode(): self.turned_away.append(p); return self.send(game, OOB + b"error\nJoin through the network's own address.", sender)
-            old = [k for k, (at, _) in self.where.items() if k in self.players and (at == sender or k == n)]
+            n ^= self.counts_otherwise; old = [k for k, (at, _) in self.where.items() if k in self.players and (at == sender or k == n)]
             if not old and len(self.players) >= self.slots: return self.send(game, OOB + b"error\nserver is full", sender)
             for k in old: self.players.pop(k, None); self.where.pop(k, None)
             self.players[n] = {"id": before[1].decode() if self.kind == "iw5mp" else str(int(said[b"xuid"], 16) & 0xFFFFFFFF) if self.kind[:2] in ("t4", "t6") else str(int(said[b"bdOnlineUserID"], 16 if self.kind == "t5mp" else 10) & 0xFFFFFFFF) if self.kind[:2] == "t5" else said[b"id"].decode(), "name": said[b"name"].decode(), "address": "-", "confirmed": self.kind[:3] not in ("t4m", "t4s", "t5m", "t5s", "t6m", "t6z", "iw5") or not self.announced or bool(account)}; self.where[n] = sender, time.time(); return self.send(game, OOB + b"connectResponse", sender)

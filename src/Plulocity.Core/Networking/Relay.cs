@@ -267,6 +267,7 @@ internal sealed partial class Relay(
         // Games repeat a login that has no answer yet. One is on its way, and another could be for a different account.
         if (session.Waiting is not null && game.Logins?.IsLogin(command) == true) return;
         if (logins.IsUsed && !IsLetIn(session, kind, packet, command, ct)) return;
+        var number = session.LoginNumber;
         if (string.Equals(command, "connect", StringComparison.OrdinalIgnoreCase) && !KeepsNumber(session, packet.Span)) return;
         ReadOnlyMemory<byte> toServer = kind == ClientPacketKind.LoginStart ? game.Introduce(packet, session.Client) : packet;
         // Only for who has heard from that server, as otherwise the address may be forged, and it could be someone who is loading.
@@ -279,7 +280,7 @@ internal sealed partial class Relay(
             var before = session.HasProof ? session.Before : null;
             if (session.HasProof) session.Before = null;
             session.Waiting = new([toServer.ToArray()]);
-            _ = PrepareLoginAsync(session, session.Confirmed, before, isToAnnounce ? marked is not null : null, ct);
+            _ = PrepareLoginAsync(session, session.Confirmed, before, isToAnnounce ? marked is not null : null, number, ct);
         }
         else if (session.Waiting is { } waiting)
         {
@@ -315,9 +316,15 @@ internal sealed partial class Relay(
     /// <summary>Whether someone who has just logged in may use that number.</summary>
     private bool IsOwnNumber(Session session, long connection)
     {
-        if (session.LoginNumber is { Value: { } own }) return own == connection;
-        // It could not be read, so it has to be one that the server knows, and that nobody else has asked for.
-        return session.Server.IsPlain || session.Server.Has(connection) && !Known.All.Any(s => s != session && s.Server == session.Server && s.LoginNumber is { Value: { } theirs } && theirs == connection);
+        var own = session.LoginNumber?.Value;
+        if (own == connection) return true;
+        // It was not read, or read wrongly. A server without its agent says nothing of who is on.
+        if (session.Server.IsPlain) return own is null;
+        // Then it is one that the server has let in, from this address if it has heard that yet. It does not have the number that was
+        // read, and nobody else has asked for this one.
+        return session.Server.Occupants?.Any(o => o.ConnectionId == connection && (o.Address is not { } at || at.Address.Equals(session.Client.Address))) == true
+            && (own is null || !session.Server.Has(own))
+            && !Known.All.Any(s => s != session && s.Server == session.Server && (s.LoginNumber?.Value == connection || s.ConnectionId == connection));
     }
 
     /// <summary>False for a login that has to wait until it is known who it is, or that is refused.</summary>
@@ -377,8 +384,9 @@ internal sealed partial class Relay(
     /// <param name="who">Who, if that has been checked.</param>
     /// <param name="before">What the server knew them by before they left, and is to let go of.</param>
     /// <param name="isMarked">Whether their login has their key in it. Null if the server need not be told of them.</param>
+    /// <param name="number">By what number they had asked to be known before this login.</param>
     /// <param name="ct">Stops waiting.</param>
-    private async Task PrepareLoginAsync(Session session, Confirmed? who, long? before, bool? isMarked, CancellationToken ct)
+    private async Task PrepareLoginAsync(Session session, Confirmed? who, long? before, bool? isMarked, (long? Value, long Since)? number, CancellationToken ct)
     {
         // It says no while it loads a map.
         for (var i = 0; before is { } connection && i < 20 && !session.IsClosed; i++)
@@ -405,7 +413,11 @@ internal sealed partial class Relay(
         }
         lock (_newcomers)
         {
-            if (refusal is { } no) Refuse(session, no);
+            if (refusal is { } no)
+            {
+                session.LoginNumber = number; // the server never hears of this one
+                Refuse(session, no);
+            }
             if (isReady) foreach (var packet in session.Waiting!) SendToServer(session, packet);
             session.Waiting = null;
         }
