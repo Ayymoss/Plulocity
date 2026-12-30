@@ -52,9 +52,10 @@ internal sealed partial class AgentSupply(ServerRegistry servers, NetworkConfig 
         while (await timer.WaitForNextTickAsync(ct))
         {
             if (server.Link.Hello is not { } hello || hello == compared) continue;
-            var before = compared?.Software;
+            var (before, wasOnline) = (compared?.Software, compared?.Online == true);
             compared = hello;
             if (hello.Platform.Length > 0) server.Platform = hello.Platform;
+            if (hello.Online && !config.OnlineMode && !wasOnline) LogOnline(server);
             if (Version() is { } ours && hello.Software != ours && hello.Software != before) LogOther(server, hello.Software, ours);
         }
     }
@@ -69,6 +70,8 @@ internal sealed partial class AgentSupply(ServerRegistry servers, NetworkConfig 
     private partial void LogGiven(GameServer server, string version);
     [LoggerMessage(LogLevel.Warning, "{Server} waits for its agent, but cannot have it: {Problem}")]
     private partial void LogNotGiven(GameServer server, string problem);
+    [LoggerMessage(LogLevel.Error, "{Server} runs without -lan, so it turns away players in LAN mode, and is in the server list if it has a key. In offline mode, start it with -lan")]
+    private partial void LogOnline(GameServer server);
     [LoggerMessage(LogLevel.Information, "{Server} has another agent ({Theirs}) than this proxy ({Ours}). It gets this one when it is restarted, unless you install agents yourself")]
     private partial void LogOther(GameServer server, string theirs, string ours);
 }

@@ -77,9 +77,12 @@ internal sealed partial record NetworkConfig
     /// <summary>File to record raw packets to, to find faults. Contains login material.</summary>
     public string? Capture { get; init; }
 
-    /// <summary>The one that players' games greet, in games where they do that. It is the default server.</summary>
+    /// <summary>
+    /// The one that players' games greet, in games where they do that. It is the default server. None in offline mode, as
+    /// games in LAN mode greet nobody.
+    /// </summary>
     [JsonIgnore]
-    public ServerConfig? OnlineServer => Adapter.ClientsGreet ? Servers[DefaultServer] : null;
+    public ServerConfig? OnlineServer => OnlineMode && Adapter.ClientsGreet ? Servers[DefaultServer] : null;
 
     public string PublicName => Name ?? Id;
     public string DefaultServer => Default ?? Servers.Keys.First();

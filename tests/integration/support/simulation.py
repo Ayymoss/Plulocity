@@ -42,6 +42,7 @@ class Server:
     """A game server with its agent. Without `queries`, as a game that does not say who is on."""
     frozen = 0  # until when the game stands still
     checks = True  # whether it can ask who has a ticket
+    online_too = False  # whether it runs without -lan
     announced = True  # whether it wants to be told of logins
     def __init__(self, port, number, slots=4, map="mp_castle", mode="dm"):
         self.port, self.agent, self.number, self.slots, self.map, self.mode = port, port + 1, number, slots, map, mode
@@ -136,7 +137,7 @@ class Server:
             self.lanes.append(lane)
             if self.door.fileno() < 0: return self.hang_up()
             with self.lock: now = self.count
-            lane.send(link.message(link.HELLO, link.pack((1, 1), (2, secret), (3, self.version), (4, "simulated"), *((5, c) for c in ("say", "tell", "kick", "exec", "dvar.get", "dvar.set", "script.send", "player.settings", *(["login.expect"] if self.announced else []))), (7, link.pack((2, stamp), (3, now)), True), (9, self.platform), (14, self.now())), start=stamp)); hello = lane.read().fields
+            lane.send(link.message(link.HELLO, link.pack((1, 1), (2, secret), (3, self.version), (4, "simulated"), *((5, c) for c in ("say", "tell", "kick", "exec", "dvar.get", "dvar.set", "script.send", "player.settings", *(["login.expect"] if self.announced else []))), (7, link.pack((2, stamp), (3, now)), True), (9, self.platform), (14, self.now()), (15, self.online_too)), start=stamp)); hello = lane.read().fields
             if not link.one(hello, 11):
                 place = link.unpack(link.one(hello, 6, b"")) if 6 in hello else None; sent = now if place is None else min(link.one(place, 3), now) if link.one(place, 2) == stamp else 0
                 threading.Thread(target=self.write, args=(lane, stamp, sent), daemon=True).start()

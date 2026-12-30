@@ -282,6 +282,9 @@ std::string hello_message(const std::string& key) {
         at = end + 1;
     }
     body.message(7, now.out).text(9, revision).number(14, clock_milliseconds());
+#ifndef NOT_PLUTONIUM
+    body.number(15, std::string_view(GetCommandLineA()).find("-lan") == std::string_view::npos);
+#endif
     w.number(1, wire::hello).number(3, started_at).message(7, body.out);
     return w.out;
 }

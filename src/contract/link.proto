@@ -54,6 +54,7 @@ message Hello {
   string network = 12;           // from the proxy to a tool: its name
   string address = 13;           // from the proxy to a tool: where players join
   int64 clock = 14;              // from an agent, see Alive
+  bool online = 15;              // from an agent of Plutonium's: the game runs without -lan, so it checks players itself, and lists itself if it has a key
 }
 
 enum Lane {

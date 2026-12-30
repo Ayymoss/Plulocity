@@ -876,6 +876,9 @@ context.Network.Subscribe<PlayerJoined>((e, s) => { context.Logger.LogInformatio
     proxy.network("lone", P + 5, {"it": alone}, onlineMode=False); proxy.control("lone restart"); time.sleep(2); gus = new("Gus", P + 5, ticket="offline").join(); check(all_on(gus) and re.search(r"at the door \d+ Gus False it", proxy.said) and "Gus is in, False False" in proxy.said, "in offline mode anyone gets in, and plugins know that")
     past = new("Past2", alone.port); past.join(); check(until(lambda: past.told, 4) and not past.joined, "but not past the proxy"); past.state = "off"
     [p.__setitem__("confirmed", False) for p in alone.players.values()]; proxy.network("lone", P + 5, {"it": alone}, onlineMode=True); proxy.control("lone restart"); check(until(lambda: gus.gone and not [p for p in alone.players.values() if p["name"] == "Gus"], 8), "once it goes online, they have to join again")
+    # Black Ops multiplayer: games in LAN mode greet nobody, and find the servers without.
+    c, d = [Real(P + 44 + 4 * n, n + 1, slots=16, map="mp_nuked", game="t5sp") for n in (0, 1)]; d.online_too = True; proxy.network("ops", P + 60, {"c": c, "d": d}, game="t5mp", default="c", onlineMode=False); proxy.stop(); proxy.start(); time.sleep(4)
+    hal = Person("Hal", P + 60, "t5sp", load=2); hal.ticket = "offline"; everyone.append(hal.join()); check(all_on(hal), "Black Ops multiplayer in offline mode takes a game in LAN mode"); check(told_to(proxy, "ops", hal, "d") and until(lambda: 1 in [len(d.players)], 6), "who can move there"); check("d runs without -lan" in proxy.said and "c runs without -lan" not in proxy.said, "a server that is online all the same is named")
 
 
 def many(proxy, P):
