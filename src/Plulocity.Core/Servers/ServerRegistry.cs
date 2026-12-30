@@ -33,7 +33,7 @@ internal sealed partial class ServerRegistry
         Default = _all.First(s => s.Name == config.DefaultServer);
 
         // Added before the last restart. There may be players on them.
-        foreach (var (name, address) in StateFile.Load<Dictionary<string, Address>>(_file) ?? [])
+        foreach (var (name, address) in StateFile.LoadOrSetAside<Dictionary<string, Address>>(_file) ?? [])
             if (IPEndPoint.TryParse(address.Game, out var game) && IPEndPoint.TryParse(address.Agent, out var agent) && Conflict(name, game, agent) is null)
                 _all = _all.Add(Create(name, new ServerConfig(game, agent), starting: false));
     }

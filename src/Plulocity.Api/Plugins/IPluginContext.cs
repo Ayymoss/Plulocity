@@ -22,12 +22,19 @@ public interface IPluginContext
     T LoadConfig<T>(T defaults) where T : class;
 
     /// <summary>
-    /// Reads what <see cref="SaveState"/> last wrote, or returns null. Players stay connected
+    /// Reads what <see cref="SaveState"/> last wrote, or returns null if it never has. Players stay connected
     /// while the proxy restarts or a plugin is reloaded, but plugins start afresh, so keep here what must
     /// not be lost. Each network has its own.
     /// </summary>
+    /// <exception cref="InvalidDataException">
+    /// There is something, but it cannot be read as a <typeparamref name="T"/>. Let it through, and the plugin does not start, or
+    /// its version from before goes on. If you catch it and save, the unreadable file is kept under another name.
+    /// </exception>
     T? LoadState<T>() where T : class;
 
-    /// <summary>Saves the plugin's state, replacing what was there. Do it when it changes, in case of a crash.</summary>
+    /// <summary>
+    /// Saves the plugin's state, replacing what was there. Do it when it changes, in case of a crash. The file is
+    /// always whole: what was there before, or this.
+    /// </summary>
     void SaveState<T>(T state) where T : class;
 }

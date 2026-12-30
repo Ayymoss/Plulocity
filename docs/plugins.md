@@ -60,6 +60,7 @@ The proxy compiles `.cs` files, which takes a second or two, and keeps the resul
 - If the new version does not compile or fails to start, the one before goes on.
 - The old one stops first: its `StopAsync` runs, then its subscriptions, commands and permission sources end by themselves. Timers and connections of your own are up to you. Use the `stopping` token for those.
 - The new one starts afresh, with players already on: go through `Network.Players` instead of waiting for `PlayerJoined`. Keep what must not be lost with `SaveState`.
+- What was saved is not given up when it cannot be read, such as after a slip while editing it by hand, or when a new version expects something else. `LoadState` then throws an `InvalidDataException`. If you let it through, the file stays as it is, and the version before goes on.
 - A built plugin is not watched. For that, restart the network, which players hardly notice: `docker compose exec proxy control <network> restart`.
 
 And:

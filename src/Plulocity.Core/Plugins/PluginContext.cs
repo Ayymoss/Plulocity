@@ -33,8 +33,31 @@ internal sealed partial class PluginContext(string name, string settings, string
     }
 
     private string StatePath => services.Config.StatePath(Path.Combine("plugins", $"{name}.json"));
-    public T? LoadState<T>() where T : class => StateFile.Load<T>(StatePath, _json);
-    public void SaveState<T>(T state) where T : class => StateFile.Save(StatePath, state, options: _json);
+    private bool _isStateUnread;
+
+    public T? LoadState<T>() where T : class
+    {
+        try
+        {
+            var state = StateFile.Load<T>(StatePath, _json);
+            _isStateUnread = false;
+            return state;
+        }
+        catch (InvalidDataException) { _isStateUnread = true; throw; }
+    }
+
+    public void SaveState<T>(T state) where T : class
+    {
+        lock (_stateLock)
+        {
+            // The plugin knows, and goes on without it. Its owner may still want it.
+            if (_isStateUnread && File.Exists(StatePath)) LogSetAside(logger, StateFile.SetAside(StatePath));
+            _isStateUnread = false;
+            StateFile.Save(StatePath, state, options: _json);
+        }
+    }
+
+    private readonly Lock _stateLock = new();
 
     // ---- INetwork ----
 
@@ -112,6 +135,8 @@ internal sealed partial class PluginContext(string name, string settings, string
 
     [LoggerMessage(LogLevel.Warning, "{File} has '{Setting}', which is not a setting of this plugin")]
     private static partial void LogUnknown(ILogger logger, string file, string setting);
+    [LoggerMessage(LogLevel.Warning, "what was saved before could not be read, and is kept as {File}")]
+    private static partial void LogSetAside(ILogger logger, string file);
     [LoggerMessage(LogLevel.Information, "added {Server} at {Address}, {HowLong}")]
     private static partial void LogAdded(ILogger logger, GameServer server, IPEndPoint address, string howLong);
     [LoggerMessage(LogLevel.Information, "removed {Server}")]
