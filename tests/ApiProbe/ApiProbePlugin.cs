@@ -86,6 +86,7 @@ public sealed partial class ApiProbePlugin : Plugin
             case ["next", var name]: _next = name == "none" ? null : name; return "next set";
             case ["echo"]:
                 const string odd = "{\"a\": \"b\\c\", \"n\": [1, 2]}  two  spaces ; %s ^1é";
+                foreach (var text in new[] { odd, new string('x', 1000) }) await player.SendToScriptsAsync("probe", text, ct); // it comes back as an event, for players who cannot read the answer here
                 return $"same={await player.AskScriptsAsync("ask", odd, Patience, ct) == odd} long={await player.AskScriptsAsync("ask", new string('x', 980), Patience, ct) == new string('x', 980)}";
             case ["asks"]:
                 var answers = await Task.WhenAll(Enumerable.Range(0, 20).Select(n => player.AskScriptsAsync("ask", $"{n}", Patience, ct)));
