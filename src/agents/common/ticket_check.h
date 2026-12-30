@@ -129,7 +129,7 @@ std::string build() {
 }
 
 // Whether what goes on now has crashed this server before: a file beside the agent that is there meanwhile, so only a crash
-// leaves it behind. It says which build that was, and how often. Servers can share a folder, so each has its own.
+// leaves it behind. It says which build that was, and how often. Servers can share a folder, so each has its own, by its machine and port.
 struct note {
     static constexpr int most = 3;  // crashes. One alone can also be a server that was killed just then
     const wchar_t* ending;
@@ -143,7 +143,10 @@ struct note {
         if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCWSTR>(&find), &self)) return;
         const DWORD length = GetModuleFileNameW(self, own, 1024);
         if (!length || length >= 1024) return;
-        path = std::wstring(own) + L"." + std::to_wstring(std::atoi(env("PLULOCITY_AGENT_PORT").c_str())) + ending;
+        wchar_t machine[256] = L"";  // containers can have the same port, too
+        DWORD room = 256;
+        if (!GetComputerNameExW(ComputerNamePhysicalDnsHostname, machine, &room)) machine[0] = 0;
+        path = std::wstring(own) + L"." + machine + L"." + std::to_wstring(std::atoi(env("PLULOCITY_AGENT_PORT").c_str())) + ending;
         now = build();
         FILE* const in = _wfopen(path.c_str(), L"rb");
         if (!in) return;

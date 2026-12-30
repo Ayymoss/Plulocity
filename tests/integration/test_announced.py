@@ -1,6 +1,7 @@
 """Who a -lan server of ours takes: test_announced.py AGENT_PORT GAME_PORT GAME [direct ADDRESS]. Its proxy has to be stopped.
 
-World at War and Black Ops, where a login can be made up. This plays the proxy. With "direct" it is someone at another address, who says
+World at War and Black Ops, where a login can be made up. This plays the proxy. Not with the bots of test_bots.py on, which
+fill a zombies server. With "direct" it is someone at another address, who says
 the right account and name at the wrong moment, and is started by the first with the command in DIRECT.
 """
 import os, re, socket, sys, time
@@ -19,11 +20,11 @@ def talk(s, data):
 
 
 def join(*a, **k):
-    """As a game does, which asks again while the last player's slot is not free yet."""
+    """As a game does, which asks again while nobody answers. And while the last player's slot is not free yet."""
     global last
     for _ in range(8):
         last = try_once(*a, **k)
-        if b"FULL" not in last.upper(): break
+        if last and b"FULL" not in last.upper(): break
         time.sleep(1)
     return last
 def try_once(s, extra="", account="1a2b", name="Made"):
@@ -39,7 +40,7 @@ def expect(key="", account=0x1a2b, name=b"Made"): ok = link.ask(AGENT, "login.ex
 def on(): return link.ask(AGENT, "roster")[2].decode("latin-1").count(" Made")
 def leave():
     for l in link.ask(AGENT, "roster")[2].decode("latin-1").splitlines(): link.ask(AGENT, "release", l.split()[2])
-    time.sleep(1)
+    time.sleep(4)  # for as long as their slot is closing, it counts as taken, and they are not answered
 
 
 let_in = lambda r: r.startswith(b"connectResponse"); key = "0123456789abcdef0123456789abcdef"
