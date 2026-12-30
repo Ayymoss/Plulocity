@@ -107,8 +107,6 @@ inline bool running() { return at<std::uint8_t*>(where::clients) && dvar_enabled
 inline std::int32_t& time() { return at<std::int32_t>(where::time); }
 inline std::int32_t& server_id() { return at<std::int32_t>(where::server_id); }
 inline int maps_played() { return server_id() >> 4; }
-// Tells this server's map ids from others'. The engine counts maps in the top half and leaves this alone.
-inline void use_number(int n) { server_id() = n; }
 inline const char* map_name() { return dvar_text("mapname"); }
 inline const char* gametype() { return dvar_text("g_gametype"); }
 

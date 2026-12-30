@@ -106,9 +106,6 @@ inline bool running() { const auto* d = at<dvar*>(address::sv_running); return d
 inline std::int32_t& time() { return at<std::int32_t>(address::time); }
 inline std::int32_t& server_id() { return at<std::int32_t>(address::server_id); }
 inline int maps_played() { return server_id() >> 4; }
-// The engine counts maps in the top half of the byte and leaves the bottom half alone, except that fast restarts count there.
-// To be called before the game starts: it loads the first map while it does.
-inline void use_number(int n) { if (!(server_id() & 0xF)) server_id() |= n; }
 inline const char* gametype() { return at<dvar*>(address::g_gametype)->current.string; }
 
 inline const char* dvar_text(const char* name) {

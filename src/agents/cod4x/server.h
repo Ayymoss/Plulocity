@@ -11,8 +11,7 @@ struct scoreboard { std::int32_t score, deaths, kills, assists; };
 struct plugin_info { std::int32_t handler_major, handler_minor, major, minor; char name[64], summary[128], description[1024]; };
 
 extern "C" {
-extern std::uint8_t svs[], sv[];
-extern dvar* sv_serverid;
+extern std::uint8_t svs[];
 extern dvar* g_logTimeStampInSeconds;
 extern std::uint8_t level[];
 void G_LogPrintf(const char* format, ...);
@@ -49,12 +48,10 @@ void SV_FreeClientScriptId(void* client);
 int SV_SetupReliableMessageProtocol(void* client);
 void SV_SendReliableServerCommand(void* client, void* message);
 void SV_DisconnectReliableMessageProtocol(void* client);
-void SV_SaveSystemInfo();
 unsigned Scr_AllocArray();
 void* SV_GentityNum(int n);
 const char* ClientConnect(int slot, short script_id);
 void Netchan_Setup(int side, void* channel, netadr remote, unsigned qport, std::uint8_t* unsent, int unsent_size, std::uint8_t* fragments, int fragments_size);
-void Cvar_SetInt(dvar* variable, int value);
 netadr* NET_GetDefaultCommunicationSocket(int type);
 int NET_CompareAdr(netadr* a, netadr* b);
 int NET_CompareBaseAdr(netadr* a, netadr* b);

@@ -6,7 +6,8 @@ Every server behind the proxy runs the **agent**, a library that the game loads.
 |---|---|
 | `PLULOCITY_AGENT_PORT` | Where the agent listens. Only the proxy may reach it |
 | `PLULOCITY_PROXY` | The line that the proxy's [command](networks.md#running-it) `agents` shows. The same for all its servers |
-| `PLULOCITY_SERVER_NUMBER` | 0 to 15, different for each server of a network |
+
+A server that still sets `PLULOCITY_SERVER_NUMBER` from an earlier version goes on working. The line can be deleted once the proxy is up to date.
 
 `game` in a network's `network.json` says which game it is.
 

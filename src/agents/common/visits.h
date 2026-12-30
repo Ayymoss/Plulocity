@@ -149,7 +149,7 @@ std::string describe() {
     wire::writer w;
     int free = 0;
     for (int i = 0; i < engine::max_clients(); ++i) free += is_open(i);
-    w.text(1, engine::map_name()).text(2, engine::gametype()).number(3, engine::max_clients()).text(4, wire::utf8(engine::dvar_text("sv_hostname"))).number(6, match_number).number(7, match_over).number(8, free).number(9, own_number());
+    w.text(1, engine::map_name()).text(2, engine::gametype()).number(3, engine::max_clients()).text(4, wire::utf8(engine::dvar_text("sv_hostname"))).number(6, match_number).number(7, match_over).number(8, free).number(9, std::atoi(env("PLULOCITY_SERVER_NUMBER").c_str()) & 15);  // the last only for older proxies, which take no players on a second server with the same
     if (const auto more = more_about_level(); !more.empty()) w.text(10, more.substr(more[0] == ' '));
     w.number(19, std::max(round_now(), 0));
     for (const char* name : {"gamename", "version", "shortversion", "fs_game", "fs_basepath", "fs_homepath", "sv_running", "g_log", "logfile", "_website"})

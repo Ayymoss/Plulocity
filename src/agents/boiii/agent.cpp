@@ -133,6 +133,7 @@ void first_frame(int now) {
     if (!started) {
         started = true;
         if (start(&server)) {
+            engine::share_name();
             offer_console();
             round_now = [] { return engine::gametype()[0] == 'z' ? engine::at<int>(engine::where::rounds_played) : 0; };  // multiplayer has other rounds
             if (!console::hook()) server.logging.warn("plulocity: what console commands answer cannot be read");
@@ -151,7 +152,6 @@ void first_frame(int now) {
 extern "C" __declspec(dllexport) void post_unpack() {
     if (env("PLULOCITY_AGENT_PORT").empty() || !engine::is_supported()) return;
     host = &server;
-    engine::number_maps(own_number());
     offer_scripts();
     std::thread(wait_for_scripts).detach();
     if (!step_in(engine::where::frame_call, frame_before, &first_frame)) server.logging.error("plulocity: could not hook the server's frames");

@@ -50,5 +50,9 @@ for _ in range(5):  # it may just have said something
     if now["rel"] == now["ack"]: break
     confirm(q, p); p.run(.3)
 check(now["state"] in "45" and now["rel"] == now["ack"], f"and gets all that the server says ({now}, {p.reliable})"); ask(ALPHA[1], "release", str(q))
+# Rescued with a copy from before their last map: the one that died had this server's id by then, and they are ahead of what is known of them.
+if not hasattr(Player, "second"):  # CoD4x does not need it: see above
+    print("== rescued with an old copy"); q = random.randrange(1000, 30000); now = ident(ALPHA); ask(ALPHA[1], "import", "600,1", blob(q, now ^ 0x10, "Rescued")); p = Player(q, ALPHA[0], now); p.sock = Lossy(p.sock); p.sock.losing = True
+    p.run(4, lambda: p.sock.lost); p.run(.5); check(p.sock.lost and arriving(q), "is sent the map, though they name the right one"); p.sock.losing = False; p.run(15, lambda: p.states); check(p.states == 1, "and again if it is lost"); ask(ALPHA[1], "release", str(q))
 print("  could not read:", getattr(p, "unreadable", 0), [l for l in p.log if b"cannot" in l][:2])
 print("PASS" if not failed else f"FAIL {len(failed)}"); sys.exit(bool(failed))

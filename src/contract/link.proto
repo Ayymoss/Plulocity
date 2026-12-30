@@ -78,7 +78,7 @@ message State {
   uint32 match = 6;              // another number for each
   bool match_over = 7;
   uint32 free_slots = 8;
-  uint32 number = 9;             // PLULOCITY_SERVER_NUMBER
+  reserved 9;                    // a number that told servers apart. Agents still send it, for proxies that ask for one
   string more = 10;              // what else there is to its level, for games that have more than map and mode
   string proxy_address = 11;     // the proxy's, as the server sees it. Also that of every player it knows no other of
   map<string, string> dvars = 12;  // some that tools ask for when they start

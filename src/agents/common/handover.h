@@ -14,13 +14,12 @@ struct blob {
 // ---- players still on their previous server's map ----
 //
 // The engine spots a client on an old map by the top half of a one-byte map id, which two
-// servers can easily share. For an imported player the agent decides instead, by the whole
-// byte: the bottom half is the server's own number, so ids from different servers differ.
+// servers can easily share. For an imported player the agent decides instead, by the whole id.
 //
-// The ids can match anyway: a map restart also counts in the bottom half, and someone may get the same map again. Then the
-// map state goes out together with a command, and nothing else does until that is confirmed, or the client would get the
-// command without the map. A client that goes on talking and does not confirm it has lost it. One that says nothing is loading,
-// and hears from us again after a while, as some give up on a server that is silent for 10 seconds.
+// Two servers often have the very same one, as each counts its maps from the start. Then the map state goes out together
+// with a command, and nothing else does until that is confirmed, or the client would get the command without the map. A
+// client that goes on talking and does not confirm it has lost it. One that says nothing is loading, and hears from us
+// again after a while, as some give up on a server that is silent for 10 seconds.
 //
 // A server may also start its next game while someone is on their way in, perhaps with half of
 // the last one sent. A client that gets a map it was not told to expect goes silent for good, so
@@ -124,6 +123,9 @@ void on_client_message(void* message, std::uint8_t* c) {
     if (a.unannounced && milliseconds() - a.restarted_at < announce_within_ms) return;
     a.unannounced = false;
     a.heard_at = milliseconds();
+    // The copy of someone being rescued can be from before their last map. Whatever they name before they were sent a map
+    // here is not from here.
+    if (field<int>(c, cl::gamestate_message) == -1 && field<int>(c, cl::server_id) == server_id()) a.old_id = server_id();
     const bool same_id = a.old_id == server_id();
     const bool has_map_state = same_id ? a.sent_at && (has_same_map ? has_same_map(c) : field<int>(c, cl::reliable_acknowledge) >= a.gamestate_reliable) : field<int>(c, cl::server_id) == server_id();
     if (field<int>(c, cl::state) == cs_loading && has_map_state) {
@@ -138,7 +140,13 @@ void on_client_message(void* message, std::uint8_t* c) {
     // player, whose last server took the text it is scrambled with down with it.
     const bool lost = same_id && !has_same_map && a.sent_at && !chan(c).unsent_fragments && milliseconds() - a.sent_at > lost_after_ms;
     if (!lost && field<int>(c, cl::message_acknowledge) <= field<int>(c, cl::gamestate_message)) return;
-    if (same_id && !a.sent_at && !has_same_map) print(c, "");
+    if (same_id && !a.sent_at && !has_same_map) {
+        // Someone who was loading when their server died has confirmed more than the proxy knows of. What confirms our map has
+        // to come after all of it.
+        auto& said = field<int>(c, cl::reliable_sequence);
+        if (const int ahead = field<int>(c, cl::reliable_acknowledge) - said; ahead > 0 && ahead < 10000) said += ahead;
+        print(c, "");
+    }
     send_map_state(c);
     if (!same_id || field<int>(c, cl::state) != cs_loading) return;
     if (!a.sent_at) a.gamestate_reliable = field<int>(c, cl::reliable_sequence);

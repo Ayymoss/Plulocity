@@ -206,7 +206,7 @@ network.Subscribe<PlayerMoved>(async (moved, ct) => await moved.Player.SendToScr
 - Command arguments are written by players. Do not trust them.
 - `player.Address` is personal data.
 - `player.Id` is text, because games number their players differently. Do not assume it is a number.
-- Servers a plugin adds need the agent and a `PLULOCITY_SERVER_NUMBER` of their own, 0 to 15, like any other.
+- Servers a plugin adds need the agent, like any other.
 - Moving a player does not carry over score, weapons or money by itself. A plugin can, with a script on each server.
 
 `plugins/ServerCommand`, `plugins/QuickJoin` and `plugins/Permissions` in this repository are complete examples, built with nothing but this API.

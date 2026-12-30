@@ -55,7 +55,6 @@ bool start(pluto::iinterface* i) {
     if (proxy_keys.empty()) return i->log()->error("plulocity: PLULOCITY_PROXY is missing or cut short. Put the line in there that the proxy's command \"agents\" shows"), false;
     if (!engine::is_supported()) return i->log()->error("plulocity: unsupported game binary"), false;
 
-    engine::use_number(own_number());
     if (!offer_handover()) return i->log()->error("plulocity: could not hook client messages"), false;
     offer_players();
     offer_visits();

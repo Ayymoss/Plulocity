@@ -69,13 +69,7 @@ internal sealed class GameServer(string name, ServerConfig config, IPEndPoint? d
     public bool TakesPlain => IsPlain && door is null && !_isFull && IsOpen && !Removed.IsCancellationRequested;
 
     /// <summary>Whether anyone new may be sent here.</summary>
-    public bool TakesPlayers => IsOnline && IsOpen && !Removed.IsCancellationRequested && SameNumberAs is null;
-
-    /// <summary>
-    /// What marks its maps, so that it can tell a player who has loaded its map from one still on another server's.
-    /// Null if it does not say.
-    /// </summary>
-    public int? Number { get; set; }
+    public bool TakesPlayers => IsOnline && IsOpen && !Removed.IsCancellationRequested;
 
     /// <summary>
     /// The address this proxy has as the server sees it, and so that of every player it has not been told better about.
@@ -88,9 +82,6 @@ internal sealed class GameServer(string name, ServerConfig config, IPEndPoint? d
 
     /// <summary>What there is to its level besides map and mode, in games that have more. Empty if nothing.</summary>
     public string More { get; set; } = "";
-
-    /// <summary>Another server, listed before this one, with the same number. Players would get stuck between the two.</summary>
-    public GameServer? SameNumberAs => Number is null ? null : registry.All.TakeWhile(s => s != this).FirstOrDefault(s => s.Number == Number);
 
     public int Slots { get; private set; }
     public string Map { get; private set; } = "";

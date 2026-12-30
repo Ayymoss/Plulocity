@@ -67,8 +67,6 @@ inline bool running() { return at<dvar*>(address::sv_running) && at<dvar*>(addre
 inline std::int32_t& time() { return at<std::int32_t>(address::time); }
 inline std::int32_t& server_id() { return at<std::int32_t>(address::server_id); }
 inline int maps_played() { return server_id() >> 4; }
-// Tells this server's map ids from others'. The engine counts maps in the top half and leaves this alone.
-inline void use_number(int n) { server_id() = n; }
 inline const char* gametype() { return at<dvar*>(address::g_gametype)->current.string; }
 
 inline const char* dvar_text(const char* name) {

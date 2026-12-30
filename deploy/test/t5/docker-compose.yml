@@ -12,14 +12,14 @@ services:
     container_name: plut5-alpha
     ports: ["${LAN_ADDRESS:-127.0.0.1}:29561:29561/udp", "127.0.0.1:29571:29571/tcp"]
     volumes: ["/mnt/gamefiles/T5ServerFiles:/home/plutainer/gamefiles:ro", "./alpha:/home/plutainer/app"]
-    environment: { PLUTAINER_GAME: t5mp, PLUTAINER_CONFIG_FILE: dedicated.cfg, PLUTAINER_EXTRA_ARGS: "-lan", PLUTAINER_PORT: "29561", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "29571", PLULOCITY_SERVER_NUMBER: "1", PLUTAINER_RCON_WHITELIST: "172.16.245.110", PLULOCITY_PROXY: "${PLULOCITY_PROXY:-}" }
+    environment: { PLUTAINER_GAME: t5mp, PLUTAINER_CONFIG_FILE: dedicated.cfg, PLUTAINER_EXTRA_ARGS: "-lan", PLUTAINER_PORT: "29561", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "29571", PLUTAINER_RCON_WHITELIST: "172.16.245.110", PLULOCITY_PROXY: "${PLULOCITY_PROXY:-}" }
 
   bravo:
     <<: *t5
     container_name: plut5-bravo
     ports: ["${LAN_ADDRESS:-127.0.0.1}:29562:29562/udp", "127.0.0.1:29572:29572/tcp"]
     volumes: ["/mnt/gamefiles/T5ServerFiles:/home/plutainer/gamefiles:ro", "./bravo:/home/plutainer/app"]
-    environment: { PLUTAINER_GAME: t5mp, PLUTAINER_CONFIG_FILE: dedicated.cfg, PLUTAINER_EXTRA_ARGS: "-lan", PLUTAINER_PORT: "29562", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "29572", PLULOCITY_SERVER_NUMBER: "2", PLUTAINER_RCON_WHITELIST: "172.16.245.110", PLULOCITY_PROXY: "${PLULOCITY_PROXY:-}" }
+    environment: { PLUTAINER_GAME: t5mp, PLUTAINER_CONFIG_FILE: dedicated.cfg, PLUTAINER_EXTRA_ARGS: "-lan", PLUTAINER_PORT: "29562", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "29572", PLUTAINER_RCON_WHITELIST: "172.16.245.110", PLULOCITY_PROXY: "${PLULOCITY_PROXY:-}" }
 
   # What a network's default server is: logged in to the online service, so without -lan. Needs a real key, so it only
   # starts when asked for by name. network.json has it as alpha.
@@ -31,7 +31,7 @@ services:
     networks: { default: { ipv4_address: 172.16.245.100 } }
     ports: ["${LAN_ADDRESS:-127.0.0.1}:28955:28955/udp", "127.0.0.1:29573:29573/tcp", "127.0.0.1:29573:29573/udp"]
     volumes: ["/mnt/gamefiles/T5ServerFiles:/home/plutainer/gamefiles:ro", "./online:/home/plutainer/app"]
-    environment: { PLUTAINER_GAME: t5mp, PLUTAINER_CONFIG_FILE: dedicated.cfg, PLUTAINER_PORT: "28955", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: "${PLUTONIUM_T5_MP:-missing}", PLULOCITY_AGENT_PORT: "29573", PLULOCITY_SERVER_NUMBER: "3", PLULOCITY_LISTING_DEBUG_FILE: "${LISTING_DEBUG_FILE:-}", PLULOCITY_PROXY: "${PLULOCITY_PROXY:-}" }
+    environment: { PLUTAINER_GAME: t5mp, PLUTAINER_CONFIG_FILE: dedicated.cfg, PLUTAINER_PORT: "28955", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: "${PLUTONIUM_T5_MP:-missing}", PLULOCITY_AGENT_PORT: "29573", PLULOCITY_LISTING_DEBUG_FILE: "${LISTING_DEBUG_FILE:-}", PLULOCITY_PROXY: "${PLULOCITY_PROXY:-}" }
 
   # Give it a build of the proxy in ./proxy.
   proxy:

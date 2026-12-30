@@ -28,7 +28,6 @@ services:
       PLUTO_SERVER_KEY: not-listed
       PLULOCITY_PROXY: ${PLULOCITY_PROXY-}
       PLULOCITY_AGENT_PORT: "28970"
-      PLULOCITY_SERVER_NUMBER: "1"
 
   bravo:
     image: ghcr.io/ayymoss/plutainer:latest
@@ -42,7 +41,6 @@ services:
       PLUTO_SERVER_KEY: not-listed
       PLULOCITY_PROXY: ${PLULOCITY_PROXY-}
       PLULOCITY_AGENT_PORT: "28970"
-      PLULOCITY_SERVER_NUMBER: "2"
 
 networks:
   default: { ipam: { config: [{ subnet: 10.77.0.0/24 }] } }
@@ -150,7 +148,6 @@ Each network needs a key of its own. For games that are not on Plutonium, see [b
 |---|---|
 | Nothing of a server | The agent did not start. `docker compose logs alpha` should have a line `Plulocity agent ...`, and the proxy's log `gave alpha its agent` |
 | `alpha is there but does not know this proxy` | `PLULOCITY_PROXY` in `.env` is not this proxy's line: `docker compose run --rm proxy agents` shows it. Then `docker compose up -d` |
-| `takes no players, because it has the same PLULOCITY_SERVER_NUMBER` | Give each server its own number |
 | `the network is not in the game's server list` | What follows says why: no key, one that is not accepted, or no server that is up |
 | `nobody new can join, because the default server ... does not answer` | Black Ops multiplayer only. What follows says why. Normal while it starts or loads a map |
 | `Permission denied` or `Access to the path ... is denied` | The `chown` above |

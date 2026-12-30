@@ -129,22 +129,9 @@ inline std::int32_t& time() { return field<std::int32_t>(svs, 0x463804); }
 inline const char* map_name() { return dvar_text("mapname"); }
 inline const char* gametype() { return dvar_text("g_gametype"); }
 
-// The id of a map is when it started, in milliseconds and without the last byte, which counts
-// restarts instead. So servers on one machine could well share one: the first byte becomes the
-// server's own number.
-inline int server_number;
+// The id of a map is when it started, in milliseconds and without the last byte, which counts restarts instead.
 inline int server_id() { return Plugin_Cvar_VariableIntegerValue("sv_serverid"); }
 inline int maps_played() { return server_id() >> 8; }
-inline void use_number(int n) { server_number = n; }
-// Once a map has loaded, before anyone has been told its id.
-inline void mark_map() {
-    if (!server_number) return;
-    auto& started_at = field<std::int32_t>(sv, 0x10);
-    const int id = (server_id() & 0xFFFFFF) | server_number << 24;
-    started_at = id & ~0xFF;
-    Cvar_SetInt(sv_serverid, id);
-    SV_SaveSystemInfo();
-}
 
 inline void drop_client(std::uint8_t* c, const char* reason) { SV_DropClient(c, reason); }
 inline void userinfo_changed(std::uint8_t* c) { SV_UserinfoChanged(c); }

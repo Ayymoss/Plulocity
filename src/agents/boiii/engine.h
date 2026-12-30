@@ -137,13 +137,6 @@ inline void share_name() {
     std::strcpy(reinterpret_cast<char*>(where::server_name), "Plulocity");
     call<void>(where::name_server, 0);
 }
-// Tells this server's map ids from others'. The engine counts maps in the top half and leaves this alone.
-// Has to be there before the first map loads, which clients are told the id of.
-inline void number_maps(int n) { server_id() = (server_id() & ~15) | n; }
-inline void use_number(int n) {
-    number_maps(n);
-    share_name();
-}
 inline const char* map_name() { return dvar_text("mapname"); }
 inline const char* gametype() { return dvar_text("g_gametype"); }
 

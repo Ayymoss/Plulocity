@@ -26,7 +26,7 @@ internal sealed partial class NetworkStatus(IGame game, NetworkConfig config, Se
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
         do
         {
-            ServerStatus[] all = [.. (await Task.WhenAll(servers.All.Where(s => s.SameNumberAs is null).Select(s => PollAsync(s, stoppingToken)))).OfType<ServerStatus>()];
+            ServerStatus[] all = [.. (await Task.WhenAll(servers.All.Select(s => PollAsync(s, stoppingToken)))).OfType<ServerStatus>()];
             var total = all.Length > 0 ? new ServerStatus(all.Sum(s => s.Slots), [.. all.SelectMany(s => s.Players)]) : FromAgents();
             _total = total is null ? null : total with { Slots = Math.Min(total.Slots, game.ListedSlots), Players = [.. total.Players.Take(CountToList(total.Players.Count, total.Slots, game.ListedSlots))], Name = config.Name, Map = Map, Mode = Mode, Description = Description, Modded = config.Modded };
         }
@@ -43,7 +43,7 @@ internal sealed partial class NetworkStatus(IGame game, NetworkConfig config, Se
     // For games whose servers do not say how many of theirs are people.
     private ServerStatus? FromAgents()
     {
-        GameServer[] online = [.. servers.All.Where(s => s is { IsOnline: true, Slots: > 0, SameNumberAs: null })];
+        GameServer[] online = [.. servers.All.Where(s => s is { IsOnline: true, Slots: > 0 })];
         return online.Length == 0 ? null : new(online.Sum(s => s.Slots), [.. online.SelectMany(s => s.Players).Cast<Player>().Where(p => !p.IsEmulated).DistinctBy(p => p.Id).Select(p => p.Name)]);
     }
 

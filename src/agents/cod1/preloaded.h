@@ -111,7 +111,6 @@ __attribute__((constructor)) void step_in_everywhere() {
     unsetenv("LD_PRELOAD");  // this is for the server alone
     if (!engine::is_supported()) { std::fprintf(stderr, "plulocity: this is not the server the agent is for\n"); return; }
     using namespace engine::address;
-    engine::use_number(own_number());
     bool all = redirect_call(frame_call, frame, reinterpret_cast<const void*>(&before_frame)) & redirect_call(load_call, load, reinterpret_cast<const void*>(&on_load)) &
                redirect_call(typed_call, call_game, reinterpret_cast<const void*>(&on_typed)) & step_in(script_function_call, function_before, &find_function) & step_in(script_method_call, method_before, &find_method);
     for (const auto call : lan_calls) all &= redirect_call(call, is_lan_address, reinterpret_cast<const void*>(&is_lan));

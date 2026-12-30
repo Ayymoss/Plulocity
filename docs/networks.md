@@ -23,7 +23,7 @@ Ask: should players be able to walk between these without reconnecting? If so, i
 - **mod**, in games whose players cannot get another one on the way: see [below](#custom-maps-and-mods). A mod of scripts for the server alone may differ.
 - **maps the players own.** A game checks for a map's DLC before it joins, but not when it is moved.
 
-A network has at most 16 servers. Their numbers, 0 to 15 (`PLULOCITY_SERVER_NUMBER`), are how a player's game tells one server's map from another's.
+A network has no fixed limit of servers, only what the hardware can carry.
 
 ### Custom maps and mods
 
@@ -339,7 +339,6 @@ After `restart`, players stay on, as when the proxy restarts. So **changed setti
 - A network that cannot start, or fails, is stopped, reported and started again by itself: at once, then after longer and longer waits, up to 30 seconds. The others go on.
 - Mistakes in one network's files keep only that one from starting. With mistakes in them, `restart` says so and leaves the network running as it is.
 - Networks that would use the same port or the same server are refused, both of them, as the proxy cannot know which is meant.
-- Of two servers in a network with the same number, only the first gets players. They would get stuck moving between them.
 - It is still one program. A plugin that crashes it, uses up its memory or keeps all its threads busy takes everything down, for as long as a restart takes.
 
 ## Not now

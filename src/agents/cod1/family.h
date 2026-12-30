@@ -65,9 +65,6 @@ inline bool running() { const auto* const v = at<cvar*>(address::sv_running); re
 inline std::int32_t& time() { return at<std::int32_t>(address::time); }
 inline std::int32_t& server_id() { return at<std::int32_t>(address::server_id); }
 inline int maps_played() { return server_id() >> 4; }
-// Tells this server's map ids from others'. The engine counts maps in the top half and leaves this alone. Clients learn it
-// from a setting that is made when a map starts, so it has to be there before the first.
-inline void use_number(int n) { if (!(server_id() & 0xF)) server_id() |= n; }
 
 inline const char* dvar_text(const char* name) { return call<const char*>(address::variable_text, name); }
 inline const char* gametype() { return dvar_text("g_gametype"); }

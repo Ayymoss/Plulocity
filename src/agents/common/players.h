@@ -65,8 +65,6 @@ void watch_match() {
     match_over = finished * 2 > playing;
 }
 
-int own_number() { return std::atoi(env("PLULOCITY_SERVER_NUMBER").c_str()) & 15; }
-
 // ---- acting on players ----
 
 // Engine text commands cannot carry these.

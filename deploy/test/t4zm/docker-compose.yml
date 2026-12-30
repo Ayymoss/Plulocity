@@ -13,28 +13,28 @@ services:
     container_name: plut4zm-derriese
     ports: ["127.0.0.1:29661:29661/udp", "127.0.0.1:29671:29671/tcp"]
     volumes: ["/mnt/gamefiles/T4ServerFiles:/home/plutainer/gamefiles:ro", "./derriese:/home/plutainer/app"]
-    environment: { PLUTAINER_GAME: t4sp, PLUTAINER_CONFIG_FILE: server_zm.cfg, PLUTAINER_PORT: "29661", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "29671", PLULOCITY_SERVER_NUMBER: "1", PLULOCITY_PROXY: "${PLULOCITY_PROXY:-}" }
+    environment: { PLUTAINER_GAME: t4sp, PLUTAINER_CONFIG_FILE: server_zm.cfg, PLUTAINER_PORT: "29661", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "29671", PLULOCITY_PROXY: "${PLULOCITY_PROXY:-}" }
 
   nacht:
     <<: *t4sp
     container_name: plut4zm-nacht
     ports: ["127.0.0.1:29662:29662/udp", "127.0.0.1:29672:29672/tcp"]
     volumes: ["/mnt/gamefiles/T4ServerFiles:/home/plutainer/gamefiles:ro", "./nacht:/home/plutainer/app"]
-    environment: { PLUTAINER_GAME: t4sp, PLUTAINER_CONFIG_FILE: server_zm.cfg, PLUTAINER_PORT: "29662", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "29672", PLULOCITY_SERVER_NUMBER: "2", PLULOCITY_PROXY: "${PLULOCITY_PROXY:-}" }
+    environment: { PLUTAINER_GAME: t4sp, PLUTAINER_CONFIG_FILE: server_zm.cfg, PLUTAINER_PORT: "29662", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "29672", PLULOCITY_PROXY: "${PLULOCITY_PROXY:-}" }
 
   verruckt:
     <<: *t4sp
     container_name: plut4zm-verruckt
     ports: ["127.0.0.1:29663:29663/udp", "127.0.0.1:29675:29675/tcp"]
     volumes: ["/mnt/gamefiles/T4ServerFiles:/home/plutainer/gamefiles:ro", "./verruckt:/home/plutainer/app"]
-    environment: { PLUTAINER_GAME: t4sp, PLUTAINER_CONFIG_FILE: server_zm.cfg, PLUTAINER_PORT: "29663", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "29675", PLULOCITY_SERVER_NUMBER: "4", PLULOCITY_PROXY: "${PLULOCITY_PROXY:-}" }
+    environment: { PLUTAINER_GAME: t4sp, PLUTAINER_CONFIG_FILE: server_zm.cfg, PLUTAINER_PORT: "29663", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "29675", PLULOCITY_PROXY: "${PLULOCITY_PROXY:-}" }
 
   shinonuma:
     <<: *t4sp
     container_name: plut4zm-shinonuma
     ports: ["127.0.0.1:29664:29664/udp", "127.0.0.1:29674:29674/tcp"]
     volumes: ["/mnt/gamefiles/T4ServerFiles:/home/plutainer/gamefiles:ro", "./shinonuma:/home/plutainer/app"]
-    environment: { PLUTAINER_GAME: t4sp, PLUTAINER_CONFIG_FILE: server_zm.cfg, PLUTAINER_PORT: "29664", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "29674", PLULOCITY_SERVER_NUMBER: "5", PLULOCITY_PROXY: "${PLULOCITY_PROXY:-}" }
+    environment: { PLUTAINER_GAME: t4sp, PLUTAINER_CONFIG_FILE: server_zm.cfg, PLUTAINER_PORT: "29664", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "29674", PLULOCITY_PROXY: "${PLULOCITY_PROXY:-}" }
 
   proxy:
     image: mcr.microsoft.com/dotnet/runtime:11.0

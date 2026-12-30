@@ -39,13 +39,11 @@ internal sealed partial class Roster(IGame game, Relay relay, ServerRegistry ser
 
     private async Task FollowAsync(GameServer server, CancellationToken ct)
     {
-        GameServer? twin = null;
         await foreach (var (start, state) in server.Link.States.Reader.ReadAllAsync(ct))
         {
             var first = server.StartStamp is null;
             var (started, ended) = server.Update((int)state.Slots, start.ToString(CultureInfo.InvariantCulture), state.Map, state.Mode, state.Match.ToString(CultureInfo.InvariantCulture), state.MatchOver, (int)state.FreeSlots);
             server.Bots = state.Players.Count(p => p.Bot);
-            server.Number = (int)state.Number;
             server.ProxyAddress = state.ProxyAddress.Length > 0 ? state.ProxyAddress : null;
             server.More = state.More;
             server.Mod = game.PlayersMod(state.Dvars.GetValueOrDefault("fs_game", ""));
@@ -53,8 +51,6 @@ internal sealed partial class Roster(IGame game, Relay relay, ServerRegistry ser
             int? round = state.Round > 0 ? (int)state.Round : null;
             var newRound = !first && round is not null && round != server.Round;
             server.Round = round;
-            // The other may say its number later than this one.
-            if (server.SameNumberAs is var other && other != twin && (twin = other) is not null) LogSameNumber(server, twin, server.Number);
             if (first || started) LogStarted(server, state.Map, state.Mode);
             if (ended) LogEnded(server);
             if (started) await events.PublishAsync(new MatchStarted(server), ct);
@@ -167,8 +163,6 @@ internal sealed partial class Roster(IGame game, Relay relay, ServerRegistry ser
     private partial void LogLeft(Player player);
     [LoggerMessage(LogLevel.Information, "{Server} finished a match")]
     private partial void LogEnded(GameServer server);
-    [LoggerMessage(LogLevel.Error, "{Server} takes no players, because it has the same PLULOCITY_SERVER_NUMBER as {Other}, {Number}. Give each server its own, 0 to 15")]
-    private partial void LogSameNumber(GameServer server, GameServer other, int? number);
     [LoggerMessage(LogLevel.Information, "{Server} is running {Map} {Mode}")]
     private partial void LogStarted(GameServer server, string map, string mode);
 }

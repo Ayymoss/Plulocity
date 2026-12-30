@@ -1,4 +1,4 @@
-"""Several networks in one proxy, with simulated servers and players: test_networks.py [FOLDER_OF_THE_PROXY [files|isolation|listing|rescue|alone|permanent|plain|logs|agents|keys|maps|mods|hours|downloads|waits|asks|crowds|stays|leaves|forged|again|returns|claims|beside|wrapped|between|comeback|counted|greeted|rescued|crowded]]
+"""Several networks in one proxy, with simulated servers and players: test_networks.py [FOLDER_OF_THE_PROXY [files|isolation|listing|rescue|alone|permanent|plain|logs|agents|keys|maps|mods|hours|downloads|waits|asks|crowds|stays|leaves|forged|again|returns|claims|beside|wrapped|between|comeback|counted|greeted|rescued|crowded|many]]
 
 Each part can run at the same time as the others.
 """
@@ -8,7 +8,7 @@ from link import Tool, one, pack
 from simulation import *
 from real import Person, Real
 
-PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain", "logs", "agents", "keys", "maps", "mods", "hours", "downloads", "waits", "asks", "crowds", "stays", "leaves", "forged", "again", "returns", "claims", "beside", "wrapped", "between", "comeback", "counted", "greeted", "rescued", "crowded"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
+PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain", "logs", "agents", "keys", "maps", "mods", "hours", "downloads", "waits", "asks", "crowds", "stays", "leaves", "forged", "again", "returns", "claims", "beside", "wrapped", "between", "comeback", "counted", "greeted", "rescued", "crowded", "many"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
 if PART not in (None, *PARTS): sys.exit(f"there is no part {PART}")
 SOURCE = sys.argv[1] if len(sys.argv) > 1 else "artifacts/proxy"
 # Below 32768, from where on Linux gives ports to connections, which may then have the one a server wants.
@@ -124,7 +124,7 @@ def keys(proxy, P):
 def listing(proxy, P):
     """What browsers and lists are told."""
     s = [Server(P + 10, 1, 40), Server(P + 12, 2, 40, map="mp_makin", mode="war")]; lone = Server(P + 16, 1, 30); same = [Server(P + 20 + 2 * i, n) for i, n in enumerate((3, 3, 4))]
-    proxy.network("big", P + 3, {"one": s[0], "two": s[1]}, default="two", name="The Big One"); proxy.network("lone", P + 4, {"it": lone}); proxy.network("same", P + 5, dict(zip("abc", same)), default="a"); proxy.start(); time.sleep(1.5)
+    proxy.network("big", P + 3, {"one": s[0], "two": s[1]}, default="two", name="The Big One"); proxy.network("lone", P + 4, {"it": lone}); proxy.network("same", P + 5, dict(zip("abc", same)), default="a", name="Same"); proxy.start(); time.sleep(1.5)
     info, who = query(P + 3); check(info["sv_hostname"] == "The Big One" and info["sv_maxclients"] == "64" and not who and info["mapname"] == "mp_makin", f"name, slots up to the most, and the default server's map: {info}")
     info, _ = query(P + 4); check(info["sv_hostname"] == "Server 1" and info["sv_maxclients"] == "30" and info["mapname"] == "mp_castle", "a server on its own speaks for itself")
     s[0].bots = 9; few = [Player(f"R{i}", 90 + i, s[i % 2], P + 3) for i in range(3)]
@@ -134,7 +134,7 @@ def listing(proxy, P):
     everyone = [Player(f"P{i}", 100 + i, s[i % 2], P + 3) for i in range(72)]
     check(until(lambda: len(query(P + 3)[1]) == 63, 6), f"72 on 80 slots: {len(query(P + 3)[1])} shown, so that people can still join")
     everyone += [Player(f"P{i}", 100 + i, s[i % 2], P + 3) for i in range(72, 80)]; check(until(lambda: len(query(P + 3)[1]) == 64, 6), "80 on: full")
-    check(until(lambda: re.search(r"same .* b takes no players, because it has the same PLULOCITY_SERVER_NUMBER as a, 3", proxy.said), 5) and query(P + 5)[0]["sv_maxclients"] == "8", "two servers with the same number: the second is left out, and that is said")
+    check(query(P + 5)[0]["sv_maxclients"] == "12" and "takes no players" not in proxy.said, "servers of which some have the same number, as older ones still say, all count")
     for p in everyone: p.leave()
 
 
@@ -835,6 +835,18 @@ def crowded(proxy, P):
             dying.start(); time.sleep(4); [p.join() for p in who if not p.plays]; time.sleep(4)
 
 
+def many(proxy, P):
+    """More servers than an id of a map could tell apart, all of them on the same one."""
+    servers = [Server(P + 10 + 2 * i, 0, slots=2, map=f"mp_{i}") for i in range(24)]; proxy.network("big", P + 3, {f"s{i}": s for i, s in enumerate(servers)}, default="s0", name="Big")
+    proxy.network("ports", P + 4, {"a": Server(P + 60, 0)}, game="t5mp"); proxy.network("port", 0, {"a": Server(P + 62, 0)}, game="t5mp", listen=f"127.0.0.2:{P + 62}")
+    people = [Player(f"P{i}", 50 + i, servers[0], P + 3) for i in range(2)]; proxy.start(); time.sleep(3)
+    check(until(lambda: query(P + 3)[0]["sv_maxclients"] == "48", 8), "24 servers with two slots each, and all of them count")
+    went = []
+    for to in (17, 23, 5, 21): told_to(proxy, "big", people[0], f"s{to}"); went.append(until(lambda: people[0].number in servers[to].players and people[0].maps[-1:] == [f"mp_{to}"], 5)); time.sleep(1)
+    check(all(went), f"someone moves between any of them {went}"); servers[0].stop(); check(until(lambda: all(p.number in {n for s in servers[1:] for n in s.players} for p in people[1:]), 12), "and they are rescued to them")
+    check("takes no players" not in proxy.said and len(re.findall(r'nobody can join, because "listen" has port', proxy.said)) == 1 and f"ports " in next(l for l in proxy.said.splitlines() if "nobody can join, because" in l), "Black Ops with two different port numbers is warned of, and only that")
+
+
 def greeted(proxy, P):
     """Black Ops: greetings by others in someone's name, and by the same person again."""
     a, b, c = real_network(proxy, P, "bo", 4, "t5mp", 3); ann, bob, cat = (Person(n, P + 4, "t5mp", load=6) for n in ("Ann", "Bob", "Cat")); proxy.start(); time.sleep(4)
@@ -872,7 +884,7 @@ def returns(proxy, P):
     check((told, lobby.logins - before[0], custom.logins - before[1]) == ("zm_zod", 1, 0), f"having played there, they start where everyone does when they come back ({told}, {lobby.logins - before[0]}, {custom.logins - before[1]})")
 
 
-for part in (files, isolation, logs, listing, rescue, alone, permanent, plain, agents, keys, maps, mods, hours, downloads, waits, asks, crowds, stays, leaves, forged, again, returns, claims, beside, wrapped, between, comeback, counted, greeted, rescued, crowded):
+for part in (files, isolation, logs, listing, rescue, alone, permanent, plain, agents, keys, maps, mods, hours, downloads, waits, asks, crowds, stays, leaves, forged, again, returns, claims, beside, wrapped, between, comeback, counted, greeted, rescued, crowded, many):
     if PART not in (None, part.__name__): continue
     print("==", part.__name__); base = port(part.__name__); proxy = Proxy(SOURCE, base + 2)
     try: part(proxy, base)
