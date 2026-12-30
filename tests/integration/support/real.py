@@ -7,12 +7,35 @@ SESSION = b"SESSION8"  # of a Black Ops server that is logged in to the online s
 def xor(data): return bytes(c ^ SESSION[i % 8] for i, c in enumerate(data))
 
 
+def signed(text, profile=b"profile" * 20, key=None):
+    """Black Ops III's: a key, a signature, a version, a profile, and what the game itself sends."""
+    long = lambda b: struct.pack("<I", len(b)) + b
+    return long(key or os.urandom(900)) + long(os.urandom(70)) + struct.pack("<i", 1) + long(profile) + long(text)
+def read_signed(whole):
+    at, out = 0, []
+    for i in range(4):
+        if i == 2: at += 4
+        size, = struct.unpack_from("<I", whole, at); out.append(whole[at + 4:at + 4 + size]); at += 4 + size
+    return out[3]
+def read_fields(message):
+    """The last field 4 of a message, as IW4x takes it."""
+    at, found = 0, b""
+    while at < len(message):
+        tag, at, size, shift = message[at], at + 1, 0, 0
+        while True:
+            size |= (message[at] & 127) << shift; shift += 7; at += 1
+            if message[at - 1] < 128: break
+        if tag >> 3 == 4: found = message[at:at + size]
+        at += size
+    return found
+
+
 def wire(kind, text):
     """How a game sends connect, as one packet or several."""
     if kind in ("cod1", "coduo"): return [OOB + b"connect " + pack(text[8:])]
     if kind == "iw4x": body = b"\n\x08token123\x12\x05abcde\x1a\x05fghij\"" + bytes([len(text) & 127 | 128, len(text) >> 7]) + text; return [OOB + b"connect " + body]
     if kind != "boiii": return [OOB + text]
-    whole = b"\x30key" + os.urandom(900).replace(b"c", b"d") + b"\0signature\0" + b"profile" * 20 + text + b"\0"; pieces = [whole[i:i + 1024] for i in range(0, len(whole), 1024)]; which = random.randrange(1 << 40)
+    whole = signed(text); pieces = [whole[i:i + 1024] for i in range(0, len(whole), 1024)]; which = random.randrange(1 << 40)
     return [OOB + b"connect " + struct.pack("<QII", which, len(pieces), i) + p for i, p in enumerate(pieces)]
 
 
@@ -50,11 +73,11 @@ class Real(Server):
         if p.startswith(OOB + b"getchallenge"): return self.send(game, OOB + b"challengeResponse %d" % self.challenges.setdefault(sender, random.randrange(1, 1 << 30)), sender)
         if p.startswith(OOB + b"connect "):
             if self.kind in ("cod1", "coduo"): p = OOB + b"connect " + unpack(p[12:])
-            elif self.kind == "iw4x": p = OOB + p[p.index(b"connect ", 12):]
+            elif self.kind == "iw4x": p = OOB + read_fields(p[12:])
             elif self.kind == "boiii":
                 which, count, i = struct.unpack_from("<QII", p, 12); pieces = self.__dict__.setdefault("pieces", {}).setdefault((sender, which), {}); pieces[i] = p[28:]
                 if len(pieces) < count: return
-                whole = b"".join(pieces[n] for n in range(count)); p = OOB + whole[whole.rindex(b'connect "'):]
+                whole = b"".join(pieces[n] for n in range(count)); p = OOB + read_signed(whole)
             before = re.match(rb'connect (\w+) "', p[4:]); said = dict(re.findall(rb"\\(\w+)\\([^\\\"]*)", p)); n = int(said[b"xuid"], 16) if self.kind == "boiii" else int(said[b"qport"])
             if int(said[b"challenge"]) != self.challenges.get(sender): return self.send(game, OOB + b"error\nbad challenge", sender)
             if self.kind[:3] in ("t4m", "t4s", "t5m", "t5s", "t6m", "t6z", "iw5") and self.announced:

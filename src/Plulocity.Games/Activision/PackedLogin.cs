@@ -7,7 +7,7 @@ namespace Plulocity.Games.Activision;
 internal static class PackedLogin
 {
     // Longer than any login. Whoever sends more is not a game.
-    private const int Longest = 2048;
+    private const int Longest = 1024;
 
     private sealed class Node { public Node? Parent, Left, Right; public int Weight; public byte Symbol; }
 

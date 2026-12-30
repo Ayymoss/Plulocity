@@ -19,7 +19,7 @@ Everyone reaches a network through one address, so that is what gets attacked. W
 - **A packet that makes no sense is dropped**, and one that trips the proxy up is logged as `could not be handled`. The next one is handled as usual.
 - **If a part of the proxy stops, all of it does**, so that whatever runs it can start it again. Players stay connected through that. See to it that something does restart it.
 - **Nobody gets in under someone else's name.** In Plutonium's games, a login needs [a genuine ticket](networks.md#who-players-are) for that id and name. One that was seen on its way is of no use from another address for as long as it is valid. No ticket is written to the log.
-- **Nobody counts as a player for saying so.** A stranger who uses a player's number gets nothing passed on, and is not moved along when a server dies.
+- **Nobody counts as a player for saying so.** A stranger who uses a player's number gets nothing passed on, and is not moved along when a server dies. Nor does someone who has logged in as themselves and then uses it: whoever joins can only use the number that they logged in with.
 - **Someone in the game may send 2000 packets a second**, more than any game does: on a local network they send one for each frame. Without that, one player could freeze everyone else on World at War.
 - **Names, chat and commands are players' own words.** Line breaks and the like are taken out before the proxy reads them.
 

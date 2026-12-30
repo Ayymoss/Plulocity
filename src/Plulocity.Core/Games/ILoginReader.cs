@@ -8,6 +8,9 @@ public interface ILoginReader
 {
     /// <summary>Reads a <c>connect</c> packet. Has to read exactly what the server does, or say that it cannot.</summary>
     LoginNumber Read(ReadOnlySpan<byte> login);
+
+    /// <summary>Whether that takes long enough that nobody may have it done often.</summary>
+    bool IsCostly => false;
 }
 
 /// <param name="Kind">What the packet is.</param>

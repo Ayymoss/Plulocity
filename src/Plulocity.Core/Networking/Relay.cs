@@ -26,6 +26,7 @@ internal sealed partial class Relay(
     // packets in order.
     private readonly Socket[] _doors = OpenDoors(config.Listen);
     private readonly Lock _newcomers = new();
+    private long _taken = Stopwatch.GetTimestamp() - Stopwatch.Frequency * 60;
     private long _unread = Stopwatch.GetTimestamp() - Stopwatch.Frequency * 60;
     private readonly ConcurrentDictionary<SocketAddress, Session> _sessions = new();
     /// <summary>How long a connection must be silent before a claim to replace it is believed.</summary>
@@ -36,7 +37,7 @@ internal sealed partial class Relay(
     private static readonly TimeSpan StartupTime = TimeSpan.FromSeconds(10);
     private readonly long _started = Stopwatch.GetTimestamp();
     private long _warned = long.MinValue / 2, _faulted = long.MinValue / 2, _looked = long.MinValue / 2;
-    private readonly AddressLimit _othersLimit = new(perSecond: 5), _ownAnswerLimit = new(perSecond: 5);
+    private readonly AddressLimit _othersLimit = new(perSecond: 5), _ownAnswerLimit = new(perSecond: 5), _costlyLimit = new(perSecond: 5);
     private int _nextId;
     private Strangers _strangers = null!; // set at the start, as it needs this
 
@@ -243,7 +244,7 @@ internal sealed partial class Relay(
         session ??= await OpenAsync(from, door, isNew: kind != ClientPacketKind.Play, ct, envelope);
 
         if (kind is ClientPacketKind.LoginStart or ClientPacketKind.BeforeLogin && IsMisplaced(session)
-            || kind == ClientPacketKind.LoginStart && (IsReturning(session) || IsStranded(session) || session is { HasClaimed: true, Identified: false, LoggedIn: false }))
+            || kind == ClientPacketKind.LoginStart && (IsReturning(session) || IsStranded(session) || IsStartedAnew(session) || session is { HasClaimed: true, Identified: false, LoggedIn: false }))
         {
             await ForgetAsync(session, ct);
             session = await OpenAsync(from, door, isNew: true, ct, session.Envelope);
@@ -295,8 +296,24 @@ internal sealed partial class Relay(
     /// </summary>
     private bool KeepsNumber(Session session, ReadOnlySpan<byte> login)
     {
+        if (session.Login.IsCostly)
+        {
+            // Before the server has given them a challenge, it does not let them in, and their address may be forged.
+            if (session.Challenge is null) return true;
+            if (!_costlyLimit.Allows(session.ClientAddress)) return false;
+        }
         var (kind, number) = session.Login.Read(login);
         if (kind != LoginNumberKind.Whole) return kind == LoginNumberKind.Piece;
+        // To a server everyone comes from the proxy, so it takes a second one with a number for the first, who is back, and drops the first.
+        if (number is { } wanted && Known.With(wanted).Any(s => s != session && s.Server == session.Server && (s.InGameIdle < Quiet || !s.Client.Address.Equals(session.Client.Address) && s.IsThere(TimeSpan.FromSeconds(5)))))
+        {
+            if (Stopwatch.GetElapsedTime(_taken) > TimeSpan.FromMinutes(1))
+            {
+                _taken = Stopwatch.GetTimestamp();
+                LogTaken(session.Id, session.Client, session.Server);
+            }
+            return false;
+        }
         if (session.LoginNumber is not { } before)
         {
             session.LoginNumber = (number, Environment.TickCount64);
@@ -307,24 +324,29 @@ internal sealed partial class Relay(
             }
             return true;
         }
-        if (before.Value == number) return true;
-        // Their game has started anew. A new session has another port, where no answer to the first can arrive.
-        if (!session.IsKnown && Environment.TickCount64 - before.Since > 5000) Close(session);
-        return false;
+        return before.Value == number;
     }
+
+    /// <summary>
+    /// True for a login that begins where another did a while ago, without anyone having played since: that game has most likely
+    /// started anew, and has another number now. It needs a session of its own, where no answer to the first can arrive.
+    /// </summary>
+    private static bool IsStartedAnew(Session session) =>
+        session is { Identified: false, LoginNumber: { } login } && Environment.TickCount64 - login.Since > 2000 && session.InGameIdle > TimeSpan.FromSeconds(2);
 
     /// <summary>Whether someone who has just logged in may use that number.</summary>
     private bool IsOwnNumber(Session session, long connection)
     {
         var own = session.LoginNumber?.Value;
+        // The server has to have let that number in, from this address if it has heard that yet. Without its agent it says nothing of who is on.
+        var isPlain = session.Server.IsPlain;
+        if (!isPlain && session.Server.Occupants?.Any(o => o.ConnectionId == connection && (o.Address is not { } at || at.Address.Equals(session.Client.Address))) != true) return false;
         if (own == connection) return true;
-        // It was not read, or read wrongly. A server without its agent says nothing of who is on.
-        if (session.Server.IsPlain) return own is null;
-        // Then it is one that the server has let in, from this address if it has heard that yet. It does not have the number that was
-        // read, and nobody else has asked for this one.
-        return session.Server.Occupants?.Any(o => o.ConnectionId == connection && (o.Address is not { } at || at.Address.Equals(session.Client.Address))) == true
-            && (own is null || !session.Server.Has(own))
-            && !Known.All.Any(s => s != session && s.Server == session.Server && (s.LoginNumber?.Value == connection || s.ConnectionId == connection));
+        // Theirs was not read, or read wrongly. Then the server does not have the one that was read, and nobody else has asked for this one,
+        // whether or not they have been let in: the answer can get lost.
+        return (own is null || !isPlain && !session.Server.Has(own)) && !_sessions.Values.Any(s => HasAskedFor(s) || s.Next is { } next && HasAskedFor(next));
+
+        bool HasAskedFor(Session other) => other != session && other.Server == session.Server && (other.LoginNumber?.Value == connection || other.ConnectionId == connection);
     }
 
     /// <summary>False for a login that has to wait until it is known who it is, or that is refused.</summary>
@@ -438,7 +460,7 @@ internal sealed partial class Relay(
             // One in another envelope than what came now is not theirs.
             var isOther = !isOfNext && next.Envelope != session.Envelope && !next.LoggedIn;
             if (kind is not (ClientPacketKind.LoginStart or ClientPacketKind.BeforeLogin)) return isOther ? null : next;
-            if (!isOther && !IsMisplaced(next) && (next.LoggedIn || !IsStranded(next))) return next;
+            if (!isOther && !IsMisplaced(next) && (next.LoggedIn || !IsStranded(next)) && !(kind == ClientPacketKind.LoginStart && IsStartedAnew(next))) return next;
             var envelope = isOther ? session.Envelope : next.Envelope;
             DropNext(session);
             return session.Next = await OpenAsync(session.ClientAddress, door, isNew: true, ct, envelope, isBeside: true);
@@ -844,6 +866,8 @@ internal sealed partial class Relay(
     private partial void LogCheckFailed(int session, string error);
     [LoggerMessage(LogLevel.Information, "#{Session} {Client} logs in with a text that cannot be read here. They get in once their server lists them")]
     private partial void LogUnread(int session, IPEndPoint client);
+    [LoggerMessage(LogLevel.Information, "#{Session} {Client} waits to get in: their game has the same number for its connection as someone who plays on {Server}. It has another once it has been restarted")]
+    private partial void LogTaken(int session, IPEndPoint client, GameServer server);
     [LoggerMessage(LogLevel.Information, "#{Session} {Client} is playing on {Server}")]
     private partial void LogPlayer(int session, IPEndPoint client, GameServer server);
     [LoggerMessage(LogLevel.Information, "#{Session} continues #{Earlier} on {Server}")]

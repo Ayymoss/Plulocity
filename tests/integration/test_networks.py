@@ -6,7 +6,8 @@ import base64, hashlib, http.server, json, os, re, shutil, socket, sys, threadin
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "support"))
 from link import Tool, one, pack
 from simulation import *
-from real import Person, Real
+from real import Person, Real, signed
+import packing
 
 PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain", "logs", "agents", "keys", "maps", "mods", "hours", "downloads", "waits", "asks", "crowds", "stays", "leaves", "forged", "again", "returns", "claims", "beside", "wrapped", "between", "comeback", "counted", "greeted", "rescued", "crowded", "many", "tickets", "swaps", "flooded", "borrowed"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
 if PART not in (None, *PARTS): sys.exit(f"there is no part {PART}")
@@ -777,9 +778,9 @@ def counted(proxy, P):
         # Two people with one account, if a game lets them: the one who loads for longer has not left.
         if g == "t4mp":
             eve, fay = Person("Eve", P + 4, g, load=2), Person("Fay", P + 4, g, load=9); fay.account = eve.account; eve.join(); time.sleep(1); fay.join(); all_on(eve, fay); a.change("mp_a2"); time.sleep(12)
-            check(eve.plays and fay.plays and len(on(g, eve)) == len(on(g, fay)) == 1 and (seen(proxy, eve), seen(proxy, fay)) == ("+", "+"), f"{g}: two with one account both stay ({seen(proxy, eve)}, {seen(proxy, fay)})")
+            one_each = TICKETS and g[:2] == "t4"; check(eve.plays and fay.plays != one_each and len(on(g, eve)) == 1 and (seen(proxy, eve), seen(proxy, fay)) == ("+", "" if one_each else "+"), f"{g}: two with one account both stay, unless tickets are checked ({seen(proxy, eve)}, {seen(proxy, fay)})")
             gus = Person("Gus", P + 4, g); gus.account = eve.account; eve.load = 9; eve.maps.clear(); a.change("mp_a3"); until(lambda: eve.maps, 3); time.sleep(2.5); gus.join(); until(lambda: gus.joined, 9); time.sleep(10)
-            check(eve.plays and gus.plays and not eve.gone and seen(proxy, eve) == "+", f"{g}: also if one joins while the other loads ({eve.gone}, {seen(proxy, eve)})")
+            check(eve.plays and gus.plays != one_each and not eve.gone and seen(proxy, eve) == "+", f"{g}: also if one joins while the other loads ({eve.gone}, {seen(proxy, eve)})")
         # A late second question, just after the server let them in and was full with that.
         for who in (bob,):
             loading_on_b(proxy, g, who); who.crash(); time.sleep(2); a.slots = len(a.players) + 1; time.sleep(1.2); who.join(); until(lambda: who.state == "on", 6); who.state = "off"; time.sleep(.3); who.send(OOB + b"getchallenge 1"); time.sleep(.3); who.state = "on"; time.sleep(3); a.slots = 16
@@ -789,7 +790,7 @@ def counted(proxy, P):
         until(lambda: dan.joined, 9); time.sleep(5); check(len(on(g, dan)) == 1 and dan.plays, f"{g}: someone who logs in again is not moved as well ({on(g, dan)}, {seen(proxy, dan)})"); proxy.control(f"{g} resume b"); time.sleep(1)
         # By now they have been on for longer than a first loading screen may take.
         if g == "t4mp":
-            hal = Person("Hal", P + 4, g); hal.account = ann.account; ann.silent_until = time.time() + 5; time.sleep(1.5); hal.join(); time.sleep(6); check(ann.plays and hal.plays and seen(proxy, ann) == "+", f"{g}: nor does a bad line of 5 seconds cost someone their place ({ann.gone}, {seen(proxy, ann)})"); hal.crash(); time.sleep(1)
+            hal = Person("Hal", P + 4, g); hal.account = ann.account; ann.silent_until = time.time() + 5; time.sleep(1.5); hal.join(); time.sleep(6); check(ann.plays and (hal.plays or TICKETS and g[:2] == "t4") and seen(proxy, ann) == "+", f"{g}: nor does a bad line of 5 seconds cost someone their place ({ann.gone}, {seen(proxy, ann)})"); hal.crash(); time.sleep(1)
         for who, name, within in ((ann, "", 16), (bob, " while they load", 60)):
             if who is bob: loading_on_b(proxy, g, bob)
             before = seen(proxy, who); who.crash(port="another"); time.sleep(1.5); who.join(); check(until(lambda: who.joined, 9), f"{g}: back from another port{name}"); began = time.time()
@@ -1040,10 +1041,31 @@ def borrowed(proxy, P):
     tried("cod2", "two numbers in one text", texts(rf'\QPORT\{far}\qport\6003"'), 6003); tried("cod2", "one that is out of range", texts(rf'\qport\{far + 65536}"'), far + 65536)
     def pieces(*order):
         def send(h, ch):
-            text = lambda q: f'connect "\\challenge\\{ch}\\name\\Mal\\id\\7\\xuid\\{q:x}"'.encode() + b"\0"; parts = {"own": text(6001), "other": text(vics["boiii"].id), "start": b"x" * 40}
+            text = lambda q: f'connect "\\challenge\\{ch}\\name\\Mal\\id\\7\\xuid\\{q:x}"'.encode() + b"\0"; whole = signed(text(6001)); parts = {"all": whole, "start": whole[:900], "own": whole[900:], "other": signed(text(vics["boiii"].id))[900:], "allother": signed(text(vics["boiii"].id)), "profile": signed(text(6001).replace(b"connect", b"Connect"), profile=text(vics["boiii"].id)), "key": signed(text(6001), key=text(vics["boiii"].id))}
             for which, count, i, part in order: h.s.sendto(OOB + b"connect " + struct.pack("<QII", which, count, i) + parts[part], h.to); time.sleep(.2)
         return send
-    tried("boiii", "in pieces", pieces((1, 2, 0, "start"), (1, 2, 1, "own")), 6001); tried("boiii", "the other's after that", pieces((1, 1, 0, "own"), (2, 1, 0, "other")), 6001); tried("boiii", "the last piece again, with the other", pieces((1, 2, 0, "start"), (1, 2, 1, "own"), (1, 2, 1, "other")), 6001)
+    tried("boiii", "in pieces", pieces((1, 2, 0, "start"), (1, 2, 1, "own")), 6001); tried("boiii", "the other's after that", pieces((1, 1, 0, "all"), (2, 1, 0, "allother")), 6001); tried("boiii", "the last piece again, with the other", pieces((1, 2, 0, "start"), (1, 2, 1, "own"), (1, 2, 1, "other")), 6001)
+    tried("boiii", "with the other's text as a profile", pieces((1, 1, 0, "profile")), 6001); tried("boiii", "with the other's text as a key", pieces((1, 1, 0, "key")), 6001)
+    vics["iw4x"] = elsewhere("iw4x"); part = lambda n, b: bytes([n << 3 | 2, len(b) & 127 | 128, len(b) >> 7]) + b
+    def fields(*order):
+        def send(h, ch): text = lambda q: f'connect 0000000000000007 "\\challenge\\{ch}\\name\\Mal\\id\\7\\qport\\{q}"'.encode(); h.s.sendto(OOB + b"connect " + b"".join(part(n, text(6001 if o else vics["iw4x"].id)) for n, o in order), h.to); time.sleep(.3)
+        return send
+    tried("iw4x", "with the other's text as a signature", fields((1, 0), (2, 1), (3, 1), (4, 1)), 6001); tried("iw4x", "with the other's text as a signature, and an own one that is written otherwise", lambda h, ch: (h.s.sendto(OOB + b"connect " + part(1, f'connect 7 "\\qport\\{vics["iw4x"].id}"'.encode()) + part(4, f'Connect 0000000000000007 "\\challenge\\{ch}\\name\\Mal\\id\\7\\qport\\6001"'.encode()), h.to), time.sleep(.3)), 6001); tried("iw4x", "with two texts", fields((1, 1), (4, 0), (4, 1)), 6001)
+    # The server's answer to a login gets lost on its way. Someone has waited for that, who has logged in and left the game.
+    a, b = nets["boiii"]; lurks, late = Person("Lurk", P + 4 + 9 * games.index("boiii"), "boiii", load=1), Person("Late", P + 4 + 9 * games.index("boiii"), "boiii", load=1); lurks.s.close(); lurks.s = bound(0, "127.0.0.5"); lurks.plays_as = late.id; lurks.join(); time.sleep(1.5); a.players.pop(lurks.id, None); time.sleep(1.2); send, lost = a.send, []
+    def lose(sock, data, to): return lost.append(1) if b"connectResponse" in data and not lost else send(sock, data, to)
+    a.send = lose; late.join(); check(until(lambda: late.joined, 9) and lost, f"boiii: someone gets in whose first answer was lost ({late.joined})"); time.sleep(2); a.send = send
+    said = [l for l in proxy.control("boiii sessions").splitlines() if "127.0.0.5:" in l]; check(late.plays and not any("player" in l for l in said) and until(lambda: seen(proxy, late) == "+", 3), f"boiii: and nobody else was taken for them meanwhile ({said}, {seen(proxy, late)})"); lurks.state = "off"
+    # Someone logs in with the number of a player who is on the same server, which would take them for that player.
+    for g in "cod2", "t4mp": here, twin = Person("Here" + g, P + 4 + 9 * games.index(g), g, load=1).join(), Person("Twin" + g, P + 4 + 9 * games.index(g), g, load=1); all_on(here); twin.s.close(); twin.s = bound(0, "127.0.0.6"); twin.join(); twin.id = here.id; time.sleep(5); check(here.plays and not here.gone and nets[g][0].players[here.id]["name"] == here.name, f"{g}: nobody can push a player out by logging in with their number ({here.plays}, {here.gone}, {nets[g][0].players.get(here.id)})"); twin.state = here.state = "off"
+    # A game that ends before it has played, and has another number when it is back.
+    ann = Person("Anew", P + 4, "t4mp", load=1); ann.silent_until = 1e12; ann.join(); until(lambda: ann.state == "on", 9); ann.crash(); time.sleep(4); ann.silent_until = 0; ann.join(); check(until(lambda: ann.joined, 9), f"someone whose game ended before it played gets in again soon ({ann.joined})")
+    told_to(proxy, "t4mp", ann, "b"); ann.load = 30; until(lambda: ann.maps, 4); time.sleep(1); ann.crash(); time.sleep(2); a = nets["t4mp"][0]; a.mute(b"connect "); ann.silent_until = 0; ann.join(); time.sleep(2.5); ann.crash(); time.sleep(4); a.takes = lambda p: None; ann.join(); check(until(lambda: ann.joined, 9), f"also if that was beside a session that still loads ({ann.joined})")
+    # Packets that take long to unpack, from a few addresses.
+    old, new = Person("Old", P + 4 + 9 * games.index("cod1"), "cod1", load=1).join(), Person("New", P + 4 + 9 * games.index("cod1"), "cod1", load=1); all_on(old); worst = OOB + b"connect " + packing.pack(bytes(i % 256 for i in range(2048))); socks = [bound(0, f"127.0.7.{i}") for i in range(1, 5)]; [s.sendto(OOB + b"getchallenge 0", old.to) for s in socks]; new.join(); began, gap = time.time(), 0
+    for x in nets["cod1"]: x.takes = lambda p: 999 if len(p) > 700 else None
+    while time.time() - began < 8: [s.sendto(worst, old.to) for s in socks for _ in range(5)]; gap = max(gap, time.time() - old.heard); time.sleep(.0025)
+    check(new.joined and gap < .7, f"packets made to take long to read keep nobody out, and nobody waits ({new.joined}, {gap:.2f} s)")
 
 
 def many(proxy, P):

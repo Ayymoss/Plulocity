@@ -18,6 +18,8 @@ internal sealed class LoginText(bool isSigned, bool hasIdBefore = false, bool ta
     // Engines have room for 1024 with the command, and cut off the rest.
     private const int LongestInfo = 1000, LongestId = 16;
 
+    public bool IsCostly => unpack is not null;
+
     // It keeps nothing, so one does for everybody.
     public LoginNumber Read(ReadOnlySpan<byte> login)
     {
