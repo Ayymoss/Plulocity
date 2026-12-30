@@ -13,7 +13,12 @@ public sealed record MoveOptions
 }
 
 /// <summary>The player was moved.</summary>
-public sealed record Moved;
+/// <param name="HasToJoinAgain">
+/// True if their game has to leave and join again at the new server, as that has another mod or other files. They go by themselves,
+/// and may first have to download something. For plugins they leave, with <see cref="Events.LeaveReason.JoiningAgain"/>, and join as a new
+/// <see cref="IPlayer"/> with the same id. Of a group, it is enough if one of them has to.
+/// </param>
+public sealed record Moved(bool HasToJoinAgain);
 
 /// <summary>The player was not moved.</summary>
 /// <param name="Kind">Why, for the plugin.</param>

@@ -791,11 +791,12 @@ internal sealed partial class Relay(
     {
         if (session.IsKnown) LogReplaced(session.Id);
         turnedBack.Remember(session);
+        var isExpected = turnedBack.IsExpectedBack(session);
         Close(session);
         if (session.Player is not { } player) return;
         session.Player = null;
         if (!player.Leave()) return;
-        events.Post(player.Id, new PlayerLeft(player), ct);
+        events.Post(player.Id, new PlayerLeft(player, player.WhyLeft(isExpected)), ct);
     }
 
     /// <summary>For someone who is back in another session, which this one says nothing about any more.</summary>

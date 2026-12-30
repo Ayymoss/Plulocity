@@ -11,8 +11,14 @@ public interface IPluginContext
     /// <summary>Writes to the proxy's log under the plugin's name.</summary>
     ILogger Logger { get; }
 
-    /// <summary>The folder the plugin was loaded from, for its files.</summary>
+    /// <summary>The folder the plugin was loaded from, for files that come with it. All networks that use it share this.</summary>
     string Directory { get; }
+
+    /// <summary>
+    /// A folder for what the plugin writes, such as a database. Each network has its own, which stays when the plugin or the
+    /// proxy is updated. It is there once you ask for it. For a little state, <see cref="SaveState"/> is simpler.
+    /// </summary>
+    string DataDirectory { get; }
 
     /// <summary>
     /// Reads the plugin's settings from <c>plugins/Name.json</c> in the network's folder, or else the ones

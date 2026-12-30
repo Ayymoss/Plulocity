@@ -64,7 +64,25 @@ public sealed record ChoosingRescue(IPlayer Player, IGameServer From) : NetworkE
 public sealed record PlayerRenamed(IPlayer Player, string Before) : NetworkEvent;
 
 /// <summary>A player has left the network.</summary>
-public sealed record PlayerLeft(IPlayer Player) : NetworkEvent;
+/// <param name="Player">Who. Their <see cref="IPlayer.Server"/> is where they were last.</param>
+/// <param name="Reason">Why, as far as anybody can tell.</param>
+public sealed record PlayerLeft(IPlayer Player, LeaveReason Reason) : NetworkEvent;
+
+/// <summary>Why somebody left.</summary>
+public enum LeaveReason
+{
+    /// <summary>They quit.</summary>
+    Quit,
+    /// <summary>They were not heard of any more, their game was started again without a word, or their server died and no other could take them.</summary>
+    LostConnection,
+    /// <summary>A plugin, an admin or the game itself removed them.</summary>
+    Kicked,
+    /// <summary>
+    /// They are expected back in a moment, or once they have downloaded something: they were moved to a server with another
+    /// mod, or a map that they do not have. Nothing tells if they do not come.
+    /// </summary>
+    JoiningAgain,
+}
 
 /// <summary>
 /// A player is about to be moved, which waits for this. Not raised for rescues, which cannot be refused. If a handler fails, or

@@ -46,7 +46,7 @@ class Server:
     announced = True  # whether it wants to be told of logins
     def __init__(self, port, number, slots=4, map="mp_castle", mode="dm"):
         self.port, self.agent, self.number, self.slots, self.map, self.mode = port, port + 1, number, slots, map, mode
-        self.stamp = int(time.time()); self.kicked = []; self.players, self.typed, self.told, self.asked, self.reported, self.up = {}, [], [], [], None, False; self.first, self.addressed, self.tickets, self.expected = {}, {}, [], {}; self.bots = 0; self.cuts = 0; self.late = 0; self.slow = 0; self.asked_for = []; self.clock = 0; self.mod = self.more = ""; self.version = "dev"; self.platform = b"5417"; self.log = b"  0:01 J;1;0;Before\n"; self.start()
+        self.stamp = int(time.time()); self.kicked = []; self.players, self.typed, self.told, self.asked, self.reported, self.up = {}, [], [], [], None, False; self.why = {}; self.first, self.addressed, self.tickets, self.expected = {}, {}, [], {}; self.bots = 0; self.cuts = 0; self.late = 0; self.slow = 0; self.asked_for = []; self.clock = 0; self.mod = self.more = ""; self.version = "dev"; self.platform = b"5417"; self.log = b"  0:01 J;1;0;Before\n"; self.start()
 
     @property
     def config(self): return {"game": f"127.0.0.1:{self.port}", "agent": f"127.0.0.1:{self.agent}"}
@@ -69,6 +69,10 @@ class Server:
         try: game.sendto(data, to)
         except OSError: pass  # stopped meanwhile
 
+    def ran(self, command): """What the game prints for a console command. For servers with an answer of their own."""; return b"ran " + command
+    def asked_script(self, number, channel, text): """For servers whose scripts listen. The number is None for the whole server."""
+    def script_says(self, number, channel, text):
+        with self.lock: self.notice(); self.tell("script", link.pack((1, self.visits[number][0] if number else 0), (2, channel), (3, text.encode("latin-1"), True), (4, link.zigzag(number or 0))))
     def answer_query(self, p): """For servers that say something of their own."""
     def takes(self, p): """For servers that take their time: how many seconds."""
 
@@ -113,7 +117,7 @@ class Server:
     def notice(self):
         with self.lock:
             for n, (visit, p) in list(self.visits.items()):
-                if self.players.get(n) is not p: del self.visits[n]; self.tell("player.left", link.pack((1, visit), (2, p["id"])))
+                if self.players.get(n) is not p: del self.visits[n]; self.tell("player.left", link.pack((1, visit), (2, p["id"]), (4, self.why.pop(n, 0))))
             for n, p in list(self.players.items()):
                 if n not in self.visits:
                     self.visits[n] = (self.stamp << 20) + self.count + 1, p; self.tell("player.joined", link.pack((1, self.visits[n][0]), (2, p["id"]), (3, p["name"]), (4, len(self.visits) - 1), (6, 1 if p.get("from") else 0), (7, p.get("from", "")), (8, p["address"].strip("-"))))
@@ -151,7 +155,8 @@ class Server:
                     while time.time() < min(end, self.frozen): time.sleep(.02)
                     if time.time() >= end: continue
                 try: text, payload = self.answer(m.type.removeprefix("agent."), m); outcome = 0
-                except LookupError as e: outcome, text, payload = 1, str(e.args[0]), b""
+                except LookupError as e: outcome, text, payload = ([*e.args, 1][1]), str(e.args[0]), b""
+                if payload is None: continue  # it never says
                 lane.send(link.message(link.RESULT, link.pack((1, outcome), (2, text), (3, payload)), request=m.request))
         except (OSError, ValueError, IndexError, struct.error): pass
         finally: s.close()
@@ -186,7 +191,7 @@ class Server:
             elif command == "tell": self.told.append((visitor(), link.text(f, 2)))
             elif command == "kick": self.players.pop(visitor())
             elif command == "player.settings": visitor(); return "", link.pack((1, link.one(f, 1)), (2, link.pack((1, "rate"), (2, "25000"))))
-            elif command == "exec": return "", b"ran " + link.one(f, 1, b"")
+            elif command == "exec": return "", self.ran(link.one(f, 1, b""))
             elif command == "dvar.get": return "", {"mapname": self.map}.get(link.text(f, 1), "").encode()
             return "", b""
         if command == "login.expect": e = link.unpack(body); self.expected[link.text(e, 1)] = link.one(e, 2), link.text(e, 3), link.text(e, 4), time.time() + link.one(e, 5); return "", b""
@@ -208,8 +213,9 @@ class Server:
             if self.not_yet >= 0: raise LookupError("not yet")
             if getattr(self, "changes_map", False): raise LookupError("client is still loading")
             return f"{self.map} {self.mode}", b""
+        if command == "script": to, channel = arg.split(","); self.asked_script(None if to == "-" else client(to), channel, body.decode("latin-1"))
         if command == "tell": self.told.append((client(arg), body.decode("latin-1")))
-        if command == "kick": self.kicked.append(body.decode("latin-1")); self.players.pop(client(arg))
+        if command == "kick": self.kicked.append(body.decode("latin-1")); self.why[client(arg)] = 0; self.players.pop(client(arg))
         if command == "address": n, address = arg.split(","); self.players[int(n)]["address"] = address; self.addressed.setdefault(int(n), time.time())
         if command == "listing": self.reported = (int(arg), body.decode("latin-1").split("\n"))
         return "", b""

@@ -127,13 +127,27 @@ public interface INetwork
     IDisposable AddPermissionSource(Func<IPlayer, string, bool?> source, HandlerOrder order = HandlerOrder.Normal);
 
     /// <summary>
-    /// Adds a command for admin tools, which connect to the network's <c>tools</c> address. They send it as
-    /// <c>x.name</c>, and what is sent and answered is up to both. Only tools that may run commands can. Dispose the
-    /// result to remove it.
+    /// Offers something to the other plugins of this network, which call it by its name with <see cref="CallAsync"/>, and to admin
+    /// tools if you say so. What is sent and answered is up to both sides. Plugins do not know each other's types, so it is bytes,
+    /// such as JSON. Dispose the result to remove it.
     /// </summary>
     /// <param name="name">Lower case letters, digits, underscores and dots. Begin with your plugin's name, so that no other has it.</param>
-    /// <param name="handler">Is given what the tool sent, and returns the answer. The tool is told the message of an exception.</param>
+    /// <param name="handler">Is given what was sent, and returns the answer. Whoever called is told the message of an exception.</param>
+    /// <param name="forTools">
+    /// True if admin tools may call it too. They connect to the network's <c>tools</c> address and send it as <c>x.name</c>. Only
+    /// those that may run commands can.
+    /// </param>
     /// <exception cref="ArgumentException">The name is not valid.</exception>
     /// <exception cref="InvalidOperationException">Another plugin has the name.</exception>
-    IDisposable AddToolCommand(string name, Func<ReadOnlyMemory<byte>, CancellationToken, ValueTask<byte[]>> handler);
+    IDisposable AddFunction(string name, Func<ReadOnlyMemory<byte>, CancellationToken, ValueTask<byte[]>> handler, bool forTools = false);
+
+    /// <summary>
+    /// Calls what another plugin offers with <see cref="AddFunction"/>. Returns null if there is no such function, as when
+    /// that plugin is not in use, or has yet to start: they start by their names. So call it when you need it, not in <c>StartAsync</c>.
+    /// </summary>
+    /// <param name="name">Its name.</param>
+    /// <param name="sent">What it is given.</param>
+    /// <param name="cancellationToken">Gives up, if the other plugin heeds it.</param>
+    /// <exception cref="InvalidOperationException">The other plugin failed. The message says how.</exception>
+    Task<byte[]?> CallAsync(string name, ReadOnlyMemory<byte> sent, CancellationToken cancellationToken = default);
 }

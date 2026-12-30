@@ -222,6 +222,13 @@ internal sealed class Session(int id, SocketAddress client, Socket door, Socket 
     /// </summary>
     public bool HasTurnedBack => !Paused && MayBeLoading && Volatile.Read(ref _lastInGame) - ToldToLoad < 5000;
 
+    /// <summary>When their server was last told to have them leave and join another, in milliseconds.</summary>
+    public long ToldToLeave { get => Volatile.Read(ref _toldToLeave); set => Volatile.Write(ref _toldToLeave, value); }
+    private long _toldToLeave = long.MinValue / 2;
+
+    /// <summary>True if they were, and have not played on since.</summary>
+    public bool LeavesForAnother => Volatile.Read(ref _lastInGame) - ToldToLeave < 5000;
+
     /// <summary>
     /// For how long they have played without a break since then, up to the last they were heard of. Loading a map is one.
     /// </summary>

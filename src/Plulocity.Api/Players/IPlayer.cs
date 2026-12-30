@@ -67,6 +67,18 @@ public interface IPlayer
     /// <exception cref="ArgumentException">The channel or text is not valid.</exception>
     Task<bool> SendToScriptsAsync(string channel, string text, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Asks the game scripts about this player, on the server they are on, and waits for the answer. The first word of what a script collects with
+    /// <c>player plulocity_receive(channel)</c> is the channel to send the answer to, and after a space comes the text. Returns null
+    /// if there is no answer in time, or it could not be delivered. Answers raise no <see cref="Events.ScriptMessage"/>.
+    /// </summary>
+    /// <param name="channel">Lower case letters, digits and underscores, so scripts can tell questions apart.</param>
+    /// <param name="text">One line of at most 980 characters, of those in Latin-1. Empty if the channel says it all.</param>
+    /// <param name="patience">How long to wait. Scripts only run once somebody has loaded the map.</param>
+    /// <param name="cancellationToken">Gives up.</param>
+    /// <exception cref="ArgumentException">The channel or text is not valid.</exception>
+    Task<string?> AskScriptsAsync(string channel, string text, TimeSpan patience, CancellationToken cancellationToken = default);
+
     /// <summary>Removes them from the network with a message, which has the same characters as others.</summary>
     Task<bool> DisconnectAsync(string reason, CancellationToken cancellationToken = default);
 }

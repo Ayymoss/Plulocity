@@ -12,8 +12,12 @@ public sealed record CommandInfo(string Name, string Description, string Plugin,
 /// <summary>A command a player typed.</summary>
 /// <param name="Player">Who typed it.</param>
 /// <param name="Name">The command.</param>
-/// <param name="Arguments">What followed it, at most 9 words. Written by the player, so do not trust it.</param>
-public sealed record CommandCall(IPlayer Player, string Name, IReadOnlyList<string> Arguments)
+/// <param name="Arguments">What followed it, by words. Written by the player, so do not trust it.</param>
+/// <param name="Text">
+/// The same as it was typed, such as for a message. From the console the game only gives words, so more than one space between
+/// them becomes one, and quotes are gone. Games also stop at a certain length: about 100 characters in the chat, and 9 words in the console.
+/// </param>
+public sealed record CommandCall(IPlayer Player, string Name, IReadOnlyList<string> Arguments, string Text)
 {
     /// <summary>Answers the player.</summary>
     public Task<bool> ReplyAsync(string text, CancellationToken cancellationToken = default) => Player.SendMessageAsync(text, cancellationToken);

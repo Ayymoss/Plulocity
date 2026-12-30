@@ -18,13 +18,13 @@ namespace Plulocity.Core.Links;
 /// Where admin tools such as IW4MAdmin connect: one connection for the whole network. They get what the servers' agents
 /// tell, unchanged and in order, and what only the proxy knows. Their commands go to the agents, but for moves.
 /// </summary>
-internal sealed partial class ToolServer(NetworkConfig config, ServerRegistry servers, Roster roster, Relay relay, ToolCommands plugins, ProxyKeys keys, EventBus events, ILogger<ToolServer> log) : BackgroundService
+internal sealed partial class ToolServer(NetworkConfig config, ServerRegistry servers, Roster roster, Relay relay, Functions plugins, ProxyKeys keys, EventBus events, ILogger<ToolServer> log) : BackgroundService
 {
     // For the tools' own class.
     private NetworkConfig Config => config;
     private ServerRegistry Servers => servers;
     private Roster Roster => roster;
-    private ToolCommands Plugins => plugins;
+    private Functions Plugins => plugins;
 
     private const int MostStrangers = 64, MostTools = 16, MostAtOnce = 256 * 1024;
     private const string Read = "read", Run = "run", OfTheProxy = "";
@@ -316,7 +316,7 @@ internal sealed partial class ToolServer(NetworkConfig config, ServerRegistry se
         {
             if (role != Run) { Answer(command, Outcome.Failed, "the line this tool was given is only for watching"); return; }
             if (command.Type == "move") { _ = MoveAsync(command, ct); return; }
-            if (command.Type.StartsWith(ToolCommands.Prefix, StringComparison.Ordinal)) { _ = AskPluginAsync(command, ct); return; }
+            if (command.Type.StartsWith(Functions.ToolPrefix, StringComparison.Ordinal)) { _ = AskPluginAsync(command, ct); return; }
             if (command is { Type: "say", Server: OfTheProxy })
             {
                 foreach (var each in host.Servers.All) await each.Link.PassOnAsync("say", command.Body, _ => { }, ct);
@@ -332,7 +332,7 @@ internal sealed partial class ToolServer(NetworkConfig config, ServerRegistry se
 
         private async Task AskPluginAsync(Envelope command, CancellationToken ct)
         {
-            try { Answer(command, await host.Plugins.RunAsync(command.Type, command.Body.Memory, ct)); }
+            try { Answer(command, await host.Plugins.RunForToolAsync(command.Type, command.Body.Memory, ct)); }
             catch (OperationCanceledException) { }
         }
 

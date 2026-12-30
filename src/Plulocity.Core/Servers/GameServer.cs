@@ -177,8 +177,22 @@ internal sealed class GameServer(string name, ServerConfig config, IPEndPoint? d
         return (started, ended);
     }
 
+    private const string WholeServer = "-";
+
     public Task<bool> SendToScriptsAsync(string channel, string text, CancellationToken cancellationToken = default) =>
-        ScriptChannel.SendAsync(Link, "-", channel, text, cancellationToken);
+        ScriptChannel.SendAsync(Link, WholeServer, channel, text, cancellationToken);
+
+    public ScriptQuestions Questions => LazyInitializer.EnsureInitialized(ref field, () => new ScriptQuestions(this));
+    public Task<string?> AskScriptsAsync(string channel, string text, TimeSpan patience, CancellationToken cancellationToken = default) => Questions.AskAsync(WholeServer, channel, text, patience, cancellationToken);
+
+    private ServerConsole Console => LazyInitializer.EnsureInitialized(ref field, () => new ServerConsole(this, registry.PluginLog));
+    public Task<ConsoleResult> RunCommandAsync(string command, bool wantsOutput = false, CancellationToken cancellationToken = default) => Console.RunAsync(command, wantsOutput, cancellationToken);
+    public Task<string?> GetDvarAsync(string name, CancellationToken cancellationToken = default) => Console.GetDvarAsync(name, cancellationToken);
+    public Task<bool> SetDvarAsync(string name, string value, CancellationToken cancellationToken = default) => Console.SetDvarAsync(name, value, cancellationToken);
+
+    IPEndPoint IGameServer.Address => EndPoint;
+    IPEndPoint IGameServer.AgentAddress => AgentEndPoint;
+    bool IGameServer.IsWithoutAgent => IsPlain;
 
     public string Name => name;
     public IPEndPoint EndPoint => config.Game;

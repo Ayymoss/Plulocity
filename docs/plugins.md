@@ -74,7 +74,7 @@ And:
 | | |
 |---|---|
 | `Network.Servers`, `Network.Players` | See every server and player |
-| `player.MoveToAsync(server, options)` | Move someone. If it fails they stay put, and `NotMoved` has a `Kind` for the plugin and a `Reason` to show. `options.WhenWaiting` is called if they have to wait. A server that is just starting a map is tried again for up to 10 seconds. In some games they have to [join again](networks.md#custom-maps-and-mods) if that server has another mod, or other files in Call of Duty 2 with `sv_pure 1`: `PlayerLeft`, then `PlayerJoined`. In the others they stay connected, and you get `PlayerMoved` |
+| `player.MoveToAsync(server, options)` | Move someone. If it fails they stay put, and `NotMoved` has a `Kind` for the plugin and a `Reason` to show. `options.WhenWaiting` is called if they have to wait. A server that is just starting a map is tried again for up to 10 seconds. In some games they have to [join again](networks.md#custom-maps-and-mods) if that server has another mod, or other files in Call of Duty 2 with `sv_pure 1`: `Moved.HasToJoinAgain` is true then, `PlayerLeft` comes with `JoiningAgain`, and then `PlayerJoined`. In the others they stay connected, and you get `PlayerMoved` |
 | `Network.MoveGroupAsync(players, server)` | Move several people together, or nobody |
 | `server.Bots` | How many bots it has. They take slots but are not players |
 | `server.Round` | The round of a zombies game, and `RoundStarted` when the next one begins |
@@ -82,11 +82,13 @@ And:
 | `player.SendMessageAsync(text)`, `player.DisconnectAsync(reason)` | Talk to or remove someone. Whoever is still loading sees it as soon as they are in |
 | `Network.AddServerAsync(name, game, agent, permanent)`, `Network.RemoveServerAsync(server, permanent)` | Add and remove servers while the network runs, for good or not: [see below](#adding-and-removing-servers). Removing moves the players first |
 | `server.IsOpen` | Set to false to stop new players going there, such as before an update |
-| `player.SendToScriptsAsync(channel, text)`, `server.SendToScriptsAsync(channel, text)` | Talk to game scripts, see below |
+| `player.AskScriptsAsync(channel, text, patience)`, `player.SendToScriptsAsync(channel, text)` | [Talk to game scripts](#talking-to-game-scripts). `server` has the same |
+| `server.RunCommandAsync(command)`, `server.GetDvarAsync(name)`, `server.SetDvarAsync(name, value)` | Use [the server's console](#the-servers-console) |
+| `server.Address`, `server.AgentAddress`, `server.Mod`, `server.IsWithoutAgent` | Know more about a server |
 | `Network.AddCommand(name, description, handler, permission)` | Add a command on every server, for the chat (`/hello`) and the console. `/commands` lists those a player may use |
 | `Network.AddServerChooser(choose)` | Have a say in where someone new starts |
 | `player.HasPermission(name)`, `Network.AddPermissionSource(...)` | Ask what a player may do, or help decide it |
-| `Network.AddToolCommand(name, handler)` | Add a command for admin tools, which they send as `x.name`: [see below](#talking-to-admin-tools) |
+| `Network.AddFunction(name, handler)`, `Network.CallAsync(name, sent)` | [Work with other plugins](#working-with-other-plugins-and-admin-tools), and admin tools |
 | `Network.Listing.Map`, `.Mode`, `.Round`, `.Description` | Set the text of the server list entry. [Not every game shows it](networks.md#a-map-and-mode-of-your-own). Counts are always real |
 | `Network.Subscribe<T>(handler, order)` | React to [events](#events) |
 
@@ -100,12 +102,13 @@ And:
 
 | Nothing waits | |
 |---|---|
-| `PlayerJoined`, `PlayerRestored`, `PlayerLeft`, `PlayerRenamed` | Who is on. `PlayerRestored` is for those who were on already when the proxy started |
+| `PlayerJoined`, `PlayerRestored`, `PlayerLeft`, `PlayerRenamed` | Who is on. `PlayerRestored` is for those who were on already when the proxy started. `PlayerLeft` says why: `Quit`, `LostConnection`, `Kicked`, or `JoiningAgain` for who is expected back |
 | `PlayerMoved` | Someone is on another server |
 | `PlayerChat` | What was said, after the game has shown it |
 | `MatchStarted`, `MatchEnded`, `RoundStarted` | How a server's game goes |
 | `ServerAdded`, `ServerRemoved`, `ServerDown`, `ServerUp` | Which servers there are |
 | `ScriptMessage` | What a [game script](#talking-to-game-scripts) said |
+| `GameLogged` | A line of a server's log: [see below](#the-servers-console) |
 
 - **Handlers run one after the other, and each has 5 seconds.** Then its token is cancelled, and the others go on. If one fails or takes too long at `LoggingIn` or `PlayerMoving`, the answer is no, as it may be the one that would have refused.
 - What happens to one player comes in order, and so does what happens on one server.
@@ -182,15 +185,49 @@ switch (await network.MoveGroupAsync(party, places))
 - Reserved slots are closed to everyone else, including new players. Only players rescued from a server that died may take them.
 - What a party is, and who leads it, is up to the plugin.
 
-## Talking to admin tools
+## Working with other plugins, and admin tools
 
-IW4MAdmin, or a tool of your own, is connected to the network at its [`tools` address](networks.md#iw4madmin). A plugin can answer it there, with whatever both agree on:
+Plugins cannot use each other's types, as each is loaded for itself. They offer functions instead, by name, and send bytes such as JSON:
 
 ```csharp
-context.Network.AddToolCommand("points.top", (sent, ct) => ValueTask.FromResult(JsonSerializer.SerializeToUtf8Bytes(points.Top(10))));
+network.AddFunction("points.top", (sent, ct) => ValueTask.FromResult(JsonSerializer.SerializeToUtf8Bytes(points.Top(10))));   // in one plugin
+
+var answer = await network.CallAsync("points.top", default, ct);                                                              // in another
+if (answer is null) return; // that plugin is not in use here
 ```
 
-The tool sends the command `x.points.top` as [the link](iw4madmin.md#for-other-tools) describes, without naming a server. Only tools that may run commands can.
+- Plugins start in the order of their names, so call others when you need them, and not in `StartAsync`.
+- If the other plugin fails, you get an `InvalidOperationException` with what it said.
+
+**For admin tools as well**, add `forTools: true`. IW4MAdmin, or a tool of your own, is connected to the network at its [`tools` address](networks.md#iw4madmin). It sends the command `x.points.top` as [the link](iw4madmin.md#for-other-tools) describes, without naming a server. Only tools that may run commands can.
+
+## The server's console
+
+```csharp
+switch (await server.RunCommandAsync("map mp_makin"))
+{
+    case CommandRan ran: break;               // ran.Output, if you asked for it with wantsOutput: true
+    case CommandNotRun no: break;             // no.Reason. You can try it again
+    case CommandUnknown unknown: break;       // the server did not say in time. It may have run, so do not repeat it
+}
+await server.SetDvarAsync("scr_dm_timelimit", "10");
+var limit = await server.GetDvarAsync("scr_dm_timelimit");
+```
+
+- That a command ran does not mean that it did what you wanted. After a map change, wait for `MatchStarted`. `ran.IsBrokenOff` is usual for one.
+- How a map is named depends on the game, and some never come back from one that they do not have.
+- Commands from plugins run one at a time on each server, and the proxy's log has them with the plugin's name.
+- Never put in what a player wrote: a semicolon in it begins another command.
+
+`GameLogged` brings you each line that a server writes to its log, such as kills. Subscribe to just that, as `Subscribe<NetworkEvent>` leaves it out. The lines have names, ids and all that was said in them, so do not make them public.
+
+## Files
+
+| | |
+|---|---|
+| `context.SaveState(state)`, `context.LoadState<T>()` | One JSON file, written as a whole |
+| `context.DataDirectory` | A folder for everything else, such as a database. Each network has its own |
+| `context.Directory` | Where the plugin itself is, for files that come with it. The same for all networks |
 
 ## Talking to game scripts
 
@@ -209,7 +246,12 @@ run() // threaded on each player
     self endon("disconnect");
     for (;;)
     {
-        if (isDefined(self plulocity_receive("points_get"))) self plulocity_send("points", self.points);
+        question = self plulocity_receive("points_get");
+        if (isDefined(question))
+        {
+            words = strTok(question, " ");               // the first one is where to send the answer
+            self plulocity_send(words[0], self.points);
+        }
         text = self plulocity_receive("points_set");
         if (isDefined(text)) self.points = int(text);
         wait 0.05;
@@ -220,20 +262,23 @@ run() // threaded on each player
 The plugin's side:
 
 ```csharp
-network.Subscribe<ScriptMessage>((message, _) => { /* message.Player, .Channel, .Text */ return ValueTask.CompletedTask; });
-network.Subscribe<PlayerMoved>(async (moved, ct) => await moved.Player.SendToScriptsAsync("points_set", "10", ct));
+var points = await player.AskScriptsAsync("points_get", "", TimeSpan.FromSeconds(2), ct);   // null if there is no answer in time
+await player.SendToScriptsAsync("points_set", "10", ct);
+network.Subscribe<ScriptMessage>((message, _) => { /* message.Player, .Channel, .Text: what a script sends by itself */ return ValueTask.CompletedTask; });
 ```
 
+- `server.AskScriptsAsync` and `server.SendToScriptsAsync` do the same for the whole server.
+- What you ask comes after the first word: `getSubStr(question, words[0].size + 1)`. Each question has a channel of its own for the answer, so one that comes late is not taken for that to the next.
 - Messages wait until a script asks, so you can send to a player who is still loading. Up to 64 wait per channel.
-- To carry something between servers, ask for it on `PlayerMoving`, and wait briefly for the answer before returning. Set it on `PlayerMoved`. `tests/ApiProbe` does this.
-- Text is one line of at most 1000 characters. JSON is fine.
+- To carry something between servers, ask for it on `PlayerMoving` and set it on `PlayerMoved`. `tests/ApiProbe` does this.
+- Text is one line of at most 1000 characters, or 980 for a question. JSON is fine.
 - Only one script should read a channel. Give each plugin its own channel names.
 - A script that uses these functions does not load on a server without the agent.
 
 ## Good to know
 
 - Games only have the characters of Western European languages. In messages, other letters lose their accents or become `?`. Texts for scripts are refused with them, so send JSON, which escapes them.
-- Command arguments are written by players. Do not trust them.
+- Command arguments are written by players. Do not trust them. `call.Text` has them as they were typed, such as for a message.
 - `player.Address` is personal data.
 - `player.Id` is text, because games number their players differently. Do not assume it is a number.
 - Servers a plugin adds need the agent, like any other.

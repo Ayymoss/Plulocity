@@ -143,7 +143,7 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
     public async Task<GroupMoveResult> MoveGroupAsync(IReadOnlyCollection<Player> players, GameServer target, Reservation? reservation, CancellationToken ct)
     {
         Player[] movers = [.. players.Distinct().Where(p => p.Session.Server != target)];
-        if (movers.Length == 0) return new Moved();
+        if (movers.Length == 0) return new Moved(false);
         if (movers.FirstOrDefault(p => !p.IsConnected) is { } gone) return new NotMoved(NotMovedKind.Left, $"{gone.Name} has left");
         if (target.Health.IsDown) return new NotMoved(NotMovedKind.Offline, $"{target} is offline");
         if (!target.TakesPlayers) return new NotMoved(NotMovedKind.Closed, $"{target} is not taking players right now");
@@ -158,7 +158,7 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
 
         var results = await Task.WhenAll(movers.Select(async p => (Player: (IPlayer)p, Result: await MoveMemberAsync(p, target, slots, ct))));
         var failed = results.Where(r => r.Result is Refused).ToDictionary(r => r.Player, r => r.Result is Refused refused ? new NotMoved(refused.Kind, refused.Reason) : new NotMoved(NotMovedKind.Failed, ""));
-        if (failed.Count == 0) return new Moved();
+        if (failed.Count == 0) return new Moved(results.Any(r => r.Result is Switched { IsLeaving: true }));
         return failed.Count < movers.Length ? new PartlyMoved(failed) : failed.Values.First();
     }
 
@@ -172,7 +172,8 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
         while (true)
         {
             var result = await SwitchAsync(player.Session, target, ct, slots, agreed: true);
-            if (result is Switched || player.Session.Server == target) return new Switched(TimeSpan.Zero); // perhaps by themselves
+            if (result is Switched) return result;
+            if (player.Session.Server == target) return new Switched(TimeSpan.Zero); // by themselves
             if (!player.IsConnected || !target.TakesPlayers || slots.IsOver || Stopwatch.GetElapsedTime(started) > ReadyTime) return result;
             await Task.Delay(250, ct);
         }

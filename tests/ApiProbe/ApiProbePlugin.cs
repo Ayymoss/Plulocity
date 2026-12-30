@@ -19,17 +19,10 @@ public sealed partial class ApiProbePlugin : Plugin
     private string? _refuse, _rescueTo;
     private volatile string? _allowed;
     private IReservation? _reservation;
-    private readonly ConcurrentDictionary<(string? Player, string Channel), TaskCompletionSource<string>> _waiting = new();
+    private IDisposable? _hears;
     private readonly ConcurrentDictionary<string, string?> _points = new();
 
-    /// <summary>Sends a script something and waits for its answer. Null if none comes in time.</summary>
-    private async Task<string?> AskAsync(IPlayer player, string channel, string text, string answerChannel, CancellationToken ct)
-    {
-        var answer = _waiting[(player.Id, answerChannel)] = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (!await player.SendToScriptsAsync(channel, text, ct)) return null;
-        try { return await answer.Task.WaitAsync(TimeSpan.FromSeconds(2), ct); }
-        catch (TimeoutException) { return null; }
-    }
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(2);
 
     public override string Name => "ApiProbe";
 
@@ -50,18 +43,17 @@ public sealed partial class ApiProbePlugin : Plugin
                 PlayerMoved p => $"{p.Player.Name} {p.From.Name}->{p.To.Name}",
                 ScriptMessage m => $"{m.Server.Name} {m.Player?.Name ?? "-"} {m.Channel} {m.Text}",
                 PlayerChat c => $"{c.Player.Name} team={c.ToTeam} {c.Text}",
+                PlayerLeft l => $"{l.Player.Name} {l.Reason}",
                 RoundStarted r => $"{r.Server.Name} {r.Round}",
                 PlayerRenamed r => $"{r.Before} is now {r.Player.Name}",
                 _ => "",
             });
-            if (e is ScriptMessage { Player: var about, Channel: var channel, Text: var said } && _waiting.TryRemove((about?.Id, channel), out var waiting)) waiting.TrySetResult(said);
-
             if (e is PlayerMoving asked && asked.Player.Name == _refuse) asked.RefusedBecause = "refused by the test";
 
             if (e is ChoosingRescue rescue && _rescueTo is { } haven) rescue.To = network.FindServer(haven);
 
             // What a plugin that carries points between servers would do.
-            if (_carry && e is PlayerMoving leaving) _points[leaving.Player.Id] = await AskAsync(leaving.Player, "points_get", "1", "points", ct);
+            if (_carry && e is PlayerMoving leaving) _points[leaving.Player.Id] = await leaving.Player.AskScriptsAsync("points_get", "", Patience, ct);
             if (_carry && e is PlayerMoved arrived && _points.TryRemove(arrived.Player.Id, out var points) && points is not null)
                 await arrived.Player.SendToScriptsAsync("points_set", points, ct);
 
@@ -74,7 +66,7 @@ public sealed partial class ApiProbePlugin : Plugin
             string answer;
             try { answer = await RunAsync(network, call.Arguments, call.Player, ct); }
             catch (Exception e) when (e is ArgumentException or InvalidOperationException) { answer = $"{e.GetType().Name}: {e.Message}"; }
-            await call.ReplyAsync($"probe {answer}", ct);
+            await call.ReplyAsync($"probe {(answer.Length > 700 ? answer[..700] : answer)}", ct);
         });
         network.AddPermissionSource((player, permission) => permission != "probe.secret" ? null : _allowed == "crash" ? throw new InvalidOperationException("test") : player.Name == _allowed);
         network.AddCommand("secret", "needs permission", async (call, ct) => await call.ReplyAsync("probe secret ran", ct), "probe.secret");
@@ -94,7 +86,10 @@ public sealed partial class ApiProbePlugin : Plugin
             case ["next", var name]: _next = name == "none" ? null : name; return "next set";
             case ["echo"]:
                 const string odd = "{\"a\": \"b\\c\", \"n\": [1, 2]}  two  spaces ; %s ^1é";
-                return $"same={await AskAsync(player, "probe", odd, "echo", ct) == odd} long={await AskAsync(player, "probe", new string('x', 1000), "echo", ct) == new string('x', 1000)}";
+                return $"same={await player.AskScriptsAsync("ask", odd, Patience, ct) == odd} long={await player.AskScriptsAsync("ask", new string('x', 980), Patience, ct) == new string('x', 980)}";
+            case ["asks"]:
+                var answers = await Task.WhenAll(Enumerable.Range(0, 20).Select(n => player.AskScriptsAsync("ask", $"{n}", Patience, ct)));
+                return $"asks={answers.Index().All(a => a.Item == $"{a.Index}")} server={await player.Server.AskScriptsAsync("ask", "all", Patience, ct)} nobody={await player.AskScriptsAsync("nobody", "", TimeSpan.FromSeconds(1), ct) ?? "none"}";
             case ["burst"]:
                 for (var i = 0; i < 20; i++) await player.SendToScriptsAsync("probe", $"burst{i}", ct);
                 return "sent 20";
@@ -102,8 +97,20 @@ public sealed partial class ApiProbePlugin : Plugin
                 var accepted = 0;
                 while (accepted < 100 && await player.SendToScriptsAsync("nobody_reads_this", "x", ct)) accepted++;
                 return $"accepted={accepted}";
+            case ["run", var name, .. var command]: return "run=" + (await network.FindServer(name)!.RunCommandAsync(string.Join(' ', command), wantsOutput: true, ct) switch
+            {
+                CommandRan ran => $"ran {ran.IsBrokenOff} {ran.Output?.ReplaceLineEndings(" ")}",
+                CommandNotRun no => $"not {no.Reason}",
+                CommandUnknown unknown => $"unknown {unknown.Reason}",
+            });
+            case ["dvar", var name, var dvar]: return $"dvar={await network.FindServer(name)!.GetDvarAsync(dvar, ct)}";
+            case ["set", var name, var dvar, var value]: return $"set={await network.FindServer(name)!.SetDvarAsync(dvar, value, ct)}";
+            case ["facts", var name]: return $"{network.FindServer(name)!.Address} {network.FindServer(name)!.AgentAddress} mod={network.FindServer(name)!.Mod} without={network.FindServer(name)!.IsWithoutAgent}";
+            case ["say", .. var text]: return $"said={await player.SendMessageAsync(string.Join(' ', text), ct)}";
+            case ["hear", var on]: _hears?.Dispose(); _hears = on == "on" ? network.Subscribe<GameLogged>((line, _) => { LogEvent("GameLogged", $"{line.Server.Name} {line.Line}"); return ValueTask.CompletedTask; }) : null; return $"hears {on}";
+            case ["kick", var who]: return $"kicked={await network.Players.First(p => p.Name == who).DisconnectAsync("test", ct)}";
             case ["server", var name, var channel]: return $"delivered={await network.FindServer(name)!.SendToScriptsAsync(channel, "to the server", ct)}";
-            case ["points"]: return $"points={await AskAsync(player, "points_get", "1", "points", ct)}";
+            case ["points"]: return $"points={await player.AskScriptsAsync("points_get", "", Patience, ct)}";
             case ["add"]: return $"delivered={await player.SendToScriptsAsync("points_add", "1", ct)}";
             case ["carry", var on]: _carry = on == "on"; return $"carry={_carry}";
             case ["free", .. var names]: return "free=" + string.Join(',', names.Select(n => network.FindServer(n)!.FreeSlots));

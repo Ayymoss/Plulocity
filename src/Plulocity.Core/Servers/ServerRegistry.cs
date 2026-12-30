@@ -3,6 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Text.RegularExpressions;
 using System.Threading.Channels;
+using Microsoft.Extensions.Logging;
 using Plulocity.Api.Players;
 
 namespace Plulocity.Core.Servers;
@@ -22,8 +23,9 @@ internal sealed partial class ServerRegistry
     private readonly List<ChannelWriter<GameServer>> _followers = [];
     private ImmutableArray<GameServer> _all;
 
-    public ServerRegistry(NetworkConfig config, ProxyKeys keys)
+    public ServerRegistry(NetworkConfig config, ProxyKeys keys, ILogger pluginLog)
     {
+        PluginLog = pluginLog;
         (_keys, _file) = (keys, config.StatePath("servers.json"));
         _configured = [.. config.Servers.Keys];
         _network = new(config);
@@ -39,6 +41,9 @@ internal sealed partial class ServerRegistry
     }
 
     public GameServer Default { get; }
+
+    /// <summary>For what a plugin did, if it is not known which.</summary>
+    public ILogger PluginLog { get; }
 
     /// <summary>Every server, in the order they were added.</summary>
     public IReadOnlyList<GameServer> All => _all;

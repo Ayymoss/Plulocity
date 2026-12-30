@@ -1,7 +1,9 @@
 using System.Globalization;
 using System.Net;
+using Plulocity.Api.Events;
 using Plulocity.Api.Players;
 using Plulocity.Api.Servers;
+using Plulocity.Contract;
 
 namespace Plulocity.Core.Players;
 
@@ -47,7 +49,11 @@ internal sealed class Player(string id, string name, Session session, Switcher s
     {
         var (server, reservation) = GameServer.Of(target);
         if (!IsConnected) return new NotMoved(NotMovedKind.Left, "no longer connected");
-        return await switcher.MoveAsync(this, server, cancellationToken, reservation, options?.WhenWaiting) is Refused refused ? new NotMoved(refused.Kind, refused.Reason) : new Moved();
+        return await switcher.MoveAsync(this, server, cancellationToken, reservation, options?.WhenWaiting) switch
+        {
+            Switched switched => new Moved(switched.IsLeaving),
+            Refused refused => new NotMoved(refused.Kind, refused.Reason),
+        };
     }
 
     // It waits for the end of a map change, and their server holds it until they are in.
@@ -59,8 +65,30 @@ internal sealed class Player(string id, string name, Session session, Switcher s
     public async Task<bool> SendToScriptsAsync(string channel, string text, CancellationToken cancellationToken = default) =>
         IsConnected && await ScriptChannel.SendAsync(_session.Server.Link, Connection, channel, text, cancellationToken);
 
-    public async Task<bool> DisconnectAsync(string reason, CancellationToken cancellationToken = default) =>
-        IsConnected && await _session.Server.Link.SendAsync("kick", cancellationToken, Connection, GameText.ToRead(reason)) is AgentOk;
+    public Task<string?> AskScriptsAsync(string channel, string text, TimeSpan patience, CancellationToken cancellationToken = default) =>
+        IsConnected ? _session.Server.Questions.AskAsync(Connection, channel, text, patience, cancellationToken) : Task.FromResult<string?>(null);
+
+    public async Task<bool> DisconnectAsync(string reason, CancellationToken cancellationToken = default)
+    {
+        if (!IsConnected) return false;
+        _wasKicked = true; // it can be over before the answer is here
+        return await _session.Server.Link.SendAsync("kick", cancellationToken, Connection, GameText.ToRead(reason)) is AgentOk || (_wasKicked = false);
+    }
+
+    private volatile bool _wasKicked;
+
+    /// <summary>Where they were last seen, and what that server calls their stay.</summary>
+    public (GameServer Server, ulong Visit)? Seen { get; set; }
+
+    /// <summary>Why they left, for plugins.</summary>
+    /// <param name="isExpected">True if they were made to join again.</param>
+    public LeaveReason WhyLeft(bool isExpected) => _wasKicked ? LeaveReason.Kicked : isExpected ? LeaveReason.JoiningAgain
+        : Seen is var (server, visit) ? server.Link.WhyLeft(visit) switch
+        {
+            Reason.Quit => LeaveReason.Quit,
+            Reason.Kicked => LeaveReason.Kicked,
+            _ => LeaveReason.LostConnection,
+        } : LeaveReason.LostConnection;
 
     public override string ToString() => $"{Name} ({id})";
 }

@@ -18,6 +18,9 @@ internal sealed partial class EventBus(ILogger<EventBus> log)
     public IDisposable Subscribe<T>(string plugin, Func<T, CancellationToken, ValueTask> run, HandlerOrder order = HandlerOrder.Normal) where T : NetworkEvent =>
         _handlers.Add(plugin, order, new Handler(plugin, typeof(T), (e, ct) => run((T)e, ct)));
 
+    /// <summary>Whether a plugin has asked for just these.</summary>
+    public bool IsHeard<T>() where T : NetworkEvent => _handlers.Any(h => h.Type == typeof(T));
+
     /// <summary>Tells every plugin that wants to know, one after the other, and waits for them. For what they can answer.</summary>
     /// <returns>The first plugin that failed or took too long, for what must not go on without its answer. Null if all went well.</returns>
     public async ValueTask<string?> PublishAsync(NetworkEvent networkEvent, CancellationToken ct)
@@ -25,7 +28,7 @@ internal sealed partial class EventBus(ILogger<EventBus> log)
         string? failed = null;
         foreach (var handler in _handlers)
         {
-            if (!handler.Type.IsInstanceOfType(networkEvent)) continue;
+            if (!handler.Type.IsInstanceOfType(networkEvent) || networkEvent is GameLogged && handler.Type != typeof(GameLogged)) continue;
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
             try
             {

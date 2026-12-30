@@ -1,13 +1,14 @@
-"""What plugins can do, with simulated servers and players: test_plugin_api.py [FOLDER_OF_THE_PROXY [keeping|choosing|handlers|moving]]
+"""What plugins can do, with simulated servers and players: test_plugin_api.py [FOLDER_OF_THE_PROXY [keeping|choosing|handlers|moving|consoles|scripts|leaving|calling|logs]]
 
 Each part can run at the same time as the others. What needs a real game is in test_api.py and test_scripts.py.
 """
-import os, re, socket, sys, time
+import os, re, socket, sys, threading, time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "support"))
 from simulation import *
+import link
 sys.stdout.reconfigure(errors="backslashreplace")
 
-PARTS = ["keeping", "choosing", "handlers", "moving"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
+PARTS = ["keeping", "choosing", "handlers", "moving", "consoles", "scripts", "leaving", "calling", "logs"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
 if PART not in (None, *PARTS): sys.exit(f"there is no part {PART}")
 SOURCE = sys.argv[1] if len(sys.argv) > 1 else "artifacts/proxy"
 def port(part): return 31000 + 40 * PARTS.index(part)
@@ -95,10 +96,97 @@ def moving(proxy, P):
     r = types(a, 5, "odd"); check(r == 'Zazólc "é" - ñ EUR5 ??????', f"what games do not have becomes what is closest ({r})"); r = types(a, 5, "script"); check("do not have the character 'l'" in r, f"but not for scripts, where it would be a mistake ({r})")
 
 
+USES = "using Plulocity.Api.Players;\nusing Plulocity.Api.Servers;\nusing System.Text;\n"
+def consoles(proxy, P):
+    """The console and settings of a server, and what is known about it."""
+    class Console(Server):
+        hangs = True
+        def ran(self, command):
+            running.append((command, time.time()))
+            if command.startswith(b"slow"): time.sleep(.6)
+            if command.startswith(b"map "): raise LookupError("a map ended it", 2)
+            if command.startswith(b"never"): self.hang_up(); return None
+            if command == b"busy": raise LookupError("the game was busy")
+            return b"done \xe9 " + command
+    running = []; a, b = Console(P + 10, 1), Console(P + 12, 2, map="mp_b"); b.mod = "mods/own"; proxy.network("main", P + 3, {"a": a, "b": b}, default="a"); ann = Player("Ann", 5, a, P + 3)
+    install(proxy, "Runs", """var net = context.Network;
+        net.AddCommand("run", "test", async (call, ct) => { string said; try { said = await net.FindServer(call.Arguments[0])!.RunCommandAsync(string.Join(' ', call.Arguments.Skip(1)), call.Arguments[1] != "quiet") switch { CommandRan r => $"ran {r.IsBrokenOff} {r.Output ?? "-"}", CommandNotRun n => "not: " + n.Reason, CommandUnknown u => "unknown: " + u.Reason }; } catch (ArgumentException e) { said = e.Message; } await call.ReplyAsync(said); });
+        net.AddCommand("dvar", "test", async (call, ct) => await call.ReplyAsync($"[{await call.Player.Server.GetDvarAsync(call.Arguments[0]) ?? "null"}]"));
+        net.AddCommand("set", "test", async (call, ct) => { string said; try { said = $"{await call.Player.Server.SetDvarAsync(call.Arguments[0], call.Text[(call.Text.IndexOf(' ') + 1)..])}"; } catch (ArgumentException e) { said = e.Message; } await call.ReplyAsync(said); });
+        net.AddCommand("two", "test", async (call, ct) => { var s = net.FindServer("b")!; await Task.WhenAll(s.RunCommandAsync("slow 1"), s.RunCommandAsync("slow 2")); await call.ReplyAsync("both"); });
+        net.AddCommand("facts", "test", async (call, ct) => { var s = net.FindServer("b")!; await call.ReplyAsync($"{s.Address} {s.AgentAddress} {s.Mod} {s.IsWithoutAgent}"); });
+        net.AddCommand("text", "test", async (call, ct) => await call.ReplyAsync($"{call.Arguments.Count} [{call.Text}]"));""", head=USES)
+    proxy.start(); proxy.wait("Ann.* on a"); time.sleep(.5); ask = lambda line: types(a, 5, line)
+    r = ask("run b status"); check(r == "ran False done é status", f"a command runs, and its output comes back ({r})"); check("Plugin.Runs[0] runs on b: status" in re.sub(r"\[\d+\]", "[0]", proxy.said), "the log says which plugin it was"); r = ask("run b quiet"); check(r == "ran False -", r)
+    ask("run b set rcon_password abc"); check("abc" not in [l for l in proxy.said.split("\n") if "runs on" in l][-1], "but not a password"); r = ask("run b map mp_x"); check(r.startswith("ran True"), f"a map change breaks it off, and it ran all the same ({r})"); r = ask("run b busy"); check(r == "not: the game was busy", r)
+    r = ask("run b never"); check(r.startswith("unknown: "), f"a connection that is lost meanwhile leaves it open whether it ran ({r})"); check(len([c for c, _ in running if c == b"never"]) == 1, "and it is not repeated"); r = ask("run b " + "x" * 1001); check(r.startswith("use one line of at most 1000"), r)
+    until(lambda: len(b.lanes) > 1); time.sleep(1); ask("two"); at = [t for c, t in running if c.startswith(b"slow")]; check(len(at) == 2 and at[1] - at[0] > .5, "one at a time for each server")
+    check(ask("dvar mapname") == "[mp_castle]" and ask("dvar nothing") == "[]", "settings are read"); r = ask("set g_gametype war now"); sent = link.unpack([m for m in a.asked_for if m.type == "dvar.set"][-1].body); check(r == "True" and (link.text(sent, 1), link.text(sent, 2)) == ("g_gametype", "war now"), f"and set ({r})"); r = ask("set bad;name 1"); check(r.startswith("use 1 to 127"), r)
+    r = ask("facts"); check(r == f"127.0.0.1:{P + 12} 127.0.0.1:{P + 13} mods/own False", f"what is known about a server ({r})")
+    r = ask("text  hello   there \"you\" "); check(r == '3 [hello   there "you"]', f"what was typed, as it was typed ({r})"); check(ask("text") == "0 []", "or nothing")
+    b.stop(); proxy.wait("b is down"); r = ask("run b status"); check(r == "not: the server is down", r)
+
+
+def scripts(proxy, P):
+    """Asking a game script, whose answer may come late, never, or in another order."""
+    class Scripted(Server):
+        def asked_script(self, number, channel, text):
+            asked.append((number, channel, text)); to, _, what = text.partition(" ")
+            wait = {"late": 1.5, "slow": .5}.get(what.split(" ")[0], 0)
+            if channel == "points": threading.Timer(wait, self.script_says, (number, to, f"{number}:{what}")).start()
+    asked = []; a = Scripted(P + 10, 1); proxy.network("main", P + 3, {"a": a}); ann = Player("Ann", 5, a, P + 3)
+    install(proxy, "Asks", """var net = context.Network; var second = TimeSpan.FromSeconds(1);
+        net.Subscribe<ScriptMessage>((m, ct) => { context.Logger.LogInformation("message on {C}", m.Channel); return ValueTask.CompletedTask; });
+        net.AddCommand("ask", "test", async (call, ct) => await call.ReplyAsync(await call.Player.AskScriptsAsync("points", call.Text, second, ct) ?? "none"));
+        net.AddCommand("all", "test", async (call, ct) => await call.ReplyAsync(await call.Player.Server.AskScriptsAsync("points", "all", second, ct) ?? "none"));
+        net.AddCommand("two", "test", async (call, ct) => await call.ReplyAsync(string.Join(" ", await Task.WhenAll(call.Player.AskScriptsAsync("points", "slow", second, ct), call.Player.AskScriptsAsync("points", "quick", second, ct)))));
+        net.AddCommand("long", "test", async (call, ct) => { try { await call.Player.AskScriptsAsync("points", new string('x', 981), second, ct); } catch (ArgumentException e) { await call.ReplyAsync(e.Message); } });
+        net.AddCommand("nobody", "test", async (call, ct) => await call.ReplyAsync(await call.Player.AskScriptsAsync("nobody", "", second, ct) ?? "none"));""", head=USES)
+    proxy.start(); proxy.wait("Ann.* on a"); time.sleep(.5); ask = lambda line: types(a, 5, line)
+    check(ask("ask how many") == "5:how many", "a script is asked, and answers"); check(ask("all") == "None:all", "also for the whole server"); check(ask("two") == "5:slow 5:quick", "each answer is for its own question")
+    check(ask("ask late one") == "none", "nobody waits for ever"); before = ask("ask next"); time.sleep(1); check(before == "5:next" and ask("ask again") == "5:again", "and one that comes late is not taken for the next"); check(ask("nobody") == "none", "nor if no script listens"); r = ask("long"); check(r.startswith("use one line of at most 980"), r)
+    a.script_says(5, "points", "by itself"); check(proxy.wait("message on points") and "message on answer" not in proxy.said, "answers are no messages, and others still are")
+
+
+def leaving(proxy, P):
+    """Why somebody left."""
+    a, b = Server(P + 10, 1, 9), Server(P + 12, 2, 9); b.mod = "mods/other"; proxy.network("main", P + 3, {"a": a, "b": b}, default="a"); names = ("Ann", "Bob", "Cat", "Dan", "Eve"); ann, bob, cat, dan, eve = (Player(n, 5 + i, a, P + 3) for i, n in enumerate(names))
+    install(proxy, "Leaves", """context.Network.Subscribe<PlayerLeft>((e, ct) => { context.Logger.LogInformation("{P} is gone: {R}", e.Player.Name, e.Reason); return ValueTask.CompletedTask; });
+        context.Network.AddCommand("kick", "test", async (call, ct) => await context.Network.Players.First(p => p.Name == call.Arguments[0]).DisconnectAsync("test", ct));
+        context.Network.AddCommand("go", "test", async (call, ct) => { var name = call.Player.Name; context.Logger.LogInformation("{P} went: {R}", name, await call.Player.MoveToAsync(new(context.Network.FindServer("b")!)) switch { Moved m => $"again={m.HasToJoinAgain}", NotMoved n => n.Reason }); });""", head=USES)
+    proxy.start(); until(lambda: proxy.said.count("already on a") == 5); time.sleep(.5)
+    def go(player, number, why): player.quiet = True; a.why[number] = why; a.players.pop(number, None)
+    a.typed.append("9 kick Bob"); go(ann, 5, 0); go(cat, 7, 1); go(dan, 8, 2)
+    for name, why in (("Ann", "Quit"), ("Bob", "Kicked"), ("Cat", "LostConnection"), ("Dan", "Kicked")): check(proxy.wait(f"{name} is gone: {why}", 15), f"{name}: {why}" + str(re.findall(name + " is gone: .*", proxy.news)))
+    a.typed.append("9 go"); check(proxy.wait("Eve went: again=True"), "a move to another mod says that they have to join again"); time.sleep(.5); eve.quiet = True; eve.sock.sendto(OOB + b"getchallenge 1", eve.to); check(proxy.wait("Eve is gone: JoiningAgain"), "and so does their leaving" + str(re.findall("Eve is gone: .*", proxy.news)))
+
+
+def calling(proxy, P):
+    """Plugins that work together, and files of their own."""
+    proxy.network("main", P + 3, {"a": Server(P + 10, 1)}); proxy.network("other", P + 4, {"a": Server(P + 14, 2)})
+    install(proxy, "Party", """context.Network.AddFunction("party.of", (sent, ct) => ValueTask.FromResult(Encoding.UTF8.GetBytes("party of " + Encoding.UTF8.GetString(sent.Span)))); context.Network.AddFunction("party.bad", (sent, ct) => throw new InvalidOperationException("no parties"));
+        File.AppendAllText(Path.Combine(context.DataDirectory, "party.txt"), context.Network.Name);""", head=USES)
+    install(proxy, "Zz", """_ = Task.Run(async () => { await Task.Delay(500); context.Logger.LogInformation("{A}", Encoding.UTF8.GetString(await context.Network.CallAsync("party.of", Encoding.UTF8.GetBytes("Ann")) ?? []));
+        context.Logger.LogInformation("nobody: {A}", await context.Network.CallAsync("nobody.there", default) is null); try { await context.Network.CallAsync("party.bad", default); } catch (InvalidOperationException e) { context.Logger.LogInformation("{A}", e.Message); }
+        try { context.Network.AddFunction("party.of", (s, c) => default); } catch (InvalidOperationException e) { context.Logger.LogInformation("{A}", e.Message); } });""", head=USES)
+    proxy.start(); check(proxy.wait("party of Ann"), "one plugin calls another"); check(proxy.wait("nobody: True"), "one that is not there is no mistake"); check(proxy.wait("party.bad of the plugin Party failed: no parties"), "one that fails says why"); check(proxy.wait("party.of is taken by Party"), "a name is taken once")
+    said = [open(proxy.path(f"networks/{n}/state/plugins/Party/party.txt")).read() for n in ("main", "other")]; check(said == ["main", "other"], f"each network has a folder of its own for files {said}")
+
+
+def logs(proxy, P):
+    """The game's log goes to plugins that ask for it."""
+    a = Server(P + 10, 1); proxy.network("main", P + 3, {"a": a}); all = 'context.Network.Subscribe<NetworkEvent>((e, ct) => { context.Logger.LogInformation("any {E}", e.GetType().Name); return ValueTask.CompletedTask; });'
+    install(proxy, "Any", all); proxy.start(); time.sleep(1.5); a.log += b"  0:02 K;1;2\n"; time.sleep(.5)
+    install(proxy, "Reads", 'context.Network.Subscribe<GameLogged>(async (e, ct) => { if (e.Line.EndsWith("wait")) await Task.Delay(1500, ct); context.Logger.LogInformation("{S} logged [{L}]", e.Server.Name, e.Line.Replace("\u00eb", "(e)")); });'); proxy.wait("loaded plugin Reads"); a.log += "  0:03 say;1;Zoë;hello\n".encode("latin-1")
+    check(proxy.wait(r"a logged \[  0:03 say;1;Zo\(e\);hello\]"), "as the game wrote it"); check("K;1;2" not in proxy.said and "Before" not in proxy.said, "nothing from before it asked"); check("any GameLogged" not in proxy.said, "only to who asks for just that")
+    proxy.listen(); a.log += b"wait\n" + b"".join(b"line %d\n" % i for i in range(5000)); a.map = "mp_other"; check(proxy.wait("any MatchStarted", 1.4), "a slow reader does not hold up other events"); proxy.wait(r"\[line 4999\]", 15); got = [int(n) for n in re.findall(r"\[line (\d+)\]", proxy.news)]
+    check(got[-1:] == [4999] and got == sorted(got) and 4000 <= len(got) < 5000, f"and if there are too many, the oldest are left out ({len(got)})")
+
+
 for part in PARTS:
     if PART not in (None, part): continue
     print("==", part, flush=True); proxy = Proxy(SOURCE, port(part) + 2)
     try: globals()[part](proxy, port(part))
     except Exception: print(proxy.said[-3000:]); raise
-    finally: proxy.close()
+    finally: os.environ.get("SHOW") and print(proxy.said); proxy.close()
 finish()

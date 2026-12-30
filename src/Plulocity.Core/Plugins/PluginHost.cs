@@ -158,7 +158,7 @@ internal sealed partial class PluginHost(NetworkServices services, PluginLibrary
         var running = new Running(wanted, code, plugin, context, CancellationTokenSource.CreateLinkedTokenSource(_stopping.Token));
         try
         {
-            await plugin.StartAsync(context, running.Stopping.Token);
+            await context.Run(() => plugin.StartAsync(context, running.Stopping.Token));
             _running[name] = running;
         }
         catch
@@ -173,7 +173,7 @@ internal sealed partial class PluginHost(NetworkServices services, PluginLibrary
     private async Task StopAsync(Running running)
     {
         await running.Stopping.CancelAsync();
-        try { await running.Plugin.StopAsync().AsTask().WaitAsync(StopTime); }
+        try { await running.Context.Run(() => running.Plugin.StopAsync()).AsTask().WaitAsync(StopTime); }
         catch (Exception e) { LogStopFailed(e, running.From.Installed.Name); }
         running.Context.Dispose();
         running.Stopping.Dispose();

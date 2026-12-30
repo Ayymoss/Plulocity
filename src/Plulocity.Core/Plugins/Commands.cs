@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Globalization;
-using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -30,7 +29,7 @@ internal sealed partial class Commands(Relay relay, ServerRegistry servers, Swit
     }
 
     protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
-        Together.RunAsync(servers.ForEachAsync(WatchAsync, stoppingToken), servers.ForEachAsync(ListenAsync, stoppingToken));
+        Together.RunAsync(servers.ForEachAsync(WatchAsync, stoppingToken), servers.ForEachAsync(ListenAsync, stoppingToken), servers.ForEachAsync(ReadLogAsync, stoppingToken));
 
     private async Task WatchAsync(GameServer server, CancellationToken ct)
     {
@@ -66,6 +65,7 @@ internal sealed partial class Commands(Relay relay, ServerRegistry servers, Swit
             if (message.Type == "script")
             {
                 var sent = Contract.ScriptMessage.Parser.ParseFrom(message.Body);
+                if (server.Questions.Take(sent.Channel, Text(sent.Text))) continue;
                 Publish(sent.Connection == 0 ? null : sent.Client, player => new ScriptMessage(server, player, sent.Channel, Text(sent.Text)));
                 continue;
             }
@@ -81,12 +81,10 @@ internal sealed partial class Commands(Relay relay, ServerRegistry servers, Swit
                     break;
                 // Not awaited: one player's slow command must not hold up everyone else's.
                 case "proxy.typed":
-                    _ = RunAsync(server, typed.Client, Text(typed.Text).Split(' ', StringSplitOptions.RemoveEmptyEntries), ct);
+                    _ = RunAsync(server, typed.Client, Text(typed.Text).Trim(' '), ct);
                     break;
             }
         }
-
-        static string Text(Google.Protobuf.ByteString text) => Encoding.Latin1.GetString(text.Span);
 
         void Publish(long? about, Func<Player?, NetworkEvent> create)
         {
@@ -94,6 +92,16 @@ internal sealed partial class Commands(Relay relay, ServerRegistry servers, Swit
             foreach (var (whom, last) in messages) if (last.IsCompleted) messages.Remove(whom);
             messages[about ?? WholeServer] = PublishAsync(messages.GetValueOrDefault(about ?? WholeServer, Task.CompletedTask), server, about, create, ct);
         }
+    }
+
+    private static string Text(Google.Protobuf.ByteString text) => GameText.From(text.Span);
+
+    /// <summary>Apart, as there are many, and a plugin that is slow with them is not to hold up the rest.</summary>
+    private async Task ReadLogAsync(GameServer server, CancellationToken ct)
+    {
+        server.Link.WantsLog = events.IsHeard<GameLogged>;
+        await foreach (var message in server.Link.Log.Reader.ReadAllAsync(ct))
+            await events.PublishAsync(new GameLogged(server, Text(Contract.LogLine.Parser.ParseFrom(message.Body).Line)), ct);
     }
 
     /// <summary>In order for each player, and without holding up the others.</summary>
@@ -120,9 +128,11 @@ internal sealed partial class Commands(Relay relay, ServerRegistry servers, Swit
         if (complete) server.CommandsKnownTo = (stamp, version);
     }
 
-    private async Task RunAsync(GameServer server, long id, string[] words, CancellationToken ct)
+    private async Task RunAsync(GameServer server, long id, string line, CancellationToken ct)
     {
-        if (words is not [var name, .. var arguments]) return;
+        if (line.Length == 0) return;
+        var end = line.IndexOf(' ', StringComparison.Ordinal);
+        var (name, text) = end < 0 ? (line, "") : (line[..end], line[end..].TrimStart(' '));
         var connection = id.ToString(CultureInfo.InvariantCulture);
         if (!_commands.TryGetValue(name, out var command))
         {
@@ -137,13 +147,13 @@ internal sealed partial class Commands(Relay relay, ServerRegistry servers, Swit
             await server.Link.SendAsync("tell", ct, connection, "The server does not know who you are yet. Try again in a moment."u8.ToArray());
             return;
         }
-        LogCommand(player, name, string.Join(' ', arguments));
+        LogCommand(player, name, text);
         if (command.Permission is { } needed && !player.HasPermission(needed))
         {
             await player.SendMessageAsync($"you are not allowed to use /{name.ToLowerInvariant()}", ct);
             return;
         }
-        try { await command.Run(new CommandCall(player, name, arguments), ct); }
+        try { await command.Run(new CommandCall(player, name, text.Split(' ', StringSplitOptions.RemoveEmptyEntries), text), ct); }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
         catch (Exception e) { LogFailed(e, command.Plugin, name); }
     }

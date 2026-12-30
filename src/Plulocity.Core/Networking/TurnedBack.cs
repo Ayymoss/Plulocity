@@ -144,6 +144,9 @@ internal sealed class TurnedBack(IGame game, ServerRegistry servers)
         return session is { Identified: true, HasTurnedBack: true } && (game.ClientsFetchMaps || session.IsRejoining) && entry?.Told != session.ToldToLoad ? _entries[session.ClientAddress] = new(session) : entry;
     }
 
+    /// <summary>True for someone who has left in order to join again, as they were moved to a server whose mod, map or files their game lacks.</summary>
+    public bool IsExpectedBack(Session session) => session.IsRejoining || session.LeavesForAnother || session.HasTurnedBack && game.ClientsFetchMaps;
+
     /// <summary>To be called before the session of someone is given up, as what they are about to ask is about that.</summary>
     public void Remember(Session session) => Find(session.ClientAddress, session);
 
@@ -169,7 +172,11 @@ internal sealed class TurnedBack(IGame game, ServerRegistry servers)
     /// <param name="session">Who.</param>
     /// <param name="target">Which one.</param>
     /// <param name="isUnsure">True if their server may not have got to it, as when it changed maps just then. If they play on, this is over.</param>
-    public void Send(Session session, GameServer target, bool isUnsure = false) => _entries[session.ClientAddress] = new(session, target, isUnsure);
+    public void Send(Session session, GameServer target, bool isUnsure = false)
+    {
+        session.ToldToLeave = Environment.TickCount64;
+        _entries[session.ClientAddress] = new(session, target, isUnsure);
+    }
 
     /// <summary>True if they were made to leave a short while ago, and have not logged in since.</summary>
     public bool IsSent(SocketAddress who) => Current(who) is { IsSent: true, IsLate: false };

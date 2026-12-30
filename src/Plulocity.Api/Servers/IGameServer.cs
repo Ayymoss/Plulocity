@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Net;
 using Plulocity.Api.Players;
 
 namespace Plulocity.Api.Servers;
@@ -10,6 +12,18 @@ public interface IGameServer
 
     /// <summary>False once the server has stopped responding.</summary>
     bool IsOnline { get; }
+
+    /// <summary>
+    /// True while the game runs but the agent in it does not, as after an update of the game that the agent does not know. Then
+    /// <see cref="IsOnline"/> is false. People may be playing there, but nobody can be moved there or away, and nothing is known of it.
+    /// </summary>
+    bool IsWithoutAgent { get; }
+
+    /// <summary>Where the proxy reaches the game.</summary>
+    IPEndPoint Address { get; }
+
+    /// <summary>Where the proxy reaches the server's agent.</summary>
+    IPEndPoint AgentAddress { get; }
 
     /// <summary>
     /// Set to false to keep more players from coming, such as before an update. Those already
@@ -55,6 +69,13 @@ public interface IGameServer
     string Mode { get; }
 
     /// <summary>
+    /// The folder of the mod that players need there, such as <c>mods/mymod</c>. Empty if there is none. In some games
+    /// whoever goes to a server with another one has to join again: see <see cref="Moved.HasToJoinAgain"/>.
+    /// </summary>
+    [SuppressMessage("Naming", "CA1716", Justification = "It is only a keyword in Visual Basic.")]
+    string Mod { get; }
+
+    /// <summary>
     /// The round of a zombies game, from 1. Null in other modes, and until it is known. It stays what it was once the game is
     /// over, and is 1 with nobody on.
     /// </summary>
@@ -73,4 +94,42 @@ public interface IGameServer
     /// <param name="cancellationToken">Gives up.</param>
     /// <exception cref="ArgumentException">The channel or text is not valid.</exception>
     Task<bool> SendToScriptsAsync(string channel, string text, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Asks the game scripts on this server, and waits for the answer. The first word of what a script collects with
+    /// <c>plulocity_receive(channel)</c> is the channel to send the answer to, and after a space comes the text. Returns null
+    /// if there is no answer in time, or it could not be delivered. Answers raise no <see cref="Events.ScriptMessage"/>.
+    /// </summary>
+    /// <param name="channel">Lower case letters, digits and underscores, so scripts can tell questions apart.</param>
+    /// <param name="text">One line of at most 980 characters, of those in Latin-1. Empty if the channel says it all.</param>
+    /// <param name="patience">How long to wait.</param>
+    /// <param name="cancellationToken">Gives up.</param>
+    /// <exception cref="ArgumentException">The channel or text is not valid.</exception>
+    Task<string?> AskScriptsAsync(string channel, string text, TimeSpan patience, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Runs a command in the server's console. One at a time: the next one waits for this, which can take a minute at most. The
+    /// proxy's log has each, with the plugin's name.
+    /// </summary>
+    /// <param name="command">One line of at most 1000 characters, of those in Latin-1. Never put in what players wrote: a semicolon begins another command.</param>
+    /// <param name="wantsOutput">Whether to return what the game prints. In Modern Warfare 3 that takes half a second longer.</param>
+    /// <param name="cancellationToken">Stops waiting. A command that is on its way may still run.</param>
+    /// <exception cref="ArgumentException">The command is not valid.</exception>
+    Task<ConsoleResult> RunCommandAsync(string command, bool wantsOutput = false, CancellationToken cancellationToken = default);
+
+    /// <summary>Reads one of the server's settings. Empty if it has none of that name, and null if the server did not answer.</summary>
+    /// <param name="name">Such as <c>g_gametype</c>.</param>
+    /// <param name="cancellationToken">Gives up.</param>
+    /// <exception cref="ArgumentException">The name is not valid.</exception>
+    Task<string?> GetDvarAsync(string name, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Changes one of the server's settings, in turn with <see cref="RunCommandAsync"/>. Returns false if the server did not say
+    /// that it has, such as for a value that its console cannot take. The game may have its own mind about what it does with it.
+    /// </summary>
+    /// <param name="name">Such as <c>g_gametype</c>.</param>
+    /// <param name="value">What to set it to, with the characters in Latin-1.</param>
+    /// <param name="cancellationToken">Stops waiting. It may still be set.</param>
+    /// <exception cref="ArgumentException">The name or value is not valid.</exception>
+    Task<bool> SetDvarAsync(string name, string value, CancellationToken cancellationToken = default);
 }

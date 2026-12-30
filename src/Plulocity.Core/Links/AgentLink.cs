@@ -71,6 +71,28 @@ internal sealed partial class AgentLink(string server, IPEndPoint address, Proxy
     /// <summary>What is for the proxy: what players typed, and what scripts sent. Nothing from before it was there.</summary>
     public Channel<Envelope> ForProxy { get; } = Channel.CreateBounded<Envelope>(new BoundedChannelOptions(4096) { FullMode = BoundedChannelFullMode.DropOldest });
 
+    /// <summary>The game's log, while <see cref="WantsLog"/> says that somebody reads it. The oldest go if nobody keeps up.</summary>
+    public Channel<Envelope> Log { get; } = Channel.CreateBounded<Envelope>(new BoundedChannelOptions(4096) { FullMode = BoundedChannelFullMode.DropOldest });
+    public Func<bool> WantsLog { get; set; } = () => false;
+
+    private readonly Queue<(ulong Visit, Reason Why)> _left = new(); // its own lock
+
+    /// <summary>Why somebody left that server, if it has said so lately.</summary>
+    public Reason? WhyLeft(ulong visit)
+    {
+        lock (_left) return _left.Where(l => l.Visit == visit).Select(l => (Reason?)l.Why).FirstOrDefault();
+    }
+
+    private void TakeLeave(PlayerLeft left)
+    {
+        const int most = 256;
+        lock (_left)
+        {
+            _left.Enqueue((left.Connection, left.Why));
+            if (_left.Count > most) _left.Dequeue();
+        }
+    }
+
     /// <summary>Called when something is there that has no agent and waits to be given one. Returns when it is done.</summary>
     public Func<Hello, AgentFiles, CancellationToken, Task>? GiveAgent { get; set; }
 
@@ -103,6 +125,12 @@ internal sealed partial class AgentLink(string server, IPEndPoint address, Proxy
                 _ => new AgentError(AgentFailure.Refused, result.Reason),
             };
     }
+
+    /// <summary>Has the agent run a command as tools send them. Null if there was no answer in time.</summary>
+    public async Task<CommandResult?> RunAsync(string type, ByteString body, TimeSpan limit, CancellationToken ct) =>
+        _admin is not { } lane ? new(Outcome.Failed, "the server is down", [], false)
+        : Hello?.Can.Contains(type) != true ? new(Outcome.Failed, "this server cannot do that", [], false)
+        : await AskAsync(lane, type, body, limit, ct);
 
     /// <summary>Null if there was no answer in time.</summary>
     internal static async Task<CommandResult?> AskAsync(Lane lane, string type, ByteString body, TimeSpan limit, CancellationToken ct)
@@ -240,7 +268,10 @@ internal sealed partial class AgentLink(string server, IPEndPoint address, Proxy
                         break;
                     case Kind.Event:
                         var isOld = old is not null && message.Start == old.Start && message.Sequence <= old.Sequence;
-                        if (Events.Add(message) && message.Type == "script" && !isOld) ForProxy.Writer.TryWrite(message);
+                        if (!Events.Add(message) || isOld) break;
+                        if (message.Type == "script") ForProxy.Writer.TryWrite(message);
+                        else if (message.Type == "log" && WantsLog()) Log.Writer.TryWrite(message);
+                        else if (message.Type == "player.left") TakeLeave(PlayerLeft.Parser.ParseFrom(message.Body));
                         break;
                     case Kind.Alive when message.Request == 0:
                         var alive = Alive.Parser.ParseFrom(message.Body);

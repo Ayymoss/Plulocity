@@ -23,6 +23,7 @@ internal sealed partial class PluginContext(string name, string settings, string
     public INetwork Network => this;
     public ILogger Logger => logger;
     public string Directory => directory;
+    public string DataDirectory => System.IO.Directory.CreateDirectory(services.Config.StatePath(Path.Combine("plugins", name))).FullName;
 
     public T LoadConfig<T>(T defaults) where T : class
     {
@@ -104,12 +105,17 @@ internal sealed partial class PluginContext(string name, string settings, string
 
     private static GameServer Own(IGameServer server) => server as GameServer ?? throw new ArgumentException("not a server of this network", nameof(server));
 
-    public IDisposable Subscribe<TEvent>(Func<TEvent, CancellationToken, ValueTask> handler, HandlerOrder order) where TEvent : NetworkEvent => Keep(() => services.Events.Subscribe(name, handler, order));
-    public IDisposable AddServerChooser(Func<Newcomer, IGameServer?> choose, HandlerOrder order) => Keep(() => services.Choosers.Add(name, choose, order));
-    public IDisposable AddPermissionSource(Func<IPlayer, string, bool?> source, HandlerOrder order) => Keep(() => services.Permissions.Add(name, source, order));
-    public IDisposable AddToolCommand(string command, Func<ReadOnlyMemory<byte>, CancellationToken, ValueTask<byte[]>> handler) => Keep(() => services.ToolCommands.Add(name, command, handler));
+    public IDisposable Subscribe<TEvent>(Func<TEvent, CancellationToken, ValueTask> handler, HandlerOrder order) where TEvent : NetworkEvent => Keep(() => services.Events.Subscribe<TEvent>(name, (e, ct) => Run(() => handler(e, ct)), order));
+    public IDisposable AddServerChooser(Func<Newcomer, IGameServer?> choose, HandlerOrder order) => Keep(() => services.Choosers.Add(name, who => Run(() => choose(who)), order));
+    public IDisposable AddPermissionSource(Func<IPlayer, string, bool?> source, HandlerOrder order) => Keep(() => services.Permissions.Add(name, (player, what) => Run(() => source(player, what)), order));
+    public IDisposable AddFunction(string function, Func<ReadOnlyMemory<byte>, CancellationToken, ValueTask<byte[]>> handler, bool forTools) =>
+        Keep(() => services.Functions.Add(name, function, (sent, ct) => Run(() => handler(sent, ct)), forTools));
+    public Task<byte[]?> CallAsync(string function, ReadOnlyMemory<byte> sent, CancellationToken cancellationToken) => services.Functions.CallAsync(function, sent, cancellationToken);
     public IDisposable AddCommand(string command, string description, Func<CommandCall, CancellationToken, ValueTask> handler, string? permission) =>
-        Keep(() => services.Commands.Register(name, command, description, permission, handler));
+        Keep(() => services.Commands.Register(name, command, description, permission, (call, ct) => Run(() => handler(call, ct))));
+
+    /// <summary>Has the log know whose doing it is.</summary>
+    public T Run<T>(Func<T> what) => RunningPlugin.Run(logger, what);
 
     // ---- taking it back ----
 
@@ -144,4 +150,4 @@ internal sealed partial class PluginContext(string name, string settings, string
 }
 
 /// <summary>The parts of a network that plugins reach through their context.</summary>
-internal sealed record NetworkServices(NetworkConfig Config, ServerRegistry Servers, Switcher Switcher, Roster Roster, Listing Listing, EventBus Events, Permissions Permissions, ServerChoosers Choosers, Commands Commands, ToolCommands ToolCommands);
+internal sealed record NetworkServices(NetworkConfig Config, ServerRegistry Servers, Switcher Switcher, Roster Roster, Listing Listing, EventBus Events, Permissions Permissions, ServerChoosers Choosers, Commands Commands, Functions Functions);

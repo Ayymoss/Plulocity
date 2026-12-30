@@ -11,7 +11,7 @@ namespace Plulocity.Core.Players;
 /// Keeps track of who is where by what the servers say, gives them players' real addresses,
 /// and announces arrivals and departures.
 /// </summary>
-internal sealed partial class Roster(IGame game, Relay relay, ServerRegistry servers, Switcher switcher, Permissions permissions, NetworkConfig config, EventBus events, ILogger<Roster> log) : BackgroundService
+internal sealed partial class Roster(IGame game, Relay relay, TurnedBack turnedBack, ServerRegistry servers, Switcher switcher, Permissions permissions, NetworkConfig config, EventBus events, ILogger<Roster> log) : BackgroundService
 {
     // Someone who quits falls silent and is let go by their server. Silence alone may only be
     // a frozen game or a bad connection, and the server keeps their place for minutes.
@@ -60,7 +60,7 @@ internal sealed partial class Roster(IGame game, Relay relay, ServerRegistry ser
             if (newRound) events.Post(server, new RoundStarted(server, server.Round!.Value), ct);
 
             Occupant[] occupants = [.. state.Players.Where(p => !p.Bot).Select(p => new Occupant(p.Id.Length > 0 ? p.Id : Occupant.NotKnownYet, p.Name, p.Client, (int)p.Ping, p.Score, p.Emulated, p.Arriving,
-                IPEndPoint.TryParse(p.Address, out var real) ? real : null, p.Confirmed))];
+                IPEndPoint.TryParse(p.Address, out var real) ? real : null, p.Confirmed, p.Connection))];
             server.Occupants = occupants;
             foreach (var occupant in occupants) await SeenAsync(server, occupant, ct);
         }
@@ -88,7 +88,7 @@ internal sealed partial class Roster(IGame game, Relay relay, ServerRegistry ser
         // Before they are announced as someone who has come.
         if (arrived) foreach (var other in relay.Known.All) if (other.Player is { } gone && IsBack(other, gone, session, occupant.Id)) await LeaveAsync(other, gone, ct);
         var player = session.Player ??= new Player(occupant.Id, occupant.Name, session, switcher, permissions) { IsEmulated = occupant.IsEmulated, IsConfirmed = Occupant.IsCertain(game, occupant.Id, occupant.IsConfirmed) };
-        (player.Ping, player.Score) = (occupant.Ping, occupant.Score);
+        (player.Ping, player.Score, player.Seen) = (occupant.Ping, occupant.Score, (server, occupant.Visit));
         if (!arrived)
         {
             if (player.Name == occupant.Name) return;
@@ -126,7 +126,7 @@ internal sealed partial class Roster(IGame game, Relay relay, ServerRegistry ser
                 session.LastCopy = null; // nobody to rescue
                 if (!player.Leave()) continue;
                 LogLeft(player);
-                events.Post(player.Id, new PlayerLeft(player), ct);
+                events.Post(player.Id, new PlayerLeft(player, player.WhyLeft(turnedBack.IsExpectedBack(session))), ct);
             }
         }
     }
@@ -151,7 +151,7 @@ internal sealed partial class Roster(IGame game, Relay relay, ServerRegistry ser
         if (!player.Leave()) return;
         if (session.ConnectionId is { } connection) session.Server.LeftBehind.Add(connection.ToString(CultureInfo.InvariantCulture));
         LogLeft(player);
-        events.Post(player.Id, new PlayerLeft(player), ct);
+        events.Post(player.Id, new PlayerLeft(player, player.WhyLeft(turnedBack.IsExpectedBack(session))), ct);
     }
 
     /// <summary>
