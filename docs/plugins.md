@@ -28,7 +28,7 @@ public sealed class WelcomePlugin : Plugin
             return ValueTask.CompletedTask;
         });
 
-        network.RegisterCommand("hello", "say hello", async (call, ct) => await call.ReplyAsync(config.Text, ct));
+        network.AddCommand("hello", "say hello", async (call, ct) => await call.ReplyAsync(config.Text, ct));
 
         network.Listing.Map = "Lobby";
         return ValueTask.CompletedTask;
@@ -74,22 +74,49 @@ And:
 | | |
 |---|---|
 | `Network.Servers`, `Network.Players` | See every server and player |
-| `player.MoveToAsync(server)` | Move someone. If it fails they stay put, and you get the reason. A server that is just starting a map is tried again for up to 10 seconds. In some games they have to [join again](networks.md#custom-maps-and-mods) if that server has another mod, or other files in Call of Duty 2 with `sv_pure 1`: `PlayerLeft`, then `PlayerJoined`. In the others they stay connected, and you get `PlayerMoved` |
+| `player.MoveToAsync(server, options)` | Move someone. If it fails they stay put, and `NotMoved` has a `Kind` for the plugin and a `Reason` to show. `options.WhenWaiting` is called if they have to wait. A server that is just starting a map is tried again for up to 10 seconds. In some games they have to [join again](networks.md#custom-maps-and-mods) if that server has another mod, or other files in Call of Duty 2 with `sv_pure 1`: `PlayerLeft`, then `PlayerJoined`. In the others they stay connected, and you get `PlayerMoved` |
 | `Network.MoveGroupAsync(players, server)` | Move several people together, or nobody |
 | `server.Bots` | How many bots it has. They take slots but are not players |
 | `server.Round` | The round of a zombies game, and `RoundStarted` when the next one begins |
 | `server.FreeSlots`, `server.Reserve(slots, time)` | See how much room there is, and keep some for a while |
-| `player.SendMessageAsync(text)`, `player.DisconnectAsync(reason)` | Talk to or remove someone |
+| `player.SendMessageAsync(text)`, `player.DisconnectAsync(reason)` | Talk to or remove someone. Whoever is still loading sees it as soon as they are in |
 | `Network.AddServerAsync(name, game, agent, permanent)`, `Network.RemoveServerAsync(server, permanent)` | Add and remove servers while the network runs, for good or not: [see below](#adding-and-removing-servers). Removing moves the players first |
 | `server.IsOpen` | Set to false to stop new players going there, such as before an update |
 | `player.SendToScriptsAsync(channel, text)`, `server.SendToScriptsAsync(channel, text)` | Talk to game scripts, see below |
-| `Network.RegisterCommand(name, description, handler, permission)` | Add a command on every server, for the chat (`/hello`) and the console. `/commands` lists those a player may use |
+| `Network.AddCommand(name, description, handler, permission)` | Add a command on every server, for the chat (`/hello`) and the console. `/commands` lists those a player may use |
+| `Network.AddServerChooser(choose)` | Have a say in where someone new starts |
 | `player.HasPermission(name)`, `Network.AddPermissionSource(...)` | Ask what a player may do, or help decide it |
 | `Network.AddToolCommand(name, handler)` | Add a command for admin tools, which they send as `x.name`: [see below](#talking-to-admin-tools) |
 | `Network.Listing.Map`, `.Mode`, `.Round`, `.Description` | Set the text of the server list entry. [Not every game shows it](networks.md#a-map-and-mode-of-your-own). Counts are always real |
-| `Network.Subscribe<T>(handler)` | React to `ChoosingServer`, `LoggingIn`, `ChoosingRescue`, `PlayerJoined`, `PlayerChat`, `PlayerRenamed`, `PlayerMoving`, `PlayerMoved`, `PlayerLeft`, `PlayerRestored`, `MatchEnded`, `MatchStarted`, `RoundStarted`, `ScriptMessage`, `ServerAdded`, `ServerRemoved`, `ServerDown`, `ServerUp` |
+| `Network.Subscribe<T>(handler, order)` | React to [events](#events) |
 
-`ChoosingServer` decides where someone new goes. `LoggingIn` can turn someone away before any server hears of them, which is the place for bans and whitelists. If a plugin fails there, or takes more than 5 seconds, that player is not let in, as it may be the one that knows who is banned. It only comes in Plutonium's games. `PlayerMoving` can refuse a move. `ChoosingRescue` decides where players go when their server dies. `PlayerChat` tells you what was said, after the game has shown it, so it cannot hide a message.
+## Events
+
+| Something waits for the answer | |
+|---|---|
+| `LoggingIn` | Set `RefusedBecause` to turn someone away before any server hears of them, which is the place for bans and whitelists. Only in Plutonium's games |
+| `PlayerMoving` | Set `RefusedBecause` to refuse a move |
+| `ChoosingRescue` | Set `To` to say where someone goes whose server has died |
+
+| Nothing waits | |
+|---|---|
+| `PlayerJoined`, `PlayerRestored`, `PlayerLeft`, `PlayerRenamed` | Who is on. `PlayerRestored` is for those who were on already when the proxy started |
+| `PlayerMoved` | Someone is on another server |
+| `PlayerChat` | What was said, after the game has shown it |
+| `MatchStarted`, `MatchEnded`, `RoundStarted` | How a server's game goes |
+| `ServerAdded`, `ServerRemoved`, `ServerDown`, `ServerUp` | Which servers there are |
+| `ScriptMessage` | What a [game script](#talking-to-game-scripts) said |
+
+- **Handlers run one after the other, and each has 5 seconds.** Then its token is cancelled, and the others go on. If one fails or takes too long at `LoggingIn` or `PlayerMoving`, the answer is no, as it may be the one that would have refused.
+- What happens to one player comes in order, and so does what happens on one server.
+- **Which plugin comes first** goes by the plugins' names, unless you say: `Subscribe<T>(handler, HandlerOrder.Late)`. `First`, `Early`, `Normal`, `Late` and `Last` are there. The last one to change an event has its way.
+- Commands, choosers, permission sources and subscriptions end with the plugin. To end one sooner, dispose what you got when you added it.
+
+**Where someone new starts** is asked before they have logged in, so all there is to go by is their address. It is no event, as everyone who joins waits for it: the answer has to be there at once. The first plugin's answer counts, so here `Early` is for the one that knows best. The bundled `QuickJoin` is `Late`:
+
+```csharp
+network.AddServerChooser(newcomer => network.FindServer("lobby"));
+```
 
 `MatchEnded` comes when the final scoreboard appears, some seconds before the next map. It is the best time to move people, because they are about to see a loading screen anyway:
 
@@ -205,7 +232,7 @@ network.Subscribe<PlayerMoved>(async (moved, ct) => await moved.Player.SendToScr
 
 ## Good to know
 
-- The proxy waits for event handlers, up to 5 seconds each. Do not await slow work in them, least of all in `ChoosingServer`, which holds up all traffic.
+- Games only have the characters of Western European languages. In messages, other letters lose their accents or become `?`. Texts for scripts are refused with them, so send JSON, which escapes them.
 - Command arguments are written by players. Do not trust them.
 - `player.Address` is personal data.
 - `player.Id` is text, because games number their players differently. Do not assume it is a number.

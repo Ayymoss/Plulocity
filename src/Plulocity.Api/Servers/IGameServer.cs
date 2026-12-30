@@ -69,7 +69,7 @@ public interface IGameServer
     /// such as when no script has collected the last 64 messages on the channel.
     /// </summary>
     /// <param name="channel">Lower case letters, digits and underscores, so scripts can tell messages apart.</param>
-    /// <param name="text">One line of at most 1000 characters.</param>
+    /// <param name="text">One line of at most 1000 characters, of those in Latin-1.</param>
     /// <param name="cancellationToken">Gives up.</param>
     /// <exception cref="ArgumentException">The channel or text is not valid.</exception>
     Task<bool> SendToScriptsAsync(string channel, string text, CancellationToken cancellationToken = default);

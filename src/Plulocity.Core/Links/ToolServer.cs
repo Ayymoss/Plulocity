@@ -8,6 +8,7 @@ using System.Text;
 using Google.Protobuf;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Plulocity.Api;
 using Plulocity.Api.Events;
 using Plulocity.Contract;
 
@@ -55,10 +56,10 @@ internal sealed partial class ToolServer(NetworkConfig config, ServerRegistry se
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         if (config.Tools is not { } address) return;
-        using var up = events.Subscribe<ServerUp>("", (e, _) => Tell("server.up", e.Server.Name));
-        using var down = events.Subscribe<ServerDown>("", (e, _) => Tell("server.down", e.Server.Name));
-        using var added = events.Subscribe<ServerAdded>("", (e, _) => Tell("server.added", e.Server.Name));
-        using var removed = events.Subscribe<ServerRemoved>("", (e, _) => Tell("server.removed", e.Server.Name));
+        using var up = events.Subscribe<ServerUp>("", (e, _) => Tell("server.up", e.Server.Name), HandlerOrder.First);
+        using var down = events.Subscribe<ServerDown>("", (e, _) => Tell("server.down", e.Server.Name), HandlerOrder.First);
+        using var added = events.Subscribe<ServerAdded>("", (e, _) => Tell("server.added", e.Server.Name), HandlerOrder.First);
+        using var removed = events.Subscribe<ServerRemoved>("", (e, _) => Tell("server.removed", e.Server.Name), HandlerOrder.First);
 
         // Whoever has a line that others have seen as well could stay for as long as they like otherwise.
         void DropAll() { foreach (var tool in _tools.Keys) if (tool.Key != keys.Current) tool.Drop(); }
@@ -343,7 +344,7 @@ internal sealed partial class ToolServer(NetworkConfig config, ServerRegistry se
                 var player = move.Connection != 0 ? host.Find(move.Connection, command.Server) : host.Roster.Players.FirstOrDefault(p => p.Id.Equals(move.Id, StringComparison.OrdinalIgnoreCase));
                 var problem = player is null ? "they are not on the network"
                     : !host.Servers.TryGet(move.To, out var target) ? $"there is no server called {move.To}"
-                    : await player.MoveToAsync(target, ct) is Api.Players.NotMoved no ? no.Reason : null;
+                    : await player.MoveToAsync(target, cancellationToken: ct) is Api.Players.NotMoved no ? no.Reason : null;
                 Answer(command, problem is null ? Outcome.Done : Outcome.Failed, problem ?? "");
             }
             catch (InvalidProtocolBufferException) { Answer(command, Outcome.Failed, "it cannot be read"); }

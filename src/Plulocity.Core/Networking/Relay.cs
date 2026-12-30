@@ -16,7 +16,7 @@ namespace Plulocity.Core.Networking;
 /// upstream socket, so a backend tells clients apart by source port.
 /// </summary>
 internal sealed partial class Relay(
-    IGame game, OnlineServer online, PublicAnswers answers, RememberedEnvelopes remembered, TurnedBack turnedBack, Logins logins, NetworkConfig config, ServerRegistry servers, NetworkStatus status, PacketCapture capture, EventBus events, ILogger<Relay> log) : BackgroundService
+    IGame game, OnlineServer online, PublicAnswers answers, RememberedEnvelopes remembered, TurnedBack turnedBack, Logins logins, NetworkConfig config, ServerRegistry servers, NetworkStatus status, PacketCapture capture, ServerChoosers choosers, EventBus events, ILogger<Relay> log) : BackgroundService
 {
     private const int MaxDatagram = 65535, MostDoors = 4;
     private static readonly TimeSpan QueryTimeout = TimeSpan.FromSeconds(15), PlayerTimeout = TimeSpan.FromSeconds(90);
@@ -755,11 +755,9 @@ internal sealed partial class Relay(
         var client = new SocketAddress(from.Family, from.Size);
         from.Buffer.Span[..from.Size].CopyTo(client.Buffer.Span);
         var back = isNew ? turnedBack.ForLogin(client) : null;
-        var choice = new ChoosingServer(((IPEndPoint)new IPEndPoint(IPAddress.Any, 0).Create(client)).Address) { Server = servers.Entry };
-        // Someone on their way back has been told which map to load, so there is nothing to choose.
-        if (isNew && back is null) await events.PublishAsync(choice, ct);
-        // Nor if that server has filled up since: it says so itself, while their game would fail on another.
-        var server = back?.Server ?? (choice.Server is GameServer { TakesPlayers: true, FreeSlots: > 0 } chosen ? chosen : servers.Entry);
+        // Someone on their way back has been told which map to load, so there is nothing to choose. Nor if that server has filled
+        // up since: it says so itself, while their game would fail on another.
+        var server = back?.Server ?? (isNew ? choosers.Choose(((IPEndPoint)new IPEndPoint(IPAddress.Any, 0).Create(client)).Address) : null) ?? servers.Entry;
         var session = new Session(++_nextId, client, door, CreateSocket(new IPEndPoint(IPAddress.Any, 0)), server, game.FollowProgress(), game.NewLoginReader(), envelope, Known.Update);
         if (server == back?.Server) session.Before = back?.Connection;
         if (!isBeside)
@@ -797,7 +795,7 @@ internal sealed partial class Relay(
         if (session.Player is not { } player) return;
         session.Player = null;
         if (!player.Leave()) return;
-        await events.PublishAsync(new PlayerLeft(player), ct);
+        events.Post(player.Id, new PlayerLeft(player), ct);
     }
 
     /// <summary>For someone who is back in another session, which this one says nothing about any more.</summary>

@@ -46,7 +46,7 @@ public sealed class HotPlugin : Plugin
     public override string Name => "Hot";
     public override ValueTask StartAsync(IPluginContext context, CancellationToken stopping)
     {{
-        context.Network.RegisterCommand("hot", "test", (call, ct) => {{ context.Logger.LogInformation("{{Text}}", "{word} for " + call.Player.Name + " in " + context.Network.Name); return ValueTask.CompletedTask; }});
+        context.Network.AddCommand("hot", "test", (call, ct) => {{ context.Logger.LogInformation("{{Text}}", "{word} for " + call.Player.Name + " in " + context.Network.Name); return ValueTask.CompletedTask; }});
         return ValueTask.CompletedTask;
     }}
 }}'''

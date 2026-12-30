@@ -102,19 +102,6 @@ target read_target(const std::string& body) {
     return t;
 }
 
-// Chat only shows once someone has loaded the map, so what they are told before that waits.
-constexpr std::size_t most_held = 16;
-std::deque<std::string> held_texts[64];
-
-void show_held_texts() {
-    for (int i = 0; i < engine::max_clients(); ++i) {
-        auto& texts = held_texts[i];
-        if (texts.empty() || engine::field<int>(engine::client(i), engine::cl::state) != engine::cs_active) continue;
-        for (const auto& text : texts) engine::print(engine::client(i), text);
-        texts.clear();
-    }
-}
-
 // What their game told of its settings, as "\\name\\value\\name\\value". Without what says who they are, which visits tell, and
 // without what others could use to pass for them.
 std::string settings_of(int slot, std::uint8_t* c) {
@@ -171,11 +158,7 @@ reply admin_command(const job& j) {
         return {true, "", {out.begin(), out.end()}};
     }
     if (j.type == "tell") {
-        if (!engine::is_person(c)) return {true, "", {}};
-        auto& held = held_texts[t.slot];
-        if (engine::field<int>(c, engine::cl::state) == engine::cs_active) engine::print(c, plain(t.text));
-        else if (held.size() < most_held) held.push_back(plain(t.text));
-        return {true, "", {}};
+        return engine::is_person(c) ? tell_client(c, plain(t.text)) : reply{true, "", {}};
     }
     if (j.type == "kick") {
         { std::lock_guard guard(visits_lock); known_reasons[t.slot] = reason::kicked; }
@@ -208,7 +191,6 @@ bool answer_job(const job& j) {
     return true;
 }
 
-void offer_commands() { on_vacant.push_back([](int slot) { held_texts[slot].clear(); }); }
 
 void do_jobs() {
     if (engine::running()) show_held_texts();

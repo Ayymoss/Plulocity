@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Plulocity.Api.Events;
@@ -87,7 +86,7 @@ internal sealed partial class Rescuer(Relay relay, ServerRegistry servers, Netwo
         for (var attempt = 0; attempt < 60; attempt++)
         {
             await Task.Delay(TimeSpan.FromSeconds(1), ct);
-            if (await server.Link.SendAsync("tell", ct, player, Encoding.Latin1.GetBytes(text)) is AgentOk) return;
+            if (await server.Link.SendAsync("tell", ct, player, GameText.ToRead(text)) is AgentOk) return;
         }
     }
 

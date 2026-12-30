@@ -39,7 +39,6 @@ public sealed partial class ApiProbePlugin : Plugin
         var network = context.Network;
         network.Subscribe<NetworkEvent>(async (e, ct) =>
         {
-            if (e is ChoosingServer) return;
             LogEvent(e.GetType().Name, e switch
             {
                 MatchStarted m => $"{m.Server.Name} over={m.Server.IsMatchOver}",
@@ -68,9 +67,9 @@ public sealed partial class ApiProbePlugin : Plugin
 
             // What a balancing plugin would do.
             if (e is MatchEnded { Server: var from } && _next is { } name && network.FindServer(name) is { } to)
-                foreach (var player in from.Players) _ = player.MoveToAsync(to, CancellationToken.None);
+                foreach (var player in from.Players) _ = player.MoveToAsync(to, cancellationToken: ct);
         });
-        network.RegisterCommand("probe", "test tool", async (call, ct) =>
+        network.AddCommand("probe", "test tool", async (call, ct) =>
         {
             string answer;
             try { answer = await RunAsync(network, call.Arguments, call.Player, ct); }
@@ -78,7 +77,7 @@ public sealed partial class ApiProbePlugin : Plugin
             await call.ReplyAsync($"probe {answer}", ct);
         });
         network.AddPermissionSource((player, permission) => permission != "probe.secret" ? null : _allowed == "crash" ? throw new InvalidOperationException("test") : player.Name == _allowed);
-        network.RegisterCommand("secret", "needs permission", async (call, ct) => await call.ReplyAsync("probe secret ran", ct), "probe.secret");
+        network.AddCommand("secret", "needs permission", async (call, ct) => await call.ReplyAsync("probe secret ran", ct), "probe.secret");
         return ValueTask.CompletedTask;
     }
 
@@ -117,11 +116,11 @@ public sealed partial class ApiProbePlugin : Plugin
             case ["bots", var name]: return $"bots={network.FindServer(name)!.Bots} free={network.FindServer(name)!.FreeSlots} players={network.FindServer(name)!.Players.Count}";
             case ["left"]: return $"left={_reservation?.Left}";
             case ["dispose"]: _reservation?.Dispose(); return "disposed";
-            case ["take"]: return $"taken={Describe(await player.MoveToAsync(_reservation!, ct))}";
+            case ["take"]: return $"taken={Describe(await player.MoveToAsync(new(_reservation!), cancellationToken: ct))}";
             case ["refuse", var who]: _refuse = who; return $"refusing {who}";
             case ["group", var name, .. var members]:
                 var group = network.Players.Where(p => members.Contains(p.Name));
-                return "group=" + (await (name == "reserved" ? network.MoveGroupAsync(group, _reservation!, ct) : network.MoveGroupAsync(group, network.FindServer(name)!, ct)) switch
+                return "group=" + (await network.MoveGroupAsync(group, name == "reserved" ? new(_reservation!) : new(network.FindServer(name)!), ct) switch
                 {
                     Moved => "moved",
                     NotMoved no => $"nobody: {no.Reason}",

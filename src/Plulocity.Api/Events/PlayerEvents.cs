@@ -5,18 +5,7 @@ using Plulocity.Api.Servers;
 namespace Plulocity.Api.Events;
 
 /// <summary>
-/// Someone is arriving and needs a server. Raised before they have logged in, so only their
-/// address is known, and also for people looking at the server in a list. Keep it quick.
-/// </summary>
-/// <param name="Address">Where they are connecting from.</param>
-public sealed record ChoosingServer(IPAddress Address) : NetworkEvent
-{
-    /// <summary>Where they will go. Handlers may change it. One that is offline, closed or full is ignored.</summary>
-    public required IGameServer Server { get; set; }
-}
-
-/// <summary>
-/// Someone is about to log in, and it is known who. For bans and whitelists, as no server has let them in yet. Raised for each
+/// Someone is about to log in, which waits for this, and it is known who. For bans and whitelists, as no server has let them in yet. Raised for each
 /// login, also when someone joins again for a mod, but not for a move. Only in Plutonium's games: with others, servers find
 /// out who someone is, and <see cref="PlayerJoined"/> is the first to tell. If a handler fails, or takes more than 5 seconds,
 /// nobody gets in, as it may be the one that knows who is banned.
@@ -53,7 +42,7 @@ public sealed record PlayerRestored(IPlayer Player) : NetworkEvent;
 public sealed record PlayerChat(IPlayer Player, string Text, bool ToTeam) : NetworkEvent;
 
 /// <summary>
-/// A player's server died, and they are about to be moved to another. They are standing still
+/// A player's server died, and they are about to be moved to another, which waits for this. They are standing still
 /// meanwhile, so be quick. May be raised again if they could not be moved.
 /// </summary>
 /// <param name="Player">Who.</param>
@@ -77,7 +66,10 @@ public sealed record PlayerRenamed(IPlayer Player, string Before) : NetworkEvent
 /// <summary>A player has left the network.</summary>
 public sealed record PlayerLeft(IPlayer Player) : NetworkEvent;
 
-/// <summary>A player is about to be moved. Not raised for rescues, which cannot be refused.</summary>
+/// <summary>
+/// A player is about to be moved, which waits for this. Not raised for rescues, which cannot be refused. If a handler fails, or
+/// takes more than 5 seconds, they are not moved, as it may be the one that would have refused.
+/// </summary>
 /// <param name="Player">Who.</param>
 /// <param name="From">Where they are.</param>
 /// <param name="To">Where they are going.</param>

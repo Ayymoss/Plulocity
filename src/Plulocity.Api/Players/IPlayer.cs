@@ -44,18 +44,16 @@ public interface IPlayer
     /// Moves them to another server. They see a map change. If it fails they stay where they are. If that server is just
     /// starting a map, this tries again for up to 10 seconds, while they play on.
     /// </summary>
-    Task<MoveResult> MoveToAsync(IGameServer target, CancellationToken cancellationToken = default);
+    /// <param name="target">A server, or slots reserved on one, of which this takes one. If it fails, that stays reserved.</param>
+    /// <param name="options">Null for the usual.</param>
+    /// <param name="cancellationToken">Gives up, unless they are already on their way.</param>
+    Task<MoveResult> MoveToAsync(MoveTarget target, MoveOptions? options = null, CancellationToken cancellationToken = default);
 
-    /// <summary>The same, for a move that they have asked for.</summary>
-    /// <param name="target">Where to.</param>
-    /// <param name="whenWaiting">Called once if they have to wait, to tell them so.</param>
-    /// <param name="cancellationToken">Gives up.</param>
-    Task<MoveResult> MoveToAsync(IGameServer target, Func<Task>? whenWaiting, CancellationToken cancellationToken = default);
-
-    /// <summary>Moves them into a reserved slot. If it fails, the slot stays reserved.</summary>
-    Task<MoveResult> MoveToAsync(IReservation reservation, CancellationToken cancellationToken = default);
-
-    /// <summary>Shows them a line of text. Returns false if they are not able to see it, such as while loading.</summary>
+    /// <summary>
+    /// Shows them a line of text. If they are still loading, they see it as soon as they are in the game. Returns false if it
+    /// cannot be delivered, such as when they have left. Games only have the characters of Western European languages: of
+    /// others, those with a mark lose it, and what is left becomes a question mark.
+    /// </summary>
     Task<bool> SendMessageAsync(string text, CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -64,11 +62,11 @@ public interface IPlayer
     /// such as when no script has collected the last 64 messages on the channel.
     /// </summary>
     /// <param name="channel">Lower case letters, digits and underscores, so scripts can tell messages apart.</param>
-    /// <param name="text">One line of at most 1000 characters.</param>
+    /// <param name="text">One line of at most 1000 characters, of those in Latin-1.</param>
     /// <param name="cancellationToken">Gives up.</param>
     /// <exception cref="ArgumentException">The channel or text is not valid.</exception>
     Task<bool> SendToScriptsAsync(string channel, string text, CancellationToken cancellationToken = default);
 
-    /// <summary>Removes them from the network with a message.</summary>
+    /// <summary>Removes them from the network with a message, which has the same characters as others.</summary>
     Task<bool> DisconnectAsync(string reason, CancellationToken cancellationToken = default);
 }

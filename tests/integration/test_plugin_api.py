@@ -1,16 +1,24 @@
-"""What plugins can do, with simulated servers and players: test_plugin_api.py [FOLDER_OF_THE_PROXY [keeping]]
+"""What plugins can do, with simulated servers and players: test_plugin_api.py [FOLDER_OF_THE_PROXY [keeping|choosing|handlers|moving]]
 
 Each part can run at the same time as the others. What needs a real game is in test_api.py and test_scripts.py.
 """
-import os, re, sys, time
+import os, re, socket, sys, time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "support"))
 from simulation import *
+sys.stdout.reconfigure(errors="backslashreplace")
 
-PARTS = ["keeping"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
+PARTS = ["keeping", "choosing", "handlers", "moving"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
 if PART not in (None, *PARTS): sys.exit(f"there is no part {PART}")
 SOURCE = sys.argv[1] if len(sys.argv) > 1 else "artifacts/proxy"
 def port(part): return 31000 + 40 * PARTS.index(part)
 def install(proxy, name, body, settings="{}", **more): proxy.write(f"plugins/{name}.cs", plugin(name, body, **more)); proxy.write(f"shared/plugins/{name}.json", settings)
+class Door(Server):
+    """Counts who logs in."""
+    logins = 0
+    def answer_query(self, p): self.logins += p.startswith(OOB + b"getchallenge")
+def arrives(port):
+    """Someone new, whose game asks to log in."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s: s.bind(("127.0.0.1", 0)); s.sendto(OOB + b"getchallenge 1", ("127.0.0.1", port)); time.sleep(.4)
 def types(server, number, line):
     """What is answered to someone who types a command."""
     before = len(server.told); server.typed.append(f"{number} {line}"); until(lambda: len(server.told) > before, 8); return server.told[-1][1] if len(server.told) > before else None
@@ -30,6 +38,61 @@ def keeping(proxy, P):
     check(len(kept) == 1 and open(os.path.join(os.path.dirname(state), kept[0])).read() == broken and kept[0] in proxy.news, f"one that goes on without it leaves a copy {kept}")
     install(proxy, "Many", '''await Task.WhenAll(Enumerable.Range(0, 16).Select(i => Task.Run(() => { for (var n = 0; n < 40; n++) context.SaveState(new State([.. Enumerable.Repeat(i.ToString(), 200)])); }))); ''' + say('"saved " + context.LoadState<State>()!.Banned.Count'), more="public sealed record State(List<string> Banned);")
     source = open(proxy.path("plugins/Many.cs")).read().replace("override ValueTask StartAsync", "override async ValueTask StartAsync").replace("return ValueTask.CompletedTask;", ""); proxy.listen(); proxy.write("plugins/Many.cs", source); check(proxy.wait("saved 200", 15) and "could not load" not in proxy.news, "many saves at once" + proxy.news[-300:] * ("saved 200" not in proxy.news))
+
+
+def choosing(proxy, P):
+    """Where someone new starts, when several plugins have a say."""
+    a, b, c = servers = [Door(P + 10 + 2 * i, i + 1) for i in range(3)]; proxy.network("main", P + 3, dict(zip("abc", servers)), default="a", onlineMode=False)
+    def where(): before = [s.logins for s in servers]; arrives(P + 3); return "".join(n for n, s, x in zip("abc", servers, before) if s.logins > x)
+    choose = lambda name, order="Normal", more="": f'context.Network.AddServerChooser(who => {{ {more} return context.Network.FindServer("{name}"); }}, Plulocity.Api.HandlerOrder.{order});'
+    proxy.start(); time.sleep(1.5); check(where() == "a", "without a plugin, on the default server")
+    def now(name, body, what="loaded"): proxy.listen(); install(proxy, name, body); proxy.wait(f"{what} plugin {name}"); time.sleep(.2)
+    now("Bbb", choose("b")); check(where() == "b", "where a plugin says"); now("Ccc", choose("c")); check(where() == "b", "the first answer counts, by the names of plugins"); now("Ccc", choose("c", "Early"), "reloaded"); check(where() == "c", "but one that is early comes first")
+    c.players.update({900 + i: {"id": str(i), "name": f"P{i}", "address": "-"} for i in range(4)}); time.sleep(.8); check(where() == "b", "the next one is asked if there is no room"); c.players.clear(); time.sleep(.8); check(where() == "c", "and not once there is")
+    now("Ccc", choose("c", "Early", 'if (who.Address.ToString() == "127.0.0.1") throw new InvalidOperationException("on purpose");'), "reloaded"); check(where() == "b" and "plugin Ccc failed to choose" in proxy.news, "or if it fails")
+    now("Bbb", "context.Network.AddServerChooser(_ => null); " + choose("c") + "context.Network.AddServerChooser(_ => context.Network.FindServer(\"b\")).Dispose();", "reloaded"); check(where() == "c", "null leaves it to others, and what is disposed is not asked")
+
+
+def handlers(proxy, P):
+    """Who hears of what, in which order, and what a slow plugin holds up."""
+    a, b = Server(P + 10, 1), Server(P + 12, 2); proxy.network("main", P + 3, {"a": a, "b": b}, default="a"); ann = Player("Ann", 5, a, P + 3)
+    hears = lambda word, order: f'context.Network.Subscribe<PlayerChat>((e, ct) => {{ context.Logger.LogInformation("{word} heard {{T}}", e.Text); return ValueTask.CompletedTask; }}, Plulocity.Api.HandlerOrder.{order}); '
+    install(proxy, "Aaa", hears("late", "Late") + hears("last", "Last")); install(proxy, "Mmm", hears("normal", "Normal")); install(proxy, "Zzz", hears("early", "Early") + hears("first", "First"))
+    install(proxy, "Slow", """context.Network.Subscribe<PlayerChat>(async (e, ct) => { if (e.Text == "stuck") try { await Task.Delay(-1, ct); } catch (OperationCanceledException) { context.Logger.LogInformation("told to give up"); throw; } });
+        context.Network.Subscribe<PlayerJoined>((e, ct) => { context.Logger.LogInformation("{N} is in", e.Player.Name); return ValueTask.CompletedTask; });
+        context.Network.Subscribe<PlayerRestored>((e, ct) => { context.Logger.LogInformation("{N} is in", e.Player.Name); return ValueTask.CompletedTask; });
+        context.Network.Subscribe<MatchStarted>(async (e, ct) => { var map = e.Server.Map; context.Logger.LogInformation("began {M}", map); await Task.Delay(3500, ct); context.Logger.LogInformation("done {M}", map); });
+        context.Network.Subscribe<PlayerMoving>(async (e, ct) => { if (_how == "crash") throw new InvalidOperationException("on purpose"); if (_how == "hang") await Task.Delay(-1); });
+        var once = context.Network.AddCommand("once", "test", async (call, ct) => await call.ReplyAsync("once", ct)); context.Network.AddCommand("end", "test", async (call, ct) => { once.Dispose(); await call.ReplyAsync("ended", ct); });
+        context.Network.AddCommand("how", "test", async (call, ct) => { _how = call.Arguments[0]; await call.ReplyAsync("ok", ct); });
+        context.Network.AddCommand("go", "test", async (call, ct) => await call.ReplyAsync(await call.Player.MoveToAsync(new(context.Network.FindServer(call.Arguments[0])!), null, ct) switch { Plulocity.Api.Players.NotMoved no => $"{no.Kind}: {no.Reason}", _ => "moved" }, ct));""", members='private volatile string _how = "";')
+    proxy.start(); check(proxy.wait("Ann is in"), "someone is on"); time.sleep(.5)
+    proxy.listen(); a.typed.append("! 5 all hello"); proxy.wait("last heard hello"); order = re.findall(r"(\w+) heard hello", proxy.news); check(order == ["first", "early", "normal", "late", "last"], f"in the order they asked for {order}")
+    proxy.listen(); began = time.time(); a.typed += ["! 5 all stuck", "! 5 all after"]; check(proxy.wait("told to give up", 7) and 4.5 < time.time() - began < 6.5, f"a slow one is told to give up after 5 seconds ({time.time() - began:.1f})")
+    check(proxy.wait("last heard after"), "and the others go on"); order = re.findall(r"last heard (\w+)", proxy.news); check(order == ["stuck", "after"] and "within 5 seconds" in proxy.news, f"what one player does comes in order {order}")
+    proxy.listen(); a.map = "mp_next"; proxy.wait("began mp_next"); bob = Player("Bob", 6, a, P + 3); check(proxy.wait("Bob is in", 3) and "done mp_next" not in proxy.news, "a slow plugin does not hold up who is on that server")
+    a.map = "mp_other"; check(proxy.wait("began mp_other", 6) and proxy.news.index("done mp_next") < proxy.news.index("began mp_other"), "but the next match waits for its turn")
+    types(a, 5, "how crash"); r = types(a, 5, "go b"); check(r.startswith("Refused: it could not be checked") and 5 in a.players and "Slow failed to handle PlayerMoving" in proxy.news, f"a plugin that fails to say whether someone may go refuses it ({r})")
+    types(a, 5, "how hang"); r = types(a, 5, "go b"); check(r.startswith("Refused: ") and 5 in a.players, f"and so does one that does not answer ({r})"); types(a, 5, "how fine"); check(types(a, 5, "once") == "once" and types(a, 5, "end") == "ended" and "no such command" in types(a, 5, "once"), "a command can be taken back")
+    check(types(a, 5, "go b") == "moved" or until(lambda: 5 in b.players), "with nothing in the way they go")
+
+
+def moving(proxy, P):
+    """What comes of a move, and what players are told."""
+    a, b, c = (Server(P + 10 + 2 * i, i + 1, 2 if i else 8) for i in range(3)); proxy.network("main", P + 3, {"a": a, "b": b, "c": c}, default="a"); ann, bob, cat = (Player(n, 5 + i, a, P + 3) for i, n in enumerate(("Ann", "Bob", "Cat")))
+    install(proxy, "Moves", """var net = context.Network; IReservation? kept = null; string Say(NotMoved no) => $"{no.Kind}: {no.Reason}";
+        net.AddCommand("go", "test", async (call, ct) => { MoveTarget to = call.Arguments[0] == "kept" ? new(kept!) : new(net.FindServer(call.Arguments[0])!); await Tell(call, await call.Player.MoveToAsync(to, cancellationToken: ct) switch { NotMoved no => Say(no), _ => "moved" }); });
+        net.AddCommand("all", "test", async (call, ct) => { MoveTarget to = call.Arguments[0] == "kept" ? new(kept!) : new(net.FindServer(call.Arguments[0])!); await Tell(call, await net.MoveGroupAsync(net.Players, to, ct) switch { NotMoved no => Say(no), PartlyMoved => "partly", _ => "all moved" }); });
+        net.AddCommand("keep", "test", async (call, ct) => { kept?.Dispose(); kept = net.FindServer(call.Arguments[0])!.Reserve(1, TimeSpan.FromMinutes(1)); await Tell(call, $"kept {kept?.Left}"); });
+        net.AddCommand("close", "test", async (call, ct) => { net.FindServer(call.Arguments[0])!.IsOpen = false; await Tell(call, "closed"); });
+        net.AddCommand("odd", "test", async (call, ct) => await Tell(call, "Zażółć “é” – ñ €5 Привет"));
+        net.AddCommand("script", "test", async (call, ct) => { try { await call.Player.SendToScriptsAsync("x", "ł"); await Tell(call, "sent"); } catch (ArgumentException e) { await Tell(call, e.Message); } });
+        async Task Tell(CommandCall call, string text) => await call.ReplyAsync(text);""", head="using Plulocity.Api.Players;\nusing Plulocity.Api.Servers;\n")
+    proxy.start(); until(lambda: proxy.said.count("joined on a") + proxy.said.count("was already on a") == 3); time.sleep(.5); go = lambda where, who=5: types(a, who, f"go {where}")
+    r = go("a"); check(r == "AlreadyThere: already on a", r); r = types(a, 5, "all b"); check(r.startswith("Full: b does not have room for 3"), r); types(a, 5, "keep b"); types(a, 6, "go b"); check(until(lambda: 6 in b.players), "one of two slots is free, and the other kept")
+    r = go("b", 7); check(r == "Full: b: server is full", r); a.typed.append("7 go kept"); check(until(lambda: 7 in b.players), "into a slot that was kept"); r = go("kept"); check(r.startswith("Full: the slots reserved on b"), r)
+    types(a, 5, "close c"); r = go("c"); check(r == "Closed: c is not taking players right now", r); c.stop(); time.sleep(1); check(proxy.wait("c is down"), "c is down"); r = go("c"); check(r == "Offline: c is offline", r)
+    r = types(a, 5, "odd"); check(r == 'Zazólc "é" - ñ EUR5 ??????', f"what games do not have becomes what is closest ({r})"); r = types(a, 5, "script"); check("do not have the character 'l'" in r, f"but not for scripts, where it would be a mistake ({r})")
 
 
 for part in PARTS:

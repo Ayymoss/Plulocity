@@ -75,22 +75,39 @@ public interface INetwork
     /// all of them, a plugin refuses one, or one is not ready within 10 seconds, such as while
     /// loading. Those already there count as moved.
     /// </summary>
-    Task<GroupMoveResult> MoveGroupAsync(IEnumerable<IPlayer> players, IGameServer target, CancellationToken cancellationToken = default);
-
-    /// <summary>The same, using slots reserved earlier. It needs one for each player who is not already there.</summary>
-    Task<GroupMoveResult> MoveGroupAsync(IEnumerable<IPlayer> players, IReservation reservation, CancellationToken cancellationToken = default);
+    /// <param name="players">Who.</param>
+    /// <param name="target">A server, or slots reserved on one: as many as there are players who are not there already.</param>
+    /// <param name="cancellationToken">Gives up. Whoever has gone by then stays gone.</param>
+    Task<GroupMoveResult> MoveGroupAsync(IEnumerable<IPlayer> players, MoveTarget target, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Calls a handler whenever something happens. Handlers run one at a time in the order
-    /// they subscribed, and the proxy waits for them, so start anything slow without awaiting it.
-    /// Dispose the result to unsubscribe.
+    /// Calls a handler whenever something happens. Handlers run one after the other. So do the events about one player, and those
+    /// about one server. What waits for them is said at each event that can be answered, such as <see cref="PlayerMoving"/>;
+    /// nothing waits for the others. Dispose the result to unsubscribe.
     /// </summary>
-    /// <typeparam name="TEvent">One of the event types in this namespace.</typeparam>
-    IDisposable Subscribe<TEvent>(Func<TEvent, CancellationToken, ValueTask> handler) where TEvent : NetworkEvent;
+    /// <typeparam name="TEvent">One of the event types in <c>Plulocity.Api.Events</c>, or <see cref="NetworkEvent"/> for all.</typeparam>
+    /// <param name="handler">
+    /// It has 5 seconds. Then its token is cancelled, and the others go on without it. Start what takes longer without awaiting
+    /// it.
+    /// </param>
+    /// <param name="order">
+    /// Where several change the same event, the last one's word counts. So <see cref="HandlerOrder.Late"/> is for whoever knows
+    /// best, and <see cref="HandlerOrder.Last"/> to see what came of it.
+    /// </param>
+    IDisposable Subscribe<TEvent>(Func<TEvent, CancellationToken, ValueTask> handler, HandlerOrder order = HandlerOrder.Normal) where TEvent : NetworkEvent;
+
+    /// <summary>
+    /// Has a say in where someone new starts. The first answer counts that is online, open and has room. Without one they go to
+    /// <see cref="DefaultServer"/>. Not asked for someone who comes back for a map or mod, as their game has prepared for a
+    /// server already. Dispose the result to stop.
+    /// </summary>
+    /// <param name="choose">Answers with a server, or null if it does not mind. All newcomers wait for it, so it has to know at once.</param>
+    /// <param name="order">When it is asked. Whoever knows best is to be <see cref="HandlerOrder.Early"/>, as the first answer counts.</param>
+    IDisposable AddServerChooser(Func<Newcomer, IGameServer?> choose, HandlerOrder order = HandlerOrder.Normal);
 
     /// <summary>
     /// Adds a command players can type in their console, on every server. Names are lower case
-    /// letters, digits and underscores. It hides any game command of the same name.
+    /// letters, digits and underscores. It hides any game command of the same name. Dispose the result to remove it.
     /// </summary>
     /// <param name="name">What players type after the slash.</param>
     /// <param name="description">A few words for <c>/commands</c>.</param>
@@ -98,14 +115,16 @@ public interface INetwork
     /// <param name="permission">What players need to use it. Null if anyone may.</param>
     /// <exception cref="ArgumentException">The name is not valid.</exception>
     /// <exception cref="InvalidOperationException">Another plugin has the name.</exception>
-    void RegisterCommand(string name, string description, Func<CommandCall, CancellationToken, ValueTask> handler, string? permission = null);
+    IDisposable AddCommand(string name, string description, Func<CommandCall, CancellationToken, ValueTask> handler, string? permission = null);
 
     /// <summary>
     /// Has a say in what players may do. It is given the player and the permission's name, and
-    /// answers true, false, or null if it does not know. The first answer counts, in the order
-    /// sources were added. Called often, so keep it quick. Dispose the result to stop.
+    /// answers true, false, or null if it does not know. The first answer counts. Called often, so
+    /// keep it quick. If it fails, the answer is no. Dispose the result to stop.
     /// </summary>
-    IDisposable AddPermissionSource(Func<IPlayer, string, bool?> source);
+    /// <param name="source">Answers.</param>
+    /// <param name="order">When it is asked.</param>
+    IDisposable AddPermissionSource(Func<IPlayer, string, bool?> source, HandlerOrder order = HandlerOrder.Normal);
 
     /// <summary>
     /// Adds a command for admin tools, which connect to the network's <c>tools</c> address. They send it as

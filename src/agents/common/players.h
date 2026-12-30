@@ -82,11 +82,30 @@ reply kick(const request& r) {
     return {true, "", {}};
 }
 
-reply tell(const request& r) {
-    auto* c = find_client(r.arg, engine::cs_active);
-    if (!c) return fail("no such client");
-    engine::print(c, plain(r.payload));
+// Chat only shows once someone has loaded the map, so what they are told before that waits.
+constexpr std::size_t most_held = 16;
+std::deque<std::string> held_texts[64];
+
+reply tell_client(std::uint8_t* c, const std::string& text) {
+    auto& held = held_texts[engine::slot_of(c)];
+    if (engine::field<int>(c, engine::cl::state) == engine::cs_active && held.empty()) engine::print(c, text);
+    else if (held.size() < most_held) held.push_back(text);
+    else return fail("they have been told too much while they load");
     return {true, "", {}};
+}
+
+void show_held_texts() {
+    for (int i = 0; i < engine::max_clients(); ++i) {
+        auto& texts = held_texts[i];
+        if (texts.empty() || engine::field<int>(engine::client(i), engine::cl::state) != engine::cs_active) continue;
+        for (const auto& text : texts) engine::print(engine::client(i), text);
+        texts.clear();
+    }
+}
+
+reply tell(const request& r) {
+    auto* c = find_client(r.arg, engine::cs_connected);
+    return c ? tell_client(c, plain(r.payload)) : fail("no such client");
 }
 
 // "<connection id>,<ip>:<port>"
@@ -99,7 +118,7 @@ reply set_address(const request& r) {
 }
 
 void offer_players() {
-    on_vacant.push_back([](int slot) { took_part[slot] = false; });
+    on_vacant.push_back([](int slot) { took_part[slot] = false; held_texts[slot].clear(); });
     requests["status"] = status;
     requests["kick"] = kick;
     requests["tell"] = tell;

@@ -66,7 +66,7 @@ def settings():
 
 
 def reloading():
-    hot = lambda word, extra="": plugin("Hot", f'''context.Network.RegisterCommand("hot", "test", async (call, ct) => await call.ReplyAsync("{word}", ct));
+    hot = lambda word, extra="": plugin("Hot", f'''context.Network.AddCommand("hot", "test", async (call, ct) => await call.ReplyAsync("{word}", ct));
         context.Network.Subscribe<PlayerChat>((chat, ct) => {{ context.Logger.LogInformation("{{Text}}", "{word} heard " + chat.Text); return ValueTask.CompletedTask; }});
         _state = (context.LoadState<State>() ?? new(0)) with {{ }}; _context = context; stopping.Register(() => context.Logger.LogInformation("{{Text}}", "{word} is told to stop")); {extra}
         {say(f'"{word} runs, " + _state.Count + " before, " + context.Network.Players.Count + " on"')}''', more="public sealed record State(int Count);", members='''private State _state = new(0); private IPluginContext _context = null!;

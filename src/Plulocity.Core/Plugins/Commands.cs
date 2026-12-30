@@ -42,7 +42,7 @@ internal sealed partial class Commands(Relay relay, ServerRegistry servers, Swit
                 var down = server.Health.IsDown;
                 if (down) { server.MarkDown(); LogDown(server); }
                 else LogUp(server);
-                await events.PublishAsync(down ? new ServerDown(server) : new ServerUp(server), ct);
+                events.Post(server, down ? new ServerDown(server) : new ServerUp(server), ct);
             }
             if (server.Health.IsDown || server.CurrentStart is null) continue;
             await RegisterWithAsync(server, ct);
@@ -107,7 +107,7 @@ internal sealed partial class Commands(Relay relay, ServerRegistry servers, Swit
             for (var i = 0; (player = relay.Find(server, id)?.Player) is null && i < 30; i++) await Task.Delay(100, ct);
             if (player is null) { LogMessageLost(server); return; }
         }
-        await events.PublishAsync(create(player), ct);
+        events.Post(player?.Id ?? (object)server, create(player), ct);
     }
 
     /// <summary>A server forgets the commands when it restarts.</summary>

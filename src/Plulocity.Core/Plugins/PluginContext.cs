@@ -96,19 +96,19 @@ internal sealed partial class PluginContext(string name, string settings, string
         return true;
     }
 
-    public Task<GroupMoveResult> MoveGroupAsync(IEnumerable<IPlayer> players, IGameServer target, CancellationToken cancellationToken) =>
-        services.Switcher.MoveGroupAsync([.. players.Cast<Player>()], Own(target), null, cancellationToken);
-
-    public Task<GroupMoveResult> MoveGroupAsync(IEnumerable<IPlayer> players, IReservation reservation, CancellationToken cancellationToken) =>
-        reservation is Reservation reserved ? services.Switcher.MoveGroupAsync([.. players.Cast<Player>()], Own(reserved.Target), reserved, cancellationToken)
-        : throw new ArgumentException("not a reservation of this network", nameof(reservation));
+    public Task<GroupMoveResult> MoveGroupAsync(IEnumerable<IPlayer> players, MoveTarget target, CancellationToken cancellationToken)
+    {
+        var (server, reservation) = GameServer.Of(target);
+        return services.Switcher.MoveGroupAsync([.. players.Cast<Player>()], server, reservation, cancellationToken);
+    }
 
     private static GameServer Own(IGameServer server) => server as GameServer ?? throw new ArgumentException("not a server of this network", nameof(server));
 
-    public IDisposable Subscribe<TEvent>(Func<TEvent, CancellationToken, ValueTask> handler) where TEvent : NetworkEvent => Keep(() => services.Events.Subscribe(name, handler));
-    public IDisposable AddPermissionSource(Func<IPlayer, string, bool?> source) => Keep(() => services.Permissions.Add(name, source));
+    public IDisposable Subscribe<TEvent>(Func<TEvent, CancellationToken, ValueTask> handler, HandlerOrder order) where TEvent : NetworkEvent => Keep(() => services.Events.Subscribe(name, handler, order));
+    public IDisposable AddServerChooser(Func<Newcomer, IGameServer?> choose, HandlerOrder order) => Keep(() => services.Choosers.Add(name, choose, order));
+    public IDisposable AddPermissionSource(Func<IPlayer, string, bool?> source, HandlerOrder order) => Keep(() => services.Permissions.Add(name, source, order));
     public IDisposable AddToolCommand(string command, Func<ReadOnlyMemory<byte>, CancellationToken, ValueTask<byte[]>> handler) => Keep(() => services.ToolCommands.Add(name, command, handler));
-    public void RegisterCommand(string command, string description, Func<CommandCall, CancellationToken, ValueTask> handler, string? permission) =>
+    public IDisposable AddCommand(string command, string description, Func<CommandCall, CancellationToken, ValueTask> handler, string? permission) =>
         Keep(() => services.Commands.Register(name, command, description, permission, handler));
 
     // ---- taking it back ----
@@ -144,4 +144,4 @@ internal sealed partial class PluginContext(string name, string settings, string
 }
 
 /// <summary>The parts of a network that plugins reach through their context.</summary>
-internal sealed record NetworkServices(NetworkConfig Config, ServerRegistry Servers, Switcher Switcher, Roster Roster, Listing Listing, EventBus Events, Permissions Permissions, Commands Commands, ToolCommands ToolCommands);
+internal sealed record NetworkServices(NetworkConfig Config, ServerRegistry Servers, Switcher Switcher, Roster Roster, Listing Listing, EventBus Events, Permissions Permissions, ServerChoosers Choosers, Commands Commands, ToolCommands ToolCommands);

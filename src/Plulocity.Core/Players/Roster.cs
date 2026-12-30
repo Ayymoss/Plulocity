@@ -55,9 +55,9 @@ internal sealed partial class Roster(IGame game, Relay relay, ServerRegistry ser
             server.Round = round;
             if (first || started) LogStarted(server, state.Map, state.Mode);
             if (ended) LogEnded(server);
-            if (started) await events.PublishAsync(new MatchStarted(server), ct);
-            if (ended) await events.PublishAsync(new MatchEnded(server), ct);
-            if (newRound) await events.PublishAsync(new RoundStarted(server, server.Round!.Value), ct);
+            if (started) events.Post(server, new MatchStarted(server), ct);
+            if (ended) events.Post(server, new MatchEnded(server), ct);
+            if (newRound) events.Post(server, new RoundStarted(server, server.Round!.Value), ct);
 
             Occupant[] occupants = [.. state.Players.Where(p => !p.Bot).Select(p => new Occupant(p.Id.Length > 0 ? p.Id : Occupant.NotKnownYet, p.Name, p.Client, (int)p.Ping, p.Score, p.Emulated, p.Arriving,
                 IPEndPoint.TryParse(p.Address, out var real) ? real : null, p.Confirmed))];
@@ -95,11 +95,11 @@ internal sealed partial class Roster(IGame game, Relay relay, ServerRegistry ser
             var before = player.Name;
             player.Name = occupant.Name;
             LogRenamed(player, before);
-            await events.PublishAsync(new PlayerRenamed(player, before), ct);
+            events.Post(player.Id, new PlayerRenamed(player, before), ct);
             return;
         }
         if (session.Restored) LogRestored(player, server); else LogJoined(player, server);
-        await events.PublishAsync(session.Restored ? new PlayerRestored(player) : new PlayerJoined(player), ct);
+        events.Post(player.Id, session.Restored ? new PlayerRestored(player) : new PlayerJoined(player), ct);
     }
 
     private async Task SweepAsync(CancellationToken ct)
@@ -126,7 +126,7 @@ internal sealed partial class Roster(IGame game, Relay relay, ServerRegistry ser
                 session.LastCopy = null; // nobody to rescue
                 if (!player.Leave()) continue;
                 LogLeft(player);
-                await events.PublishAsync(new PlayerLeft(player), ct);
+                events.Post(player.Id, new PlayerLeft(player), ct);
             }
         }
     }
@@ -151,7 +151,7 @@ internal sealed partial class Roster(IGame game, Relay relay, ServerRegistry ser
         if (!player.Leave()) return;
         if (session.ConnectionId is { } connection) session.Server.LeftBehind.Add(connection.ToString(CultureInfo.InvariantCulture));
         LogLeft(player);
-        await events.PublishAsync(new PlayerLeft(player), ct);
+        events.Post(player.Id, new PlayerLeft(player), ct);
     }
 
     /// <summary>

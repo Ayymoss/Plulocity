@@ -1,5 +1,5 @@
-using System.Collections.Immutable;
 using Microsoft.Extensions.Logging;
+using Plulocity.Api;
 using Plulocity.Api.Players;
 using Plulocity.Api.Plugins;
 
@@ -9,14 +9,9 @@ namespace Plulocity.Core.Plugins;
 internal sealed partial class Permissions(ILogger<Permissions> log)
 {
     private sealed record Source(string Plugin, Func<IPlayer, string, bool?> Ask);
-    private ImmutableList<Source> _sources = [];
+    private readonly Ordered<Source> _sources = new();
 
-    public IDisposable Add(string plugin, Func<IPlayer, string, bool?> ask)
-    {
-        var source = new Source(plugin, ask);
-        ImmutableInterlocked.Update(ref _sources, s => s.Insert(s.FindLastIndex(o => string.Compare(o.Plugin, plugin, StringComparison.OrdinalIgnoreCase) <= 0) + 1, source));
-        return new Subscription(() => ImmutableInterlocked.Update(ref _sources, s => s.Remove(source)));
-    }
+    public IDisposable Add(string plugin, Func<IPlayer, string, bool?> ask, HandlerOrder order) => _sources.Add(plugin, order, new Source(plugin, ask));
 
     public bool? Check(IPlayer player, string permission)
     {

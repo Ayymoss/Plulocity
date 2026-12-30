@@ -11,8 +11,8 @@ namespace Plulocity.Core.Players;
 internal sealed record Switched(TimeSpan Held, bool IsLeaving = false);
 /// <param name="Reason">In words for a player.</param>
 /// <param name="Passes">True if the server only stands still for a moment, as while it loads a map.</param>
-/// <param name="IsReplaced">True if another move began while this one waited.</param>
-internal sealed record Refused(string Reason, bool Passes = false, bool IsReplaced = false);
+/// <param name="Kind">For plugins.</param>
+internal sealed record Refused(string Reason, NotMovedKind Kind = NotMovedKind.Failed, bool Passes = false);
 
 internal union SwitchResult(Switched, Refused);
 
@@ -65,21 +65,21 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
     /// <param name="ct">Stops trying.</param>
     /// <param name="reservation">Where to take a slot from. Null to take any that is free.</param>
     /// <param name="whenWaiting">Called once, if it does not work at once.</param>
-    public async Task<SwitchResult> MoveAsync(Player player, GameServer target, CancellationToken ct, Reservation? reservation = null, Func<Task>? whenWaiting = null)
+    public async Task<SwitchResult> MoveAsync(Player player, GameServer target, CancellationToken ct, Reservation? reservation = null, Func<CancellationToken, ValueTask>? whenWaiting = null)
     {
         var (started, source, move) = (Stopwatch.GetTimestamp(), player.Session.Server, player.NextMove());
         var result = await SwitchAsync(player.Session, target, ct, reservation);
         foreach (var next in Again)
         {
             if (result is not Refused { Passes: true }) return result;
-            if (next == Again[0] && whenWaiting is not null) await whenWaiting();
+            if (next == Again[0] && whenWaiting is not null) await whenWaiting(ct);
             if (next - Stopwatch.GetElapsedTime(started) is { Ticks: > 0 } pause) await Task.Delay(pause, ct);
-            if (!player.IsConnected) return new Refused($"{player.Name} has left");
-            if (player.LastMove != move || player.Session.Server != source) return new Refused("another move took its place", IsReplaced: true);
+            if (!player.IsConnected) return new Refused($"{player.Name} has left", NotMovedKind.Left);
+            if (player.LastMove != move || player.Session.Server != source) return new Refused("another move took its place", NotMovedKind.Replaced);
             // Plugins have agreed already.
             result = target.Health.IsDown ? new Refused("", Passes: true) : await SwitchAsync(player.Session, target, ct, reservation, agreed: true);
         }
-        return result is Refused { Passes: true } ? new Refused($"{target} did not come back, try again in a moment") : result;
+        return result is Refused { Passes: true } ? new Refused($"{target} did not come back, try again in a moment", NotMovedKind.Offline) : result;
     }
 
     /// <summary>
@@ -93,28 +93,28 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
     /// <param name="ct">Stops the proxy.</param>
     public async Task<SwitchResult> SwitchAsync(Session session, GameServer target, CancellationToken ct, Reservation? reservation = null, bool agreed = false)
     {
-        if (session.ConnectionId is not { } id || session.IsLoggingInAgain) return new Refused("not in game yet");
-        if (target.Health.IsDown) return new Refused($"{target} is offline");
-        if (!target.TakesPlayers) return new Refused($"{target} is not taking players right now");
+        if (session.ConnectionId is not { } id || session.IsLoggingInAgain) return new Refused("not in game yet", NotMovedKind.Busy);
+        if (target.Health.IsDown) return new Refused($"{target} is offline", NotMovedKind.Offline);
+        if (!target.TakesPlayers) return new Refused($"{target} is not taking players right now", NotMovedKind.Closed);
 
         var source = session.Server;
-        if (source == target) return new Refused($"already on {target}");
-        if (!agreed && session.Player is { } player && await AskAsync(player, target, ct) is { } reason) return new Refused(reason);
+        if (source == target) return new Refused($"already on {target}", NotMovedKind.AlreadyThere);
+        if (!agreed && session.Player is { } player && await AskAsync(player, target, ct) is { } reason) return new Refused(reason, NotMovedKind.Refused);
 
         // Before they are held, as they would stand still along with it.
         if (target.Health.IsLoading || await target.Link.SendAsync("arrival", ct, id.ToString(CultureInfo.InvariantCulture), timeout: StepTimeout) is AgentError no && IsPassing(no)) return Restarting(target);
 
         using var slot = reservation is null ? target.ReserveOne() : reservation.TakeOne();
-        if (slot is null) return new Refused(reservation is null ? $"{target}: server is full" : $"the slots reserved on {target} are used up or have expired");
+        if (slot is null) return new Refused(reservation is null ? $"{target}: server is full" : $"the slots reserved on {target} are used up or have expired", NotMovedKind.Full);
 
         SwitchResult result = new Refused("interrupted");
         await target.Arrivals.WaitAsync(ct);
         Interlocked.Increment(ref _inProgress);
         try
         {
-            result = _finishing ? new Refused("the network is being updated, try again in a moment")
+            result = _finishing ? new Refused("the network is being updated, try again in a moment", NotMovedKind.Busy)
                 : HasToLeaveFor(session, target) ? await HaveRejoinAsync(session, target, ct)
-                : !session.TryPause() ? new Refused("already switching")
+                : !session.TryPause() ? new Refused("already switching", NotMovedKind.Busy)
                 : await SwitchPausedAsync(session, id.ToString(CultureInfo.InvariantCulture), target, ct);
         }
         finally
@@ -124,7 +124,7 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
             if (result is not Switched) reservation?.PutBack();
             slot.Dispose(); // they count as being there now
         }
-        if (result is Switched { IsLeaving: false }) await AnnounceAsync(session, source, target, rescued: false, CancellationToken.None);
+        if (result is Switched { IsLeaving: false }) Announce(session, source, target, rescued: false, CancellationToken.None);
         return result;
     }
 
@@ -132,8 +132,8 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
     private async Task<string?> AskAsync(Player player, GameServer target, CancellationToken ct)
     {
         var moving = new PlayerMoving(player, player.Session.Server, target);
-        await events.PublishAsync(moving, ct);
-        return moving.RefusedBecause;
+        // It may be the one that would have refused.
+        return await events.PublishAsync(moving, ct) is null || moving.RefusedBecause is not null ? moving.RefusedBecause : $"it could not be checked whether {player.Name} may go to {target}. Try again in a minute";
     }
 
     /// <summary>
@@ -144,20 +144,20 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
     {
         Player[] movers = [.. players.Distinct().Where(p => p.Session.Server != target)];
         if (movers.Length == 0) return new Moved();
-        if (movers.FirstOrDefault(p => !p.IsConnected) is { } gone) return new NotMoved($"{gone.Name} has left");
-        if (target.Health.IsDown) return new NotMoved($"{target} is offline");
-        if (!target.TakesPlayers) return new NotMoved($"{target} is not taking players right now");
+        if (movers.FirstOrDefault(p => !p.IsConnected) is { } gone) return new NotMoved(NotMovedKind.Left, $"{gone.Name} has left");
+        if (target.Health.IsDown) return new NotMoved(NotMovedKind.Offline, $"{target} is offline");
+        if (!target.TakesPlayers) return new NotMoved(NotMovedKind.Closed, $"{target} is not taking players right now");
 
         using var own = reservation is null ? target.Reserve(movers.Length, ReadyTime * 3) : null;
         var slots = reservation ?? own;
-        if (slots is null || slots.Left < movers.Length) return new NotMoved($"{target} does not have room for {movers.Length}");
+        if (slots is null || slots.Left < movers.Length) return new NotMoved(NotMovedKind.Full, $"{target} does not have room for {movers.Length}");
 
         foreach (var player in movers)
-            if (await AskAsync(player, target, ct) is { } reason) return new NotMoved($"{player.Name}: {reason}");
-        if (await WaitUntilReadyAsync(movers, ct) is { } unready) return new NotMoved($"{unready.Name} is not ready");
+            if (await AskAsync(player, target, ct) is { } reason) return new NotMoved(NotMovedKind.Refused, $"{player.Name}: {reason}");
+        if (await WaitUntilReadyAsync(movers, ct) is { } unready) return new NotMoved(NotMovedKind.Busy, $"{unready.Name} is not ready");
 
         var results = await Task.WhenAll(movers.Select(async p => (Player: (IPlayer)p, Result: await MoveMemberAsync(p, target, slots, ct))));
-        var failed = results.Where(r => r.Result is Refused).ToDictionary(r => r.Player, r => new NotMoved(r.Result is Refused refused ? refused.Reason : ""));
+        var failed = results.Where(r => r.Result is Refused).ToDictionary(r => r.Player, r => r.Result is Refused refused ? new NotMoved(refused.Kind, refused.Reason) : new NotMoved(NotMovedKind.Failed, ""));
         if (failed.Count == 0) return new Moved();
         return failed.Count < movers.Length ? new PartlyMoved(failed) : failed.Values.First();
     }
@@ -206,11 +206,11 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
         bool wasLeftBehind;
         try
         {
-            if (source == target) return new Refused($"already on {target}");
+            if (source == target) return new Refused($"already on {target}", NotMovedKind.AlreadyThere);
             await Task.Delay(Settle, ct);
-            if (session.IsClosed || session.IsLoggingInAgain) return new Refused("not in game yet");
+            if (session.IsClosed || session.IsLoggingInAgain) return new Refused("not in game yet", NotMovedKind.Busy);
             if (await Copies.FetchAsync(session, source, ct, StepTimeout) is not AgentOk exported)
-                return new Refused($"{source} is not ready to let you go, try again");
+                return new Refused($"{source} is not ready to let you go, try again", NotMovedKind.Busy);
 
             if (await target.LeftBehind.TakeBackAsync(connection, StepTimeout) is not { } was) return Restarting(target);
             wasLeftBehind = was;
@@ -236,7 +236,7 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
             // The player is already playing on the source again.
             if (MayHaveThem(problem, wasLeftBehind)) target.LeftBehind.Add(connection);
             LogFailed(session.Id, source, target, reason, held.TotalMilliseconds);
-            return IsPassing(problem) ? Restarting(target) : new Refused($"{target}: {reason}");
+            return IsPassing(problem) ? Restarting(target) : new Refused($"{target}: {reason}", reason == "server is full" ? NotMovedKind.Full : NotMovedKind.Failed);
         }
 
         LogSwitched(session.Id, source, target, held.TotalMilliseconds);
@@ -252,7 +252,7 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
 
     // A game does nothing else while it loads a map, and may not have said yet that it does.
     private static bool IsPassing(AgentError error) => error is { Kind: not AgentFailure.Refused } or { Reason: "loading a map" };
-    private static Refused Restarting(GameServer target) => new($"{target} is restarting, try again in a moment", Passes: true);
+    private static Refused Restarting(GameServer target) => new($"{target} is restarting, try again in a moment", NotMovedKind.Offline, Passes: true);
 
     /// <summary>
     /// Finishes a move the last proxy died in the middle of: both servers have the player, who is
@@ -329,12 +329,14 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
             finally { session.Resume(); }
         }
         finally { target.Arrivals.Release(); }
-        await AnnounceAsync(session, source, target, rescued: true, ct);
+        Announce(session, source, target, rescued: true, ct);
         return new Switched(TimeSpan.Zero);
     }
 
-    private ValueTask<string?> AnnounceAsync(Session session, GameServer source, GameServer target, bool rescued, CancellationToken ct) =>
-        session.Player is { } player ? events.PublishAsync(new PlayerMoved(player, source, target, rescued), ct) : ValueTask.FromResult<string?>(null);
+    private void Announce(Session session, GameServer source, GameServer target, bool rescued, CancellationToken ct)
+    {
+        if (session.Player is { } player) events.Post(player.Id, new PlayerMoved(player, source, target, rescued), ct);
+    }
 
     /// <summary>Tells the client to expect a new map, exactly as a server changing maps would.</summary>
     private void Arrive(Session session, GameServer target, string level)
@@ -388,7 +390,7 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
             {
                 // Their game knows to leave with the next map, and that can come before the agent has taken it back.
                 if (mayLeave || reply is AgentError { Kind: not AgentFailure.Refused }) turnedBack.Send(session, target, isUnsure: true);
-                return new Refused($"{source} is not ready to let you go, try again");
+                return new Refused($"{source} is not ready to let you go, try again", NotMovedKind.Busy);
             }
             Task<AgentReply> AskAsync() => source.Link.SendAsync("rejoin", ct, connection, timeout: StepTimeout);
             LogRejoins(session.Id, source, target, WhyRejoin(source, target));

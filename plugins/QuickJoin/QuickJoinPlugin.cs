@@ -1,5 +1,4 @@
 using Plulocity.Api;
-using Plulocity.Api.Events;
 using Plulocity.Api.Players;
 using Plulocity.Api.Plugins;
 using Plulocity.Api.Servers;
@@ -25,17 +24,14 @@ public sealed class QuickJoinPlugin : Plugin
         _config = context.LoadConfig(_config);
         var network = context.Network;
 
-        network.Subscribe<ChoosingServer>((choosing, _) =>
-        {
-            choosing.Server = Busiest(network) ?? choosing.Server;
-            return ValueTask.CompletedTask;
-        });
+        // Late, as a plugin that sends people to a certain server knows better.
+        network.AddServerChooser(_ => Busiest(network), HandlerOrder.Late);
 
-        network.RegisterCommand("play", "join the busiest server with room", async (call, ct) =>
+        network.AddCommand("play", "join the busiest server with room", async (call, ct) =>
         {
             var target = Busiest(network, call.Player);
             if (target is null || target == call.Player.Server) await call.ReplyAsync("you are already in the best place to play", ct);
-            else if (await call.Player.MoveToAsync(target, () => call.ReplyAsync($"{target.Name} is restarting, moving you in a moment", ct), ct) is NotMoved { IsReplaced: false } refusal) await call.ReplyAsync(refusal.Reason, ct);
+            else if (await call.Player.MoveToAsync(target, new() { WhenWaiting = async stop => await call.ReplyAsync($"{target.Name} is restarting, moving you in a moment", stop) }, ct) is NotMoved { Kind: not NotMovedKind.Replaced } refusal) await call.ReplyAsync(refusal.Reason, ct);
         });
         return ValueTask.CompletedTask;
     }

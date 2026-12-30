@@ -70,7 +70,6 @@ bool start(pluto::iinterface* i) {
     if (!offer_handover()) stop_server("could not hook client messages");
     offer_players();
     offer_visits();
-    offer_commands();
 #ifndef NOT_PLUTONIUM
     requests["login.check"] = ticket::check;
     if (!offer_logins()) stop_server("could not hook the logins");

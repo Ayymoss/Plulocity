@@ -21,6 +21,7 @@ internal static class NetworkHost
             .AddSingleton<NetworkStatus>()
             .AddSingleton<EventBus>()
             .AddSingleton<Permissions>()
+            .AddSingleton<ServerChoosers>()
             .AddSingleton<ToolCommands>()
             .AddSingleton(shared.Keys)
             .AddSingleton<OnlineServer>()

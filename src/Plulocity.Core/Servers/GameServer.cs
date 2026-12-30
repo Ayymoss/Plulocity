@@ -131,6 +131,14 @@ internal sealed class GameServer(string name, ServerConfig config, IPEndPoint? d
         }
     }
 
+    /// <summary>Which server is meant, and the slots on it if they were reserved.</summary>
+    public static (GameServer Server, Reservation? Reservation) Of(MoveTarget target) => target switch
+    {
+        GameServer server => (server, null),
+        Reservation reservation => (reservation.Target, reservation),
+        _ => throw new ArgumentException("not a server of this network, or slots on one", nameof(target)),
+    };
+
     IReservation? IGameServer.Reserve(int slots, TimeSpan time) => Reserve(slots, time);
 
     public Reservation? Reserve(int slots, TimeSpan time)

@@ -335,7 +335,7 @@ If someone may have seen a line, make a new key. Nobody is disconnected:
 
 A hub is a server like any other, and the proxy does not know the word. With the plugin API:
 
-1. `ChoosingServer` sends new players to it.
+1. `AddServerChooser` sends new players to it.
 2. A script on its map lets them choose, and says so with `plulocity_send`.
 3. The plugin gets `ScriptMessage` and calls `MoveToAsync` or `MoveGroupAsync`.
 4. `MatchEnded` or a command brings them back.

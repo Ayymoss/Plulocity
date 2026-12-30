@@ -426,7 +426,7 @@ internal sealed class GameServer(int index, int port, int slots)
                 if (On.Count != on || Environment.TickCount64 - stated > 2000)
                 {
                     (on, stated) = (On.Count, Environment.TickCount64);
-                    var state = new State { Map = "mp_castle", Mode = "dm", Slots = (uint)slots, Hostname = $"S{index}", Match = 1, FreeSlots = (uint)(slots - On.Count), Number = (uint)(index + 1) };
+                    var state = new State { Map = "mp_castle", Mode = "dm", Slots = (uint)slots, Hostname = $"S{index}", Match = 1, FreeSlots = (uint)(slots - On.Count) };
                     foreach (var p in On.Values) { People[p.Id] = p; state.Players.Add(new Plulocity.Contract.Person { Connection = Visit(p), Id = $"{1000 + p.Id}", Name = $"P{p.Id}", Ping = 50, Address = p.Address, Client = p.Id }); }
                     news.Add(new() { Kind = Kind.State, Start = _start, Sequence = count, Body = state.ToByteString() });
                 }
