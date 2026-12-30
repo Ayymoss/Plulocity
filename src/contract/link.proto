@@ -93,7 +93,6 @@ message State {
   // From the agent again:
   uint32 round = 19;             // of a zombies game, from 1. 0 where there are none, or if it is not known
   bool checks_tickets = 20;      // it can say whether a player's ticket is genuine: see CheckTicket
-  bool mutes = 21;               // it can keep what someone says from the others
 }
 
 message Person {

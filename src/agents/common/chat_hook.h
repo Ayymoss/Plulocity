@@ -2,11 +2,12 @@
 // the other. That is left out while withholds_chat is set, so the log still has it.
 #pragma once
 #include "patch.h"
+#include <atomic>
 
 namespace engine {
 
 inline std::uint32_t withholds_chat;  // for the line the game is about to pass on
-inline bool can_withhold_chat;
+inline std::atomic<bool> can_withhold_chat;
 
 #if defined(_WIN32) && !defined(_WIN64)
 // What the function is given stays as it is, since each game has its own way for that. The caller tidies up in all of them.
@@ -17,7 +18,7 @@ extern "C" __attribute__((naked, used)) inline void give_chat_hook() {
 // By how it starts, see replace_function.
 template <std::size_t size> bool hook_giving_chat(std::uintptr_t function, const std::uint8_t (&first)[size]) {
     give_chat_before = replace_function(function, reinterpret_cast<const void*>(&give_chat_hook), first, size);
-    return can_withhold_chat = give_chat_before;
+    return can_withhold_chat = give_chat_before != nullptr;
 }
 #else
 // The call that does it. More arguments than any of them has, all of the size of a register.

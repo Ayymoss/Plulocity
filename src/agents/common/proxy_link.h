@@ -291,6 +291,9 @@ std::string hello_message(const std::string& key) {
         body.text(5, std::string_view(can).substr(at, end - at));
         at = end + 1;
     }
+    // Some find that out when they load the game's library, a moment after they began to listen.
+    while (!engine::can_withhold_chat && clock_milliseconds() / 1000 - started_at < 3) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    if (engine::can_withhold_chat) body.text(5, "mute");
     body.message(7, now.out).text(9, revision).number(14, clock_milliseconds());
 #ifndef NOT_PLUTONIUM
     body.number(15, std::string_view(GetCommandLineA()).find("-lan") == std::string_view::npos);

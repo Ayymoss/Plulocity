@@ -79,7 +79,7 @@ try:
         if not muted: check(seen and lines and chat and not chat[0][3], f"{word}: the other gets it, and the log")
         else: check(not seen and not has(a, word) and (reads or da < 2), f"{word}: nobody gets it"); check(len(lines) == times, f"{word}: the log has it once"); check(len(chat) == times and chat[0][3] == 1, f"{word}: the proxy is told, and that nobody saw it")
         return lines
-    check(one(states[0], 21) == 1, "the server says that it can mute"); first = phase("openly", False); check(ask("mute", str(number(base)), b"1")[0], "muted"); second = phase("silently", True); os.environ.get("STACK_GAME") in ("t4sp", "t5sp") or phase("teamwise", True, "say_team")  # those have no team chat
+    check("mute" in [str(c, "ascii") for c in lane.hello.get(5, [])], "the server says that it can mute"); first = phase("openly", False); check(ask("mute", str(number(base)), b"1")[0], "muted"); second = phase("silently", True); os.environ.get("STACK_GAME") in ("t4sp", "t5sp") or phase("teamwise", True, "say_team")  # those have no team chat
     same = lambda lines, word: re.sub(r"^[\s\d:]+", "", lines[0]).replace(word, "WORD") if lines else None
     check(same(first, "openly") == same(second, "silently"), f"both lines look the same in the log: {same(first, 'openly')!r}, {same(second, 'silently')!r}")
     run(.5); check(any(one(unpack(p), 13) and text(unpack(p), 3) == "Talker" for p in states[0].get(5, [])), "the state says who is muted"); n = len(heard); ask("register", "probe"); say(a, "say /probe x"); run(1); check(("typed", "probe x") in heard[n:], "commands in the chat still work")

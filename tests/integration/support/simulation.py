@@ -129,7 +129,7 @@ class Server:
     def state(self):
         people = [link.pack((1, self.visits.get(n, (0,))[0]), (2, p["id"]), (3, p["name"]), (4, i), (6, 50), (8, p["address"].strip("-")), (10, p.get("emulated", 0)), (11, link.zigzag(n)), (12, p.get("confirmed", True)), (13, p.get("muted", 0))) for i, (n, p) in enumerate(list(self.players.items()))]
         people += [link.pack((1, 1 + i), (3, f"bot{i}"), (4, 40 + i), (5, 1)) for i in range(self.bots)]
-        return link.pack((1, self.map), (2, self.mode), (3, self.slots), (4, f"Server {self.number}"), *((5, p, True) for p in people), (6, 1), (8, max(0, self.slots - len(self.players) - self.bots)), (9, self.number), (10, self.more), (11, getattr(self, "sees_proxy_at", "")), *((12, link.pack((1, k), (2, v)), True) for k, v in (("fs_game", self.mod), ("plulocity_files", getattr(self, "allowed", ""))) if v), (20, self.checks), (21, self.mutes))
+        return link.pack((1, self.map), (2, self.mode), (3, self.slots), (4, f"Server {self.number}"), *((5, p, True) for p in people), (6, 1), (8, max(0, self.slots - len(self.players) - self.bots)), (9, self.number), (10, self.more), (11, getattr(self, "sees_proxy_at", "")), *((12, link.pack((1, k), (2, v)), True) for k, v in (("fs_game", self.mod), ("plulocity_files", getattr(self, "allowed", ""))) if v), (20, self.checks))
 
     def listen(self, door):
         while True:
@@ -144,7 +144,7 @@ class Server:
             self.lanes.append(lane)
             if self.door.fileno() < 0: return self.hang_up()
             with self.lock: now = self.count
-            lane.send(link.message(link.HELLO, link.pack((1, 1), (2, secret), (3, self.version), (4, "simulated"), *((5, c) for c in ("say", "tell", "kick", "exec", "dvar.get", "dvar.set", "script.send", "player.settings", *(["login.expect"] if self.announced else []))), (7, link.pack((2, stamp), (3, now)), True), (9, self.platform), (14, self.now()), (15, self.online_too)), start=stamp)); hello = lane.read().fields
+            lane.send(link.message(link.HELLO, link.pack((1, 1), (2, secret), (3, self.version), (4, "simulated"), *((5, c) for c in ("say", "tell", "kick", "exec", "dvar.get", "dvar.set", "script.send", "player.settings", *(["login.expect"] if self.announced else []), *(["mute"] if self.mutes else []))), (7, link.pack((2, stamp), (3, now)), True), (9, self.platform), (14, self.now()), (15, self.online_too)), start=stamp)); hello = lane.read().fields
             if not link.one(hello, 11):
                 place = link.unpack(link.one(hello, 6, b"")) if 6 in hello else None; sent = now if place is None else min(link.one(place, 3), now) if link.one(place, 2) == stamp else 0
                 threading.Thread(target=self.write, args=(lane, stamp, sent), daemon=True).start()
