@@ -123,11 +123,19 @@ inline std::int32_t new_script_id() {
     return static_cast<std::int32_t>(id);
 }
 
-// Calls whatever the engine's own connect path calls, which Plutonium wraps.
-inline const char* client_connect(int n, std::int32_t script_id) {
-    const auto target = address::client_connect_call + 5 + at<std::int32_t>(address::client_connect_call + 1);
-    return reinterpret_cast<const char*(__cdecl*)(int, std::int32_t)>(target)(n, script_id);
+inline std::uint32_t called_at(std::uint32_t address) { return address + 5 + at<std::int32_t>(address + 1); }
+
+// Whatever the engine's own connect path calls, which Plutonium wraps. Not our own hook in front of it: see common/logins.h.
+using connect_function = const char*(__cdecl*)(int slot, int script_id);
+inline std::uint32_t connect_target;
+inline const char* connect(int slot, int script_id) {
+    return reinterpret_cast<connect_function>(connect_target ? connect_target : called_at(address::client_connect_call))(slot, script_id);
 }
+inline bool hook_login(connect_function hook) {
+    connect_target = called_at(address::client_connect_call);
+    return redirect_call(address::client_connect_call, connect_target, reinterpret_cast<const void*>(hook));
+}
+constexpr char login_id[] = "xuid";  // what a login calls the account
 
 // Script function arguments and results. A missing or unsuitable argument ends the calling
 // script with an error, by a long jump: have no C++ objects alive when asking for one.
@@ -202,7 +210,7 @@ inline const char* restore(int slot, const carried& p, const char* progress) {
     n.fragment_buffer_size = 0x800;
     field<std::uint8_t>(c, cl::voice_flag) = 1;
 
-    const char* refusal = client_connect(slot, script_id);
+    const char* refusal = connect(slot, script_id);
     if (refusal) std::memset(c, 0, client_size);
     return refusal;
 }

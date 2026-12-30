@@ -42,9 +42,10 @@ class Server:
     """A game server with its agent. Without `queries`, as a game that does not say who is on."""
     frozen = 0  # until when the game stands still
     checks = True  # whether it can ask who has a ticket
+    announced = True  # whether it wants to be told of logins
     def __init__(self, port, number, slots=4, map="mp_castle", mode="dm"):
         self.port, self.agent, self.number, self.slots, self.map, self.mode = port, port + 1, number, slots, map, mode
-        self.stamp = int(time.time()); self.players, self.typed, self.told, self.asked, self.reported, self.up = {}, [], [], [], None, False; self.first, self.addressed, self.tickets = {}, {}, []; self.bots = 0; self.cuts = 0; self.late = 0; self.slow = 0; self.asked_for = []; self.clock = 0; self.mod = self.more = ""; self.version = "dev"; self.platform = b"5417"; self.log = b"  0:01 J;1;0;Before\n"; self.start()
+        self.stamp = int(time.time()); self.players, self.typed, self.told, self.asked, self.reported, self.up = {}, [], [], [], None, False; self.first, self.addressed, self.tickets, self.expected = {}, {}, [], {}; self.bots = 0; self.cuts = 0; self.late = 0; self.slow = 0; self.asked_for = []; self.clock = 0; self.mod = self.more = ""; self.version = "dev"; self.platform = b"5417"; self.log = b"  0:01 J;1;0;Before\n"; self.start()
 
     @property
     def config(self): return {"game": f"127.0.0.1:{self.port}", "agent": f"127.0.0.1:{self.agent}"}
@@ -135,7 +136,7 @@ class Server:
             self.lanes.append(lane)
             if self.door.fileno() < 0: return self.hang_up()
             with self.lock: now = self.count
-            lane.send(link.message(link.HELLO, link.pack((1, 1), (2, secret), (3, self.version), (4, "simulated"), *((5, c) for c in ("say", "tell", "kick", "exec", "dvar.get", "dvar.set", "script.send", "player.settings")), (7, link.pack((2, stamp), (3, now)), True), (9, self.platform), (14, self.now())), start=stamp)); hello = lane.read().fields
+            lane.send(link.message(link.HELLO, link.pack((1, 1), (2, secret), (3, self.version), (4, "simulated"), *((5, c) for c in ("say", "tell", "kick", "exec", "dvar.get", "dvar.set", "script.send", "player.settings", *(["login.expect"] if self.announced else []))), (7, link.pack((2, stamp), (3, now)), True), (9, self.platform), (14, self.now())), start=stamp)); hello = lane.read().fields
             if not link.one(hello, 11):
                 place = link.unpack(link.one(hello, 6, b"")) if 6 in hello else None; sent = now if place is None else min(link.one(place, 3), now) if link.one(place, 2) == stamp else 0
                 threading.Thread(target=self.write, args=(lane, stamp, sent), daemon=True).start()
@@ -187,6 +188,7 @@ class Server:
             elif command == "exec": return "", b"ran " + link.one(f, 1, b"")
             elif command == "dvar.get": return "", {"mapname": self.map}.get(link.text(f, 1), "").encode()
             return "", b""
+        if command == "login.expect": e = link.unpack(body); self.expected[link.text(e, 1)] = link.one(e, 2), link.text(e, 3), link.text(e, 4), time.time() + link.one(e, 5); return "", b""
         if command == "login.check":  # "good.ACCOUNT.NAME" is genuine
             time.sleep(self.slow); ticket = link.one(link.unpack(body), 1, b"").decode("latin-1"); kind, account, name = (ticket.split(".") + ["", ""])[:3]; self.tickets.append(ticket)
             if kind == "good": return "", link.pack((1, 1), (3, int(account)), (4, name.encode("latin-1")))

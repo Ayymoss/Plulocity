@@ -863,7 +863,11 @@ def tickets(proxy, P):
         for x in many_: x.sendto(OOB + b'getchallenge 1 "%032x" 5417' % int.from_bytes(os.urandom(16)), ("127.0.0.1", at)); sent += 1
         gaps.append(time.time() - ann.heard); time.sleep(.01)
     asked = len(a.tickets) + len(b.tickets) - before; eve = new("Eve").join(); check(asked <= 6 * 55 and max(gaps) < 1 and ann.plays, f"{sent} made-up ones: the servers are asked about {asked}, and those who are on play on (longest gap {max(gaps):.2f} s)"); check(all_on(eve), "and people get in again")
-    told = proxy.said + "".join(str(s.asked) for s in (a, b)); check(not [t for s in (a, b, alone) for t in s.tickets if len(t) > 8 and t in proxy.said] and "good." not in proxy.said and "deadbeef" not in proxy.said, "no ticket is in the log")
+    # Past the proxy, with everything right but what only the proxy can add.
+    past = new("Past", a.port).join(); check(until(lambda: past.told, 4) and past.told.startswith("Join through the network's own address") and not past.joined, f"straight to a server: {past.told!r}"); past.state = "off"; past.s.sendto(OOB + b'getchallenge 1 "x" 5417', past.to); time.sleep(.3); sly = new("Sly", a.port); mark = next(iter(a.expected)); sly.says_name = "\\plulocity\\"[0:0] or "Sly\\plulocity\\" + mark; sly.join(); check(until(lambda: sly.told, 4) and not sly.joined, "also with the key of someone else"); sly.state = "off"
+    own = new("Own", says_name="Own\\plulocity\\0123"); own.join(); check(until(lambda: own.joined, 6) and len(a.turned_away) + len(b.turned_away) == 2, "a key that a game sends by itself counts for nothing")
+    a.announced = False; a.hang_up(); time.sleep(3); refused(new("Early"), "This network cannot check logins", "a server whose agent is from before all this"); check("its agent is older than the check" in proxy.said, "which is said"); a.announced = True; a.hang_up(); time.sleep(3)
+    check(not [t for s in (a, b, alone) for t in s.tickets if len(t) > 8 and t in proxy.said] and "good." not in proxy.said and "deadbeef" not in proxy.said, "no ticket is in the log")
     check(proxy.said.count("was not let in") < 40, f"which says why, but not without end ({proxy.said.count('was not let in')})"); proxy.stop(); proxy.start(); check(until(lambda: ann.plays, 5) and not ann.gone, "a restart of the proxy costs nobody their place"); [x.close() for x in many_]
 
 

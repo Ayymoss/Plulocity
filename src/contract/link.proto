@@ -234,6 +234,15 @@ message CheckedTicket {
   bytes name = 4;
 }
 
+// "agent.login.expect": someone is about to log in. The agent refuses everyone who was not announced.
+message ExpectLogin {
+  string key = 1;                // the proxy puts it into the login. Empty if it cannot in this one
+  uint32 account = 2;            // whose ticket it was. 0 if nobody has checked, and any will do
+  bytes name = 3;                // the name in that
+  string address = 4;            // where they are, as in Person
+  uint32 seconds = 5;            // for how long this counts
+}
+
 message Typed {            // events without a number, which only the proxy gets: "proxy.typed", "proxy.chat" and "proxy.level"
   sint64 client = 1;             // see Person
   bytes text = 2;

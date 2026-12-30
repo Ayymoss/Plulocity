@@ -12,6 +12,7 @@ All in `namespace engine`, for one exact game binary. T4 passes some arguments i
 | `max_clients()`, `running()`, `maps_played()`, `is_bot(c)`, `is_person(c)`, `player_id(c)`, `time()`, `server_id()`, `map_name()`, `gametype()`, `score(n)`, `in_intermission(n)` | The server |
 | `drop_client`, `userinfo_changed`, `send_map_state`, `execute_client_message`, `print` | Engine functions |
 | `carried`, `carried_magic`, `save(c, p)`, `restore(slot, p, progress)` | What moves with a player. `restore` follows the engine's own connect path from where the login has been accepted. Change the magic with the layout |
+| `connect(slot, script_id)`, `hook_login`, `login_id` | Plutonium's games: what a login calls in the end, which `restore` calls too, and how to step in before it |
 | `hook_messages`, `hook_status_addresses`, `netadr`, `address_text` | Where to step in |
 
 Two builds of one engine, such as multiplayer and zombies, can share most of this: `t4mp/family.h` and `t5mp/family.h` have everything but the addresses, offsets and a few steps.

@@ -6,9 +6,10 @@ using Plulocity.Games.Quake3;
 namespace Plulocity.Games.Plutonium;
 
 /// <summary>Logging in with a ticket of Plutonium's. First <c>getchallenge</c> with that, then <c>connect</c> with everything about the player.</summary>
-/// <param name="ticketAt">Which word of the first the ticket is. The one after it is the client's revision, and the second the account.</param>
+/// <param name="ticketAt">Which word of the first the ticket is. The one after it is the client's revision.</param>
 /// <param name="idKey">What the second calls the account, in hexadecimal.</param>
-internal sealed class PlutoniumLogins(int ticketAt = 2, string idKey = "xuid") : ILogins
+/// <param name="namesAccount">Whether the first has the account too, as its second word.</param>
+internal sealed class PlutoniumLogins(int ticketAt = 2, string idKey = "xuid", bool namesAccount = true) : ILogins
 {
     private const int LongestTicket = 2048;
 
@@ -17,12 +18,7 @@ internal sealed class PlutoniumLogins(int ticketAt = 2, string idKey = "xuid") :
         if (!OutOfBand.Is(loginStart, out var body)) return null;
         var words = Split(body.TrimEnd("\0\n\r "u8));
         if (words is null || words.Count <= ticketAt + 1 || words[ticketAt].Length > LongestTicket) return null;
-        var claimed = Encoding.ASCII.GetString(words[1]);
-        List<uint> accounts = [];
-        if (Hexadecimal(claimed) is { } account) accounts.Add(account);
-        // Modern Warfare 3 has more in it, and it is not certain in which form this one is.
-        if (ticketAt > 2 && ulong.TryParse(claimed, NumberStyles.None, CultureInfo.InvariantCulture, out var number)) accounts.Add(unchecked((uint)number));
-        return new(accounts, words[ticketAt], int.TryParse(Encoding.ASCII.GetString(words[ticketAt + 1]), NumberStyles.None, CultureInfo.InvariantCulture, out var revision) ? revision : 0);
+        return new(namesAccount ? Hexadecimal(Encoding.ASCII.GetString(words[1])) ?? 0 : null, words[ticketAt], int.TryParse(Encoding.ASCII.GetString(words[ticketAt + 1]), NumberStyles.None, CultureInfo.InvariantCulture, out var revision) ? revision : 0);
     }
 
     /// <summary>As the engine does. Null if there is something in it that it might take differently.</summary>
@@ -60,6 +56,19 @@ internal sealed class PlutoniumLogins(int ticketAt = 2, string idKey = "xuid") :
             if (parts[i].Equals("challenge", StringComparison.OrdinalIgnoreCase) && ++challenges > 1) return new(true);
         }
         return new(id is not null && Hexadecimal(id) is null, id is null ? null : Hexadecimal(id), name is null ? null : Encoding.Latin1.GetBytes(name));
+    }
+
+    // The engine has room for 1024.
+    private const int LongestInfo = 1000;
+    private const string KeyName = "plulocity";
+
+    public byte[]? Mark(ReadOnlySpan<byte> login, string key)
+    {
+        if (Info(login) is not { } at) return null;
+        var parts = Encoding.Latin1.GetString(login[at]).Split('\\');
+        var info = new StringBuilder($"\\{KeyName}\\{key}");
+        for (var i = 1; i < parts.Length; i += 2) if (!parts[i].Equals(KeyName, StringComparison.OrdinalIgnoreCase)) info.Append('\\').AppendJoin('\\', parts.Skip(i).Take(2));
+        return info.Length > LongestInfo ? null : [.. login[..at.Start], .. Encoding.Latin1.GetBytes(info.ToString()), .. login[at.End..]];
     }
 
     /// <summary>Where the \key\value text is in <c>connect "..."</c>. Null if it does not have that form.</summary>

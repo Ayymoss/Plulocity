@@ -36,7 +36,7 @@ internal sealed partial class Logins(NetworkConfig config, IGame game, ServerReg
     private readonly Dictionary<uint, long> _known = []; // addresses that had a genuine ticket in the last day
     private readonly AddressLimit _limit = new(perSecond: 5);
     private readonly Dictionary<uint, long> _logged = [];
-    private long _second, _minute, _saidCannot = long.MinValue / 2;
+    private long _second, _minute, _saidCannot = long.MinValue / 2, _saidOlder = long.MinValue / 2;
     private int _thisSecond, _loggedThisMinute, _notLogged;
 
     private readonly record struct Id(UInt128 Hash);
@@ -53,6 +53,11 @@ internal sealed partial class Logins(NetworkConfig config, IGame game, ServerReg
         claim = read;
         if (read.IsOffline) return Refuse(session, LanMode, "LAN mode");
         if (read.Revision > 0 && int.TryParse(session.Server.Platform, out var servers) && read.Revision < servers) return Refuse(session, Outdated, $"r{read.Revision}");
+        if (session.Server is { IsOnline: true, ExpectsLogins: false, Link.Now: not null })
+        {
+            LogOlder(session.Server);
+            return Refuse(session, CannotCheck, "that server's agent is older than the check of logins");
+        }
         var id = Hash(read.Ticket);
         if (_valid.TryGetValue(id, out var valid) && now - valid.Since < TicketLife.TotalMilliseconds)
         {
@@ -65,7 +70,7 @@ internal sealed partial class Logins(NetworkConfig config, IGame game, ServerReg
     }
 
     private Verdict Compare(Session session, TicketClaim claim, Confirmed who) =>
-        claim.Accounts.Contains(who.Account) ? new(who, null) : Refuse(session, NotChecked, "a ticket of another account");
+        claim.Account is null || claim.Account == who.Account ? new(who, null) : Refuse(session, NotChecked, "a ticket of another account");
 
     /// <summary>Whether someone may ask to be let in as who they say.</summary>
     /// <param name="session">Theirs.</param>
@@ -82,6 +87,13 @@ internal sealed partial class Logins(NetworkConfig config, IGame game, ServerReg
         if (others.FirstOrDefault(o => o.Player is { } player && !o.ClientAddress.Equals(session.ClientAddress) && !o.IsRejoining && o.InGameIdle < StillPlays && game.Logins.AccountOf(player.Id) == who.Account) is { } twin)
             return Refuse(session, AlreadyOn, $"already on {twin.Server}").Refusal;
         return null;
+    }
+
+    private void LogOlder(GameServer server)
+    {
+        if (Environment.TickCount64 - _saidOlder < 60_000) return;
+        _saidOlder = Environment.TickCount64;
+        LogOlder(server.Name);
     }
 
     /// <summary>Has a server's agent ask the service about a ticket.</summary>
@@ -108,6 +120,24 @@ internal sealed partial class Logins(NetworkConfig config, IGame game, ServerReg
             }
             return new(null, CannotCheck);
         };
+    }
+
+    /// <summary>Has a server's agent let in someone who is about to log in. False if it cannot, so that they are not to be sent there.</summary>
+    /// <param name="session">Who.</param>
+    /// <param name="isMarked">False if their login does not have their key in it, as it has a form that is not known.</param>
+    /// <param name="ct">Stops waiting.</param>
+    public static async Task<bool> AnnounceAsync(Session session, bool isMarked, CancellationToken ct)
+    {
+        var server = session.Server;
+        var who = session.Confirmed;
+        var body = new ExpectLogin { Key = isMarked ? session.LoginKey : "", Account = who?.Account ?? 0, Name = ByteString.CopyFrom(who?.Name ?? []), Address = session.Client.ToString(), Seconds = 15 }.ToByteArray();
+        for (var i = 0; i < 3 && !session.IsClosed; i++)
+        {
+            if (server.IsPlain) return true; // nobody there to tell. Who they are has been checked all the same
+            if (await server.Link.SendAsync("login.expect", ct, payload: body, timeout: TimeSpan.FromSeconds(1)) is AgentOk) return true;
+            await Task.Delay(100, ct);
+        }
+        return false;
     }
 
     private static bool CanCheck(GameServer server) => server is { IsOnline: true, Link.Now.State.ChecksTickets: true };
@@ -176,6 +206,8 @@ internal sealed partial class Logins(NetworkConfig config, IGame game, ServerReg
     private partial void LogRefused(int session, IPEndPoint client, string why);
     [LoggerMessage(LogLevel.Information, "and {Count} more were not let in")]
     private partial void LogMore(int count);
+    [LoggerMessage(LogLevel.Error, "nobody new can join on {Server}: its agent is older than the check of who players are. Restart that server")]
+    private partial void LogOlder(string server);
     [LoggerMessage(LogLevel.Error, "nobody new can join: {Why}")]
     private partial void LogCannot(string why);
 }

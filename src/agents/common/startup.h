@@ -6,6 +6,7 @@
 #include "players.h"
 #include "visits.h"
 #ifndef NOT_PLUTONIUM
+#include "logins.h"
 #include "ticket_check.h"
 #endif
 
@@ -48,6 +49,9 @@ void __cdecl on_frame() {
         if (watch_rejoins) watch_rejoins();
         drop_no_shows();
         follow_visits();
+#ifndef NOT_PLUTONIUM
+        watch_logins();
+#endif
     }
     saw_frame(match_over);
     do_jobs();
@@ -69,9 +73,13 @@ bool start(pluto::iinterface* i) {
     offer_commands();
 #ifndef NOT_PLUTONIUM
     requests["login.check"] = ticket::check;
+    if (!offer_logins()) return i->log()->error("plulocity: could not hook the logins"), false;
 #endif
     revision = plutonium_revision();
     if (can.empty()) can = "say tell kick exec dvar.get dvar.set script.send player.settings";
+#ifndef NOT_PLUTONIUM
+    can += " login.expect";
+#endif
     started_at = static_cast<std::uint32_t>(clock_milliseconds() / 1000);
     i->schedule()->on_frame(on_frame, 0);
     in_background(listen_for_proxy, port);

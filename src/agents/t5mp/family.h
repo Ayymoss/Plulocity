@@ -106,6 +106,18 @@ inline std::uint32_t execute_message;
 inline std::uint32_t called_at(std::uint32_t address) { return address + 5 + at<std::int32_t>(address + 1); }
 inline void execute_client_message(void* message, std::uint8_t* c) { call<void>(execute_message, c, message); }
 
+// Whatever the engine's own connect path calls, which Plutonium wraps. Not our own hook in front of it: see common/logins.h.
+using connect_function = const char*(__cdecl*)(int slot, int script_id);
+inline std::uint32_t connect_target;
+inline const char* connect(int slot, int script_id) {
+    return reinterpret_cast<connect_function>(connect_target ? connect_target : called_at(address::client_connect_call))(slot, script_id);
+}
+inline bool hook_login(connect_function hook) {
+    connect_target = called_at(address::client_connect_call);
+    return redirect_call(address::client_connect_call, connect_target, reinterpret_cast<const void*>(hook));
+}
+constexpr char login_id[] = "steamid";  // what a login calls the account
+
 inline bool is_supported() {
     return at<std::uint8_t>(address::client_connect_call) == 0xE8 && !std::strcmp(reinterpret_cast<const char*>(address::change_map_text), "loadingnewmap\n%s\n%s")
         && !std::strcmp(reinterpret_cast<const char*>(address::connected_text), "Going from CS_FREE to CS_CONNECTED for %s (num %i guid %i)\n");
@@ -177,8 +189,7 @@ inline const char* restore(int slot, const carried& p, const char* progress) {
     field<int>(c, cl::server_id) = p.server_id;
     for (const auto offset : cl::none_yet) field<int>(c, offset) = -1;
 
-    // Whatever the engine's own connect path calls, which Plutonium wraps.
-    const char* refusal = call<const char*>(called_at(address::client_connect_call), slot, static_cast<int>(script_id));
+    const char* refusal = connect(slot, static_cast<int>(script_id));
     if (refusal) std::memset(c, 0, client_size);
     else if (auto& id = field<int>(c, cl::logged_id); !id) id = p.guid;
     return refusal;

@@ -266,11 +266,15 @@ internal sealed partial class Relay(
         ReadOnlyMemory<byte> toServer = kind == ClientPacketKind.LoginStart ? game.Introduce(packet, session.Client) : packet;
         // Only for who has heard from that server, as otherwise the address may be forged, and it could be someone who is loading.
         if (string.Equals(command, "connect", StringComparison.OrdinalIgnoreCase) && session.IsProof(toServer.Span)) session.HasProof = true;
-        if (session is { HasProof: true, Before: { } before })
+        var isToAnnounce = game.Logins?.IsLogin(command) == true && session.Server is { ExpectsLogins: true } or { IsPlain: true };
+        byte[]? marked = null;
+        if (isToAnnounce && (marked = game.Logins!.Mark(toServer.Span, session.LoginKey)) is not null) toServer = marked;
+        if (session.Waiting is null && (isToAnnounce || session is { HasProof: true, Before: not null }))
         {
-            session.Before = null;
+            var before = session.HasProof ? session.Before : null;
+            if (session.HasProof) session.Before = null;
             session.Waiting = new([toServer.ToArray()]);
-            _ = ForgetBeforeAsync(session, before, ct);
+            _ = PrepareLoginAsync(session, before, isToAnnounce ? marked is not null : null, ct);
         }
         else if (session.Waiting is { } waiting)
         {
@@ -326,18 +330,24 @@ internal sealed partial class Relay(
     // A login can be in several packets.
     private const int MostWaiting = 32;
 
-    /// <summary>Has the server let go of who someone was before they left, and then passes on what they have sent since.</summary>
-    private async Task ForgetBeforeAsync(Session session, long before, CancellationToken ct)
+    /// <summary>Readies the server for a login, and then passes on what they have sent since.</summary>
+    /// <param name="session">Who logs in.</param>
+    /// <param name="before">What the server knew them by before they left, and is to let go of.</param>
+    /// <param name="isMarked">Whether their login has their key in it. Null if the server need not be told of them.</param>
+    /// <param name="ct">Stops waiting.</param>
+    private async Task PrepareLoginAsync(Session session, long? before, bool? isMarked, CancellationToken ct)
     {
         // It says no while it loads a map.
-        for (var i = 0; i < 20 && !session.IsClosed; i++)
+        for (var i = 0; before is { } connection && i < 20 && !session.IsClosed; i++)
         {
-            if (await session.Server.Link.SendAsync("release", ct, before.ToString(CultureInfo.InvariantCulture)) is AgentOk or AgentError { Reason: "no such client" }) break;
+            if (await session.Server.Link.SendAsync("release", ct, connection.ToString(CultureInfo.InvariantCulture)) is AgentOk or AgentError { Reason: "no such client" }) break;
             await Task.Delay(200, ct);
         }
+        // If it cannot be told, their game asks again by itself.
+        var isReady = isMarked is not { } marked || await Logins.AnnounceAsync(session, marked, ct);
         lock (_newcomers)
         {
-            foreach (var packet in session.Waiting!) SendToServer(session, packet);
+            if (isReady) foreach (var packet in session.Waiting!) SendToServer(session, packet);
             session.Waiting = null;
         }
     }

@@ -15,6 +15,12 @@ public interface ILogins
     /// <summary>What such a packet says of who they are.</summary>
     LoginClaim ReadLogin(ReadOnlySpan<byte> login);
 
+    /// <summary>
+    /// Puts a key into such a packet, by which the server's agent knows that it came through the proxy, and takes out any that
+    /// was there. Null if it does not have the form that games send, or no room.
+    /// </summary>
+    byte[]? Mark(ReadOnlySpan<byte> login, string key);
+
     /// <summary>The account's number, from the id that a server knows a player by. Null if it has none.</summary>
     uint? AccountOf(string playerId);
 
@@ -22,10 +28,10 @@ public interface ILogins
     byte[] Refuse(string text);
 }
 
-/// <param name="Accounts">Whose it is said to be, in each way that can be read.</param>
+/// <param name="Account">Whose it is said to be. Null if this game only says so in the second step.</param>
 /// <param name="Ticket">As good as a password for some minutes, so for nobody but whoever checks it.</param>
 /// <param name="Revision">Which version of the platform the game runs. 0 if it does not say.</param>
-public sealed record TicketClaim(IReadOnlyList<uint> Accounts, byte[] Ticket, int Revision)
+public sealed record TicketClaim(uint? Account, byte[] Ticket, int Revision)
 {
     /// <summary>True if their game is not connected to its service, so there is nothing to check.</summary>
     public bool IsOffline => Ticket.Length == 0 || Ticket.AsSpan().SequenceEqual("offline"u8);
