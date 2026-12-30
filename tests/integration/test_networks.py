@@ -946,6 +946,9 @@ def flooded(proxy, P):
         some = [Person(f"{name}{i}", at, load=1) for i in range(6)]
         for i, p in enumerate(some): p.s.close(); p.s = bound(0, f"127.0.2.{first + i}")
         return some
+    home = [Person(f"Home{i}", at, load=1) for i in range(10)]
+    for p in home: p.s.close(); p.s = bound(0, "127.0.5.1")
+    [p.join() for p in home]; until(lambda: all(p.joined for p in home), 25); slow = [p.joined and round(p.joined, 1) for p in home]; check(all(p.joined and p.joined < 7 for p in home), f"ten people behind one address who join at once get in ({slow} s)"); [p.crash() for p in home]
     olds = people("Old", 1); [p.join() for p in olds]; until(lambda: all(p.joined for p in olds), 9); time.sleep(1); [p.crash() for p in olds]; time.sleep(6)
     socks = [bound(0, f"127.0.{3 + i // 250}.{i % 250 + 1}") for i in range(1000)]; stop, sent = [], [0]
     def flood():

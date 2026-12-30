@@ -10,7 +10,7 @@ Everyone reaches a network through one address, so that is what gets attacked. W
 - **When more than 200 strangers arrive in a second, they have to ask twice.** Games do so by themselves, so joining takes a moment longer. The log says `far more strangers than usual`.
 - **At most 1000 new strangers a second reach the game servers**, and 500 packets a second from any one address of strangers. Far more made players on World at War stutter.
 
-- **Made-up logins** in Plutonium's games do not take up the servers' time: at most 100 tickets a second are asked about, 1 from one address. People who were let in within the last day have 40 of those for themselves, others who have shown that they are at their address another 40, and everyone else 20. While there are too many for some seconds, newcomers may read `Many people are joining right now. Join again.`, and get in the second time.
+- **Made-up logins** in Plutonium's games do not take up the servers' time: at most 100 tickets a second are asked about, 5 from one address, or 1 when there are many. People who were let in within the last day have 40 of those for themselves, others who have shown that they are at their address another 40, and everyone else 20. While there are too many for some seconds, newcomers may read `Many people are joining right now. Join again.`, and get in the second time.
 
 `tests/integration/test_flood.py` does this to a test stack, with about 8000 packets a second.
 

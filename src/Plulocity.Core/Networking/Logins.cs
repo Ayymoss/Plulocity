@@ -36,7 +36,8 @@ internal sealed partial class Logins(NetworkConfig config, IGame game, ServerReg
     private readonly Dictionary<Id, (string Refusal, string Why, long Since)> _refused = [];
     private readonly Dictionary<uint, long> _known = []; // addresses that had a genuine ticket in the last day
     private readonly Dictionary<uint, long> _real = []; // addresses that got an answer of ours, and so are not forged
-    private readonly AddressLimit _limit = new(perSecond: 1); // games ask again after two or three
+    private readonly AddressLimit _limit = new(PerAddress);
+    private const int PerAddress = 5; // enough for a household, as games ask again after two or three
 
     // How many tickets may be asked about in a second. Each group has its own share, so that nobody can use up another's.
     private const int ForKnown = 40, ForReal = 40, ForStrangers = 20, CrowdedAfter = 3;
@@ -184,7 +185,8 @@ internal sealed partial class Logins(NetworkConfig config, IGame game, ServerReg
     /// <returns>Null if they may.</returns>
     private Verdict? MayAsk(SocketAddress from)
     {
-        if (!_limit.Allows(from)) return new(null, null);
+        var times = _limit.Count(from);
+        if (times > PerAddress) return new(null, null);
         var now = Environment.TickCount64;
         if (_second != now / 1000)
         {
@@ -192,9 +194,11 @@ internal sealed partial class Logins(NetworkConfig config, IGame game, ServerReg
             (_second, _fromKnown, _fromReal, _fromStrangers) = (now / 1000, 0, 0, 0);
         }
         bool IsIn(Dictionary<uint, long> group) => group.TryGetValue(from.Host, out var since) && now - since < TimeSpan.FromDays(1).TotalMilliseconds;
-        if (IsIn(_known)) return ++_fromKnown <= ForKnown ? null : new(null, null);
-        if (IsIn(_real)) return ++_fromReal <= ForReal ? null : new(null, null);
-        if (++_fromStrangers <= ForStrangers) return null;
+        // The second half of a share is only for the first ticket of each address in a second, or a few addresses could use all of it.
+        bool Fits(ref int used, int share) => (times == 1 || used < share / 2) && ++used <= share;
+        if (IsIn(_known)) return Fits(ref _fromKnown, ForKnown) ? null : new(null, null);
+        if (IsIn(_real)) return Fits(ref _fromReal, ForReal) ? null : new(null, null);
+        if (Fits(ref _fromStrangers, ForStrangers)) return null;
         // For a moment it may just be many people, whose games ask again. If it goes on, those who can hear us get in before those who cannot.
         return new(null, null, _crowdedFor >= CrowdedAfter ? ChallengeFor(from, 0) : null);
     }
