@@ -69,6 +69,10 @@ class Person:
     def send(self, data):
         if self.kind != "t5mp": return self.raw(data)
         self.number = (self.number + 1) & 0xFFFF; self.raw(struct.pack("<BBHH", 6, 2, 7, self.number) + self.tag + struct.pack("<H", len(data)) + xor(data + b"\1" * (-len(data) % 8)))
+    ticket = says_id = says_name = None; revision = 5417  # what they log in with, if not what is right
+    def first_words(self):
+        ticket = self.ticket if self.ticket is not None else f"good.{self.account}.{self.name}"; more = " 0" if self.kind == "iw5mp" else ""
+        return f'getchallenge {self.says_id or f"{int(self.account):x}"}{more} "{ticket}" {self.revision}'.encode()
     def packet(self): return struct.pack("<BBqq", 0, 0xE0, 0, self.id) + b"\x80" + bytes(20) if self.kind == "boiii" else struct.pack("<IhBii", 9, self.id, 7, 0, 0) + b"\1" * 6
     def crash(self, port=None):
         self.state = "off"
@@ -76,7 +80,7 @@ class Person:
     def join(self):
         self.greeting, self.greeted, self.tag, self.number = 13, False, os.urandom(8), 0
         if self.kind != "boiii": self.id = random.randrange(2000, 30000)
-        self.joined, self.challenge, self.gone, self.maps, self.next, self.began, self.state = None, None, 0, [], 0, time.time(), "login"; return self
+        self.told = None; self.joined, self.challenge, self.gone, self.maps, self.next, self.began, self.state = None, None, 0, [], 0, time.time(), "login"; return self
 
     def run(self):
         while True:
@@ -84,8 +88,8 @@ class Person:
             if self.state == "login" and time.time() >= self.next:
                 self.next = time.time() + 2
                 if self.kind == "t5mp" and not self.greeted: self.next = time.time() + .5; self.raw(bytes([self.greeting, 2, 0, 0]) + b"x" * 25 + (SESSION + b"k" * 40 if self.greeting == 3 else b""))
-                elif self.challenge is None: self.send(OOB + b"getchallenge 1")
-                else: self.send(OOB + b'connect "\\challenge\\%d\\qport\\%d\\name\\%s\\id\\%s"' % (self.challenge, self.id, self.name.encode(), self.account.encode()))
+                elif self.challenge is None: self.send(OOB + self.first_words())
+                else: self.send(OOB + b'connect "\\challenge\\%d\\qport\\%d\\name\\%s\\id\\%s\\%s\\%s"' % (self.challenge, self.id, (self.says_name or self.name).encode(), self.account.encode(), b"steamid" if self.kind[:2] == "t5" else b"xuid", (self.says_id or f"{int(self.account):016x}").encode()))
             elif self.state == "on" and time.time() >= self.silent_until: self.send(self.packet())
     def listen(self):
         while True:
@@ -100,6 +104,6 @@ class Person:
                 if self.state == "on": self.heard = time.time(); self.joined = self.joined or self.heard - self.began
             elif text.startswith(b"challengeResponse") and self.state == "login" and self.challenge is None: self.challenge = int(text.split()[1]); self.next = 0
             elif text.startswith(b"connectResponse") and self.state == "login": self.state = "on"
-            elif text.startswith(b"error"): self.challenge = None
+            elif text.startswith(b"error"): self.challenge = None; self.told = text[6:].decode("latin-1")
             elif text.startswith(b"loadingnewmap") and self.state == "on": self.maps.append(text.split(b"\n")[1].decode()); self.silent_until = time.time() + self.load
             elif text.startswith(b"disconnect") and self.state == "on": self.gone += 1; self.state = "off"

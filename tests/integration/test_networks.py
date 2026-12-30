@@ -1,4 +1,4 @@
-"""Several networks in one proxy, with simulated servers and players: test_networks.py [FOLDER_OF_THE_PROXY [files|isolation|listing|rescue|alone|permanent|plain|logs|agents|keys|maps|mods|hours|downloads|waits|asks|crowds|stays|leaves|forged|again|returns|claims|beside|wrapped|between|comeback|counted|greeted|rescued|crowded|many]]
+"""Several networks in one proxy, with simulated servers and players: test_networks.py [FOLDER_OF_THE_PROXY [files|isolation|listing|rescue|alone|permanent|plain|logs|agents|keys|maps|mods|hours|downloads|waits|asks|crowds|stays|leaves|forged|again|returns|claims|beside|wrapped|between|comeback|counted|greeted|rescued|crowded|many|tickets]]
 
 Each part can run at the same time as the others.
 """
@@ -8,7 +8,7 @@ from link import Tool, one, pack
 from simulation import *
 from real import Person, Real
 
-PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain", "logs", "agents", "keys", "maps", "mods", "hours", "downloads", "waits", "asks", "crowds", "stays", "leaves", "forged", "again", "returns", "claims", "beside", "wrapped", "between", "comeback", "counted", "greeted", "rescued", "crowded", "many"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
+PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain", "logs", "agents", "keys", "maps", "mods", "hours", "downloads", "waits", "asks", "crowds", "stays", "leaves", "forged", "again", "returns", "claims", "beside", "wrapped", "between", "comeback", "counted", "greeted", "rescued", "crowded", "many", "tickets"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
 if PART not in (None, *PARTS): sys.exit(f"there is no part {PART}")
 SOURCE = sys.argv[1] if len(sys.argv) > 1 else "artifacts/proxy"
 # Below 32768, from where on Linux gives ports to connections, which may then have the one a server wants.
@@ -29,7 +29,7 @@ def files(proxy, P):
     bad("twin1", "twin2 also has port", {"a": s[4]}, port=P + 5); bad("twin2", "twin1 also has port", {"a": s[5]}, port=P + 5); bad("same1", "same2 also has the server at", {"a": s[6]}, port=P + 6); bad("same2", "same1 also has the server at", {"a": s[6]}, port=P + 7)
     proxy.start(); time.sleep(.5)
     for name, expected in wrong.items(): line = next((l for l in proxy.news.split("\n") if f"network {name} does not run" in l), "nothing"); check(expected in line, f"{name}: {line[-160:]}")
-    check(proxy.news.count("offline mode: anyone can join") == 1 and any("offline mode" in l and "home" in l for l in proxy.news.split("\n")), "a network in offline mode runs, and says what that means")
+    check(any("offline mode" in l and "home" in l for l in proxy.news.split("\n")), "a network in offline mode runs, and says what that means")
     check("good on" not in proxy.news and "networks" and re.search(r"good t4mp on .*, 2 of 2 servers up, 0 players", proxy.control("networks")), "the good one runs"); check("typo is not running" in proxy.control("typo sessions"), "the control port says who does not")
     proxy.network("typo", P + 4, {"a": s[2]}); check(proxy.control("typo restart") == "ok" and query(P + 4)[0]["sv_maxclients"] == "4", "a corrected one starts without a restart of the proxy")
     proxy.network("typo", P + 3, {"a": s[2]}); check("good also has port" in proxy.control("typo restart") and query(P + 4)[0] is not None, "not if that takes what another has; it goes on as it was")
@@ -728,19 +728,19 @@ def wrapped(proxy, P):
     for who in (ann, bob, cat): told_to(proxy, "bo", who, "b"); who.play(.5)
     time.sleep(1.5); ann.greet(1); time.sleep(.5); check(ann.play(3) > 20 and told_to(proxy, "bo", ann, None) == "b", "after one forged greeting while they load, they play on")
     # And a game that starts over does get in.
-    bob.tag, bob.n = os.urandom(8), 0; bob.greet(1, 3); bob.wrap(OOB + b"getchallenge 1"); time.sleep(.3); bob.wrap(OOB + b'connect "\\challenge\\1\\"'); time.sleep(.5); b.players.pop(51, None); a.players[51] = {"id": "1051", "name": "One51", "address": "127.0.0.1:%d" % bob.s.getsockname()[1]}
+    bob.tag, bob.n = os.urandom(8), 0; bob.greet(1, 3); bob.wrap(OOB + b'getchallenge 41b "good.1051.One51" 5417'); time.sleep(.3); bob.wrap(OOB + b'connect "\\challenge\\1\\"'); time.sleep(.5); b.players.pop(51, None); a.players[51] = {"id": "1051", "name": "One51", "address": "127.0.0.1:%d" % bob.s.getsockname()[1]}
     # Or logs in again without greeting anew, though somebody else has greeted in their name.
-    cat.greet(1); cat.wrap(OOB + b"getchallenge 1"); time.sleep(.3); cat.wrap(OOB + b'connect "\\challenge\\1\\"'); time.sleep(.5); b.players.pop(52, None); a.players[52] = {"id": "1052", "name": "One52", "address": "127.0.0.1:%d" % cat.s.getsockname()[1]}
+    cat.greet(1); cat.wrap(OOB + b'getchallenge 41c "good.1052.One52" 5417'); time.sleep(.3); cat.wrap(OOB + b'connect "\\challenge\\1\\"'); time.sleep(.5); b.players.pop(52, None); a.players[52] = {"id": "1052", "name": "One52", "address": "127.0.0.1:%d" % cat.s.getsockname()[1]}
     heard = cat.play(3); check(heard > 20 and told_to(proxy, "bo", cat, None) == "a", f"someone who only logs in again gets in too ({heard})")
     heard = bob.play(4); check(heard > 20 and told_to(proxy, "bo", bob, None) == "a", f"someone who greets and logs in again gets in ({heard})")
 
 
 WATCH = """context.Network.Subscribe<PlayerJoined>((e, s) => { context.Logger.LogInformation("saw {P} join", e.Player.Name); return ValueTask.CompletedTask; });
 context.Network.Subscribe<PlayerLeft>((e, s) => { context.Logger.LogInformation("saw {P} leave", e.Player.Name); return ValueTask.CompletedTask; });"""
-def real_network(proxy, P, name, at, game, count, **more):
+def real_network(proxy, P, name, at, game, count, settings={}, **more):
     """Servers a, b, c, of which players join the first."""
     servers = [Real(P + at + 2 + 4 * i, i + 1, slots=16, map=f"mp_{c}", game=game, online=game == "t5mp" and i == 0, **more) for i, c in enumerate("abc"[:count])]
-    proxy.write("plugins/Watch.cs", plugin("Watch", WATCH)); proxy.write("shared/plugins/Watch.json", "{}"); proxy.network(name, P + at, dict(zip("abc", servers)), game=game, default="a"); return servers
+    proxy.write("plugins/Watch.cs", plugin("Watch", WATCH)); proxy.write("shared/plugins/Watch.json", "{}"); proxy.network(name, P + at, dict(zip("abc", servers)), game=game, default="a", **settings); return servers
 def seen(proxy, who): return "".join("+" if w == "join" else "-" for w in re.findall(rf"saw {who.name} (join|leave)", proxy.said))
 def all_on(*people): return until(lambda: all(p.joined for p in people), 15) and (time.sleep(2.5) or True)
 def loading_on_b(proxy, net, who, wait=1): told_to(proxy, net, who, "b"); until(lambda: who.maps, 3); time.sleep(wait)
@@ -836,6 +836,37 @@ def crowded(proxy, P):
             dying.start(); time.sleep(4); [p.join() for p in who if not p.plays]; time.sleep(4)
 
 
+def tickets(proxy, P):
+    """Only who has a genuine ticket gets in, and only as who that says."""
+    a, b = real_network(proxy, P, "waw", 4, "t4mp", 2, {"onlineMode": True}); alone = Real(P + 40, 1, slots=16, map="mp_x", game="t4mp"); proxy.network("lone", P + 5, {"it": alone}, onlineMode=True)
+    for s in (a, b, alone): s.platform = "5417"
+    b.checks = a.checks = True; at = P + 4; everyone = []
+    def new(name, to=at, **more):
+        p = Person(name, to, "t4mp", load=2); everyone.append(p); [setattr(p, k, v) for k, v in more.items()]; return p
+    def refused(p, text, what, wait=4): p.join(); check(until(lambda: p.told, wait) and p.told.startswith(text) and not p.joined and not [x for s in (a, b, alone) for x in s.players.values() if x["name"] == p.name], f"{what}: {p.told!r}")
+    proxy.start(); time.sleep(4); ann = new("Ann").join(); check(all_on(ann), "someone with a genuine ticket gets in"); check(seen(proxy, ann) == "+", "and is known")
+    refused(new("Lan", ticket="offline"), "You are in LAN mode", "LAN mode"); refused(new("None", ticket=""), "You are in LAN mode", "no ticket"); refused(new("Late", ticket="expired.7.Late"), "Your login has run out", "one that has run out")
+    refused(new("Fake", ticket="deadbeef" * 40), "Your login could not be checked", "a made-up one"); refused(new("Long", ticket="ab" * 3000), "Your login could not be checked", "far too long a one"); refused(new("Old", revision=5400), "Your game is outdated", "an older game")
+    newer = new("Newer", revision=5500).join(); check(all_on(newer), "a newer game gets in")
+    thief = new("Thief", says_id="138a"); refused(thief, "Your login could not be checked", "someone else's id"); thief = new("Thief2"); thief.first_words = lambda: b'getchallenge %x "good.%d.Thief2" 5417' % (int(thief.account), int(thief.account)); thief.says_id = ann.account; refused(thief, "Your login could not be checked", "someone else's id only in the second step")
+    refused(new("Liar", says_name="Ann"), "Your login could not be checked", "someone else's name")
+    twin = new("Twin"); twin.account, twin.says_name, twin.ticket = ann.account, "Ann", f"good.{ann.account}.Ann"; refused(twin, "You are already on", "an account that is on"); check(ann.plays, "which plays on")
+    # The same ticket from another address, and from the same one with another port, as after a new start of the game.
+    other = new("Ann"); other.s.close(); other.s = bound(0, "127.0.0.2"); other.account, other.ticket = newer.account, f"good.{newer.account}.Newer"; other.name = "Newer"; other.join(); check(until(lambda: other.told, 4) and other.told.startswith("Your login could not"), f"a ticket that was used at another address: {other.told!r}"); other.state = "off"
+    newer.crash(port="another"); time.sleep(6); newer.join(); check(until(lambda: newer.joined, 9), "whoever comes back after a crash, from another port and with the same ticket, gets in"); asked = len(a.tickets) + len(b.tickets)
+    # The server they go to cannot say, then nobody can, then one can again.
+    a.checks = False; time.sleep(3); bob = new("Bob").join(); check(all_on(bob) and b.tickets, "if that server's agent cannot tell, another is asked"); b.checks = False; time.sleep(3); refused(new("Cat"), "This network cannot check logins", "nobody can tell"); check("nobody new can join: no server's agent can ask" in proxy.said, "which is said"); check(ann.plays and bob.plays, "those who are on play on"); a.checks = b.checks = True
+    alone.loads = True; keep = alone.answer; alone.answer = lambda c, m: (_ for _ in ()).throw(LookupError("loading a map")) if c == "login.check" else keep(c, m); dan = new("Dan", P + 5).join(); time.sleep(5); check(dan.told is None and not dan.joined, "while the only server loads a map, they wait"); alone.answer = keep; alone.loads = False; check(until(lambda: dan.joined, 6), "and get in after it")
+    # Made-up tickets in great numbers.
+    before = len(a.tickets) + len(b.tickets); gaps = []; end = time.time() + 4; many_ = [bound(0, f"127.0.1.{i}") for i in range(1, 121)]; sent = 0
+    while time.time() < end:
+        for x in many_: x.sendto(OOB + b'getchallenge 1 "%032x" 5417' % int.from_bytes(os.urandom(16)), ("127.0.0.1", at)); sent += 1
+        gaps.append(time.time() - ann.heard); time.sleep(.01)
+    asked = len(a.tickets) + len(b.tickets) - before; eve = new("Eve").join(); check(asked <= 6 * 55 and max(gaps) < 1 and ann.plays, f"{sent} made-up ones: the servers are asked about {asked}, and those who are on play on (longest gap {max(gaps):.2f} s)"); check(all_on(eve), "and people get in again")
+    told = proxy.said + "".join(str(s.asked) for s in (a, b)); check(not [t for s in (a, b, alone) for t in s.tickets if len(t) > 8 and t in proxy.said] and "good." not in proxy.said and "deadbeef" not in proxy.said, "no ticket is in the log")
+    check(proxy.said.count("was not let in") < 40, f"which says why, but not without end ({proxy.said.count('was not let in')})"); proxy.stop(); proxy.start(); check(until(lambda: ann.plays, 5) and not ann.gone, "a restart of the proxy costs nobody their place"); [x.close() for x in many_]
+
+
 def many(proxy, P):
     """More servers than an id of a map could tell apart, all of them on the same one."""
     servers = [Server(P + 10 + 2 * i, 0, slots=2, map=f"mp_{i}") for i in range(24)]; proxy.network("big", P + 3, {f"s{i}": s for i, s in enumerate(servers)}, default="s0", name="Big")
@@ -885,7 +916,7 @@ def returns(proxy, P):
     check((told, lobby.logins - before[0], custom.logins - before[1]) == ("zm_zod", 1, 0), f"having played there, they start where everyone does when they come back ({told}, {lobby.logins - before[0]}, {custom.logins - before[1]})")
 
 
-for part in (files, isolation, logs, listing, rescue, alone, permanent, plain, agents, keys, maps, mods, hours, downloads, waits, asks, crowds, stays, leaves, forged, again, returns, claims, beside, wrapped, between, comeback, counted, greeted, rescued, crowded, many):
+for part in (files, isolation, logs, listing, rescue, alone, permanent, plain, agents, keys, maps, mods, hours, downloads, waits, asks, crowds, stays, leaves, forged, again, returns, claims, beside, wrapped, between, comeback, counted, greeted, rescued, crowded, many, tickets):
     if PART not in (None, part.__name__): continue
     print("==", part.__name__); base = port(part.__name__); proxy = Proxy(SOURCE, base + 2)
     try: part(proxy, base)

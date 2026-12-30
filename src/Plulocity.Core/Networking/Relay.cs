@@ -15,7 +15,7 @@ namespace Plulocity.Core.Networking;
 /// upstream socket, so a backend tells clients apart by source port.
 /// </summary>
 internal sealed partial class Relay(
-    IGame game, OnlineServer online, PublicAnswers answers, RememberedEnvelopes remembered, TurnedBack turnedBack, NetworkConfig config, ServerRegistry servers, NetworkStatus status, PacketCapture capture, EventBus events, ILogger<Relay> log) : BackgroundService
+    IGame game, OnlineServer online, PublicAnswers answers, RememberedEnvelopes remembered, TurnedBack turnedBack, Logins logins, NetworkConfig config, ServerRegistry servers, NetworkStatus status, PacketCapture capture, EventBus events, ILogger<Relay> log) : BackgroundService
 {
     private const int MaxDatagram = 65535, MostDoors = 4;
     private static readonly TimeSpan QueryTimeout = TimeSpan.FromSeconds(15), PlayerTimeout = TimeSpan.FromSeconds(90);
@@ -262,6 +262,7 @@ internal sealed partial class Relay(
 
     private void PassOn(Session session, ClientPacketKind kind, ReadOnlyMemory<byte> packet, string? command, CancellationToken ct)
     {
+        if (logins.IsUsed && !IsLetIn(session, kind, packet, command, ct)) return;
         ReadOnlyMemory<byte> toServer = kind == ClientPacketKind.LoginStart ? game.Introduce(packet, session.Client) : packet;
         // Only for who has heard from that server, as otherwise the address may be forged, and it could be someone who is loading.
         if (string.Equals(command, "connect", StringComparison.OrdinalIgnoreCase) && session.IsProof(toServer.Span)) session.HasProof = true;
@@ -276,6 +277,50 @@ internal sealed partial class Relay(
             if (waiting.Count < MostWaiting) waiting.Enqueue(toServer.ToArray());
         }
         else SendToServer(session, toServer);
+    }
+
+    /// <summary>False for a login that has to wait until it is known who it is, or that is refused.</summary>
+    private bool IsLetIn(Session session, ClientPacketKind kind, ReadOnlyMemory<byte> packet, string? command, CancellationToken ct)
+    {
+        if (kind == ClientPacketKind.LoginStart)
+        {
+            if (logins.Begin(session, packet.Span, out var claim) is { } known)
+            {
+                session.Confirmed = known.Who;
+                Refuse(session, known);
+                return known.Who is not null;
+            }
+            session.IsBeingChecked = true;
+            _ = CheckAsync(session, packet.ToArray(), claim, ct);
+            return false;
+        }
+        if (!game.Logins!.IsLogin(command)) return true;
+        if (logins.FindProblem(session, packet.Span, Known.All) is not { } problem) return true;
+        Refuse(session, new(null, problem));
+        return false;
+    }
+
+    private void Refuse(Session session, Verdict verdict)
+    {
+        if (verdict.Refusal is { } text && !session.IsClosed) SendToClient(session, game.Logins!.Refuse(text)); // it has nothing for a capture
+    }
+
+    /// <summary>Asks who it is that logs in, and then passes on what they sent.</summary>
+    private async Task CheckAsync(Session session, byte[] packet, TicketClaim claim, CancellationToken ct)
+    {
+        Func<Verdict>? learn = null;
+        try { learn = await logins.CheckAsync(session, claim, ct); }
+        catch (Exception e) when (e is not OperationCanceledException) { LogCheckFailed(session.Id, e.GetType().Name); }
+        lock (_newcomers)
+        {
+            session.IsBeingChecked = false;
+            if (learn is null) return;
+            var verdict = learn();
+            if (session.IsClosed) return; // their next packet finds the answer
+            session.Confirmed = verdict.Who;
+            if (verdict.Who is null) Refuse(session, verdict);
+            else SendToServer(session, game.Introduce(packet, session.Client));
+        }
     }
 
     // A login can be in several packets.
@@ -710,6 +755,9 @@ internal sealed partial class Relay(
     private partial void LogListening(IPEndPoint address, GameServer server);
     [LoggerMessage(LogLevel.Warning, "offline mode: anyone can join under any name and id, so bans and rights by id mean nothing here")]
     private partial void LogOffline();
+    // Not what it says, which could have the ticket in it.
+    [LoggerMessage(LogLevel.Error, "#{Session} could not be checked: {Error}")]
+    private partial void LogCheckFailed(int session, string error);
     [LoggerMessage(LogLevel.Information, "#{Session} {Client} is playing on {Server}")]
     private partial void LogPlayer(int session, IPEndPoint client, GameServer server);
     [LoggerMessage(LogLevel.Information, "#{Session} continues #{Earlier} on {Server}")]

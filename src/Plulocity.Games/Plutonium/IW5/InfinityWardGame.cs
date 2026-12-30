@@ -22,6 +22,7 @@ public abstract class InfinityWardGame : IGame
     public virtual bool ClientsFetchMaps => false;
     public virtual bool ClientsFetchMods => false;
     public virtual Regex? Downloads => null;
+    public virtual ILogins? Logins => null;
 
     // In game: sequence (4 bytes), connection id (2), then what T4Progress reads.
     public ClientPacket ReadClient(ReadOnlySpan<byte> packet)

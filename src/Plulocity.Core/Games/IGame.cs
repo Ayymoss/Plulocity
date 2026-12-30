@@ -25,6 +25,9 @@ public interface IGame
     /// <summary>The same, for a list that asks for a key. A new one for each network. Null if there is none.</summary>
     IRegistration? NewRegistration() => null;
 
+    /// <summary>How to find out who someone is, if the game has a service that says so and the proxy can ask it. Null if servers do that themselves.</summary>
+    ILogins? Logins => null;
+
     /// <summary>
     /// Whether players' games first greet a server that is logged in to the game's online service, and wrap what they send
     /// as they agreed: see <see cref="NewEnvelope"/>. The default server is that one then. It has the key and puts the

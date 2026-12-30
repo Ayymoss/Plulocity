@@ -27,6 +27,7 @@ internal static class NetworkHost
             .AddSingleton<PublicAnswers>()
             .AddSingleton<RememberedEnvelopes>()
             .AddSingleton<TurnedBack>()
+            .AddSingleton<Logins>()
             .AddSingleton<Relay>()
             .AddSingleton<Switcher>()
             .AddSingleton<Roster>()

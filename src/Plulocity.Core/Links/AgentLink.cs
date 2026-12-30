@@ -42,7 +42,7 @@ internal sealed partial class AgentLink(string server, IPEndPoint address, Proxy
 
     private const int RefusalsToSay = 3;
 
-    private static readonly HashSet<string> Handovers = ["copy", "import", "release", "arrival", "announced", "address"];
+    private static readonly HashSet<string> Handovers = ["copy", "import", "release", "arrival", "announced", "address", "login.check"];
 
     private volatile Lane? _admin, _moves;
     private string? _said;

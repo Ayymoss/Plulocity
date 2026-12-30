@@ -18,9 +18,9 @@ def until(condition, seconds=8):
     return result
 
 
-def bound(port):
+def bound(port, address="127.0.0.1"):
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    try: s.bind(("127.0.0.1", port)); return s
+    try: s.bind((address, port)); return s
     except OSError: s.close(); raise
 
 
@@ -41,9 +41,10 @@ def soon(work):
 class Server:
     """A game server with its agent. Without `queries`, as a game that does not say who is on."""
     frozen = 0  # until when the game stands still
+    checks = True  # whether it can ask who has a ticket
     def __init__(self, port, number, slots=4, map="mp_castle", mode="dm"):
         self.port, self.agent, self.number, self.slots, self.map, self.mode = port, port + 1, number, slots, map, mode
-        self.stamp = int(time.time()); self.players, self.typed, self.told, self.asked, self.reported, self.up = {}, [], [], [], None, False; self.first, self.addressed = {}, {}; self.bots = 0; self.cuts = 0; self.late = 0; self.slow = 0; self.asked_for = []; self.clock = 0; self.mod = self.more = ""; self.version = "dev"; self.platform = b"5417"; self.log = b"  0:01 J;1;0;Before\n"; self.start()
+        self.stamp = int(time.time()); self.players, self.typed, self.told, self.asked, self.reported, self.up = {}, [], [], [], None, False; self.first, self.addressed, self.tickets = {}, {}, []; self.bots = 0; self.cuts = 0; self.late = 0; self.slow = 0; self.asked_for = []; self.clock = 0; self.mod = self.more = ""; self.version = "dev"; self.platform = b"5417"; self.log = b"  0:01 J;1;0;Before\n"; self.start()
 
     @property
     def config(self): return {"game": f"127.0.0.1:{self.port}", "agent": f"127.0.0.1:{self.agent}"}
@@ -119,7 +120,7 @@ class Server:
     def state(self):
         people = [link.pack((1, self.visits.get(n, (0,))[0]), (2, p["id"]), (3, p["name"]), (4, i), (6, 50), (8, p["address"].strip("-")), (10, p.get("emulated", 0)), (11, link.zigzag(n))) for i, (n, p) in enumerate(list(self.players.items()))]
         people += [link.pack((1, 1 + i), (3, f"bot{i}"), (4, 40 + i), (5, 1)) for i in range(self.bots)]
-        return link.pack((1, self.map), (2, self.mode), (3, self.slots), (4, f"Server {self.number}"), *((5, p, True) for p in people), (6, 1), (8, max(0, self.slots - len(self.players) - self.bots)), (9, self.number), (10, self.more), *((12, link.pack((1, k), (2, v)), True) for k, v in (("fs_game", self.mod), ("plulocity_files", getattr(self, "allowed", ""))) if v))
+        return link.pack((1, self.map), (2, self.mode), (3, self.slots), (4, f"Server {self.number}"), *((5, p, True) for p in people), (6, 1), (8, max(0, self.slots - len(self.players) - self.bots)), (9, self.number), (10, self.more), *((12, link.pack((1, k), (2, v)), True) for k, v in (("fs_game", self.mod), ("plulocity_files", getattr(self, "allowed", ""))) if v), (20, self.checks))
 
     def listen(self, door):
         while True:
@@ -186,6 +187,10 @@ class Server:
             elif command == "exec": return "", b"ran " + link.one(f, 1, b"")
             elif command == "dvar.get": return "", {"mapname": self.map}.get(link.text(f, 1), "").encode()
             return "", b""
+        if command == "login.check":  # "good.ACCOUNT.NAME" is genuine
+            time.sleep(self.slow); ticket = link.one(link.unpack(body), 1, b"").decode("latin-1"); kind, account, name = (ticket.split(".") + ["", ""])[:3]; self.tickets.append(ticket)
+            if kind == "good": return "", link.pack((1, 1), (3, int(account)), (4, name.encode("latin-1")))
+            return "", link.pack((2, "expired" if kind == "expired" else "invalid signature"))
         if command == "copy": return "", link.pack((1, 1), (2, json.dumps([client(arg), self.players[int(arg)]]).encode()))
         if command == "import":
             time.sleep(self.slow); n, p = json.loads(body)
@@ -253,7 +258,10 @@ class Proxy:
         with open(path + ".part", "w", encoding="utf-8", newline="\n") as f: f.write(content if isinstance(content, str) else json.dumps(content, indent=2))
         os.replace(path + ".part", path)
     def remove(self, name): path = self.path(name); shutil.rmtree(path) if os.path.isdir(path) else os.remove(path)
-    def network(self, folder, port, servers, /, game="t4mp", **more): self.write(f"networks/{folder}/network.json", {"game": game, "listen": f"127.0.0.1:{port}", "servers": {n: s.config for n, s in servers.items()}, **more})
+    def network(self, folder, port, servers, /, game="t4mp", **more):
+        # The simulated players have no tickets, except in Black Ops multiplayer, which nobody plays without its online service.
+        if game[:3] in ("t4m", "t4s", "t5s", "t6m", "t6z", "iw5") and not more.get("announce"): more = {"onlineMode": False, **more}
+        self.write(f"networks/{folder}/network.json", {"game": game, "listen": f"127.0.0.1:{port}", "servers": {n: s.config for n, s in servers.items()}, **more})
 
     def start(self, text="listening on", seconds=15):
         """Starts it, waits until it has said something, and returns how long that took."""

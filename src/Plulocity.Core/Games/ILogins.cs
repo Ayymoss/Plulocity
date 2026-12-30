@@ -1,0 +1,39 @@
+namespace Plulocity.Core.Games;
+
+/// <summary>
+/// How people log in to a game whose own service gives them a ticket that says who they are. The proxy has it checked, as
+/// servers that take everyone's word are easier to run.
+/// </summary>
+public interface ILogins
+{
+    /// <summary>Reads a <see cref="ClientPacketKind.LoginStart"/> packet. Null if it does not have the form that games send.</summary>
+    TicketClaim? ReadTicket(ReadOnlySpan<byte> loginStart);
+
+    /// <summary>True for the packet that asks to be let in, after the server has answered the first.</summary>
+    bool IsLogin(string? command);
+
+    /// <summary>What such a packet says of who they are.</summary>
+    LoginClaim ReadLogin(ReadOnlySpan<byte> login);
+
+    /// <summary>The account's number, from the id that a server knows a player by. Null if it has none.</summary>
+    uint? AccountOf(string playerId);
+
+    /// <summary>Has a game stop logging in, and show the player why.</summary>
+    byte[] Refuse(string text);
+}
+
+/// <param name="Accounts">Whose it is said to be, in each way that can be read.</param>
+/// <param name="Ticket">As good as a password for some minutes, so for nobody but whoever checks it.</param>
+/// <param name="Revision">Which version of the platform the game runs. 0 if it does not say.</param>
+public sealed record TicketClaim(IReadOnlyList<uint> Accounts, byte[] Ticket, int Revision)
+{
+    /// <summary>True if their game is not connected to its service, so there is nothing to check.</summary>
+    public bool IsOffline => Ticket.Length == 0 || Ticket.AsSpan().SequenceEqual("offline"u8);
+    /// <summary>Without the ticket.</summary>
+    public override string ToString() => $"a ticket of {Ticket.Length} characters";
+}
+
+/// <param name="IsMalformed">It says something twice, or in a form that no game sends. A server could read it differently.</param>
+/// <param name="Account">Whose number it names. Null if it does not say in a way that can be read.</param>
+/// <param name="Name">Null as well.</param>
+public readonly record struct LoginClaim(bool IsMalformed, uint? Account = null, byte[]? Name = null);

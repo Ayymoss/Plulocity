@@ -94,6 +94,15 @@ internal sealed class Session(int id, SocketAddress client, Socket door, Socket 
     /// <summary>When a login was last not believed, as they still seemed to play. In milliseconds.</summary>
     public long PutOff { get; set; } = long.MinValue / 2;
 
+    /// <summary>Who they are, once the ticket they log in with has been checked. Null in games and networks where nobody does.</summary>
+    public Confirmed? Confirmed { get; set; }
+
+    /// <summary>True while that is asked.</summary>
+    public bool IsBeingChecked { get; set; }
+
+    /// <summary>Since when nobody could be asked. Null if that is not so.</summary>
+    public long? UncheckedSince { get; set; }
+
     /// <summary>What they have sent while the server is told to forget who they were. Null if it is not.</summary>
     public ConcurrentQueue<byte[]>? Waiting { get; set; }
 
