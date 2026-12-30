@@ -106,6 +106,7 @@ message Person {
   bool arriving = 9;             // handed over, but not here yet
   bool emulated = 10;            // by a test
   sint64 client = 11;            // what the game numbers their connection with, for the proxy. It can come back
+  bool confirmed = 12;           // the proxy checked who they are when they logged in. Only in games where it can
 }
 
 // ---- EVENT ----

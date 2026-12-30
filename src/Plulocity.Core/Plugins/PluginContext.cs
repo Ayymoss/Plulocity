@@ -40,6 +40,7 @@ internal sealed partial class PluginContext(string name, string settings, string
 
     string INetwork.Name => services.Config.PublicName;
     public string Game => services.Config.Adapter.Id;
+    public bool IsOnlineMode => services.Config.OnlineMode;
     public IReadOnlyCollection<IGameServer> Servers => services.Servers.All;
     public IReadOnlyCollection<IPlayer> Players => services.Roster.Players;
     public IGameServer DefaultServer => services.Servers.Default;

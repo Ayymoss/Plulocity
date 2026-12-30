@@ -39,6 +39,14 @@ int frame_number;
 // Called when a slot is empty or about to go to someone else, to forget its last player.
 std::vector<void (*)(int slot)> on_vacant;
 
+// The account that the proxy let them in as, by slot. 0 if nobody has checked. See logins.h.
+std::uint32_t confirmed[64];
+
+// An account's number is the lower half of a longer id, which is always written in hexadecimal.
+[[maybe_unused]] std::uint32_t account_of(const std::string& id) {
+    return static_cast<std::uint32_t>(id.size() == 16 ? std::strtoull(id.c_str(), nullptr, 16) : static_cast<std::uint64_t>(std::atoll(id.c_str())));
+}
+
 // Emulated players from the test tools, by slot.
 bool synthetic[64];
 

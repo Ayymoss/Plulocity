@@ -9,6 +9,12 @@ public interface IPlayer
     /// <summary>Who they are to the game's own login service, such as their Plutonium user id. Stays the same between visits.</summary>
     string Id { get; }
 
+    /// <summary>
+    /// Whether <see cref="Id"/> is certain. False in a network in offline mode, where games of Plutonium's can claim any, and
+    /// for someone without an id.
+    /// </summary>
+    bool IsConfirmed { get; }
+
     /// <summary>Their name. Some games let them change it while they play: see <see cref="Events.PlayerRenamed"/>.</summary>
     string Name { get; }
 

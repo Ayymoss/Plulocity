@@ -844,6 +844,8 @@ def tickets(proxy, P):
     def new(name, to=at, **more):
         p = Person(name, to, "t4mp", load=2); everyone.append(p); [setattr(p, k, v) for k, v in more.items()]; return p
     def refused(p, text, what, wait=4): p.join(); check(until(lambda: p.told, wait) and p.told.startswith(text) and not p.joined and not [x for s in (a, b, alone) for x in s.players.values() if x["name"] == p.name], f"{what}: {p.told!r}")
+    proxy.write("plugins/Door.cs", plugin("Door", """context.Network.Subscribe<LoggingIn>((e, s) => { context.Logger.LogInformation("at the door {I} {N} {C} {S}", e.Id, e.Name, e.IsConfirmed, e.Server.Name); if (e.Name == "Banned") e.RefusedBecause = "You are banned."; return ValueTask.CompletedTask; });
+context.Network.Subscribe<PlayerJoined>((e, s) => { context.Logger.LogInformation("{N} is in, {C} {O}", e.Player.Name, e.Player.IsConfirmed, context.Network.IsOnlineMode); return ValueTask.CompletedTask; });""")); proxy.write("shared/plugins/Door.json", "{}")
     proxy.start(); time.sleep(4); ann = new("Ann").join(); check(all_on(ann), "someone with a genuine ticket gets in"); check(seen(proxy, ann) == "+", "and is known")
     refused(new("Lan", ticket="offline"), "You are in LAN mode", "LAN mode"); refused(new("None", ticket=""), "You are in LAN mode", "no ticket"); refused(new("Late", ticket="expired.7.Late"), "Your login has run out", "one that has run out")
     refused(new("Fake", ticket="deadbeef" * 40), "Your login could not be checked", "a made-up one"); refused(new("Long", ticket="ab" * 3000), "Your login could not be checked", "far too long a one"); refused(new("Old", revision=5400), "Your game is outdated", "an older game")
@@ -851,6 +853,7 @@ def tickets(proxy, P):
     thief = new("Thief", says_id="138a"); refused(thief, "Your login could not be checked", "someone else's id"); thief = new("Thief2"); thief.first_words = lambda: b'getchallenge %x "good.%d.Thief2" 5417' % (int(thief.account), int(thief.account)); thief.says_id = ann.account; refused(thief, "Your login could not be checked", "someone else's id only in the second step")
     refused(new("Liar", says_name="Ann"), "Your login could not be checked", "someone else's name")
     twin = new("Twin"); twin.account, twin.says_name, twin.ticket = ann.account, "Ann", f"good.{ann.account}.Ann"; refused(twin, "You are already on", "an account that is on"); check(ann.plays, "which plays on")
+    check(proxy.said.count(f"at the door {ann.account} Ann True a") == 1 and "Ann is in, True True" in proxy.said and "at the door 5 " not in proxy.said and "Fake" not in proxy.said, "plugins hear who logs in, and that it is certain"); refused(new("Banned"), "You are banned", "who a plugin turns away")
     # The same ticket from another address, and from the same one with another port, as after a new start of the game.
     other = new("Ann"); other.s.close(); other.s = bound(0, "127.0.0.2"); other.account, other.ticket = newer.account, f"good.{newer.account}.Newer"; other.name = "Newer"; other.join(); check(until(lambda: other.told, 4) and other.told.startswith("Your login could not"), f"a ticket that was used at another address: {other.told!r}"); other.state = "off"
     newer.crash(port="another"); time.sleep(6); newer.join(); check(until(lambda: newer.joined, 9), "whoever comes back after a crash, from another port and with the same ticket, gets in"); asked = len(a.tickets) + len(b.tickets)
@@ -868,7 +871,11 @@ def tickets(proxy, P):
     own = new("Own", says_name="Own\\plulocity\\0123"); own.join(); check(until(lambda: own.joined, 6) and len(a.turned_away) + len(b.turned_away) == 2, "a key that a game sends by itself counts for nothing")
     a.announced = False; a.hang_up(); time.sleep(3); refused(new("Early"), "This network cannot check logins", "a server whose agent is from before all this"); check("its agent is older than the check" in proxy.said, "which is said"); a.announced = True; a.hang_up(); time.sleep(3)
     check(not [t for s in (a, b, alone) for t in s.tickets if len(t) > 8 and t in proxy.said] and "good." not in proxy.said and "deadbeef" not in proxy.said, "no ticket is in the log")
-    check(proxy.said.count("was not let in") < 40, f"which says why, but not without end ({proxy.said.count('was not let in')})"); proxy.stop(); proxy.start(); check(until(lambda: ann.plays, 5) and not ann.gone, "a restart of the proxy costs nobody their place"); [x.close() for x in many_]
+    check(proxy.said.count("was not let in") < 70, f"which says why, but not without end ({proxy.said.count('was not let in')})"); proxy.stop(); proxy.start(); check(until(lambda: ann.plays, 5) and not ann.gone, "a restart of the proxy costs nobody their place"); [x.close() for x in many_]
+    # From offline to online: nobody has checked those who are on.
+    proxy.network("lone", P + 5, {"it": alone}, onlineMode=False); proxy.control("lone restart"); time.sleep(2); gus = new("Gus", P + 5, ticket="offline").join(); check(all_on(gus) and re.search(r"at the door \d+ Gus False it", proxy.said) and "Gus is in, False False" in proxy.said, "in offline mode anyone gets in, and plugins know that")
+    past = new("Past2", alone.port); past.join(); check(until(lambda: past.told, 4) and not past.joined, "but not past the proxy"); past.state = "off"
+    [p.__setitem__("confirmed", False) for p in alone.players.values()]; proxy.network("lone", P + 5, {"it": alone}, onlineMode=True); proxy.control("lone restart"); check(until(lambda: gus.gone and not [p for p in alone.players.values() if p["name"] == "Gus"], 8), "once it goes online, they have to join again")
 
 
 def many(proxy, P):

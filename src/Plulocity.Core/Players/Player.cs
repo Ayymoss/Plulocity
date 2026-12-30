@@ -35,6 +35,8 @@ internal sealed class Player(string id, string name, Session session, Switcher s
     public int LastMove => Volatile.Read(ref _lastMove);
     private int _lastMove;
 
+    public required bool IsConfirmed { get; init; }
+
     /// <summary>From the test tools. Never listed.</summary>
     public required bool IsEmulated { get; init; }
 

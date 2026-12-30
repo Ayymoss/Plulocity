@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
+using System.Text;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Plulocity.Api.Events;
@@ -343,10 +344,21 @@ internal sealed partial class Relay(
             if (await session.Server.Link.SendAsync("release", ct, connection.ToString(CultureInfo.InvariantCulture)) is AgentOk or AgentError { Reason: "no such client" }) break;
             await Task.Delay(200, ct);
         }
+        string? refusal = null;
+        if (isMarked is not null && !session.MayLogIn && game.Logins!.ReadLogin(session.Waiting!.First()) is { } claim)
+        {
+            var who = session.Confirmed;
+            var asked = new LoggingIn(session.Client.Address, (who?.Account ?? claim.Account) is { } account ? game.Logins.IdOf(account) : "0", Encoding.Latin1.GetString(who?.Name ?? claim.Name ?? []), who is not null, session.Server);
+            await events.PublishAsync(asked, ct);
+            refusal = asked.RefusedBecause;
+            if (refusal is not null) LogTurnedAway(session.Id, session.Client, asked.Id);
+        }
         // If it cannot be told, their game asks again by itself.
-        var isReady = isMarked is not { } marked || await Logins.AnnounceAsync(session, marked, ct);
+        var isReady = refusal is null && (isMarked is not { } marked || await Logins.AnnounceAsync(session, marked, ct));
         lock (_newcomers)
         {
+            session.MayLogIn |= refusal is null;
+            if (refusal is not null) Refuse(session, new(null, refusal));
             if (isReady) foreach (var packet in session.Waiting!) SendToServer(session, packet);
             session.Waiting = null;
         }
@@ -765,6 +777,8 @@ internal sealed partial class Relay(
     private partial void LogListening(IPEndPoint address, GameServer server);
     [LoggerMessage(LogLevel.Warning, "offline mode: anyone can join under any name and id, so bans and rights by id mean nothing here")]
     private partial void LogOffline();
+    [LoggerMessage(LogLevel.Information, "#{Session} {Client} was not let in: a plugin turned {Id} away")]
+    private partial void LogTurnedAway(int session, IPEndPoint client, string id);
     // Not what it says, which could have the ticket in it.
     [LoggerMessage(LogLevel.Error, "#{Session} could not be checked: {Error}")]
     private partial void LogCheckFailed(int session, string error);

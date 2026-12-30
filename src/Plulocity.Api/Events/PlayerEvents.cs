@@ -15,6 +15,22 @@ public sealed record ChoosingServer(IPAddress Address) : NetworkEvent
     public required IGameServer Server { get; set; }
 }
 
+/// <summary>
+/// Someone is about to log in, and it is known who. For bans and whitelists, as no server has let them in yet. Raised for each
+/// login, also when someone joins again for a mod, but not for a move. Only in Plutonium's games: with others, servers find
+/// out who someone is, and <see cref="PlayerJoined"/> is the first to tell.
+/// </summary>
+/// <param name="Address">Where they are connecting from.</param>
+/// <param name="Id">As in <see cref="IPlayer.Id"/>.</param>
+/// <param name="Name">Their name.</param>
+/// <param name="IsConfirmed">As in <see cref="IPlayer.IsConfirmed"/>. If not, both are only what they say.</param>
+/// <param name="Server">Where they will be.</param>
+public sealed record LoggingIn(IPAddress Address, string Id, string Name, bool IsConfirmed, IGameServer Server) : NetworkEvent
+{
+    /// <summary>Set to turn them away. They are shown this text.</summary>
+    public string? RefusedBecause { get; set; }
+}
+
 /// <summary>A player is in the game for the first time since joining the network.</summary>
 public sealed record PlayerJoined(IPlayer Player) : NetworkEvent;
 

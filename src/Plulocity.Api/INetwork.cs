@@ -17,6 +17,9 @@ public interface INetwork
     /// <summary>The game its servers run, as in <c>network.json</c>, such as <c>t4mp</c>.</summary>
     string Game { get; }
 
+    /// <summary>Whether it checks who its players are, which is <c>onlineMode</c> in <c>network.json</c>.</summary>
+    bool IsOnlineMode { get; }
+
     /// <summary>Every server, whether or not it is up.</summary>
     IReadOnlyCollection<IGameServer> Servers { get; }
 

@@ -9,7 +9,8 @@ namespace Plulocity.Games.Plutonium;
 /// <param name="ticketAt">Which word of the first the ticket is. The one after it is the client's revision.</param>
 /// <param name="idKey">What the second calls the account, in hexadecimal.</param>
 /// <param name="namesAccount">Whether the first has the account too, as its second word.</param>
-internal sealed class PlutoniumLogins(int ticketAt = 2, string idKey = "xuid", bool namesAccount = true) : ILogins
+/// <param name="hasLongIds">Whether servers write ids with 16 hexadecimal digits, rather than as a number.</param>
+internal sealed class PlutoniumLogins(int ticketAt = 2, string idKey = "xuid", bool namesAccount = true, bool hasLongIds = false) : ILogins
 {
     private const int LongestTicket = 2048;
 
@@ -86,6 +87,8 @@ internal sealed class PlutoniumLogins(int ticketAt = 2, string idKey = "xuid", b
 
     public uint? AccountOf(string playerId) =>
         playerId.Length == 16 ? Hexadecimal(playerId) : int.TryParse(playerId, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number) && number != 0 ? unchecked((uint)number) : null;
+
+    public string IdOf(uint account) => hasLongIds ? account.ToString("x16", CultureInfo.InvariantCulture) : unchecked((int)account).ToString(CultureInfo.InvariantCulture);
 
     public byte[] Refuse(string text) => OutOfBand.Create($"error\n{text}");
 }

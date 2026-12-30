@@ -4,9 +4,11 @@
 
 namespace {
 
+constexpr std::int32_t flag_emulated = 1, flag_confirmed = 2;  // by the test tools, and who they are was checked when they logged in
+
 struct blob {
     std::uint32_t magic, size;
-    std::int32_t synthetic;  // an emulated player from the test tools
+    std::int32_t flags;
     char real_address[24];
     engine::carried player;
 };
@@ -172,7 +174,7 @@ reply copy_client(const request& r) {
     auto& b = *reinterpret_cast<blob*>(bytes.data());
     b.magic = engine::carried_magic;
     b.size = sizeof(blob);
-    b.synthetic = synthetic[engine::slot_of(c)];
+    b.flags = (synthetic[engine::slot_of(c)] ? flag_emulated : 0) | (confirmed[engine::slot_of(c)] ? flag_confirmed : 0);
     std::memcpy(b.real_address, real_address[engine::slot_of(c)], sizeof b.real_address);
     engine::save(c, b.player);
     // A message still going out in pieces counts as lost, like any other packet can be. Waiting
@@ -242,7 +244,8 @@ reply import_client(const request& r) {
     if (field<int>(c, cl::reliable_sequence) == restored_reliable) print(c, "");
     moved_on[slot] = false;
     arrivals[slot] = {true, 0, time(), time(), time(), b.player.server_id, server_id(), false, 0, r.arg != "-", 0, 0, false};
-    synthetic[slot] = b.synthetic != 0;
+    synthetic[slot] = b.flags & flag_emulated;
+    confirmed[slot] = b.flags & flag_confirmed ? account_of(engine::player_id(c)) : 0;
     std::memcpy(real_address[slot], b.real_address, sizeof b.real_address);
     real_address[slot][sizeof b.real_address - 1] = 0;
 

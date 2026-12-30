@@ -11,7 +11,7 @@ namespace Plulocity.Core.Players;
 /// Keeps track of who is where by what the servers say, gives them players' real addresses,
 /// and announces arrivals and departures.
 /// </summary>
-internal sealed partial class Roster(IGame game, Relay relay, ServerRegistry servers, Switcher switcher, Permissions permissions, EventBus events, ILogger<Roster> log) : BackgroundService
+internal sealed partial class Roster(IGame game, Relay relay, ServerRegistry servers, Switcher switcher, Permissions permissions, NetworkConfig config, EventBus events, ILogger<Roster> log) : BackgroundService
 {
     // Someone who quits falls silent and is let go by their server. Silence alone may only be
     // a frozen game or a bad connection, and the server keeps their place for minutes.
@@ -58,7 +58,7 @@ internal sealed partial class Roster(IGame game, Relay relay, ServerRegistry ser
             if (newRound) await events.PublishAsync(new RoundStarted(server, server.Round!.Value), ct);
 
             Occupant[] occupants = [.. state.Players.Where(p => !p.Bot).Select(p => new Occupant(p.Id.Length > 0 ? p.Id : Occupant.NotKnownYet, p.Name, p.Client, (int)p.Ping, p.Score, p.Emulated, p.Arriving,
-                IPEndPoint.TryParse(p.Address, out var real) ? real : null))];
+                IPEndPoint.TryParse(p.Address, out var real) ? real : null, p.Confirmed))];
             server.Occupants = occupants;
             foreach (var occupant in occupants) await SeenAsync(server, occupant, ct);
         }
@@ -75,9 +75,15 @@ internal sealed partial class Roster(IGame game, Relay relay, ServerRegistry ser
         var arrived = session.Player is null;
         if (arrived && session.Idle >= GoneAfter) return; // left, and the server has not noticed yet
         if (arrived && occupant.Id == Occupant.NotKnownYet) return; // plugins must not take them for someone else
+        // From before the network checked who people are. They have to log in once more.
+        if (arrived && config.OnlineMode && game.Logins is not null && server.ExpectsLogins && occupant is { IsConfirmed: false, IsEmulated: false })
+        {
+            await server.Link.SendAsync("kick", ct, occupant.ConnectionId.ToString(CultureInfo.InvariantCulture), Encoding.Latin1.GetBytes("Join again. This network now checks who its players are."));
+            return;
+        }
         // Before they are announced as someone who has come.
         if (arrived) foreach (var other in relay.Known.All) if (other.Player is { } gone && IsBack(other, gone, session, occupant.Id)) await LeaveAsync(other, gone, ct);
-        var player = session.Player ??= new Player(occupant.Id, occupant.Name, session, switcher, permissions) { IsEmulated = occupant.IsEmulated };
+        var player = session.Player ??= new Player(occupant.Id, occupant.Name, session, switcher, permissions) { IsEmulated = occupant.IsEmulated, IsConfirmed = game.Logins is { } rules ? occupant.IsConfirmed && rules.AccountOf(occupant.Id) is not null : occupant.Id.AsSpan().Trim("0-").Length > 0 };
         (player.Ping, player.Score) = (occupant.Ping, occupant.Score);
         if (!arrived)
         {

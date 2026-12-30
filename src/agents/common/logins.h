@@ -21,13 +21,6 @@ struct expected_login {
 };
 std::deque<expected_login> expected_logins;
 
-std::uint32_t confirmed[64];  // the account they were let in as, by slot. 0 if that is not known
-
-// The account's number is the lower half of a longer id, which is always written in hexadecimal.
-std::uint32_t account_of(const std::string& id) {
-    return static_cast<std::uint32_t>(id.size() == 16 ? std::strtoull(id.c_str(), nullptr, 16) : static_cast<std::uint64_t>(std::atoll(id.c_str())));
-}
-
 // The first value by that name in a text of \key\value pairs, as the engine finds it. Not found: no data.
 std::string_view value_of(const char* info, std::string_view name) {
     const char* c = info;

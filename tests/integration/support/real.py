@@ -46,7 +46,7 @@ class Real(Server):
             old = [k for k, (at, _) in self.where.items() if k in self.players and (at == sender or k == n)]
             if not old and len(self.players) >= self.slots: return self.send(game, OOB + b"error\nserver is full", sender)
             for k in old: self.players.pop(k, None); self.where.pop(k, None)
-            self.players[n] = {"id": said[b"id"].decode(), "name": said[b"name"].decode(), "address": "-"}; self.where[n] = sender, time.time(); return self.send(game, OOB + b"connectResponse", sender)
+            self.players[n] = {"id": said[b"id"].decode(), "name": said[b"name"].decode(), "address": "-", "confirmed": self.kind[:2] not in ("t4", "t5", "t6", "iw") or not self.announced or bool(account)}; self.where[n] = sender, time.time(); return self.send(game, OOB + b"connectResponse", sender)
         if p[:4] != OOB and p[1:5] != OOB:
             three = self.kind == "boiii"; n = struct.unpack_from("<q", p, 10)[0] if three else struct.unpack_from("<h", p, 4)[0]
             if n not in self.players: return self.send(game, (b"\4" if three else b"") + OOB + b"disconnect", sender)

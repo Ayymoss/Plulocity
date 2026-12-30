@@ -98,6 +98,9 @@ internal sealed class Session(int id, SocketAddress client, Socket door, Socket 
     /// <summary>Who they are, once the ticket they log in with has been checked. Null in games and networks where nobody does.</summary>
     public Confirmed? Confirmed { get; set; }
 
+    /// <summary>True once plugins have had their say about this login.</summary>
+    public bool MayLogIn { get; set; }
+
     /// <summary>What the server they log in to is told to expect of them, in games whose proxy announces logins.</summary>
     public string LoginKey { get; } = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
 

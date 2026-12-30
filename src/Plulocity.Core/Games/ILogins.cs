@@ -24,6 +24,9 @@ public interface ILogins
     /// <summary>The account's number, from the id that a server knows a player by. Null if it has none.</summary>
     uint? AccountOf(string playerId);
 
+    /// <summary>The other way round.</summary>
+    string IdOf(uint account);
+
     /// <summary>Has a game stop logging in, and show the player why.</summary>
     byte[] Refuse(string text);
 }

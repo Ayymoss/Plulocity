@@ -6,7 +6,8 @@ namespace Plulocity.Core.Servers;
 /// <param name="Id">Who they are, or <see cref="NotKnownYet"/>.</param>
 /// <param name="Arriving">True if they have been handed over but not shown up yet.</param>
 /// <param name="Address">Their real address, or null if the server has not been told.</param>
-internal sealed record Occupant(string Id, string Name, long ConnectionId, int Ping, int Score, bool IsEmulated, bool Arriving, IPEndPoint? Address)
+/// <param name="IsConfirmed">True if the proxy said who they are when they logged in, and that had been checked.</param>
+internal sealed record Occupant(string Id, string Name, long ConnectionId, int Ping, int Score, bool IsEmulated, bool Arriving, IPEndPoint? Address, bool IsConfirmed = false)
 {
     /// <summary>In place of the id of someone who has only just connected, in games where that takes a moment.</summary>
     public const string NotKnownYet = "-";
