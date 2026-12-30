@@ -51,7 +51,7 @@ constexpr std::uint32_t find_dvar = 0x80B2ED8, address_text = 0x806B1D4, print =
 constexpr std::uint32_t drop_client = 0x808F02E, send_command = 0x8094A10, send_map_state = 0x808F302, client_connect = 0x80F8E7A;
 constexpr std::uint32_t entity_of = 0x80916F8, new_script_id = 0x807BCA8, free_script_id = 0x8096558, netchan_setup = 0x806B9D0;
 constexpr std::uint32_t script_get_string = 0x8084BB2, script_add_string = 0x8085262, script_add_int = 0x8085164;
-constexpr std::uint32_t authorize = 0x808CFC6, take_packet = 0x80960E2, is_lan = 0x80D5638;  // SV_AuthorizeRequest, SV_PacketEvent, Sys_IsLANAddress
+constexpr std::uint32_t authorize = 0x808CFC6, take_packet = 0x80960E2, is_lan = 0x80D5638, print_out_of_band = 0x806C8CC;  // SV_AuthorizeRequest, SV_PacketEvent, Sys_IsLANAddress, NET_OutOfBandPrint, which takes text as it is
 constexpr std::uint32_t settings_text = 0x80641EA, execute_message = 0x809114E, say = 0x80FF734, log_print = 0x8109992, change_map_text = 0x814AFDA;
 constexpr std::uint32_t verify_entry = 0x817D9F4, pure_checksums = 0x8065A0E;  // SV_VerifyIwds_f in the list of commands, FS_LoadedIwdPureChecksums
 // Calls, which may already go elsewhere
@@ -300,10 +300,28 @@ inline bool (*is_from_proxy)(const netadr& from);
 inline netadr asking;  // where someone who asks to log in really is, while that is being answered. Type 0 otherwise
 inline std::uint32_t packet_before, authorize_before, is_lan_before;
 struct message { std::int32_t overflowed; const char* data; std::int32_t capacity, length; };
+// Whether this is part of a login. The engine reads the first word whatever its case, and also behind spaces, quotes and
+// comments, which no game sends: "strange" is true for those.
+inline bool is_login(std::string_view all, bool& strange) {
+    std::string word;
+    for (const char ch : all.substr(4)) {
+        const char low = static_cast<char>(ch | 0x20);
+        if (low < 'a' || low > 'z' || word.size() > 12) break;
+        word += low;
+    }
+    strange = word.empty();
+    return word == "getchallenge" || word == "connect";
+}
+inline bool (*is_past_proxy)(const netadr& from);
+inline const char* past_proxy_text;
 // The add-ons answer that packet in ways of their own, but this is where both have it from.
 inline void packet_hook(netadr from, message* packet) {
     constexpr std::string_view ask = "\xFF\xFF\xFF\xFFgetchallenge ";
     const std::string_view all(packet->data, packet->length > 0 ? packet->length : 0);
+    if (bool strange = false; from.type == 4 && all.starts_with("\xFF\xFF\xFF\xFF") && !is_from_proxy(from) && (is_login(all, strange) || strange)) {
+        if (!strange && is_past_proxy(from)) function<void(int, netadr, const char*)>(address::print_out_of_band)(1, from, past_proxy_text);
+        return;
+    }
     unsigned ip[4];
     if (from.type == 4 && all.starts_with(ask) && is_from_proxy(from) &&
         std::sscanf(std::string(all.substr(ask.size(), 24)).c_str(), "%3u.%3u.%3u.%3u:", &ip[0], &ip[1], &ip[2], &ip[3]) == 4 && (ip[0] | ip[1] | ip[2] | ip[3]) < 256) {
@@ -315,8 +333,10 @@ inline void packet_hook(netadr from, message* packet) {
 }
 inline int is_lan_hook(netadr from) { return function<int(netadr)>(is_lan_before)(asking.type ? asking : from); }
 inline void authorize_hook(netadr from, int challenge, const char* hash) { function<void(netadr, int, const char*)>(authorize_before)(asking.type ? asking : from, challenge, hash); }
-inline bool hook_authorization(bool (*from_proxy)(const netadr&)) {
+inline bool hook_authorization(bool (*from_proxy)(const netadr&), bool (*past_proxy)(const netadr&), const char* text) {
     is_from_proxy = from_proxy;
+    is_past_proxy = past_proxy;
+    past_proxy_text = text;
     constexpr std::uint8_t ask[] = {0x55, 0x89, 0xE5, 0x81, 0xEC, 0x48, 0x04, 0x00, 0x00}, lan[] = {0x55, 0x89, 0xE5, 0x83, 0xEC, 0x08}, take[] = {0x55, 0x89, 0xE5, 0x53, 0x83, 0xEC, 0x34};
     return (is_lan_before = take_function(address::is_lan, lan, reinterpret_cast<const void*>(&is_lan_hook))) &&
            (authorize_before = take_function(address::authorize, ask, reinterpret_cast<const void*>(&authorize_hook))) &&

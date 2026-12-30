@@ -58,6 +58,9 @@ int NET_CompareBaseAdr(netadr* a, netadr* b);
 const char* NET_AdrToString(netadr* a);
 const char* NET_AdrToStringMT(netadr* a, char* buffer, int size);
 __attribute__((regparm(1))) void SV_DirectConnect(netadr* from);
+__attribute__((regparm(1))) void SV_GetChallenge(netadr* from);
+__attribute__((regparm(2))) void SV_ConnectionlessPacket(netadr* from, void* message);
+void NET_OutOfBandPrint(int side, netadr* to, const char* format, ...);
 __attribute__((regparm(2))) void SV_PacketEvent(netadr* from, void* message);
 __attribute__((regparm(2))) void SV_ExecuteClientMessage(void* client, void* message);
 }

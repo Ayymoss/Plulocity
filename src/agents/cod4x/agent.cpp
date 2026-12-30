@@ -3,6 +3,7 @@
 #include "console.h"
 #include "downloads.h"
 #include "own_host.h"
+#include "past_proxy.h"
 #include "rejoin.h"  // they hang if their mod changes while they stay connected, or if they join from inside a game
 #include "scripts.h"
 #include "startup.h"
@@ -51,6 +52,7 @@ FROM_SERVER int OnInit() {
     has_same_map = engine::has_map;
     offer_scripts();
     if (!engine::hook_commands(on_typed)) server.logging.warn("plulocity: players cannot type proxy commands");
+    if (!engine::hook_logins(is_past_proxy, past_proxy_text)) server.logging.warn("plulocity: anyone who finds this server can join past the proxy");
     return 0;
 }
 

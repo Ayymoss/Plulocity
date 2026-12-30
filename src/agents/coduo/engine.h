@@ -38,6 +38,8 @@ constexpr std::uint32_t typed_call = 0x808D622, load_call = 0x809BE20, load = 0x
 constexpr std::uint32_t script_function_call = 0x809E8ED, script_method_call = 0x809EB29;
 constexpr std::uint32_t settings_text = 0x80748C0, settings_calls[] = {0x8092119, 0x80955CD};
 constexpr std::uint32_t lan_calls[] = {0x8089950, 0x808DCEB}, authorize_calls[] = {0x8089C33, 0x808DD39};
+// What starts a login, and what asks to be let in. The game itself also calls the second, once it knows who someone is.
+constexpr std::uint32_t challenge_call = 0x80945B2, connect_call = 0x809466C, print_out_of_band = 0x8084D76;
 }  // namespace address
 
 constexpr std::uint32_t carried_magic = 0x4F554F43;  // "COUO";

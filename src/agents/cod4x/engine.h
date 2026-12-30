@@ -362,6 +362,22 @@ inline bool hook_messages(void (*target)(void*, std::uint8_t*)) {
     return redirect_calls(&SV_PacketEvent, &SV_ExecuteClientMessage, &message_hook) == 1 && redirect_calls(&SV_DirectConnect, &NET_CompareBaseAdr, &NET_CompareAdr) >= 1;
 }
 
+// Only players from the proxy may log in. The proxy only speaks IPv4.
+inline bool (*is_past_proxy)(const std::uint8_t* ip);
+inline const char* past_proxy_text;
+inline bool turns_away(netadr* from) {
+    if (from->type != 5 && (from->type != 4 || !is_past_proxy(from->ip))) return false;
+    NET_OutOfBandPrint(1, from, "%s", past_proxy_text);
+    return true;
+}
+__attribute__((regparm(1))) inline void challenge_hook(netadr* from) { if (!turns_away(from)) SV_GetChallenge(from); }
+__attribute__((regparm(1))) inline void connect_hook(netadr* from) { if (!turns_away(from)) SV_DirectConnect(from); }
+inline bool hook_logins(bool (*past_proxy)(const std::uint8_t*), const char* text) {
+    is_past_proxy = past_proxy;
+    past_proxy_text = text;
+    return redirect_calls(&SV_ConnectionlessPacket, &SV_GetChallenge, &challenge_hook) >= 1 && redirect_calls(&SV_ConnectionlessPacket, &SV_DirectConnect, &connect_hook) >= 1;
+}
+
 inline const char* address_text(netadr a) {
     static char text[128];
     return NET_AdrToStringMT(&a, text, sizeof text);

@@ -39,6 +39,8 @@ constexpr std::uint32_t typed_call = 0x808C851, load_call = 0x809AE28, load = 0x
 constexpr std::uint32_t script_function_call = 0x809D8F5, script_method_call = 0x809DB31;
 constexpr std::uint32_t settings_text = 0x8074228, settings_calls[] = {0x80912BB, 0x8094665};  // of a kind, when a map starts and when one has changed
 constexpr std::uint32_t lan_calls[] = {0x8088B4C, 0x808CF1A}, authorize_calls[] = {0x8088E2F, 0x808CF68};
+// What starts a login, and what asks to be let in. The game itself also calls the second, once it knows who someone is.
+constexpr std::uint32_t challenge_call = 0x8093651, connect_call = 0x809370B, print_out_of_band = 0x808428E;
 }  // namespace address
 
 constexpr std::uint32_t carried_magic = 0x31444F43;  // "COD1";
