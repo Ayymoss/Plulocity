@@ -51,10 +51,6 @@ for start, call in ((r"CodeCallback_StartGameType\(\)\s*\{", r"level thread maps
 script = "\n".join(l for l in open(probe).read().split("\n") if not re.search(r'"bot_(add|kick)"|probe_teams|thread on_connect', l))
 if kind == "pk3": script = script.replace("int(text)", "(int)text")
 script = re.sub(r"// Emulated players do not see the menu\..*?\n}\n", "", script, flags=re.S) + '\narrived()\n{\n\tself waittill("begin");\n\tself thread run();\n}\n'
-if folder == "uo":  # which has no strTok and no getSubStr
-    script = script.replace('words = strTok(question, " ");\n\treturn words[0];', 'text = "";\n\tfor (i = 0; i < question.size && question[i] != " "; i++) text += question[i];\n\treturn text;')
-    script = script.replace("getSubStr(", "getRest(") + 'getRest(from, start)\n{\n\ttext = "";\n\tfor (i = start; i < from.size; i++) text += from[i];\n\treturn text;\n}\n'
-    assert "strTok" not in script
 with zipfile.ZipFile(f"{to}/zzz_probe.{kind}", "w") as z: z.writestr(name, text); z.writestr(name.replace("_callbacksetup", "api_probe"), script)
 P
   sudo test -f $s/configs/dedicated.cfg || printf 'set sv_hostname "Plulocity test %s"\nset g_logSync 1\nset g_gametype tdm\nset sv_mapRotation "gametype tdm map %s"\nmap_rotate\n' $s $map | sudo install -o 1000 -g 1000 /dev/stdin $s/configs/dedicated.cfg

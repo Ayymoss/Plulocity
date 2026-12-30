@@ -105,7 +105,7 @@ void set_state(std::string body) {
     news.notify_all();
 }
 
-// For the proxy's own use, and so without a number: what players typed. Waits if there is no proxy. Goes to the last one
+// For the proxy's own use, and so without a number: what players typed, and what scripts answered. Waits if there is no proxy. Goes to the last one
 // that said where to go on, as one that was cut off may seem to be there for a while. Once that is gone, to the one before
 // it: a second proxy with the same key must not leave the first without.
 struct connection;
@@ -116,14 +116,16 @@ constexpr std::uint32_t typed_counts_for = 10000;  // nobody still wants what th
 struct unnumbered { std::uint32_t when; std::string message; };
 std::deque<unnumbered> for_proxy;
 
-void tell_proxy(std::string_view type, std::int64_t client, std::string_view text, bool to_team = false, bool withheld = false) {
-    wire::writer body, w;
-    body.either_sign(1, client).text(2, text).number(3, to_team).number(4, withheld);
-    w.number(1, wire::event).number(3, started_at).text(6, type).text(7, body.out);
+void tell_proxy(std::string_view type, std::string_view body) {
+    wire::writer w;
+    w.number(1, wire::event).number(3, started_at).text(6, type).text(7, body);
     std::lock_guard guard(news_lock);
     if (for_proxy.size() >= most_for_proxy) for_proxy.pop_front();
     for_proxy.push_back({milliseconds(), std::move(w.out)});
     news.notify_all();
+}
+void tell_proxy(std::string_view type, std::int64_t client, std::string_view text, bool to_team = false, bool withheld = false) {
+    tell_proxy(type, wire::writer().either_sign(1, client).text(2, text).number(3, to_team).number(4, withheld).out);
 }
 
 // ---- connections ----

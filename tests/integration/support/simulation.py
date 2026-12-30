@@ -71,7 +71,9 @@ class Server:
         except OSError: pass  # stopped meanwhile
 
     def ran(self, command): """What the game prints for a console command. For servers with an answer of their own."""; return b"ran " + command
-    def asked_script(self, number, channel, text): """For servers whose scripts listen. The number is None for the whole server."""
+    def asked_script(self, number, channel, text, question): """For servers whose scripts listen. The number is None for the whole server. The question is 0 if it is none."""
+    def script_answers(self, question, text):
+        for lane in list(self.lanes): lane.send(link.message(link.EVENT, link.pack((1, question), (2, text.encode("latin-1"), True)), "proxy.answer", start=self.stamp))
     def script_says(self, number, channel, text):
         with self.lock: self.notice(); self.tell("script", link.pack((1, self.visits[number][0] if number else 0), (2, channel), (3, text.encode("latin-1"), True), (4, link.zigzag(number or 0))))
     def answer_query(self, p): """For servers that say something of their own."""
@@ -215,7 +217,7 @@ class Server:
             if getattr(self, "changes_map", False): raise LookupError("client is still loading")
             return f"{self.map} {self.mode}", b""
         if command == "mute": self.players[client(arg)]["muted"] = body == b"1"
-        if command == "script": to, channel = arg.split(","); self.asked_script(None if to == "-" else client(to), channel, body.decode("latin-1"))
+        if command == "script": to, channel, *question = arg.split(","); self.asked_script(None if to == "-" else client(to), channel, body.decode("latin-1"), int(question[0]) if question else 0)
         if command == "tell": self.told.append((client(arg), body.decode("latin-1")))
         if command == "kick": self.kicked.append(body.decode("latin-1")); self.why[client(arg)] = 0; self.players.pop(client(arg))
         if command == "address": n, address = arg.split(","); self.players[int(n)]["address"] = address; self.addressed.setdefault(int(n), time.time())

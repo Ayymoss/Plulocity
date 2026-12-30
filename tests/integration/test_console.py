@@ -4,7 +4,7 @@ Run in the stack's folder with its .env loaded: test_console.py MAP_COMMAND. Nee
 tests/integration/support, then the game's folder, then t6 for a game that uses its test_proxy. World at War needs just the first.
 """
 import importlib.util, os, random, re, sys, time
-from link import Tool
+from link import COMMAND, Tool, message, one, text as words
 
 change = " ".join(sys.argv[1:]) or "map_rotate"; failed = []
 
@@ -54,7 +54,6 @@ def play(game):
     def probe(text, seconds=20, who="-"):
         """Asks while the player keeps playing."""
         with tool.news: tool.asked += 1; mine = tool.asked
-        from link import COMMAND, message, one, text as words
         tool.send(message(COMMAND, f"{who} {text}".encode("latin-1"), "x.probe", "", request=mine)); done = lambda: (r := tool.results.get(mine)) and not one(r[-1], 4) and r
         game.run(seconds, done); r = done()
         return "no answer" if not r else b"".join(one(x, 3, b"") for x in r).decode() if one(r[-1], 1) == 0 else f"refused: {words(r[-1], 2)}"
@@ -68,6 +67,9 @@ def play(game):
 
     said = probe("asks", who="Tool0"); check(said == "asks=True server=all nobody=none", f"scripts answer 20 questions at once about a player, and one about the server {said!r}")
     said = probe("echo", who="Tool0"); check(said == "same=True long=True", f"odd and long text comes back as it was {said!r}")
+
+    said = probe("slow", who="Tool0"); check(said == "slow=none two three", f"an answer that comes too late, twice or from the wrong one is no other question's {said!r}")
+    game.run(1); told = [one(m.fields, 3, b"").decode() for m in tool.of("script", first) if words(m.fields, 2) == "slow"]; check(told == ["one 0 0 0", "two 0 1 0", "three 0 1 0"], f"and the script is told so {told}")
 
     before = tool.states[first]["map"]; started = time.time(); said = probe(f"change {first} {change}", 100); took = time.time() - started
     check(said.startswith("change=ran started=True"), f"{change!r}: a new match started after {took:.1f} s, {said!r}, before {before!r}")

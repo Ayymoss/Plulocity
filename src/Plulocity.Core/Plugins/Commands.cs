@@ -65,10 +65,10 @@ internal sealed partial class Commands(Relay relay, ServerRegistry servers, Swit
             if (message.Type == "script")
             {
                 var sent = Contract.ScriptMessage.Parser.ParseFrom(message.Body);
-                if (server.Questions.Take(sent.Channel, Text(sent.Text))) continue;
                 Publish(sent.Connection == 0 ? null : sent.Client, player => new ScriptMessage(server, player, sent.Channel, Text(sent.Text)));
                 continue;
             }
+            if (message.Type == "proxy.answer") { server.Questions.Take(Contract.Answered.Parser.ParseFrom(message.Body)); continue; }
             var typed = Contract.Typed.Parser.ParseFrom(message.Body);
             switch (message.Type)
             {

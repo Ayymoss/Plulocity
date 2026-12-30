@@ -43,7 +43,7 @@ That is [`src/contract/link.proto`](../src/contract/link.proto): messages on a T
 | `agent.tell` | `<id>` | Shows a player the payload. Refused while they load |
 | `agent.address` | `<id>,<address>:<port>` | Where a player really connects from |
 | `agent.register` | `<name>` | From now on, report this console command as `proxy.typed` |
-| `agent.script` | `<id or ->,<channel>` | Leaves the payload for a script to collect |
+| `agent.script` | `<id or ->,<channel>[,<number>,<milliseconds>]` | Leaves the payload for a script to collect. With a number it is a question, which counts for that long. The answer comes as `proxy.answer` |
 | `agent.listing` | `<slots>` | Only for a server that clients greet: what to put in the server list. Payload: map, mode, then `<player id> <ping> <name>` lines |
 | `agent.session` | | The same. Output: passed to `IEnvelope.FromClient` |
 | `agent.status` | | For people |

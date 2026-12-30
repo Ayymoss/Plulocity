@@ -48,10 +48,10 @@ constexpr std::uint32_t number_of(const char* name) {
 }
 
 struct entity_reference { std::int32_t number, rest; std::uint16_t kind; };
-void (*send_method)(pluto::entref);
-void (*receive_method)(pluto::entref);
-void call_send(int, const entity_reference* who) { send_method({static_cast<std::uint16_t>(who->number), who->kind}); }
-void call_receive(int, const entity_reference* who) { receive_method({static_cast<std::uint16_t>(who->number), who->kind}); }
+void (*known_methods[3])(pluto::entref);
+template <int which> void call_method(int, const entity_reference* who) { known_methods[which]({static_cast<std::uint16_t>(who->number), who->kind}); }
+constexpr void (*method_calls[])(int, const entity_reference*) = {&call_method<0>, &call_method<1>, &call_method<2>};
+static_assert(std::size(method_calls) == std::size(known_methods));
 
 std::map<std::uint32_t, void*> functions, methods;
 
@@ -64,9 +64,10 @@ struct logging final : pluto::logging {
 
 struct scripts final : pluto::gsc {
     void add_method(const char* name, void (*callback)(pluto::entref)) override {
-        const bool sends = !std::strcmp(name, "plulocity_send");
-        (sends ? send_method : receive_method) = callback;
-        methods[number_of(name)] = reinterpret_cast<void*>(sends ? &call_send : &call_receive);
+        const auto n = methods.size();
+        if (n >= std::size(known_methods)) stop_server("there are more script functions than the agent has room for");
+        known_methods[n] = callback;
+        methods[number_of(name)] = reinterpret_cast<void*>(method_calls[n]);
     }
     void add_function(const char* name, void (*callback)()) override { functions[number_of(name)] = reinterpret_cast<void*>(callback); }
 };

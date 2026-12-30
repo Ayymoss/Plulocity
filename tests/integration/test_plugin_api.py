@@ -136,22 +136,22 @@ def consoles(proxy, P):
 def scripts(proxy, P):
     """Asking a game script, whose answer may come late, never, or in another order."""
     class Scripted(Server):
-        def asked_script(self, number, channel, text):
-            asked.append((number, channel, text)); to, _, what = text.partition(" ")
+        def asked_script(self, number, channel, what, question):
             wait = {"late": 1.5, "slow": .5}.get(what.split(" ")[0], 0)
-            if channel == "points": threading.Timer(wait, self.script_says, (number, to, f"{number}:{what}")).start()
-    asked = []; a = Scripted(P + 10, 1); proxy.network("main", P + 3, {"a": a}); ann = Player("Ann", 5, a, P + 3)
+            if channel == "points" and question: threading.Timer(wait, self.script_answers, (question, f"{number}:{what}")).start()
+            if what == "twice": threading.Timer(.1, self.script_answers, (question, "again")).start(); threading.Timer(.1, self.script_answers, (question + 1, "to none")).start()
+    a = Scripted(P + 10, 1); proxy.network("main", P + 3, {"a": a}); ann = Player("Ann", 5, a, P + 3)
     install(proxy, "Asks", """var net = context.Network; var second = TimeSpan.FromSeconds(1);
         net.Subscribe<ScriptMessage>((m, ct) => { context.Logger.LogInformation("message on {C}", m.Channel); return ValueTask.CompletedTask; });
         net.AddCommand("ask", "test", async (call, ct) => await call.ReplyAsync(await call.Player.AskScriptsAsync("points", call.Text, second, ct) ?? "none"));
         net.AddCommand("all", "test", async (call, ct) => await call.ReplyAsync(await call.Player.Server.AskScriptsAsync("points", "all", second, ct) ?? "none"));
         net.AddCommand("two", "test", async (call, ct) => await call.ReplyAsync(string.Join(" ", await Task.WhenAll(call.Player.AskScriptsAsync("points", "slow", second, ct), call.Player.AskScriptsAsync("points", "quick", second, ct)))));
-        net.AddCommand("long", "test", async (call, ct) => { try { await call.Player.AskScriptsAsync("points", new string('x', 981), second, ct); } catch (ArgumentException e) { await call.ReplyAsync(e.Message); } });
+        net.AddCommand("long", "test", async (call, ct) => { try { await call.Player.AskScriptsAsync("points", new string('x', 1001), second, ct); } catch (ArgumentException e) { await call.ReplyAsync(e.Message); } });
         net.AddCommand("nobody", "test", async (call, ct) => await call.ReplyAsync(await call.Player.AskScriptsAsync("nobody", "", second, ct) ?? "none"));""", head=USES)
     proxy.start(); proxy.wait("Ann.* on a"); time.sleep(.5); ask = lambda line: types(a, 5, line)
     check(ask("ask how many") == "5:how many", "a script is asked, and answers"); check(ask("all") == "None:all", "also for the whole server"); check(ask("two") == "5:slow 5:quick", "each answer is for its own question")
-    check(ask("ask late one") == "none", "nobody waits for ever"); before = ask("ask next"); time.sleep(1); check(before == "5:next" and ask("ask again") == "5:again", "and one that comes late is not taken for the next"); check(ask("nobody") == "none", "nor if no script listens"); r = ask("long"); check(r.startswith("use one line of at most 980"), r)
-    a.script_says(5, "points", "by itself"); check(proxy.wait("message on points") and "message on answer" not in proxy.said, "answers are no messages, and others still are")
+    check(ask("ask late one") == "none", "nobody waits for ever"); before = ask("ask next"); time.sleep(1); check(before == "5:next" and ask("ask again") == "5:again", "and one that comes late is not taken for the next"); check(ask("ask twice") == "5:twice" and ask("ask after") == "5:after", "nor is one that comes twice, or to no question"); check(ask("nobody") == "none", "nor if no script listens"); r = ask("long"); check(r.startswith("use one line of at most 1000"), r)
+    a.script_says(5, "points", "by itself"); check(proxy.wait("message on points") and proxy.said.count("message on") == 1, "answers are no messages, and others still are")
 
 
 def leaving(proxy, P):

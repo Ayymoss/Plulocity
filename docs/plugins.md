@@ -233,11 +233,12 @@ var limit = await server.GetDvarAsync("scr_dm_timelimit");
 
 ## Talking to game scripts
 
-The agent adds two script functions. Call them on a player, or on nothing for the whole server:
+The agent adds three script functions. Call them on a player, or on nothing for the whole server:
 
 ```c
 [player] plulocity_send(channel, text)      // 1, or 0 if it could not be sent
 [player] plulocity_receive(channel)         // the next text, or undefined
+[player] plulocity_answer(channel, text)    // 1, or 0 if nobody waits for that any more
 ```
 
 A script on each server, in Plutainer's `scripts` folder (`scripts/mp` for Black Ops):
@@ -248,12 +249,7 @@ run() // threaded on each player
     self endon("disconnect");
     for (;;)
     {
-        question = self plulocity_receive("points_get");
-        if (isDefined(question))
-        {
-            words = strTok(question, " ");               // the first one is where to send the answer
-            self plulocity_send(words[0], self.points);
-        }
+        if (isDefined(self plulocity_receive("points_get"))) self plulocity_answer("points_get", self.points);
         text = self plulocity_receive("points_set");
         if (isDefined(text)) self.points = int(text);
         wait 0.05;
@@ -270,12 +266,11 @@ network.Subscribe<ScriptMessage>(message => { /* message.Player, .Channel, .Text
 ```
 
 - `server.AskScriptsAsync` and `server.SendToScriptsAsync` do the same for the whole server.
-- What you ask comes after the first word: `getSubStr(question, words[0].size + 1)`. Each question has a channel of its own for the answer, so one that comes late is not taken for that to the next.
+- An answer belongs to the question that was last received on that channel, for that player. The next question there is held back until it is answered, or until 10 seconds after nobody waits for it any more. So answer each one, if only with an empty text, and best before the script waits for something else.
 - Messages wait until a script asks, so you can send to a player who is still loading. Up to 64 wait per channel.
 - To carry something between servers, ask for it on `PlayerMoving` and set it on `PlayerMoved`. `tests/ApiProbe` does this.
-- Text is one line of at most 1000 characters, or 980 for a question. JSON is fine.
+- Text is one line of at most 1000 characters. JSON is fine.
 - Only one script should read a channel. Give each plugin its own channel names.
-- United Offensive has no `strTok` and no `getSubStr`. Go through the text letter by letter there: `question[i]`, up to `question.size`.
 - A script that uses these functions does not load on a server without the agent.
 
 ## Good to know

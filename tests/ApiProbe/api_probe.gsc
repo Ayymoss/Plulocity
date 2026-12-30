@@ -6,7 +6,8 @@ init()
 	{
 		text = plulocity_receive("probe");
 		if (isDefined(text)) plulocity_send("echo", text);
-		answer(plulocity_receive("ask"));
+		question = plulocity_receive("ask");
+		if (isDefined(question)) plulocity_answer("ask", question);
 		line = plulocity_receive("probe_log");
 		if (isDefined(line)) logPrint(line + "\n");
 		if (isDefined(plulocity_receive("misuse"))) level thread misuse();
@@ -37,28 +38,26 @@ run()
 		if (isDefined(text)) self plulocity_send("echo", text);
 
 		if (isDefined(self plulocity_receive("points_add"))) self.probe_points += 5;
-		self answer(self plulocity_receive("ask"));
-		question = self plulocity_receive("points_get");
-		if (isDefined(question)) self plulocity_send(getFirst(question), self.probe_points);
+		question = self plulocity_receive("ask");
+		if (isDefined(question)) self plulocity_answer("ask", question);
+		question = self plulocity_receive("ask_slow");
+		if (isDefined(question)) self thread answer_late(question);
+		if (isDefined(self plulocity_receive("points_get"))) self plulocity_answer("points_get", self.probe_points);
 		text = self plulocity_receive("points_set");
 		if (isDefined(text)) self.probe_points = int(text);
 		wait 0.05;
 	}
 }
 
-getFirst(question)
+// For what comes too late, twice, or from somebody who was not asked.
+answer_late(question)
 {
-	words = strTok(question, " ");
-	return words[0];
-}
-
-// Sends back what was asked. On a player, or on nothing for the whole server.
-answer(question)
-{
-	if (!isDefined(question)) return;
-	to = getFirst(question);
-	if (isDefined(self) && isPlayer(self)) self plulocity_send(to, getSubStr(question, to.size + 1));
-	else plulocity_send(to, getSubStr(question, to.size + 1));
+	self endon("disconnect");
+	wait 1;
+	nobody = plulocity_answer("ask_slow", "from the server");
+	first = self plulocity_answer("ask_slow", question);
+	second = self plulocity_answer("ask_slow", "twice");
+	self plulocity_send("slow", question + " " + nobody + " " + first + " " + second);
 }
 
 // Emulated players do not see the menu.

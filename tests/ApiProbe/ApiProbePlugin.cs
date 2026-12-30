@@ -94,10 +94,13 @@ public sealed partial class ApiProbePlugin : Plugin
             case ["echo"]:
                 const string odd = "{\"a\": \"b\\c\", \"n\": [1, 2]}  two  spaces ; %s ^1é";
                 foreach (var text in new[] { odd, new string('x', 1000) }) await player.SendToScriptsAsync("probe", text, ct); // it comes back as an event, for players who cannot read the answer here
-                return $"same={await player.AskScriptsAsync("ask", odd, Patience, ct) == odd} long={await player.AskScriptsAsync("ask", new string('x', 980), Patience, ct) == new string('x', 980)}";
+                return $"same={await player.AskScriptsAsync("ask", odd, Patience, ct) == odd} long={await player.AskScriptsAsync("ask", new string('x', 1000), Patience, ct) == new string('x', 1000)}";
             case ["asks"]:
                 var answers = await Task.WhenAll(Enumerable.Range(0, 20).Select(n => player.AskScriptsAsync("ask", $"{n}", Patience, ct)));
                 return $"asks={answers.Index().All(a => a.Item == $"{a.Index}")} server={await player.Server.AskScriptsAsync("ask", "all", Patience, ct)} nobody={await player.AskScriptsAsync("nobody", "", TimeSpan.FromSeconds(1), ct) ?? "none"}";
+            case ["slow"]: // the script takes a second for each
+                var late = await player.AskScriptsAsync("ask_slow", "one", TimeSpan.FromSeconds(0.5), ct);
+                return $"slow={late ?? "none"} {await player.AskScriptsAsync("ask_slow", "two", Patience * 2, ct)} {await player.AskScriptsAsync("ask_slow", "three", Patience * 2, ct)}";
             case ["burst"]:
                 for (var i = 0; i < 20; i++) await player.SendToScriptsAsync("probe", $"burst{i}", ct);
                 return "sent 20";

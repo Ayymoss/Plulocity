@@ -1,20 +1,15 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
-using System.Globalization;
 
 namespace Plulocity.Core.Servers;
 
-/// <summary>
-/// What plugins ask a server's game scripts. Each question begins with a channel for its answer that no other has, so that one
-/// that comes late is not taken for that to the next.
-/// </summary>
+/// <summary>What plugins ask a server's game scripts. Each question has a number, which the agent sends back with the answer.</summary>
 internal sealed class ScriptQuestions(GameServer server)
 {
-    private const string Prefix = "answer_";
-    public const int LongestText = 980; // the channel and a space take the rest
+    private static readonly TimeSpan Longest = TimeSpan.FromDays(1); // the agent counts milliseconds in 32 bits
 
-    private readonly ConcurrentDictionary<string, TaskCompletionSource<string>> _open = new();
-    private uint _last = (uint)Random.Shared.Next(); // a script may still answer one from before the proxy started
+    private readonly ConcurrentDictionary<ulong, TaskCompletionSource<string>> _open = new();
+    private ulong _last = (uint)Random.Shared.Next(); // a script may still answer one from before the proxy started
 
     /// <param name="to">See <see cref="ScriptChannel.SendAsync"/>.</param>
     /// <param name="channel">Where the scripts listen.</param>
@@ -25,24 +20,23 @@ internal sealed class ScriptQuestions(GameServer server)
     public async Task<string?> AskAsync(string to, string channel, string text, TimeSpan patience, CancellationToken ct)
     {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(patience, TimeSpan.Zero);
-        ScriptChannel.Check(channel, text, LongestText);
-        var (began, answers) = (Stopwatch.GetTimestamp(), Prefix + Interlocked.Increment(ref _last).ToString(CultureInfo.InvariantCulture));
-        var answer = _open[answers] = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (patience > Longest) patience = Longest;
+        var (began, number) = (Stopwatch.GetTimestamp(), Interlocked.Increment(ref _last));
+        var answer = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _open[number] = answer;
         try
         {
-            if (!await ScriptChannel.SendAsync(server.Link, to, channel, $"{answers} {text}", ct)) return null;
+            if (!await ScriptChannel.SendAsync(server.Link, to, channel, text, ct, $",{number},{(long)Math.Ceiling(patience.TotalMilliseconds)}")) return null;
             var left = patience - Stopwatch.GetElapsedTime(began);
             return await answer.Task.WaitAsync(left > TimeSpan.Zero ? left : TimeSpan.Zero, ct);
         }
         catch (TimeoutException) { return null; }
-        finally { _open.TryRemove(answers, out _); }
+        finally { _open.TryRemove(number, out _); }
     }
 
-    /// <summary>True if that is an answer, whether anybody still waits for it or not.</summary>
-    public bool Take(string channel, string text)
+    /// <summary>Nothing happens if nobody waits for it any more.</summary>
+    public void Take(Contract.Answered answered)
     {
-        if (!channel.StartsWith(Prefix, StringComparison.Ordinal)) return false;
-        if (_open.TryRemove(channel, out var waiting)) waiting.TrySetResult(text);
-        return true;
+        if (_open.TryRemove(answered.Question, out var waiting)) waiting.TrySetResult(GameText.From(answered.Text.Span));
     }
 }

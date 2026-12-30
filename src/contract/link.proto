@@ -247,9 +247,15 @@ message ExpectLogin {
   uint32 seconds = 5;            // for how long this counts
 }
 
-message Typed {            // events without a number, which only the proxy gets: "proxy.typed", "proxy.chat" and "proxy.level"
+// Events without a number, which only the proxy gets: "proxy.typed", "proxy.chat" and "proxy.level"
+message Typed {
   sint64 client = 1;             // see Person
   bytes text = 2;
   bool to_team = 3;
   bool withheld = 4;             // nobody saw it, as they are muted
+}
+
+message Answered {         // the same: "proxy.answer", from a game script
+  uint64 question = 1;           // the number that "agent.script" had
+  bytes text = 2;
 }
