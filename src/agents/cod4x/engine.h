@@ -101,8 +101,12 @@ inline std::string player_id(std::uint8_t* c) {
     const std::string known = id && *id ? id : "0";
     return known == "0" && field<int>(c, cl::state) < cs_active ? "-" : known;
 }
-// Whether Steam did. The first of the ids is only there then.
-inline bool is_confirmed_by_steam(std::uint8_t* c) { return field<std::uint64_t>(c, cl::account) != 0; }
+// Whether that is the id that Steam has confirmed, which is the first of the account and 0 until then. The server can also know them by one
+// that is made on the player's computer, or by an older kind.
+inline bool is_confirmed_by_steam(std::uint8_t* c) {
+    const auto confirmed = field<std::uint64_t>(c, cl::account);
+    return confirmed && player_id(c) == std::to_string(confirmed);
+}
 
 
 inline int argc() { return SV_Cmd_Argc(); }
