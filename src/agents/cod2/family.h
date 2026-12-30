@@ -51,6 +51,7 @@ constexpr std::uint32_t find_dvar = 0x80B2ED8, address_text = 0x806B1D4, print =
 constexpr std::uint32_t drop_client = 0x808F02E, send_command = 0x8094A10, send_map_state = 0x808F302, client_connect = 0x80F8E7A;
 constexpr std::uint32_t entity_of = 0x80916F8, new_script_id = 0x807BCA8, free_script_id = 0x8096558, netchan_setup = 0x806B9D0;
 constexpr std::uint32_t script_get_string = 0x8084BB2, script_add_string = 0x8085262, script_add_int = 0x8085164;
+constexpr std::uint32_t challenges = 0x84230DC, challenge_size = 0x74;
 constexpr std::uint32_t authorize = 0x808CFC6, take_packet = 0x80960E2, is_lan = 0x80D5638, print_out_of_band = 0x806C8CC;  // SV_AuthorizeRequest, SV_PacketEvent, Sys_IsLANAddress, NET_OutOfBandPrint, which takes text as it is
 constexpr std::uint32_t settings_text = 0x80641EA, execute_message = 0x809114E, say = 0x80FF734, log_print = 0x8109992, change_map_text = 0x814AFDA;
 constexpr std::uint32_t verify_entry = 0x817D9F4, pure_checksums = 0x8065A0E;  // SV_VerifyIwds_f in the list of commands, FS_LoadedIwdPureChecksums
@@ -297,6 +298,9 @@ inline bool hook_commands(void (*target)(int slot)) { return (typed_before = tak
 // asks nobody about a player on its own network. Behind a proxy that would both be about the proxy's address. So the proxy
 // writes the real one in place of the 0 in "getchallenge 0 <hash>", which no server reads.
 inline bool (*is_from_proxy)(const netadr& from);
+inline bool (*find_real)(const netadr& from, std::uint8_t* ip);
+inline void (*before_login)(const netadr& from, const std::uint8_t* ip);
+inline void (*after_login)(const netadr& from, const std::uint8_t* ip);
 inline netadr asking;  // where someone who asks to log in really is, while that is being answered. Type 0 otherwise
 inline std::uint32_t packet_before, authorize_before, is_lan_before;
 struct message { std::int32_t overflowed; const char* data; std::int32_t capacity, length; };
@@ -327,12 +331,20 @@ inline void packet_hook(netadr from, message* packet) {
         std::sscanf(std::string(all.substr(ask.size(), 24)).c_str(), "%3u.%3u.%3u.%3u:", &ip[0], &ip[1], &ip[2], &ip[3]) == 4 && (ip[0] | ip[1] | ip[2] | ip[3]) < 256) {
         asking = from;
         for (int i = 0; i < 4; ++i) asking.ip[i] = static_cast<std::uint8_t>(ip[i]);
+        before_login(from, asking.ip);
     }
     function<void(netadr, message*)>(packet_before)(from, packet);
+    if (asking.type) after_login(from, asking.ip);
     asking = {};
 }
-inline int is_lan_hook(netadr from) { return function<int(netadr)>(is_lan_before)(asking.type ? asking : from); }
-inline void authorize_hook(netadr from, int challenge, const char* hash) { function<void(netadr, int, const char*)>(authorize_before)(asking.type ? asking : from, challenge, hash); }
+// The engine also asks after a change of map, about those who are on.
+inline netadr real_one(netadr from) {
+    if (asking.type) return asking;
+    if (from.type == 4 && is_from_proxy(from)) find_real(from, from.ip);
+    return from;
+}
+inline int is_lan_hook(netadr from) { return function<int(netadr)>(is_lan_before)(real_one(from)); }
+inline void authorize_hook(netadr from, int challenge, const char* hash) { function<void(netadr, int, const char*)>(authorize_before)(real_one(from), challenge, hash); }
 inline bool hook_authorization(bool (*from_proxy)(const netadr&), bool (*past_proxy)(const netadr&), const char* text) {
     is_from_proxy = from_proxy;
     is_past_proxy = past_proxy;

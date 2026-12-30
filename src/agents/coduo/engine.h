@@ -31,7 +31,7 @@ constexpr std::uint32_t drop_client = 0x808BA15, free_script_id = 0x8094DE7, use
 constexpr std::uint32_t entity_of = 0x808E0E8, set_up_channel = 0x8083F57, new_script_id = 0x80A6AAC, call_game = 0x809BFB4;
 constexpr std::uint32_t command_argc = 0x805FF1E, command_argv = 0x805FF28, execute = 0x80603E9, begin_redirect = 0x806FDE8, end_redirect = 0x806FE21, printed = 0x8070248;
 constexpr std::uint32_t variable_text = 0x8073B14, address_text = 0x80848F8, change_map_text = 0x80E571F;
-constexpr std::uint32_t is_lan_address = 0x80CA1BC, authorize = 0x8089C3F;
+constexpr std::uint32_t is_lan_address = 0x80CA1BC, authorize = 0x8089C3F, challenges = 0x84F7060, challenge_size = 0x54;
 // Where functions are called from, to be called instead of them.
 constexpr std::uint32_t frame_call = 0x8071F9E, frame = 0x8095202, execute_message_call = 0x8094C47, execute_message = 0x808DBA1;
 constexpr std::uint32_t typed_call = 0x808D622, load_call = 0x809BE20, load = 0x80C9071, status_address_call = 0x80890B4;

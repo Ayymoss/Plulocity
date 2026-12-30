@@ -31,7 +31,7 @@ constexpr std::uint32_t drop_client = 0x808AC11, free_script_id = 0x8093E86, use
 constexpr std::uint32_t entity_of = 0x808D314, set_up_channel = 0x808346F, new_script_id = 0x80A5AB4, call_game = 0x809AFBC;
 constexpr std::uint32_t command_argc = 0x80600EA, command_argv = 0x80600F4, execute = 0x80605B5, begin_redirect = 0x806F7B0, end_redirect = 0x806F7E9, printed = 0x806FC10;
 constexpr std::uint32_t variable_text = 0x807347C, address_text = 0x8083E10, change_map_text = 0x80DF81F;
-constexpr std::uint32_t is_lan_address = 0x80D4EBC, authorize = 0x8088E3B;
+constexpr std::uint32_t is_lan_address = 0x80D4EBC, authorize = 0x8088E3B, challenges = 0x83CCDE0, challenge_size = 0x54;
 // Where functions are called from, to be called instead of them. The add-on that most servers have leaves these alone,
 // except for the two that look for a script's functions.
 constexpr std::uint32_t frame_call = 0x8071920, frame = 0x80942A1, execute_message_call = 0x8093CE6, execute_message = 0x808CDD0;

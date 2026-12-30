@@ -1,6 +1,7 @@
 // The agent for Call of Duty and United Offensive, which the server loads before anything else (LD_PRELOAD).
 #pragma once
 #define NOT_PLUTONIUM
+#include "challenges.h"
 #include "console.h"
 #include "downloads.h"
 #include "own_host.h"
@@ -59,22 +60,20 @@ template <typename T> bool step_in(std::uint32_t call, T& before, T ours) {
 // may come after that is from the player, and not to be believed.
 
 bool own_address(engine::netadr from, engine::netadr& to) {
-    int parts[4], port;
+    unsigned parts[4], port;
     to = from;
-    return engine::argc() > 1 && is_proxy_address(from.ip) && !std::strcmp(engine::argv(0), "getchallenge") &&
-           std::sscanf(engine::argv(1), "%d.%d.%d.%d:%d", &parts[0], &parts[1], &parts[2], &parts[3], &port) == 5 &&
+    return engine::argc() > 1 && is_proxy_address(from.ip) && !strcasecmp(engine::argv(0), "getchallenge") &&
+           std::sscanf(engine::argv(1), "%3u.%3u.%3u.%3u:%5u", &parts[0], &parts[1], &parts[2], &parts[3], &port) == 5 && (parts[0] | parts[1] | parts[2] | parts[3]) < 256 &&
            (std::copy(parts, parts + 4, to.ip), true);
 }
-int is_lan(engine::netadr from) {
-    engine::netadr own;
-    own_address(from, own);
-    return engine::call<int>(engine::address::is_lan_address, own);
+engine::netadr asking;  // while a login begins: where they really are. Type 0 otherwise, when the last command is whatever a player has typed
+engine::netadr real_one(engine::netadr from) {
+    if (asking.type) return asking;
+    if (is_ready && is_proxy_address(from.ip)) find_real_ip(from, from.ip);
+    return from;
 }
-void ask_about(engine::netadr from, int challenge) {
-    engine::netadr own;
-    own_address(from, own);
-    engine::call(engine::address::authorize, own, challenge);
-}
+int is_lan(engine::netadr from) { return engine::call<int>(engine::address::is_lan_address, real_one(from)); }
+void ask_about(engine::netadr from, int challenge) { engine::call(engine::address::authorize, real_one(from), challenge); }
 
 // Only players from the proxy may log in.
 using answer_login = void (*)(engine::netadr from);
@@ -83,7 +82,15 @@ void answer_if_from_proxy(answer_login before, const engine::netadr& from) {
     if (is_ready && from.type == 4 && is_past_proxy(from.ip)) reinterpret_cast<void (*)(int, engine::netadr, const char*, ...)>(engine::address::print_out_of_band)(1, from, "%s", past_proxy_text);
     else before(from);
 }
-void on_challenge(engine::netadr from) { answer_if_from_proxy(challenge_before, from); }
+void on_challenge(engine::netadr from) {
+    engine::netadr own;
+    const bool known = own_address(from, own);
+    if (known) forget_others(from, own.ip);
+    asking = own;
+    answer_if_from_proxy(challenge_before, from);
+    asking = {};
+    if (known) remember_asker(from, own.ip);
+}
 void on_connect(engine::netadr from) { answer_if_from_proxy(connect_before, from); }
 
 // ---- what the engine calls instead of its own ----
