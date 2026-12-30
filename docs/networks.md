@@ -44,12 +44,12 @@ Servers of one network can have different custom maps and mods. A player's game 
 |---|---|---|---|
 | World at War | Part of a mod | Leaves, downloads it if needed, and joins again | Yes |
 | Black Ops zombies, Black Ops II, Modern Warfare 3 | Part of a mod | As World at War | Yes |
-| Black Ops multiplayer | Part of a mod | As World at War, as it shares everything with zombies | No |
-| Black Ops III | Loads it. Without the files it leaves, offers the download, and joins again | Takes it on only when it joins, and is not made to. So give all its servers the same mod | Maps, yes |
+| Black Ops multiplayer | Part of a mod | As World at War | Yes |
+| Black Ops III | Loads it. Without the files it leaves, offers the download, and joins again | Takes it on only when it joins, and is not made to. So give all its servers the same mod | Custom maps, also in zombies, yes |
 | IW4x | Loads it. Without the files it leaves, downloads it, and joins again | Leaves, downloads it if needed, and joins again | Yes |
 | Call of Duty, United Offensive | Stays connected, downloads what is missing, and plays on | The same | Yes |
 | Call of Duty 2, CoD2x | As Call of Duty. With `sv_pure 1`, it leaves and joins again if the servers have other files | The same | Yes |
-| CoD4x | Stays connected and downloads, and only with a mod | Loads the map it is on once more, leaves, and joins again, with the download if needed | From none to a mod, yes. Not back |
+| CoD4x | Stays connected and downloads, and only with a mod | Loads the map it is on once more, leaves, and joins again, with the download if needed | Yes |
 
 **On the server with the mod**
 
