@@ -56,6 +56,7 @@ constexpr std::uint8_t log_print_start[] = {0x81, 0xEC, 0, 0x08, 0, 0};
 
 namespace engine {
 
+constexpr bool login_form_known = false;  // whether the proxy has seen a real one
 constexpr std::uint32_t carried_magic = 0x315A3454;  // "T4Z1"
 
 // Message in eax, client in ecx.

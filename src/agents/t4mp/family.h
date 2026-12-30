@@ -141,7 +141,6 @@ inline bool hook_login(connect_function hook) {
 }
 constexpr char login_id[] = "xuid";  // what a login calls the account
 constexpr int login_base = 16;
-constexpr bool login_form_known = false;  // whether the proxy has seen a real one
 constexpr std::uint32_t login_upper = 0;  // servers only use the lower half
 
 // Script function arguments and results. A missing or unsuitable argument ends the calling

@@ -46,7 +46,7 @@ class Real(Server):
             old = [k for k, (at, _) in self.where.items() if k in self.players and (at == sender or k == n)]
             if not old and len(self.players) >= self.slots: return self.send(game, OOB + b"error\nserver is full", sender)
             for k in old: self.players.pop(k, None); self.where.pop(k, None)
-            self.players[n] = {"id": before[1].decode() if self.kind == "iw5mp" else str(int(said[b"xuid"], 16) & 0xFFFFFFFF) if self.kind[:2] == "t6" else str(int(said[b"bdOnlineUserID"]) & 0xFFFFFFFF) if self.kind[:2] == "t5" else said[b"id"].decode(), "name": said[b"name"].decode(), "address": "-", "confirmed": self.kind[:2] not in ("t4", "t5", "t6", "iw") or not self.announced or bool(account)}; self.where[n] = sender, time.time(); return self.send(game, OOB + b"connectResponse", sender)
+            self.players[n] = {"id": before[1].decode() if self.kind == "iw5mp" else str(int(said[b"xuid"], 16) & 0xFFFFFFFF) if self.kind[:2] in ("t4", "t6") else str(int(said[b"bdOnlineUserID"]) & 0xFFFFFFFF) if self.kind[:2] == "t5" else said[b"id"].decode(), "name": said[b"name"].decode(), "address": "-", "confirmed": self.kind[:2] not in ("t4", "t5", "t6", "iw") or not self.announced or bool(account)}; self.where[n] = sender, time.time(); return self.send(game, OOB + b"connectResponse", sender)
         if p[:4] != OOB and p[1:5] != OOB:
             three = self.kind == "boiii"; n = struct.unpack_from("<q", p, 10)[0] if three else struct.unpack_from("<h", p, 4)[0]
             if n not in self.players: return self.send(game, (b"\4" if three else b"") + OOB + b"disconnect", sender)
@@ -98,6 +98,8 @@ class Person:
                 elif self.kind[:2] == "t6":  # word for word as a real one, but for the values
                     id = self.says_id or f"{int(self.account) | 1 << 56:x}"
                     self.send(OOB + rf'connect "\cg_holdToSprint\1\cl_voice\1\com_maxfps\0\rate\25000\shortversion\12345\name\{self.says_name or self.name}\natType\1\rank\10\prestige\10\teamid\0\clanAbbrevEV\0\secondScreenClient\0\xPGroupMask\123456789\availableMapPackFlags\12345\emblem\123456\protocol\1234\netfieldchk\12345678901\sessionmode\0\challenge\{self.challenge}\invited\1\xuid\{id}\steamid\{id:0>16}\qport\{self.id}\migrating\0"'.encode())
+                elif self.kind[:2] == "t4":
+                    self.send(OOB + rf'connect "\cg_predictItems\1\cl_punkbuster\0\cl_voice\1\cl_wwwDownload\1\com_maxfps\125\rate\25000\shortversion\12345\snaps\20\name\{self.says_name or self.name}\xuid\{self.says_id or f"{int(self.account):x}"}\protocol\123\challenge\{self.challenge}\qport\{self.id}"'.encode())
                 elif self.kind[:2] == "t5":
                     id = int(self.says_id or f"{int(self.account):x}", 16)
                     self.send(OOB + rf'connect "\cg_predictItems\1\cl_punkbuster\0\cl_voice\1\com_maxfps\125\rate\25000\shortversion\12345\skills\0\snaps\20\name\{self.says_name or self.name}\protocol\1234\challenge\{self.challenge}\invited\1\steamid\{id:08x}01000000\qport\{self.id}\bdOnlineUserID\{1 << 56 | id}\nonce\1234567890\challengeNum\12345678901"'.encode())

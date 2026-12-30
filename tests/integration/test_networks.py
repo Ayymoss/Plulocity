@@ -959,6 +959,10 @@ context.Network.Subscribe<PlayerJoined>((e, s) => { context.Logger.LogInformatio
         ch = m.challenge(7008, "Steve"); r.append(m.ask(f'connect "{re.sub(r"(challenge.)[^0-9]*[0-9]*", lambda x: x[1] + ch, one, count=1)}"'))
     check(all(x and "could not be checked" in x for x in r) and not on("Steve"), f"Black Ops: any id but the right one, or without one, is refused ({[x and x[-6:] for x in r]})")
     ch = m.challenge(7008, "Steve"); r = m.ask(f'connect "{steam(*right)}"'); check(r == "connectResponse", f"and the right one gets in ({r!r})")
+    # World at War: the account alone, without zeros at the front.
+    m = Hand(at, "127.0.0.42"); r = []
+    for how in (dict(xuid="1b61"), dict(form="connect %s"), dict(form='connect 1b62 "%s"'), dict(form='connect "%s\\xuid\\1b61"')): ch = m.challenge(7010, "Walt"); r.append(m.ask(login(ch, "Walt", 7010, 4060, **{"xuid": "1b62", **how})))
+    check(all(x and "could not be checked" in x for x in r) and not on("Walt"), f"World at War: another id, or another form, is refused ({[x and x[-6:] for x in r]})"); ch = m.challenge(7010, "Walt"); r = m.ask(login(ch, "Walt", 7010, 4060, xuid="1b62")); check(r == "connectResponse", f"and the right one gets in ({r!r})")
     # In the words of real games.
     tom, mia = Person("Tom", P + 40, "t6mp", load=1).join(), Person("Mia", P + 24, "iw5mp", load=1).join(); sam = Person("Sam", P + 60, "t5sp", load=1).join(); check(all_on(tom, mia, sam) and all(any(p["name"] == w.name and p["confirmed"] for p in s.players.values()) and "" not in s.expected for w, s in ((tom, d), (mia, c), (sam, f))), f"Black Ops, its successor and Modern Warfare 3 let people in with the network's key in their login ({tom.told!r}, {mia.told!r})")
     told_to(proxy, "bo2", tom, "b"); check(until(lambda: tom.id in e.players, 6), "and move them")
