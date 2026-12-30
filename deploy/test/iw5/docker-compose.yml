@@ -12,14 +12,14 @@ services:
     container_name: pluiw5-alpha
     ports: ["127.0.0.1:30161:30161/udp", "127.0.0.1:30171:30171/tcp"]
     volumes: ["/mnt/gamefiles/IW5ServerFiles:/home/plutainer/gamefiles:ro", "./alpha:/home/plutainer/app"]
-    environment: { PLUTAINER_GAME: iw5mp, PLUTAINER_CONFIG_FILE: server.cfg, PLUTAINER_PORT: "30161", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "30171", PLULOCITY_LISTING: "${LISTING:-}", PLULOCITY_LISTING_DEBUG_FILE: "${LISTING_DEBUG_FILE:-}", PLULOCITY_PROXY: "${PLULOCITY_PROXY:-}" }
+    environment: { PLUTAINER_GAME: iw5mp, PLUTAINER_EXTRA_ARGS: "-lan", PLUTAINER_CONFIG_FILE: server.cfg, PLUTAINER_PORT: "30161", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "30171", PLULOCITY_LISTING: "${LISTING:-}", PLULOCITY_LISTING_DEBUG_FILE: "${LISTING_DEBUG_FILE:-}", PLULOCITY_PROXY: "${PLULOCITY_PROXY:-}" }
 
   bravo:
     <<: *iw5
     container_name: pluiw5-bravo
     ports: ["127.0.0.1:30162:30162/udp", "127.0.0.1:30172:30172/tcp"]
     volumes: ["/mnt/gamefiles/IW5ServerFiles:/home/plutainer/gamefiles:ro", "./bravo:/home/plutainer/app"]
-    environment: { PLUTAINER_GAME: iw5mp, PLUTAINER_CONFIG_FILE: server.cfg, PLUTAINER_PORT: "30162", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "30172", PLULOCITY_PROXY: "${PLULOCITY_PROXY:-}" }
+    environment: { PLUTAINER_GAME: iw5mp, PLUTAINER_EXTRA_ARGS: "-lan", PLUTAINER_CONFIG_FILE: server.cfg, PLUTAINER_PORT: "30162", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "30172", PLULOCITY_PROXY: "${PLULOCITY_PROXY:-}" }
 
   # Give it a build of the proxy in ./proxy.
   proxy:

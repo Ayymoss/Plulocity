@@ -22,14 +22,14 @@ services:
     container_name: demo-zm-factory
     networks: { default: { ipv4_address: 172.16.238.11 } }
     volumes: ["/mnt/gamefiles/T4ServerFiles:/home/plutainer/gamefiles:ro", "./servers/zm-factory:/home/plutainer/app"]
-    environment: { <<: *settings, PLUTAINER_GAME: t4sp, PLUTAINER_CONFIG_FILE: server_zm.cfg }
+    environment: { <<: *settings, PLUTAINER_GAME: t4sp, PLUTAINER_EXTRA_ARGS: "-lan", PLUTAINER_CONFIG_FILE: server_zm.cfg }
 
   zm-nacht:
     <<: *server
     container_name: demo-zm-nacht
     networks: { default: { ipv4_address: 172.16.238.12 } }
     volumes: ["/mnt/gamefiles/T4ServerFiles:/home/plutainer/gamefiles:ro", "./servers/zm-nacht:/home/plutainer/app"]
-    environment: { <<: *settings, PLUTAINER_GAME: t4sp, PLUTAINER_CONFIG_FILE: server_zm.cfg }
+    environment: { <<: *settings, PLUTAINER_GAME: t4sp, PLUTAINER_EXTRA_ARGS: "-lan", PLUTAINER_CONFIG_FILE: server_zm.cfg }
 
   # ---- the network "mw3": Modern Warfare 3 ----
   mw3-dome:
@@ -37,14 +37,14 @@ services:
     container_name: demo-mw3-dome
     networks: { default: { ipv4_address: 172.16.238.21 } }
     volumes: ["/mnt/gamefiles/IW5ServerFiles:/home/plutainer/gamefiles:ro", "./servers/mw3-dome:/home/plutainer/app"]
-    environment: { <<: *settings, PLUTAINER_GAME: iw5mp, PLUTAINER_CONFIG_FILE: server.cfg }
+    environment: { <<: *settings, PLUTAINER_GAME: iw5mp, PLUTAINER_EXTRA_ARGS: "-lan", PLUTAINER_CONFIG_FILE: server.cfg }
 
   mw3-hardhat:
     <<: *server
     container_name: demo-mw3-hardhat
     networks: { default: { ipv4_address: 172.16.238.22 } }
     volumes: ["/mnt/gamefiles/IW5ServerFiles:/home/plutainer/gamefiles:ro", "./servers/mw3-hardhat:/home/plutainer/app"]
-    environment: { <<: *settings, PLUTAINER_GAME: iw5mp, PLUTAINER_CONFIG_FILE: server.cfg }
+    environment: { <<: *settings, PLUTAINER_GAME: iw5mp, PLUTAINER_EXTRA_ARGS: "-lan", PLUTAINER_CONFIG_FILE: server.cfg }
 
   # ---- standalone: World at War multiplayer ----
   waw:
@@ -52,7 +52,7 @@ services:
     container_name: demo-waw
     networks: { default: { ipv4_address: 172.16.238.31 } }
     volumes: ["/mnt/gamefiles/T4ServerFiles:/home/plutainer/gamefiles:ro", "./servers/waw:/home/plutainer/app"]
-    environment: { <<: *settings, PLUTAINER_GAME: t4mp, PLUTAINER_CONFIG_FILE: server.cfg }
+    environment: { <<: *settings, PLUTAINER_GAME: t4mp, PLUTAINER_EXTRA_ARGS: "-lan", PLUTAINER_CONFIG_FILE: server.cfg }
 
   # ---- standalone: Black Ops III (Ezz BOIII) ----
   bo3:

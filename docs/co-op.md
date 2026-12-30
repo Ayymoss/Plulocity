@@ -16,7 +16,7 @@ What is different from multiplayer when moving players between co-op servers. Fo
 
 So with friends, move together (`MoveGroupAsync`), and prefer servers between games. Whether to hold people back until a round or game ends is for a plugin to decide: `MatchEnded` and `IsMatchOver` work here, and the first is when the game over screen appears. Rounds are not reported; a game script can send them with `plulocity_send`.
 
-**Black Ops** servers run with `-lan`, all of them. Unlike in multiplayer, players' games need no server that is logged in to the online service. `deploy/test/t5zm` is an example.
+**Servers run with `-lan`**, as in Plutonium's other games. In Black Ops that is all of them: unlike in multiplayer, players' games need no server that is logged in to the online service. `deploy/test/t5zm` is an example.
 
 `sp_minplayers` makes a server wait for that many players before it starts. With more than 1, someone who moves there alone waits.
 

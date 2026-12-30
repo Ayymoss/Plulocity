@@ -86,9 +86,9 @@ And:
 | `player.HasPermission(name)`, `Network.AddPermissionSource(...)` | Ask what a player may do, or help decide it |
 | `Network.AddToolCommand(name, handler)` | Add a command for admin tools, which they send as `x.name`: [see below](#talking-to-admin-tools) |
 | `Network.Listing.Map`, `.Mode`, `.Round`, `.Description` | Set the text of the server list entry. [Not every game shows it](networks.md#a-map-and-mode-of-your-own). Counts are always real |
-| `Network.Subscribe<T>(handler)` | React to `ChoosingServer`, `ChoosingRescue`, `PlayerJoined`, `PlayerChat`, `PlayerRenamed`, `PlayerMoving`, `PlayerMoved`, `PlayerLeft`, `PlayerRestored`, `MatchEnded`, `MatchStarted`, `RoundStarted`, `ScriptMessage`, `ServerAdded`, `ServerRemoved`, `ServerDown`, `ServerUp` |
+| `Network.Subscribe<T>(handler)` | React to `ChoosingServer`, `LoggingIn`, `ChoosingRescue`, `PlayerJoined`, `PlayerChat`, `PlayerRenamed`, `PlayerMoving`, `PlayerMoved`, `PlayerLeft`, `PlayerRestored`, `MatchEnded`, `MatchStarted`, `RoundStarted`, `ScriptMessage`, `ServerAdded`, `ServerRemoved`, `ServerDown`, `ServerUp` |
 
-`ChoosingServer` decides where someone new goes. `PlayerMoving` can refuse a move. `ChoosingRescue` decides where players go when their server dies. `PlayerChat` tells you what was said, after the game has shown it, so it cannot hide a message.
+`ChoosingServer` decides where someone new goes. `LoggingIn` can turn someone away before any server hears of them, which is the place for bans and whitelists. It only comes in Plutonium's games. `PlayerMoving` can refuse a move. `ChoosingRescue` decides where players go when their server dies. `PlayerChat` tells you what was said, after the game has shown it, so it cannot hide a message.
 
 `MatchEnded` comes when the final scoreboard appears, some seconds before the next map. It is the best time to move people, because they are about to see a loading screen anyway:
 
@@ -119,7 +119,7 @@ await network.RemoveServerAsync(extra);
 
 ## Permissions
 
-The proxy only asks plugins, and has no list of its own. The bundled `Permissions` plugin reads one from its settings:
+The proxy only asks plugins, and has no list of its own. `player.IsConfirmed` tells whether their id is certain: in [offline mode](networks.md#who-players-are) it is only what their game says. The bundled `Permissions` plugin reads a list from its settings, by id:
 
 ```json
 {

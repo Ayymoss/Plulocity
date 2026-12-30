@@ -70,5 +70,5 @@ A network should be good for the platforms it runs on, too.
 
 - **The server list.** A network appears as one entry. It shows the real players across all its servers, never bots, and never more slots than there are or than the game's list accepts. The proxy registers it, as a server would, with the owner's own key. In Black Ops multiplayer the default server does, and the agent has it report the whole network rather than itself.
 - **Server keys.** Where a game asks for a key, the network has one, for its one entry. The servers behind the proxy are not listed, and can only be reached through it.
-- **Logins.** A player logs in once, to the first server. The others take over that login from it.
+- **Logins.** A player logs in once, and only with a genuine login. In Plutonium's games the proxy has one of the servers ask Plutonium about it, as the server itself would. The other servers take over that login.
 - **Hosting limits.** How servers behind one entry count towards a platform's limits is for the platform to say. Plutonium has not told us yet. If you host there, its rules come first.

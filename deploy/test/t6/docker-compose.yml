@@ -12,14 +12,14 @@ services:
     container_name: plut6-alpha
     ports: ["${LAN_ADDRESS:-127.0.0.1}:29861:29861/udp", "127.0.0.1:29871:29871/tcp"]
     volumes: ["/mnt/gamefiles/T6ServerFiles:/home/plutainer/gamefiles:ro", "./alpha:/home/plutainer/app"]
-    environment: { PLUTAINER_GAME: t6mp, PLUTAINER_CONFIG_FILE: dedicated.cfg, PLUTAINER_EXTRA_ARGS: "${T6_ARGS:-}", PLUTAINER_PORT: "29861", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "29871", PLULOCITY_LISTING: "${LISTING:-}", PLULOCITY_LISTING_DEBUG_FILE: "${LISTING_DEBUG_FILE:-}", PLUTAINER_RCON_WHITELIST: "172.16.249.110", PLULOCITY_PROXY: "${PLULOCITY_PROXY:-}" }
+    environment: { PLUTAINER_GAME: t6mp, PLUTAINER_CONFIG_FILE: dedicated.cfg, PLUTAINER_EXTRA_ARGS: "-lan", PLUTAINER_PORT: "29861", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "29871", PLULOCITY_LISTING: "${LISTING:-}", PLULOCITY_LISTING_DEBUG_FILE: "${LISTING_DEBUG_FILE:-}", PLUTAINER_RCON_WHITELIST: "172.16.249.110", PLULOCITY_PROXY: "${PLULOCITY_PROXY:-}" }
 
   bravo:
     <<: *t6
     container_name: plut6-bravo
     ports: ["${LAN_ADDRESS:-127.0.0.1}:29862:29862/udp", "127.0.0.1:29872:29872/tcp"]
     volumes: ["/mnt/gamefiles/T6ServerFiles:/home/plutainer/gamefiles:ro", "./bravo:/home/plutainer/app"]
-    environment: { PLUTAINER_GAME: t6mp, PLUTAINER_CONFIG_FILE: dedicated.cfg, PLUTAINER_EXTRA_ARGS: "${T6_ARGS:-}", PLUTAINER_PORT: "29862", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "29872", PLUTAINER_RCON_WHITELIST: "172.16.249.110", PLULOCITY_PROXY: "${PLULOCITY_PROXY:-}" }
+    environment: { PLUTAINER_GAME: t6mp, PLUTAINER_CONFIG_FILE: dedicated.cfg, PLUTAINER_EXTRA_ARGS: "-lan", PLUTAINER_PORT: "29862", PLUTAINER_RCON_PASSWORD: "${RCON_PASSWORD:?}", PLUTO_SERVER_KEY: plulocity-placeholder, PLULOCITY_AGENT_PORT: "29872", PLUTAINER_RCON_WHITELIST: "172.16.249.110", PLULOCITY_PROXY: "${PLULOCITY_PROXY:-}" }
 
   # Give it a build of the proxy in ./proxy.
   proxy:

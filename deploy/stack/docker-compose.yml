@@ -14,6 +14,7 @@ services:
       - ./alpha:/home/plutainer/app
     environment:
       PLUTAINER_GAME: t4mp
+      PLUTAINER_EXTRA_ARGS: "-lan"
       PLUTAINER_CONFIG_FILE: server.cfg
       PLUTAINER_PORT: "28961"
       PLUTAINER_RCON_PASSWORD: ${RCON_PASSWORD:?}
@@ -30,6 +31,7 @@ services:
       - ./bravo:/home/plutainer/app
     environment:
       PLUTAINER_GAME: t4mp
+      PLUTAINER_EXTRA_ARGS: "-lan"
       PLUTAINER_CONFIG_FILE: server.cfg
       PLUTAINER_PORT: "28962"
       PLUTAINER_RCON_PASSWORD: ${RCON_PASSWORD:?}
@@ -46,6 +48,7 @@ services:
       - ./charlie:/home/plutainer/app
     environment:
       PLUTAINER_GAME: t4mp
+      PLUTAINER_EXTRA_ARGS: "-lan"
       PLUTAINER_CONFIG_FILE: server.cfg
       PLUTAINER_PORT: "28963"
       PLUTAINER_RCON_PASSWORD: ${RCON_PASSWORD:?}

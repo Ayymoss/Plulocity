@@ -25,6 +25,7 @@ services:
     volumes: ["/path/to/T4ServerFiles:/home/plutainer/gamefiles:ro", "./servers/alpha:/home/plutainer/app"]
     environment:
       PLUTAINER_GAME: t4mp
+      PLUTAINER_EXTRA_ARGS: "-lan"
       PLUTAINER_CONFIG_FILE: server.cfg
       PLUTAINER_PORT: "28960"
       PLUTO_SERVER_KEY: not-listed
@@ -38,6 +39,7 @@ services:
     volumes: ["/path/to/T4ServerFiles:/home/plutainer/gamefiles:ro", "./servers/bravo:/home/plutainer/app"]
     environment:
       PLUTAINER_GAME: t4mp
+      PLUTAINER_EXTRA_ARGS: "-lan"
       PLUTAINER_CONFIG_FILE: server.cfg
       PLUTAINER_PORT: "28960"
       PLUTO_SERVER_KEY: not-listed
@@ -47,6 +49,8 @@ services:
 networks:
   default: { ipam: { config: [{ subnet: 10.77.0.0/24 }] } }
 ```
+
+`-lan` has a Plutonium server leave it to the proxy to [check who players are](networks.md#who-players-are). Nobody else can join such a server.
 
 `config/networks/main/network.json`:
 
@@ -152,6 +156,9 @@ Each network needs a key of its own. For games that are not on Plutonium, see [b
 | `alpha is there but does not know this proxy` | `PLULOCITY_PROXY` in `.env` is not this proxy's line: `docker compose run --rm proxy agents` shows it. Then `docker compose up -d` |
 | `the network is not in the game's server list` | What follows says why: no key, one that is not accepted, or no server that is up |
 | `nobody new can join, because the default server ... does not answer` | Black Ops multiplayer only. What follows says why. Normal while it starts or loads a map |
+| `nobody new can join on alpha: its agent is older ...` | `docker compose up -d --force-recreate alpha` gives it the current one |
+| `nobody new can join: no server's agent can ask this Plutonium ...` | Plutonium was updated, and the agents do not know that version. [Update the proxy](#next) and restart the servers. Those who are on play on |
+| `... was not let in: ...` | One player's login, and why. They are [told too](networks.md#who-players-are) |
 | `Permission denied` or `Access to the path ... is denied` | The `chown` above |
 
 `docker compose ps` shows the proxy as healthy while its networks run. With mistakes in `network.json` it is unhealthy, and the log says what is wrong.
@@ -174,8 +181,7 @@ Set `PLUTAINER_GAME`, `PLUTAINER_CONFIG_FILE` and the files' path to what [Pluta
 
 | Game | Also |
 |---|---|
-| World at War zombies, Black Ops II, Modern Warfare 3 | Nothing |
-| Black Ops zombies | `PLUTAINER_EXTRA_ARGS: "-lan"` |
+| World at War zombies, Black Ops zombies, Black Ops II, Modern Warfare 3 | `PLUTAINER_EXTRA_ARGS: "-lan"`, as above |
 | Black Ops multiplayer | [Something else for one server](#black-ops-multiplayer) |
 | CoD4x | No `PLUTO_SERVER_KEY`. Without a token it is not listed |
 | IW4x | `set sv_lanOnly 1` in each server's settings, and no `PLUTO_SERVER_KEY` |

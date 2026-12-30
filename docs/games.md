@@ -42,6 +42,7 @@ The agent may say `unsupported game binary`. People can still join that server t
 - players' addresses are not known on it, only the proxy's
 - restarting the proxy disconnects those who are on it
 - IW4MAdmin sees nobody there, and can kick or ban nobody
+- on Plutonium, a server with its agent has to check who players are. If the network has none, nobody new gets in
 
 `"withoutAgent": false` in `network.json` keeps people out instead. If all servers are without their agent, nobody can join then.
 
@@ -49,9 +50,9 @@ The agent may say `unsupported game binary`. People can still join that server t
 
 ## Plutonium: World at War, Black Ops, Black Ops II, Modern Warfare 3
 
+- **Servers run with `-lan`**, all but the default one of a Black Ops multiplayer network. They then take only players that the proxy has announced to them, and the proxy [checks who those are](networks.md#who-players-are). Ranks, classes and unlocks are as on any other server.
 - **Servers behind the proxy need no real key**, only some text in its place. The proxy has it: see [Listings](networks.md#listings).
-- **Black Ops multiplayer is the exception.** Players' games first contact a server that is logged in to the online service, so the network's default server has the key, and runs without `-lan`, on the port number of `listen`, with 18 slots. The proxy sends it players' packets by the agent's port, over UDP. The [quickstart](quickstart.md#black-ops-multiplayer) has what to set.
-- **Black Ops servers run with `-lan`** otherwise: all of them for zombies, and all but the default one for multiplayer.
+- **Black Ops multiplayer is the exception.** Players' games first contact a server that is logged in to the online service, so the network's default server has the key, and runs without `-lan` unless the network is in offline mode, on the port number of `listen`, with 18 slots. The proxy sends it players' packets by the agent's port, over UDP. The [quickstart](quickstart.md#black-ops-multiplayer) has what to set.
 - **Black Ops multiplayer:** if the proxy restarts just as someone logs in again after a crash, they have to join once more.
 - **Black Ops and Black Ops II answer admin tools only at addresses they are told of.** That only matters for an [IW4MAdmin without support for Plulocity](iw4madmin.md#without-support-for-plulocity).
 - World at War sometimes crashes while it starts, also without the agent. Have something start it again, as Plutainer and Docker do.
@@ -79,6 +80,7 @@ The agent may say `unsupported game binary`. People can still join that server t
 - **Players can change their name at any time** with `/name`. No log tells.
 - **Call of Duty 2 servers announce themselves**, whatever `dedicated` is set to. With zk_libcod, put `+set sv_noMaster 1` on the command line. CoD2x has no such setting: have `cod2master.activision.com` and `master.cod2x.me` lead nowhere on that machine, except that the first is also where it asks for ids. If its port cannot be reached from the internet, it is not listed either. Call of Duty and United Offensive have `dedicated 1` for that.
 - `"announce": true` in `network.json` puts the network in the server list. It needs no key.
+- **Players can only log in from the proxy's address.** So `game` and `agent` in `network.json` have to be the same address, as the server sees the proxy come from another one otherwise. CoD4x servers do this too.
 - zk_libcod lets few players log in at a time from one address. The agent lifts that for the proxy, which has limits of its own.
 
 ## IW4x

@@ -22,9 +22,29 @@ A network is a house with one front door. You come in by its door, and to be som
 - They cannot be moved, and are not rescued if the server dies.
 - Plugins do not know of them, and the proxy does not know where they come from.
 - They take slots from players who come through the proxy.
-- Most of these servers do not check who joins.
+- Plutonium's servers with `-lan` do not check who joins.
+
+Most servers turn them away by themselves, with "Join through the network's own address.". Those of IW4x and Black Ops III do not, nor any that is without its agent. Behind some port mappings everyone seems to come from the same address, and then those of the older games cannot tell either. So close the ports all the same.
 
 [What to open in the firewalls](#servers-on-other-machines) has the ports. If people should join a server directly, leave the proxy out for that server. If it is only that a server should stand alone, it can still be behind the proxy, which lists it and relays it: see [Standalone servers](#standalone-servers).
+
+### Who players are
+
+Plutonium gives each player's game a ticket when it starts, which says who they are. **The proxy has one of the servers' agents ask Plutonium whether a ticket is genuine, and lets nobody in without.** Then it announces the player to the server they go to, which takes nobody else. In other games the servers find out by themselves, and the proxy has no part in it.
+
+| Players read | Why |
+|---|---|
+| `You are in LAN mode. Start Plutonium online to play here.` | Their game has no ticket |
+| `Your login has run out. Join again.` | Tickets are good for some minutes. The game gets another when it starts |
+| `Your login could not be checked. Restart Plutonium and join again.` | The ticket is not genuine, is somebody else's, or was used at another address |
+| `Your game is outdated. Update Plutonium.` | It is older than the server's. A newer one gets in |
+| `You are already on this network.` | The same account is playing |
+| `This network cannot check logins right now. Try again in a minute.` | No agent can ask, and the proxy's log says why |
+| `Join through the network's own address.` | They came to a server itself |
+
+If nobody can check, nobody new gets in. Those who are on play on, and can still move.
+
+**Offline mode**, `"onlineMode": false`, lets everyone in as whoever they say. It is for a LAN without internet, and for tests with games in LAN mode. Such a network cannot be in a server list. Bans, permissions and admins in IW4MAdmin go by id, and anyone can claim any, so rely on none of them there. In Black Ops multiplayer all servers then run with `-lan`, the default one too, and only games in LAN mode can join. When a network goes back to online mode, those who are on have to join again.
 
 ### One network or two?
 
@@ -112,7 +132,7 @@ networks/
 - Keys for server lists are never in these files, but in the proxy's environment.
 - A setting that does not exist is an error, not ignored, so that a typing mistake shows.
 - **A plugin can add and remove servers here**, if it says that it is for good. Your other settings stay, but the file is written anew, so do not keep comments in it. Those that come and go are in `state/servers.json` instead.
-- `rescue`, `tools` and `announce` are explained below, `withoutAgent` in [Setting up each game](games.md#after-an-update-of-the-game), and `copySeconds` with [servers on other machines](#servers-on-other-machines). `capture` names a file to record raw packets to when looking for a fault. It contains login material.
+- `rescue`, `tools` and `announce` are explained below, `onlineMode` [above](#who-players-are), `withoutAgent` in [Setting up each game](games.md#after-an-update-of-the-game), and `copySeconds` with [servers on other machines](#servers-on-other-machines). `capture` names a file to record raw packets to when looking for a fault. It contains login material.
 
 ### What may be a setting
 
