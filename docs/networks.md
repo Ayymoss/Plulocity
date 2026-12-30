@@ -40,6 +40,7 @@ Plutonium gives each player's game a ticket when it starts, which says who they 
 | `Your game is outdated. Update Plutonium.` | It is older than the server's. A newer one gets in |
 | `You are already on this network.` | The same account is playing |
 | `This network cannot check logins right now. Try again in a minute.` | No agent can ask, and the proxy's log says why |
+| `Many people are joining right now. Join again.` | Far more logins than usual arrive. [The second time they are let through first](attacks.md) |
 | `Join through the network's own address.` | They came to a server itself |
 
 If nobody can check, nobody new gets in. Those who are on play on, and can still move.

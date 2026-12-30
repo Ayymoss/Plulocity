@@ -11,7 +11,8 @@ internal sealed record Confirmed(uint Account, byte[] Name);
 
 /// <param name="Who">Null if they are not let in, or not yet.</param>
 /// <param name="Refusal">What to tell them. Null to say nothing: their game asks again by itself.</param>
-internal readonly record struct Verdict(Confirmed? Who, string? Refusal);
+/// <param name="Challenge">What to have their game send back, to see whether they are at the address they say.</param>
+internal readonly record struct Verdict(Confirmed? Who, string? Refusal, int? Challenge = null);
 
 /// <summary>
 /// Lets in only those whose game has a genuine ticket from its service. The servers' agents can ask that service, and any of
@@ -24,20 +25,25 @@ internal readonly record struct Verdict(Confirmed? Who, string? Refusal);
 internal sealed partial class Logins(NetworkConfig config, IGame game, ServerRegistry servers, ILogger<Logins> log)
 {
     private const string LanMode = "You are in LAN mode. Start Plutonium online to play here.", RunOut = "Your login has run out. Join again.", NotChecked = "Your login could not be checked. Restart Plutonium and join again.",
-        Outdated = "Your game is outdated. Update Plutonium.", CannotCheck = "This network cannot check logins right now. Try again in a minute.", AlreadyOn = "You are already on this network.", Again = "Join again.";
+        Outdated = "Your game is outdated. Update Plutonium.", CannotCheck = "This network cannot check logins right now. Try again in a minute.", AlreadyOn = "You are already on this network.", Again = "Join again.", Crowded = "Many people are joining right now. Join again.";
 
     // The service takes a ticket for about five minutes. Until then, whoever has seen it could use it as well.
-    private static readonly TimeSpan TicketLife = TimeSpan.FromMinutes(6), VerdictLife = TimeSpan.FromSeconds(60), OneAnswer = TimeSpan.FromSeconds(1.5), SilentFor = TimeSpan.FromSeconds(15), StillPlays = TimeSpan.FromSeconds(5);
-    private const int MostKept = 4096, PerSecond = 100, ForStrangers = 50, MostTried = 2, MostKnown = 50_000;
+    private static readonly TimeSpan TicketLife = TimeSpan.FromMinutes(6), VerdictLife = TimeSpan.FromSeconds(60), OneAnswer = TimeSpan.FromSeconds(1.5), SilentFor = TimeSpan.FromSeconds(15), StillPlays = TimeSpan.FromSeconds(5), TwinMayLeave = TimeSpan.FromSeconds(8);
+    private const int MostKept = 4096, MostTried = 2, MostKnown = 50_000;
 
     private readonly byte[] _key = RandomNumberGenerator.GetBytes(32); // for the hashes, another with each start
     private readonly Dictionary<Id, (uint Host, Confirmed Who, long Since)> _valid = [];
     private readonly Dictionary<Id, (string Refusal, string Why, long Since)> _refused = [];
     private readonly Dictionary<uint, long> _known = []; // addresses that had a genuine ticket in the last day
+    private readonly Dictionary<uint, long> _real = []; // addresses that got an answer of ours, and so are not forged
     private readonly AddressLimit _limit = new(perSecond: 5);
+
+    // How many tickets may be asked about in a second. Each group has its own share, so that nobody can use up another's.
+    private const int ForKnown = 40, ForReal = 40, ForStrangers = 20, CrowdedAfter = 3;
+    private int _fromKnown, _fromReal, _fromStrangers, _crowdedFor;
     private readonly Dictionary<uint, long> _logged = [];
     private long _second, _minute, _saidCannot = long.MinValue / 2, _saidOlder = long.MinValue / 2;
-    private int _thisSecond, _loggedThisMinute, _notLogged;
+    private int _loggedThisMinute, _notLogged;
 
     private readonly record struct Id(UInt128 Hash);
 
@@ -65,8 +71,7 @@ internal sealed partial class Logins(NetworkConfig config, IGame game, ServerReg
             if (now - valid.Since < VerdictLife.TotalMilliseconds) return Compare(session, read, valid.Who);
         }
         if (_refused.TryGetValue(id, out var refused) && now - refused.Since < VerdictLife.TotalMilliseconds) return Refuse(session, refused.Refusal, refused.Why);
-        if (session.IsBeingChecked || !MayAsk(session.ClientAddress)) return new Verdict(null, null);
-        return null;
+        return session.IsBeingChecked ? new Verdict(null, null) : MayAsk(session.ClientAddress);
     }
 
     private Verdict Compare(Session session, TicketClaim claim, Confirmed who) =>
@@ -77,15 +82,25 @@ internal sealed partial class Logins(NetworkConfig config, IGame game, ServerReg
     /// <param name="packet">What asks for it.</param>
     /// <param name="others">Everyone a server knows.</param>
     /// <returns>What to tell them if not. Null if they may.</returns>
-    public string? FindProblem(Session session, ReadOnlySpan<byte> packet, IEnumerable<Session> others)
+    public Verdict? FindProblem(Session session, ReadOnlySpan<byte> packet, IEnumerable<Session> others)
     {
-        if (session.Confirmed is not { } who) return Again;
         var claim = game.Logins!.ReadLogin(packet);
-        // If it cannot be read here, the server's agent still compares what the game has made of it.
-        if (claim.IsMalformed || claim.Account is { } account && account != who.Account || claim.Name is { } name && !name.AsSpan().SequenceEqual(who.Name))
-            return Refuse(session, NotChecked, "another id or name than the ticket's").Refusal;
+        if (session.Confirmed is not { } who)
+        {
+            if (claim.Challenge is not { } back || back != ChallengeFor(session.ClientAddress, 0) && back != ChallengeFor(session.ClientAddress, 1)) return new(null, Again);
+            if (_real.Count >= MostKnown) _real.Clear();
+            _real[session.ClientAddress.Host] = Environment.TickCount64;
+            return new(null, Crowded);
+        }
+        // If it cannot be read here, the server's agent still compares what the game has made of it. Without one, nobody does.
+        if (claim.IsMalformed || session.Server.IsPlain && !claim.IsReadable || claim.Account is { } account && account != who.Account || claim.Name is { } name && !name.AsSpan().SequenceEqual(who.Name))
+            return Refuse(session, NotChecked, "another id or name than the ticket's");
         if (others.FirstOrDefault(o => o.Player is { } player && !o.ClientAddress.Equals(session.ClientAddress) && !o.IsRejoining && o.InGameIdle < StillPlays && game.Logins.AccountOf(player.Id) == who.Account) is { } twin)
-            return Refuse(session, AlreadyOn, $"already on {twin.Server}").Refusal;
+        {
+            // Most likely the same person, whose game has just started anew. It asks again, and by then the old one has been silent for long enough.
+            var since = Environment.TickCount64 - (session.TwinSince ??= Environment.TickCount64);
+            return twin.ClientAddress.Host == session.ClientAddress.Host && since < TwinMayLeave.TotalMilliseconds ? new(null, null) : Refuse(session, AlreadyOn, $"already on {twin.Server}");
+        }
         return null;
     }
 
@@ -123,17 +138,18 @@ internal sealed partial class Logins(NetworkConfig config, IGame game, ServerReg
     }
 
     /// <summary>Has a server's agent let in someone who is about to log in. False if it cannot, so that they are not to be sent there.</summary>
-    /// <param name="session">Who.</param>
+    /// <param name="session">Where they are.</param>
+    /// <param name="who">Who they were when they sent it. They may have begun another login since.</param>
     /// <param name="isMarked">False if their login does not have their key in it, as it has a form that is not known.</param>
+    /// <param name="isReadable">Whether it was compared with who they are.</param>
     /// <param name="ct">Stops waiting.</param>
-    public static async Task<bool> AnnounceAsync(Session session, bool isMarked, CancellationToken ct)
+    public static async Task<bool> AnnounceAsync(Session session, Confirmed? who, bool isMarked, bool isReadable, CancellationToken ct)
     {
         var server = session.Server;
-        var who = session.Confirmed;
         var body = new ExpectLogin { Key = isMarked ? session.LoginKey : "", Account = who?.Account ?? 0, Name = ByteString.CopyFrom(who?.Name ?? []), Address = session.Client.ToString(), Seconds = 15 }.ToByteArray();
         for (var i = 0; i < 3 && !session.IsClosed; i++)
         {
-            if (server.IsPlain) return true; // nobody there to tell. Who they are has been checked all the same
+            if (server.IsPlain) return isReadable || who is null; // nobody there to tell, nor to compare it once more
             if (await server.Link.SendAsync("login.expect", ct, payload: body, timeout: TimeSpan.FromSeconds(1)) is AgentOk) return true;
             await Task.Delay(100, ct);
         }
@@ -165,12 +181,31 @@ internal sealed partial class Logins(NetworkConfig config, IGame game, ServerReg
     }
 
     /// <summary>Made-up tickets must not take up the time that games need, nor that of people who have been here before.</summary>
-    private bool MayAsk(SocketAddress from)
+    /// <returns>Null if they may.</returns>
+    private Verdict? MayAsk(SocketAddress from)
     {
-        if (!_limit.Allows(from)) return false;
+        if (!_limit.Allows(from)) return new(null, null);
         var now = Environment.TickCount64;
-        if (_second != now / 1000) (_second, _thisSecond) = (now / 1000, 0);
-        return ++_thisSecond <= (_known.TryGetValue(from.Host, out var since) && now - since < TimeSpan.FromDays(1).TotalMilliseconds ? PerSecond : ForStrangers);
+        if (_second != now / 1000)
+        {
+            _crowdedFor = _fromStrangers > ForStrangers && _second == now / 1000 - 1 ? _crowdedFor + 1 : 0;
+            (_second, _fromKnown, _fromReal, _fromStrangers) = (now / 1000, 0, 0, 0);
+        }
+        bool IsIn(Dictionary<uint, long> group) => group.TryGetValue(from.Host, out var since) && now - since < TimeSpan.FromDays(1).TotalMilliseconds;
+        if (IsIn(_known)) return ++_fromKnown <= ForKnown ? null : new(null, null);
+        if (IsIn(_real)) return ++_fromReal <= ForReal ? null : new(null, null);
+        if (++_fromStrangers <= ForStrangers) return null;
+        // For a moment it may just be many people, whose games ask again. If it goes on, those who can hear us get in before those who cannot.
+        return new(null, null, _crowdedFor >= CrowdedAfter ? ChallengeFor(from, 0) : null);
+    }
+
+    /// <summary>What only someone who hears us there can know. Nothing has to be kept for that.</summary>
+    private int ChallengeFor(SocketAddress address, int minutesAgo)
+    {
+        Span<byte> text = stackalloc byte[16];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt64BigEndian(text, address.HostAndPort);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt64BigEndian(text[8..], Environment.TickCount64 / 60_000 - minutesAgo);
+        return (int)(uint)(Hash(text).Hash >> 97); // not negative
     }
 
     private Id Hash(ReadOnlySpan<byte> ticket)
@@ -179,6 +214,9 @@ internal sealed partial class Logins(NetworkConfig config, IGame game, ServerReg
         HMACSHA256.HashData(_key, ticket, hash);
         return new(System.Buffers.Binary.BinaryPrimitives.ReadUInt128BigEndian(hash));
     }
+
+    /// <summary>The same for a reason from elsewhere, such as a plugin.</summary>
+    public Verdict TurnAway(Session session, string text, string why) => Refuse(session, text, why);
 
     private Verdict Refuse(Session session, string text, string why)
     {

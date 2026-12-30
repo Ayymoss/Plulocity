@@ -27,6 +27,9 @@ public interface ILogins
     /// <summary>The other way round.</summary>
     string IdOf(uint account);
 
+    /// <summary>What a server answers to the first packet. The game sends the number back in the second.</summary>
+    byte[] Challenge(int number);
+
     /// <summary>Has a game stop logging in, and show the player why.</summary>
     byte[] Refuse(string text);
 }
@@ -45,4 +48,9 @@ public sealed record TicketClaim(uint? Account, byte[] Ticket, int Revision)
 /// <param name="IsMalformed">It says something twice, or in a form that no game sends. A server could read it differently.</param>
 /// <param name="Account">Whose number it names. Null if it does not say in a way that can be read.</param>
 /// <param name="Name">Null as well.</param>
-public readonly record struct LoginClaim(bool IsMalformed, uint? Account = null, byte[]? Name = null);
+/// <param name="Challenge">The number from the server's answer to the first packet. Null as well.</param>
+public readonly record struct LoginClaim(bool IsMalformed, uint? Account = null, byte[]? Name = null, int? Challenge = null)
+{
+    /// <summary>True if it says who they are in a way that can be read, and so be compared.</summary>
+    public bool IsReadable => !IsMalformed && Account is not null && Name is not null;
+}

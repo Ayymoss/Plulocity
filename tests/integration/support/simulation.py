@@ -214,6 +214,15 @@ class Server:
         return "", b""
 
 
+TICKETS = bool(os.environ.get("TICKETS"))
+if TICKETS:  # whoever begins a login without one, in tests that are about something else, gets theirs here
+    def send_with_ticket(self, data, to, plain=socket.socket.sendto):
+        if data == OOB + b"getchallenge 1":
+            port = self.getsockname()[1]; who = next(((1000 + p.number, p.name) for p in Player.everyone if p.sock is self), (port, f"Of{port}")); data = OOB + b'getchallenge %x "good.%d.%s" 5417' % (who[0], who[0], who[1].encode())
+        return plain(self, data, to)
+    socket.socket.sendto = send_with_ticket
+
+
 class Player:
     """Plays through the proxy, having got onto a server by itself, as when the proxy has just restarted."""
     everyone = []
@@ -262,8 +271,9 @@ class Proxy:
         os.replace(path + ".part", path)
     def remove(self, name): path = self.path(name); shutil.rmtree(path) if os.path.isdir(path) else os.remove(path)
     def network(self, folder, port, servers, /, game="t4mp", **more):
-        # The simulated players have no tickets, except in Black Ops multiplayer, which nobody plays without its online service.
-        if game[:3] in ("t4m", "t4s", "t5s", "t6m", "t6z", "iw5") and not more.get("announce"): more = {"onlineMode": False, **more}
+        # The simulated players have no tickets, except in Black Ops multiplayer, which nobody plays without its online service. With
+        # TICKETS=1 in the environment all have.
+        if not TICKETS and game[:3] in ("t4m", "t4s", "t5s", "t6m", "t6z", "iw5") and not more.get("announce"): more = {"onlineMode": False, **more}
         self.write(f"networks/{folder}/network.json", {"game": game, "listen": f"127.0.0.1:{port}", "servers": {n: s.config for n, s in servers.items()}, **more})
 
     def start(self, text="listening on", seconds=15):

@@ -68,7 +68,8 @@ const char* __cdecl on_login(int slot, int script_id) {
     }
     auto* const info = reinterpret_cast<char*>(c + engine::cl::userinfo);
     const auto key = value_of(info, key_name), id = value_of(info, engine::login_id), name = value_of(info, "name");
-    const auto account = static_cast<std::uint32_t>(std::strtoull(std::string(id).c_str(), nullptr, 16));
+    const auto full = std::strtoull(std::string(id).c_str(), nullptr, 16);
+    const auto account = !engine::login_upper || full >> 32 == engine::login_upper ? static_cast<std::uint32_t>(full) : 0;
     const auto found = std::find_if(expected_logins.begin(), expected_logins.end(), [&](const auto& e) {
         return milliseconds() - e.since <= e.lifetime && e.key == key && (!e.key.empty() || is_proxy_address(engine::ip_of(from))) && (!e.account || e.account == account) && (!e.account || e.name == name) && (!e.used || !std::memcmp(&e.by, &from, sizeof e.by));
     });

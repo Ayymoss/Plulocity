@@ -9,8 +9,8 @@ namespace Plulocity.Games.Plutonium;
 /// <param name="ticketAt">Which word of the first the ticket is. The one after it is the client's revision.</param>
 /// <param name="idKey">What the second calls the account, in hexadecimal.</param>
 /// <param name="namesAccount">Whether the first has the account too, as its second word.</param>
-/// <param name="hasLongIds">Whether servers write ids with 16 hexadecimal digits, rather than as a number.</param>
-internal sealed class PlutoniumLogins(int ticketAt = 2, string idKey = "xuid", bool namesAccount = true, bool hasLongIds = false) : ILogins
+/// <param name="upperHalf">The upper half of ids, in games whose servers know players by all of it. In the others they only use the lower, as a number.</param>
+internal sealed class PlutoniumLogins(int ticketAt = 2, string idKey = "xuid", bool namesAccount = true, uint? upperHalf = null) : ILogins
 {
     private const int LongestTicket = 2048;
 
@@ -48,15 +48,15 @@ internal sealed class PlutoniumLogins(int ticketAt = 2, string idKey = "xuid", b
     {
         if (Info(login) is not { } at) return default;
         var parts = Encoding.Latin1.GetString(login[at]).Split('\\');
-        string? id = null, name = null;
-        var challenges = 0;
+        string? id = null, name = null, challenge = null;
         for (var i = 1; i + 1 < parts.Length; i += 2)
         {
             if (parts[i].Equals(idKey, StringComparison.OrdinalIgnoreCase)) { if (id is not null) return new(true); id = parts[i + 1]; }
             if (parts[i].Equals("name", StringComparison.OrdinalIgnoreCase)) { if (name is not null) return new(true); name = parts[i + 1]; }
-            if (parts[i].Equals("challenge", StringComparison.OrdinalIgnoreCase) && ++challenges > 1) return new(true);
+            if (parts[i].Equals("challenge", StringComparison.OrdinalIgnoreCase)) { if (challenge is not null) return new(true); challenge = parts[i + 1]; }
         }
-        return new(id is not null && Hexadecimal(id) is null, id is null ? null : Hexadecimal(id), name is null ? null : Encoding.Latin1.GetBytes(name));
+        var account = id is null ? null : Account(id);
+        return new(id is not null && account is null, account, name is null ? null : Encoding.Latin1.GetBytes(name), int.TryParse(challenge, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number) ? number : null);
     }
 
     // The engine has room for 1024.
@@ -89,10 +89,15 @@ internal sealed class PlutoniumLogins(int ticketAt = 2, string idKey = "xuid", b
     private static uint? Hexadecimal(string text) =>
         text.Length <= 16 && ulong.TryParse(text, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var id) ? unchecked((uint)id) : null;
 
-    public uint? AccountOf(string playerId) =>
-        playerId.Length == 16 ? Hexadecimal(playerId) : int.TryParse(playerId, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number) && number != 0 ? unchecked((uint)number) : null;
+    // Null too for one with another upper half than any real one, which servers would take for a different player.
+    private uint? Account(string id) => Hexadecimal(id) is { } account && (upperHalf is not { } upper || ulong.Parse(id, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture) >> 32 == upper) ? account : null;
 
-    public string IdOf(uint account) => hasLongIds ? account.ToString("x16", CultureInfo.InvariantCulture) : unchecked((int)account).ToString(CultureInfo.InvariantCulture);
+    public uint? AccountOf(string playerId) =>
+        playerId.Length == 16 ? Account(playerId) : int.TryParse(playerId, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number) && number != 0 ? unchecked((uint)number) : null;
+
+    public string IdOf(uint account) => upperHalf is { } upper ? $"{upper:x8}{account:x8}" : unchecked((int)account).ToString(CultureInfo.InvariantCulture);
+
+    public byte[] Challenge(int number) => OutOfBand.Create($"challengeResponse {number}");
 
     public byte[] Refuse(string text) => OutOfBand.Create($"error\n{text}");
 }

@@ -98,8 +98,11 @@ internal sealed class Session(int id, SocketAddress client, Socket door, Socket 
     /// <summary>Who they are, once the ticket they log in with has been checked. Null in games and networks where nobody does.</summary>
     public Confirmed? Confirmed { get; set; }
 
-    /// <summary>True once plugins have had their say about this login.</summary>
-    public bool MayLogIn { get; set; }
+    /// <summary>
+    /// What plugins have said about a login: for which id and name, why not, or null if they may, and when. Someone can log in
+    /// with one account and then with another.
+    /// </summary>
+    public (string Id, string Name, string? Refusal, long Since)? Asked { get; set; }
 
     /// <summary>What the server they log in to is told to expect of them, in games whose proxy announces logins.</summary>
     public string LoginKey { get; } = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
@@ -109,6 +112,9 @@ internal sealed class Session(int id, SocketAddress client, Socket door, Socket 
 
     /// <summary>Since when nobody could be asked. Null if that is not so.</summary>
     public long? UncheckedSince { get; set; }
+
+    /// <summary>Since when their login waits because the same account is on. Null if it does not.</summary>
+    public long? TwinSince { get; set; }
 
     /// <summary>What they have sent while the server is told to forget who they were. Null if it is not.</summary>
     public ConcurrentQueue<byte[]>? Waiting { get; set; }

@@ -1,4 +1,4 @@
-"""Several networks in one proxy, with simulated servers and players: test_networks.py [FOLDER_OF_THE_PROXY [files|isolation|listing|rescue|alone|permanent|plain|logs|agents|keys|maps|mods|hours|downloads|waits|asks|crowds|stays|leaves|forged|again|returns|claims|beside|wrapped|between|comeback|counted|greeted|rescued|crowded|many|tickets]]
+"""Several networks in one proxy, with simulated servers and players: test_networks.py [FOLDER_OF_THE_PROXY [files|isolation|listing|rescue|alone|permanent|plain|logs|agents|keys|maps|mods|hours|downloads|waits|asks|crowds|stays|leaves|forged|again|returns|claims|beside|wrapped|between|comeback|counted|greeted|rescued|crowded|many|tickets|swaps|flooded]]
 
 Each part can run at the same time as the others.
 """
@@ -8,7 +8,7 @@ from link import Tool, one, pack
 from simulation import *
 from real import Person, Real
 
-PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain", "logs", "agents", "keys", "maps", "mods", "hours", "downloads", "waits", "asks", "crowds", "stays", "leaves", "forged", "again", "returns", "claims", "beside", "wrapped", "between", "comeback", "counted", "greeted", "rescued", "crowded", "many", "tickets"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
+PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain", "logs", "agents", "keys", "maps", "mods", "hours", "downloads", "waits", "asks", "crowds", "stays", "leaves", "forged", "again", "returns", "claims", "beside", "wrapped", "between", "comeback", "counted", "greeted", "rescued", "crowded", "many", "tickets", "swaps", "flooded"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
 if PART not in (None, *PARTS): sys.exit(f"there is no part {PART}")
 SOURCE = sys.argv[1] if len(sys.argv) > 1 else "artifacts/proxy"
 # Below 32768, from where on Linux gives ports to connections, which may then have the one a server wants.
@@ -667,7 +667,9 @@ def beside(proxy, P):
     told_to(proxy, "waw", bob, "b"); until(lambda: bob.maps); bob.quiet = True; time.sleep(1.5); logins = a.logins; say(bob, b"connectReq", b"moddl_list", b"getchallenge 1", b'connect "\\challenge\\1\\"'); check(a.logins == logins + 1, "someone who logs in again from there is let in"); b.players.pop(51, None)
     a.players[51] = {"id": "1051", "name": "Bob", "address": "127.0.0.1:%d" % bob.sock.getsockname()[1]}; bob.quiet = False; bob.heard = time.time(); check(until(lambda: left("Bob"), 3), "their old session ends then"); time.sleep(1.5); check(time.time() - bob.heard < .3 and bob.gone is None and told_to(proxy, "waw", bob, None) == "a", f"and they play where they logged in ({bob.gone})")
     # Back at once from being told to join again, before their last packet is a second old.
-    told_to(proxy, "waw", cat, "c"); until(lambda: cat.maps); time.sleep(.5); cat.quiet = True; time.sleep(.2); say(cat, b"connectReq", b"getchallenge 1", b'connect "\\challenge\\1\\"'); c.players[52] = {"id": "1052", "name": "Cat", "address": "127.0.0.1:%d" % cat.sock.getsockname()[1]}
+    told_to(proxy, "waw", cat, "c"); until(lambda: cat.maps); time.sleep(.5); cat.quiet = True; time.sleep(.2); say(cat, b"connectReq", b"getchallenge 1"); answered = c.logins
+    if TICKETS and not answered: time.sleep(2); say(cat, b"getchallenge 1")  # it is only believed the second time, as a game asks for as long as nobody answers
+    say(cat, b'connect "\\challenge\\1\\"'); c.players[52] = {"id": "1052", "name": "Cat", "address": "127.0.0.1:%d" % cat.sock.getsockname()[1]}
     c.first.pop(52, None); cat.maps.clear(); cat.quiet = False; time.sleep(3); check(52 in c.first and cat.maps == [], f"someone who joins again very fast is heard by their server, and not told once more ({52 in c.first}, {len(cat.maps)})")
     # Others ask in their name while they download. Then their own question, and login.
     told_to(proxy, "waw", dan, "c"); until(lambda: dan.maps); dan.quiet = True; time.sleep(2); say(dan, b"connectReq")
@@ -852,7 +854,7 @@ context.Network.Subscribe<PlayerJoined>((e, s) => { context.Logger.LogInformatio
     newer = new("Newer", revision=5500).join(); check(all_on(newer), "a newer game gets in")
     thief = new("Thief", says_id="138a"); refused(thief, "Your login could not be checked", "someone else's id"); thief = new("Thief2"); thief.first_words = lambda: b'getchallenge %x "good.%d.Thief2" 5417' % (int(thief.account), int(thief.account)); thief.says_id = ann.account; refused(thief, "Your login could not be checked", "someone else's id only in the second step")
     refused(new("Liar", says_name="Ann"), "Your login could not be checked", "someone else's name")
-    twin = new("Twin"); twin.account, twin.says_name, twin.ticket = ann.account, "Ann", f"good.{ann.account}.Ann"; refused(twin, "You are already on", "an account that is on"); check(ann.plays, "which plays on")
+    twin = new("Twin"); twin.account, twin.says_name, twin.ticket = ann.account, "Ann", f"good.{ann.account}.Ann"; refused(twin, "You are already on", "an account that is on", 14); check(ann.plays, "which plays on")
     check(proxy.said.count(f"at the door {ann.account} Ann True a") == 1 and "Ann is in, True True" in proxy.said and "at the door 5 " not in proxy.said and "Fake" not in proxy.said, "plugins hear who logs in, and that it is certain"); refused(new("Banned"), "You are banned", "who a plugin turns away")
     # The same ticket from another address, and from the same one with another port, as after a new start of the game.
     other = new("Ann"); other.s.close(); other.s = bound(0, "127.0.0.2"); other.account, other.ticket = newer.account, f"good.{newer.account}.Newer"; other.name = "Newer"; other.join(); check(until(lambda: other.told, 4) and other.told.startswith("Your login could not"), f"a ticket that was used at another address: {other.told!r}"); other.state = "off"
@@ -879,6 +881,78 @@ context.Network.Subscribe<PlayerJoined>((e, s) => { context.Logger.LogInformatio
     # Black Ops multiplayer: games in LAN mode greet nobody, and find the servers without.
     c, d = [Real(P + 44 + 4 * n, n + 1, slots=16, map="mp_nuked", game="t5sp") for n in (0, 1)]; d.online_too = True; proxy.network("ops", P + 60, {"c": c, "d": d}, game="t5mp", default="c", onlineMode=False); proxy.stop(); proxy.start(); time.sleep(4)
     hal = Person("Hal", P + 60, "t5sp", load=2); hal.ticket = "offline"; everyone.append(hal.join()); check(all_on(hal), "Black Ops multiplayer in offline mode takes a game in LAN mode"); check(told_to(proxy, "ops", hal, "d") and until(lambda: 1 in [len(d.players)], 6), "who can move there"); check("d runs without -lan" in proxy.said and "c runs without -lan" not in proxy.said, "a server that is online all the same is named")
+
+
+class Hand:
+    """A game whose every word is chosen by the test."""
+    def __init__(self, to, ip="127.0.0.1"): self.s = soon(lambda: bound(0, ip)); self.s.settimeout(1.5); self.to = ("127.0.0.1", to)
+    def tell(self, text): self.s.sendto(OOB + text.encode("latin-1"), self.to)
+    def ask(self, text):
+        self.s.setblocking(False)
+        try:
+            while True: self.s.recv(9999)
+        except OSError: self.s.settimeout(1.5)
+        self.tell(text)
+        try: return self.s.recv(9999)[4:].decode("latin-1")
+        except OSError: return None
+    def challenge(self, account, name, more=""):
+        for _ in range(5):
+            if (r := self.ask(f'getchallenge {account:x}{more} "good.{account}.{name}" 5417')) and r.startswith("challengeResponse"): return r.split()[1]
+        return r
+    def play(self, number, seconds):
+        for _ in range(int(seconds / .05)): self.s.sendto(struct.pack("<IhBii", 9, number, 7, 0, 0) + b"\1" * 6, self.to); time.sleep(.05)
+
+
+def login(challenge, name, account, number, form='connect "%s"', xuid=None): return form % rf"\challenge\{challenge}\qport\{number}\name\{name}\id\{account}\xuid\{xuid or f'{account:016x}'}"
+
+
+def swaps(proxy, P):
+    """One who logs in as somebody, and then as somebody else: what was found out or decided about the first says nothing about the second."""
+    a, b = real_network(proxy, P, "waw", 4, "t4mp", 2, {"onlineMode": True}); c, = real_network(proxy, P, "mw", 24, "iw5mp", 1, {"onlineMode": True}); at = P + 4
+    proxy.write("plugins/Door.cs", plugin("Door", """context.Network.Subscribe<LoggingIn>(async (e, s) => { context.Logger.LogInformation("ASKED {I} {N}", e.Id, e.Name); if (e.Name.StartsWith("Slow")) await Task.Delay(1500, s); if (e.Name.EndsWith("Bad")) e.RefusedBecause = "You are banned."; });
+context.Network.Subscribe<PlayerJoined>((e, s) => { context.Logger.LogInformation("JOINED {I} {N} {C}", e.Player.Id, e.Player.Name, e.Player.IsConfirmed); return ValueTask.CompletedTask; });""")); proxy.write("shared/plugins/Door.json", "{}")
+    proxy.start(); time.sleep(4); on = lambda name: [s.number for s in (a, b, c) for p in s.players.values() if p["name"] == name]
+    # With one account that may, and then from the same port with one that is banned.
+    x = Hand(at); ch = x.challenge(7001, "Ok"); r = x.ask(login(ch, "Ok", 7001, 4001)); check(r == "connectResponse", f"someone who may gets in ({r!r})")
+    ch = x.challenge(7002, "Bad"); r = x.ask(login(ch, "Bad", 7002, 4001)); check(r and "You are banned" in r and not on("Bad") and "ASKED 7002 Bad" in proxy.said, f"then plugins are asked about their other account too ({r!r})")
+    ch = x.challenge(7001, "Ok"); r = x.ask(login(ch, "Ok", 7001, 4001)); check(r == "connectResponse", f"and the first one still gets in ({r!r})")
+    # While a slow plugin thinks about the first.
+    y = Hand(at); ch = y.challenge(7003, "SlowOk"); y.tell(login(ch, "SlowOk", 7003, 4002)); time.sleep(.3); y.tell('getchallenge 1 "offline" 5417'); time.sleep(.1); y.tell('getchallenge 1b5c "good.7004.Bad" 5417'); time.sleep(.2); y.tell(login(ch, "Bad", 7004, 4002)); time.sleep(2.5)
+    told = [v[:2] for s in (a, b) for v in s.expected.values()]; check((7003, "SlowOk") in told and not [t for t in told if not t[0]] and not on("Bad"), f"another login meanwhile changes nothing of what the server is told ({told})"); check(on("SlowOk"), "and the first gets in")
+    # A banned one who does not stop asking.
+    z = Hand(at); ch = z.challenge(7005, "TooBad"); z.ask(login(ch, "TooBad", 7005, 4003)); end = time.time() + 4; n = 0
+    while time.time() < end: z.tell(login(ch, "TooBad", 7005, 4003)); n += 1; time.sleep(.002)
+    time.sleep(.5); check(proxy.said.count("ASKED 7005") == 1 and proxy.said.count("7005 away") <= 1, f"{n} logins of someone banned ask plugins once in 5 seconds, and are one line in the log ({proxy.said.count('ASKED 7005')}, {proxy.said.count('7005 away')})")
+    time.sleep(3); z.ask(login(ch, "TooBad", 7005, 4003)); check(until(lambda: proxy.said.count("ASKED 7005") == 2, 3), "and later plugins are asked again, as they may think otherwise by then")
+    # Back from another port of the same address, before the old one has been silent for long.
+    ann = Person("Ann", at, load=1).join(); until(lambda: ann.joined, 9); time.sleep(2); ann.crash(port="another"); time.sleep(.5); ann.join(); check(until(lambda: ann.joined, 12) and ann.told is None, f"whoever comes back at once from another port gets in after a moment, without being told anything ({ann.told!r})")
+    # Modern Warfare 3's servers know players by all of their id.
+    m = Hand(P + 24); ch = m.challenge(7001, "Half", " 0"); r = m.ask(login(ch, "Half", 7001, 4005, xuid="deadbeef00001b59")); check(r and "could not be checked" in r and not on("Half"), f"an id of which only the lower half is right ({r!r})"); m.play(4005, .5)
+    ch = m.challenge(7001, "Half", " 0"); r = m.ask(login(ch, "Half", 7001, 4005, xuid="0100000000001b59")); m.play(4005, 2); check(r == "connectResponse" and "JOINED 0100000000001b59 Half True" in proxy.said and "ASKED 0100000000001b59 Half" in proxy.said, f"the right one gets in, and plugins see the same id before and after ({r!r})")
+    # A server without its agent compares nothing.
+    a.slots = 1; b.stop(True); b.announced = False; b.up = True; check(proxy.wait("its agent does not answer", 40), "a server runs without its agent"); time.sleep(1); v = Hand(at); ch = v.challenge(7006, "Vic")
+    r = [v.ask(login(ch, "Ann", int(ann.account), 4006)), v.ask(login(ch, "Ann", int(ann.account), 4006, "connect %s"))]; check(all(x and "could not be checked" in x for x in r) and 4006 not in b.players, f"there a login that cannot be read is refused as well ({r})")
+    r = v.ask(login(ch, "Vic", 7006, 4006)); check(r == "connectResponse" and 4006 in b.players, f"and one that can gets in ({r!r})")
+
+
+def flooded(proxy, P):
+    """Made-up tickets from very many addresses that are not the sender's own, while people come and go."""
+    a, b = real_network(proxy, P, "waw", 4, "t4mp", 2, {"onlineMode": True}); at = P + 4; proxy.start(); time.sleep(4)
+    def people(name, first):
+        some = [Person(f"{name}{i}", at, load=1) for i in range(6)]
+        for i, p in enumerate(some): p.s.close(); p.s = bound(0, f"127.0.2.{first + i}")
+        return some
+    olds = people("Old", 1); [p.join() for p in olds]; until(lambda: all(p.joined for p in olds), 9); time.sleep(1); [p.crash() for p in olds]; time.sleep(6)
+    socks = [bound(0, f"127.0.{3 + i // 250}.{i % 250 + 1}") for i in range(1000)]; stop, sent = [], [0]
+    def flood():
+        while not stop:
+            for _ in range(8): sent[0] += 1; socks[sent[0] % 1000].sendto(OOB + b'getchallenge 1 "' + os.urandom(16).hex().encode() + b'" 5417', ("127.0.0.1", at))
+            time.sleep(.004)
+    threading.Thread(target=flood, daemon=True).start(); time.sleep(6); before, asked, began = sent[0], len(a.tickets) + len(b.tickets), time.time(); news = people("New", 101)
+    for p in olds: p.ticket = f"good.{p.account}.{p.name}.again"
+    for p in olds + news: p.join(); time.sleep(.17)
+    until(lambda: all(p.joined for p in olds + news), 40); took = lambda ps: [p.joined and round(p.joined, 1) for p in ps]; end = time.time() - began; rate = (len(a.tickets) + len(b.tickets) - asked) / end
+    check(all(p.joined and p.joined < 10 for p in olds), f"with {(sent[0] - before) / end:.0f} made-up tickets a second, those who were here before get in ({took(olds)} s)"); check(all(p.joined and p.joined < 30 for p in news), f"and those who were not ({took(news)} s)"); check(rate < 110, f"the servers are asked {rate:.0f} times a second"); stop.append(1); [s.close() for s in socks]
 
 
 def many(proxy, P):
@@ -930,7 +1004,7 @@ def returns(proxy, P):
     check((told, lobby.logins - before[0], custom.logins - before[1]) == ("zm_zod", 1, 0), f"having played there, they start where everyone does when they come back ({told}, {lobby.logins - before[0]}, {custom.logins - before[1]})")
 
 
-for part in (files, isolation, logs, listing, rescue, alone, permanent, plain, agents, keys, maps, mods, hours, downloads, waits, asks, crowds, stays, leaves, forged, again, returns, claims, beside, wrapped, between, comeback, counted, greeted, rescued, crowded, many, tickets):
+for part in (files, isolation, logs, listing, rescue, alone, permanent, plain, agents, keys, maps, mods, hours, downloads, waits, asks, crowds, stays, leaves, forged, again, returns, claims, beside, wrapped, between, comeback, counted, greeted, rescued, crowded, many, tickets, swaps, flooded):
     if PART not in (None, part.__name__): continue
     print("==", part.__name__); base = port(part.__name__); proxy = Proxy(SOURCE, base + 2)
     try: part(proxy, base)

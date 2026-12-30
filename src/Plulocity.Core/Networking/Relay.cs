@@ -263,6 +263,8 @@ internal sealed partial class Relay(
 
     private void PassOn(Session session, ClientPacketKind kind, ReadOnlyMemory<byte> packet, string? command, CancellationToken ct)
     {
+        // Games repeat a login that has no answer yet. One is on its way, and another could be for a different account.
+        if (session.Waiting is not null && game.Logins?.IsLogin(command) == true) return;
         if (logins.IsUsed && !IsLetIn(session, kind, packet, command, ct)) return;
         ReadOnlyMemory<byte> toServer = kind == ClientPacketKind.LoginStart ? game.Introduce(packet, session.Client) : packet;
         // Only for who has heard from that server, as otherwise the address may be forged, and it could be someone who is loading.
@@ -275,7 +277,7 @@ internal sealed partial class Relay(
             var before = session.HasProof ? session.Before : null;
             if (session.HasProof) session.Before = null;
             session.Waiting = new([toServer.ToArray()]);
-            _ = PrepareLoginAsync(session, before, isToAnnounce ? marked is not null : null, ct);
+            _ = PrepareLoginAsync(session, session.Confirmed, before, isToAnnounce ? marked is not null : null, ct);
         }
         else if (session.Waiting is { } waiting)
         {
@@ -301,13 +303,15 @@ internal sealed partial class Relay(
         }
         if (!game.Logins!.IsLogin(command)) return true;
         if (logins.FindProblem(session, packet.Span, Known.All) is not { } problem) return true;
-        Refuse(session, new(null, problem));
+        Refuse(session, problem);
         return false;
     }
 
     private void Refuse(Session session, Verdict verdict)
     {
-        if (verdict.Refusal is { } text && !session.IsClosed) SendToClient(session, game.Logins!.Refuse(text)); // it has nothing for a capture
+        if (session.IsClosed) return;
+        if (verdict.Refusal is { } text) SendToClient(session, game.Logins!.Refuse(text)); // it has nothing for a capture
+        else if (verdict.Challenge is { } number) SendToClient(session, game.Logins!.Challenge(number));
     }
 
     /// <summary>Asks who it is that logs in, and then passes on what they sent.</summary>
@@ -331,12 +335,16 @@ internal sealed partial class Relay(
     // A login can be in several packets.
     private const int MostWaiting = 32;
 
+    // Games repeat a login that was refused, and plugins need not be asked each time.
+    private static readonly TimeSpan RefusalCounts = TimeSpan.FromSeconds(5);
+
     /// <summary>Readies the server for a login, and then passes on what they have sent since.</summary>
-    /// <param name="session">Who logs in.</param>
+    /// <param name="session">Where someone logs in.</param>
+    /// <param name="who">Who, if that has been checked.</param>
     /// <param name="before">What the server knew them by before they left, and is to let go of.</param>
     /// <param name="isMarked">Whether their login has their key in it. Null if the server need not be told of them.</param>
     /// <param name="ct">Stops waiting.</param>
-    private async Task PrepareLoginAsync(Session session, long? before, bool? isMarked, CancellationToken ct)
+    private async Task PrepareLoginAsync(Session session, Confirmed? who, long? before, bool? isMarked, CancellationToken ct)
     {
         // It says no while it loads a map.
         for (var i = 0; before is { } connection && i < 20 && !session.IsClosed; i++)
@@ -344,21 +352,23 @@ internal sealed partial class Relay(
             if (await session.Server.Link.SendAsync("release", ct, connection.ToString(CultureInfo.InvariantCulture)) is AgentOk or AgentError { Reason: "no such client" }) break;
             await Task.Delay(200, ct);
         }
-        string? refusal = null;
-        if (isMarked is not null && !session.MayLogIn && game.Logins!.ReadLogin(session.Waiting!.First()) is { } claim)
+        var (refusal, isReady) = ((Verdict?)null, true);
+        if (isMarked is { } marked)
         {
-            var who = session.Confirmed;
+            var claim = game.Logins!.ReadLogin(session.Waiting!.First());
             var asked = new LoggingIn(session.Client.Address, (who?.Account ?? claim.Account) is { } account ? game.Logins.IdOf(account) : "0", Encoding.Latin1.GetString(who?.Name ?? claim.Name ?? []), who is not null, session.Server);
-            await events.PublishAsync(asked, ct);
-            refusal = asked.RefusedBecause;
-            if (refusal is not null) LogTurnedAway(session.Id, session.Client, asked.Id);
+            if (session.Asked is not { } known || known.Id != asked.Id || known.Name != asked.Name || known.Refusal is not null && Environment.TickCount64 - known.Since > RefusalCounts.TotalMilliseconds)
+            {
+                await events.PublishAsync(asked, ct);
+                session.Asked = known = (asked.Id, asked.Name, asked.RefusedBecause, Environment.TickCount64);
+            }
+            if (known.Refusal is { } text) lock (_newcomers) refusal = logins.TurnAway(session, text, $"a plugin turned {asked.Id} away");
+            // If it cannot be told, their game asks again by itself.
+            isReady = refusal is null && await Logins.AnnounceAsync(session, who, marked, claim.IsReadable, ct);
         }
-        // If it cannot be told, their game asks again by itself.
-        var isReady = refusal is null && (isMarked is not { } marked || await Logins.AnnounceAsync(session, marked, ct));
         lock (_newcomers)
         {
-            session.MayLogIn |= refusal is null;
-            if (refusal is not null) Refuse(session, new(null, refusal));
+            if (refusal is { } no) Refuse(session, no);
             if (isReady) foreach (var packet in session.Waiting!) SendToServer(session, packet);
             session.Waiting = null;
         }
@@ -777,8 +787,6 @@ internal sealed partial class Relay(
     private partial void LogListening(IPEndPoint address, GameServer server);
     [LoggerMessage(LogLevel.Warning, "offline mode: anyone can join under any name and id, so bans and rights by id mean nothing here")]
     private partial void LogOffline();
-    [LoggerMessage(LogLevel.Information, "#{Session} {Client} was not let in: a plugin turned {Id} away")]
-    private partial void LogTurnedAway(int session, IPEndPoint client, string id);
     // Not what it says, which could have the ticket in it.
     [LoggerMessage(LogLevel.Error, "#{Session} could not be checked: {Error}")]
     private partial void LogCheckFailed(int session, string error);

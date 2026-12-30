@@ -121,6 +121,7 @@ inline bool hook_login(connect_function hook) {
     return redirect_call(address::client_connect_call, connect_target, reinterpret_cast<const void*>(hook));
 }
 constexpr char login_id[] = "steamid";  // what a login calls the account
+constexpr std::uint32_t login_upper = 0;  // servers only use the lower half
 
 inline bool is_supported() {
     return at<std::uint8_t>(address::client_connect_call) == 0xE8 && !std::strcmp(reinterpret_cast<const char*>(address::change_map_text), "loadingnewmap\n%s\n%s")

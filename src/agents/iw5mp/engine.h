@@ -168,6 +168,8 @@ inline bool hook_login(connect_function hook) {
     return redirect_call(where::connect_call, connect_target, reinterpret_cast<const void*>(hook));
 }
 constexpr char login_id[] = "xuid";  // what a login calls the account
+// Players are known by all of their id here, and only the lower half is the account. This is the upper half of real ones.
+constexpr std::uint32_t login_upper = 0x01000000;
 
 inline bool is_supported() {
     return !std::strcmp(reinterpret_cast<const char*>(where::text_new_map), "loadingnewmap\n%s\n%s") && !std::strcmp(reinterpret_cast<const char*>(where::text_connected), "connectResponse %i")
