@@ -50,7 +50,7 @@ constexpr std::uint8_t log_print_start[] = {0x81, 0xEC, 0, 0x08, 0, 0};
 constexpr std::uint32_t session_id = 0x1112A9C;
 }  // namespace address
 
-constexpr bool login_form_known = true;  // whether the proxy has seen a real one
+constexpr int login_base = 10;  // of the number that says who logs in
 constexpr std::uint32_t carried_magic = 0x315A3554;  // "T5Z1"
 
 }  // namespace engine

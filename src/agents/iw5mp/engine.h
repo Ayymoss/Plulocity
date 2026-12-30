@@ -61,7 +61,6 @@ struct netadr { std::int32_t type; std::uint8_t ip[4]; std::uint16_t port; std::
 
 // Whether it is from inside the server: a bot (type 0) or its own player (2). What comes over the network never has these.
 inline bool is_inside(const netadr& a) { return a.type == 0 || a.type == 2; }
-inline const std::uint8_t* ip_of(const netadr& a) { return a.ip; }
 static_assert(sizeof(netadr) == 24);
 
 struct netchan {
@@ -173,7 +172,6 @@ inline bool hook_login(connect_function hook) {
 }
 constexpr char login_id[] = "xuid";  // what a login calls the account
 constexpr int login_base = 16;
-constexpr bool login_form_known = true;  // whether the proxy has seen a real one
 // Players are known by all of their id here, and only the lower half is the account. This is the upper half of real ones.
 constexpr std::uint32_t login_upper = 0x01000000;
 

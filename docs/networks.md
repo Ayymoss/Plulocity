@@ -43,7 +43,7 @@ Plutonium gives each player's game a ticket when it starts, which says who they 
 | `Many people are joining right now. Join again.` | Far more logins than usual arrive. [The second time they are let through first](attacks.md) |
 | `Join through the network's own address.` | They came to a server itself |
 
-After each of these but the last, players read a number, such as `(#12)`. **Search the proxy's log for it if someone tells you that they cannot join**: `#12 203.0.113.7:3074 was not let in: LAN mode`. The log says more than the player is told, also for those whom a plugin turns away or who have to join again after a change to online mode. Someone who tries again within 10 seconds, for the same reason, reads the same number. The log has at most 30 such lines a minute, and then how many more there were. The numbers start over when the proxy does, so ask for the time as well.
+After each of these but the last, players read a number, such as `(#12)`. **Search the proxy's log for it if someone tells you that they cannot join**: `#12 203.0.113.7:3074 was not let in: LAN mode`. The log says more than the player is told, and for a login that it could not make sense of the next line has its form. Send us that one if it happens to someone with an ordinary game: there is no ticket and no name in it. The log says why also for those whom a plugin turns away or who have to join again after a change to online mode. Someone who tries again within 10 seconds, for the same reason, reads the same number. The log has at most 30 such lines a minute, and then how many more there were. The numbers start over when the proxy does, so ask for the time as well.
 
 If nobody can check, nobody new gets in. Those who are on play on, and can still move.
 

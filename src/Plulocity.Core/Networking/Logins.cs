@@ -27,6 +27,8 @@ internal sealed partial class Logins(NetworkConfig config, IGame game, ServerReg
     private const string LanMode = "You are in LAN mode. Start Plutonium online to play here.", RunOut = "Your login has run out. Join again.", NotChecked = "Your login could not be checked. Restart Plutonium and join again.",
         Outdated = "Your game is outdated. Update Plutonium.", CannotCheck = "This network cannot check logins right now. Try again in a minute.", AlreadyOn = "You are already on this network.", Again = "Join again.", Crowded = "Many people are joining right now. Join again.";
 
+    private const string UnknownForm = "a login in a form that no game is known to send";
+
     // The service takes a ticket for about five minutes. Until then, whoever has seen it could use it as well.
     private static readonly TimeSpan TicketLife = TimeSpan.FromMinutes(6), VerdictLife = TimeSpan.FromSeconds(60), OneAnswer = TimeSpan.FromSeconds(1.5), SilentFor = TimeSpan.FromSeconds(15), StillPlays = TimeSpan.FromSeconds(5), TwinMayLeave = TimeSpan.FromSeconds(8);
     private const int MostKept = 4096, MostTried = 2, MostKnown = 50_000;
@@ -95,11 +97,10 @@ internal sealed partial class Logins(NetworkConfig config, IGame game, ServerReg
             _real[session.ClientAddress.Host] = Environment.TickCount64;
             return Refuse(session, Crowded, "many people are joining, and they are let through first when they come again");
         }
-        var mustBeReadable = game.Logins.IsFormKnown || session.Server.IsPlain; // without an agent, nobody else compares it
-        if (mustBeReadable && !claim.IsMalformed && (!claim.IsReadable || game.Logins.Mark(packet, session.LoginKey) is null)) return Refuse(session, NotChecked, "a login in a form that no game is known to send");
-        if (claim.IsMalformed || claim.Account is { } account && account != who.Account || claim.Name is { } name && !name.AsSpan().SequenceEqual(who.Name))
-            return Refuse(session, NotChecked, claim.OtherUpperHalf is { } half ? OtherHalf(half) : claim.IsMalformed ? "an id that is none, or something said twice"
-                : claim.Account is { } other && other != who.Account ? "another id than the ticket's" : "another name than the ticket's");
+        if (!claim.IsMalformed && (!claim.IsReadable || game.Logins.Mark(packet, session.LoginKey) is null)) return Refuse(session, NotChecked, UnknownForm, game.Logins.Describe(packet, who.Account));
+        if (claim.IsMalformed || claim.Account is { } account && account != who.Account)
+            return Refuse(session, NotChecked, claim.OtherUpperHalf is { } half ? OtherHalf(half) : claim.IsMalformed ? "an id that is none, or something said twice" : "another id than the ticket's", game.Logins.Describe(packet, who.Account));
+        if (claim.Name is { } name && !name.AsSpan().SequenceEqual(who.Name)) return Refuse(session, NotChecked, "another name than the ticket's");
         if (others.FirstOrDefault(o => o.Player is { } player && !o.ClientAddress.Equals(session.ClientAddress) && !o.IsRejoining && o.InGameIdle < StillPlays && game.Logins.AccountOf(player.Id) == who.Account) is { } twin)
         {
             // Most likely the same person, whose game has just started anew. It asks again, and by then the old one has been silent for long enough.
@@ -146,16 +147,14 @@ internal sealed partial class Logins(NetworkConfig config, IGame game, ServerReg
     /// <summary>Has a server's agent let in someone who is about to log in. False if it cannot, so that they are not to be sent there.</summary>
     /// <param name="session">Where they are.</param>
     /// <param name="who">Who they were when they sent it. They may have begun another login since.</param>
-    /// <param name="isMarked">False if their login does not have their key in it, as it has a form that is not known.</param>
-    /// <param name="isReadable">Whether it was compared with who they are.</param>
     /// <param name="ct">Stops waiting.</param>
-    public static async Task<bool> AnnounceAsync(Session session, Confirmed? who, bool isMarked, bool isReadable, CancellationToken ct)
+    public static async Task<bool> AnnounceAsync(Session session, Confirmed? who, CancellationToken ct)
     {
         var server = session.Server;
-        var body = new ExpectLogin { Key = isMarked ? session.LoginKey : "", Account = who?.Account ?? 0, Name = ByteString.CopyFrom(who?.Name ?? []), Address = session.Client.ToString(), Seconds = 15 }.ToByteArray();
+        var body = new ExpectLogin { Key = session.LoginKey, Account = who?.Account ?? 0, Name = ByteString.CopyFrom(who?.Name ?? []), Address = session.Client.ToString(), Seconds = 15 }.ToByteArray();
         for (var i = 0; i < 3 && !session.IsClosed; i++)
         {
-            if (server.IsPlain) return isReadable || who is null; // nobody there to tell, nor to compare it once more
+            if (server.IsPlain) return true; // nobody there to tell
             if (await server.Link.SendAsync("login.expect", ct, payload: body, timeout: TimeSpan.FromSeconds(1)) is AgentOk) return true;
             await Task.Delay(100, ct);
         }
@@ -224,10 +223,13 @@ internal sealed partial class Logins(NetworkConfig config, IGame game, ServerReg
         return new(System.Buffers.Binary.BinaryPrimitives.ReadUInt128BigEndian(hash));
     }
 
+    /// <summary>For a login without their key in it, which the server's agent does not take. Only in offline mode, where nobody has read it before.</summary>
+    public Verdict TurnAwayUnmarked(Session session) => Refuse(session, NotChecked, UnknownForm);
+
     /// <summary>The same for a reason from elsewhere, such as a plugin.</summary>
     public Verdict TurnAway(Session session, string text, string why) => Refuse(session, text, why);
 
-    private Verdict Refuse(Session session, string text, string why)
+    private Verdict Refuse(Session session, string text, string why, string? form = null)
     {
         var now = Environment.TickCount64;
         if (_minute != now / 60_000)
@@ -244,6 +246,7 @@ internal sealed partial class Logins(NetworkConfig config, IGame game, ServerReg
         {
             _logged[from] = (session.Id, why, now);
             LogRefused(session.Id, session.Client, why);
+            if (form is not null) LogForm(session.Id, form);
         }
         return new(null, Numbered(text, session.Id));
     }
@@ -258,6 +261,8 @@ internal sealed partial class Logins(NetworkConfig config, IGame game, ServerReg
 
     [LoggerMessage(LogLevel.Information, "#{Session} {Client} was not let in: {Why}")]
     private partial void LogRefused(int session, IPEndPoint client, string why);
+    [LoggerMessage(LogLevel.Information, "#{Session} the form of that login, for a report: {Form}")]
+    private partial void LogForm(int session, string form);
     [LoggerMessage(LogLevel.Information, "and {Count} more were not let in")]
     private partial void LogMore(int count);
     [LoggerMessage(LogLevel.Error, "nobody new can join on {Server}: its agent is older than the check of who players are. Restart that server")]

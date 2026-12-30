@@ -11,4 +11,6 @@ public sealed class T5Multiplayer : T5Game
     // As for the other games. The browser has shown 48. The online server itself cannot have more than 18.
     public override int ListedSlots => 64;
 
+    // The same key as in zombies, but there it is decimal.
+    public override ILogins Logins { get; } = new PlutoniumLogins(onlineIdBase: 16);
 }

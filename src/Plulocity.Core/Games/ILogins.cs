@@ -12,14 +12,14 @@ public interface ILogins
     /// <summary>True for the packet that asks to be let in, after the server has answered the first.</summary>
     bool IsLogin(string? command);
 
-    /// <summary>
-    /// Whether it is certain what form a real game gives that packet. Then nobody gets in with one that cannot be read here.
-    /// Otherwise the server's agent compares it, as the game has read it.
-    /// </summary>
-    bool IsFormKnown { get; }
-
     /// <summary>What such a packet says of who they are.</summary>
     LoginClaim ReadLogin(ReadOnlySpan<byte> login);
+
+    /// <summary>
+    /// The form of such a packet, to find out why it was not read: which keys it has, and for each how long the value is and of what
+    /// characters. No value itself, and no more of an id than where in it the account is.
+    /// </summary>
+    string Describe(ReadOnlySpan<byte> login, uint account);
 
     /// <summary>
     /// Puts a key into such a packet, by which the server's agent knows that it came through the proxy, and takes out any that

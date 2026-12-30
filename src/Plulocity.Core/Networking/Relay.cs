@@ -365,8 +365,9 @@ internal sealed partial class Relay(
                 session.Asked = known = (asked.Id, asked.Name, asked.RefusedBecause ?? (failed is null ? null : "Your login could not be checked. Try again in a minute."), why, Environment.TickCount64);
             }
             if (known.Refusal is { } text) lock (_newcomers) refusal = logins.TurnAway(session, text, known.Why);
+            else if (!marked && !session.Server.IsPlain) lock (_newcomers) refusal = logins.TurnAwayUnmarked(session);
             // If it cannot be told, their game asks again by itself.
-            isReady = refusal is null && await Logins.AnnounceAsync(session, who, marked, claim.IsReadable, ct);
+            isReady = refusal is null && await Logins.AnnounceAsync(session, who, ct);
         }
         lock (_newcomers)
         {

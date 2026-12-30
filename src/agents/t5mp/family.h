@@ -23,7 +23,6 @@ struct netadr { std::uint8_t bytes[16]; };
 
 // Whether it is from inside the server: a bot (type 0) or its own player (2). What comes over the network never has these.
 inline bool is_inside(const netadr& a) { std::int32_t type; std::memcpy(&type, a.bytes, sizeof type); return type == 0 || type == 2; }
-inline const std::uint8_t* ip_of(const netadr& a) { return a.bytes + 4; }
 
 // What a player's address has at the end on this server: see t5mp/side_door.h. They all come from the proxy.
 inline std::uint32_t address_mark;
@@ -121,7 +120,6 @@ inline bool hook_login(connect_function hook) {
     return redirect_call(address::client_connect_call, connect_target, reinterpret_cast<const void*>(hook));
 }
 constexpr char login_id[] = "bdOnlineUserID";  // what a login calls the account. Servers know players by the lower half of it
-constexpr int login_base = 10;
 constexpr std::uint32_t login_upper = 0;  // servers only use the lower half
 
 inline bool is_supported() {

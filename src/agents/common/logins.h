@@ -12,7 +12,7 @@ namespace {
 constexpr char key_name[] = "plulocity";
 
 struct expected_login {
-    std::string key;            // empty if the proxy could not put it in, in games of which no real login has been seen. Then the account, the name and the proxy's address have to do
+    std::string key;
     std::uint32_t account = 0;  // 0 if nobody has confirmed who it is
     std::string name, address;
     std::uint32_t since = 0, lifetime = 0;
@@ -47,7 +47,7 @@ reply expect_login(const request& r) {
         case 4: e.address = a.text; break;
         case 5: e.lifetime = static_cast<std::uint32_t>(std::min<std::uint64_t>(a.value, 120)) * 1000; break;
     }
-    if (e.key.empty() && (engine::login_form_known || !e.account)) return fail("no key");
+    if (e.key.empty()) return fail("no key");
     e.since = milliseconds();
     std::erase_if(expected_logins, [](const auto& x) { return milliseconds() - x.since > x.lifetime; });
     std::erase_if(expected_logins, [&](const auto& x) { return x.key == e.key && x.account == e.account; });
@@ -73,12 +73,11 @@ const char* __cdecl on_login(int slot, int script_id) {
     // Where players are known by all of their id, the engine has taken that from another place of the login.
     if (engine::login_upper && std::strtoull(engine::player_id(c).c_str(), nullptr, 16) != full) return refusal;
     const auto found = std::find_if(expected_logins.begin(), expected_logins.end(), [&](const auto& e) {
-        return milliseconds() - e.since <= e.lifetime && e.key == key && (!e.key.empty() || is_proxy_address(engine::ip_of(from))) && (!e.account || e.account == account) && (!e.account || e.name == name) && (!e.used || !std::memcmp(&e.by, &from, sizeof e.by));
+        return milliseconds() - e.since <= e.lifetime && e.key == key && (!e.account || e.account == account) && (!e.account || e.name == name) && (!e.used || !std::memcmp(&e.by, &from, sizeof e.by));
     });
     if (found == expected_logins.end()) return refusal;
     found->used = true;
     std::memcpy(&found->by, &from, sizeof found->by);
-    if (found->key.empty()) host->log()->warn("plulocity: a login has a form the proxy could not put its key into. It was let in by its account, name and the proxy's address");
     confirmed[slot] = found->account;
     std::snprintf(real_address[slot], sizeof real_address[slot], "%s", found->address.c_str());
     if (key.data()) {  // nobody else needs to see it

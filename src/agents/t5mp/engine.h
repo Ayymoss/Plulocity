@@ -54,7 +54,7 @@ constexpr std::uint32_t session_id = 0x295C9A4;
 constexpr std::uint32_t receive_packet = 0x694B30, receive_calls[] = {0x586918, 0x58696B}, send_packet = 0x4128A0, send_call = 0x41B806;
 }  // namespace address
 
-constexpr bool login_form_known = false;  // whether the proxy has seen a real one
+constexpr int login_base = 16;  // of the number that says who logs in
 constexpr std::uint32_t carried_magic = 0x31433554;  // "T5C1"
 
 }  // namespace engine

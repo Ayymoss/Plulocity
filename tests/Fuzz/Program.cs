@@ -25,7 +25,7 @@ return failed;
 
 internal sealed class Fuzzer(IGame game, Random random)
 {
-    private static readonly string[] Commands = ["getchallenge", "getchallenge 0 \"a\"", "getchallenge 1a \"b\" 5417", "getchallenge 0 \"010000000000001a\" 01234567890123456789012345678901 \"b\" 5417", "connect \"\\xuid\\1a\\steamid\\0000001a01000000\\bdOnlineUserID\\72057594037927962\\name\\a\\plulocity\\1\\challenge\\1\"", "ipAuthorize", "getinfo", "getstatus", "connect", "connectReq", "moddl_list", "rcon", "stats", "v", "dwcr", "cfl", "ihear", "mrate", "updatecmd", "HostMigrationPacket", "infoResponse\n", "statusResponse\n", "connectResponse", "loadingnewmap", "", "\u0002", "\u0003"];
+    private static readonly string[] Commands = ["getchallenge", "getchallenge 0 \"a\"", "getchallenge 1a \"b\" 5417", "getchallenge 0 \"010000000000001a\" 01234567890123456789012345678901 \"b\" 5417", "connect \"\\xuid\\1a\\steamid\\0000001a01000000\\bdOnlineUserID\\72057594037927962\\name\\a\\plulocity\\1\\challenge\\1\"", "connect 010000000000001a \"\\xuid\\10000000000001a\\name\\a\\challenge\\1\"", "ipAuthorize", "getinfo", "getstatus", "connect", "connectReq", "moddl_list", "rcon", "stats", "v", "dwcr", "cfl", "ihear", "mrate", "updatecmd", "HostMigrationPacket", "infoResponse\n", "statusResponse\n", "connectResponse", "loadingnewmap", "", "\u0002", "\u0003"];
     private static readonly byte[] Session = [1, 2, 3, 4, 5, 6, 7, 8];
     private static readonly IPEndPoint From = new(IPAddress.Loopback, 28960);
     private static readonly ServerStatus Status = new(64, ["5 50 \"Player\""]);
@@ -60,6 +60,7 @@ internal sealed class Fuzzer(IGame game, Random random)
     {
         if (game.Logins is not { } logins) return;
         if (logins.ReadTicket(packet) is not null) Note("ticket");
+        if (logins.Describe(packet, 26).Any(c => c is < ' ' or > '~')) throw new InvalidDataException("the form of a login cannot be printed");
         if (logins.Mark(packet, "0123") is not { } marked) return;
         Note("marked");
         // The server must read the same of it as the proxy, and only the proxy's key.

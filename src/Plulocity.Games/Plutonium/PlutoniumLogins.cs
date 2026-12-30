@@ -9,18 +9,15 @@ namespace Plulocity.Games.Plutonium;
 /// <summary>Logging in with a ticket of Plutonium's. First <c>getchallenge</c> with that, then <c>connect</c> with everything about the player.</summary>
 /// <param name="accountAt">Which word of the first the account is, in hexadecimal. The command itself is word 0.</param>
 /// <param name="ticketAt">Which word of the first the ticket is. The one after it is the client's revision.</param>
-/// <param name="hasSteamId">
-/// Whether the second has the id as Steam's: <c>bdOnlineUserID</c>, in decimal, of which servers take the lower half to know a player by,
-/// and <c>steamid</c>, in hexadecimal with the lower half first. Otherwise it is <c>xuid</c>, in hexadecimal.
+/// <param name="onlineIdBase">
+/// 10 or 16 if the second has the id as <c>bdOnlineUserID</c>, to that base, of which servers take the lower half to know a player by, and
+/// as <c>steamid</c>, in hexadecimal with the lower half first. 0 if it is <c>xuid</c>, in hexadecimal.
 /// </param>
 /// <param name="upperHalf">The upper half of ids, in games whose servers know players by all of it. In the others they only use the lower, as a number.</param>
 /// <param name="hasIdBefore">Whether the second has the whole id also as a word of its own, before the text with everything else.</param>
-/// <param name="isFormKnown">Whether the second has been seen from a real game.</param>
-internal sealed class PlutoniumLogins(int accountAt = 1, int ticketAt = 2, bool hasSteamId = false, uint? upperHalf = null, bool hasIdBefore = false, bool isFormKnown = true) : ILogins
+internal sealed class PlutoniumLogins(int accountAt = 1, int ticketAt = 2, int onlineIdBase = 0, uint? upperHalf = null, bool hasIdBefore = false) : ILogins
 {
     private const int LongestTicket = 2048, LongestId = 16;
-
-    public bool IsFormKnown => isFormKnown;
 
     public TicketClaim? ReadTicket(ReadOnlySpan<byte> loginStart)
     {
@@ -58,17 +55,17 @@ internal sealed class PlutoniumLogins(int accountAt = 1, int ticketAt = 2, bool 
         if (Info(login, out var idBefore) is not { } at) return default;
         var parts = Encoding.Latin1.GetString(login[at]).Split('\\');
         string? id = null, steamId = null, name = null, challenge = null;
-        var idKey = hasSteamId ? "bdOnlineUserID" : "xuid";
+        var idKey = onlineIdBase > 0 ? "bdOnlineUserID" : "xuid";
         for (var i = 1; i + 1 < parts.Length; i += 2)
         {
             if (parts[i].Equals(idKey, StringComparison.OrdinalIgnoreCase)) { if (id is not null) return new(true); id = parts[i + 1]; }
-            if (hasSteamId && parts[i].Equals("steamid", StringComparison.OrdinalIgnoreCase)) { if (steamId is not null) return new(true); steamId = parts[i + 1]; }
+            if (onlineIdBase > 0 && parts[i].Equals("steamid", StringComparison.OrdinalIgnoreCase)) { if (steamId is not null) return new(true); steamId = parts[i + 1]; }
             if (parts[i].Equals("name", StringComparison.OrdinalIgnoreCase)) { if (name is not null) return new(true); name = parts[i + 1]; }
             if (parts[i].Equals("challenge", StringComparison.OrdinalIgnoreCase)) { if (challenge is not null) return new(true); challenge = parts[i + 1]; }
         }
-        var account = id is null ? null : hasSteamId ? Decimal(id) : Account(id);
+        var account = id is null ? null : onlineIdBase == 10 ? Decimal(id) : Account(id);
         if (id is not null && account is null || steamId is not null && (steamId.Length != LongestId || Hexadecimal(steamId) is null)) return new(true, OtherUpperHalf: OtherUpperHalf(id ?? ""));
-        if (hasSteamId)
+        if (onlineIdBase > 0)
         {
             // Without both, it is not the form that is known.
             if (steamId is null || account is null) account = null;
@@ -78,6 +75,38 @@ internal sealed class PlutoniumLogins(int accountAt = 1, int ticketAt = 2, bool 
         if (hasIdBefore && (account is null || idBefore != IdOf(account.Value))) return new(true, OtherUpperHalf: OtherUpperHalf(idBefore));
         return new(false, account, name is null ? null : Encoding.Latin1.GetBytes(name), int.TryParse(challenge, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number) ? number : null);
     }
+
+    public string Describe(ReadOnlySpan<byte> login, uint account)
+    {
+        const int mostKeys = 48, longestKey = 32;
+        var text = Encoding.Latin1.GetString(login[Math.Min(4, login.Length)..]).TrimEnd('\0', '\n');
+        var start = text.IndexOf('\\');
+        var words = (start < 0 ? text : text[..start]).Split(' ', StringSplitOptions.RemoveEmptyEntries).Skip(1).Where(w => w != "\"").Take(4).Select(w => Form(w.Trim('"')) + (w.Contains('"') ? " quoted" : ""));
+        var parts = start < 0 ? [] : text[start..].TrimEnd('"').Split('\\');
+        List<string> said = [];
+        for (var i = 1; i < parts.Length && said.Count < mostKeys; i += 2)
+        {
+            var key = parts[i].Length <= longestKey && parts[i].All(c => char.IsAsciiLetterOrDigit(c) || c == '_') ? parts[i] : $"({Form(parts[i])})";
+            var value = i + 1 < parts.Length ? parts[i + 1] : null;
+            said.Add(value is null ? $"{key} without a value" : $"{key} {Form(value)}{(key.EndsWith("id", StringComparison.OrdinalIgnoreCase) ? WhereIsAccount(value, account) : "")}");
+        }
+        return $"{login.Length} bytes, {text.Count(c => c == '"')} quotes, {string.Concat(words.Select(w => $"{w} before the text, "))}{string.Join(", ", said)}";
+    }
+
+    private static string Form(string text) => text.Length == 0 ? "0" : $"{text.Length} " + (text.All(char.IsAsciiDigit) ? "digits" : text.All(char.IsAsciiHexDigitLower) ? "hex"
+        : text.All(char.IsAsciiHexDigit) ? "HEX" : text.All(char.IsAsciiLetterOrDigit) ? "letters" : text.All(c => c is >= ' ' and <= '~') ? "printable" : "other");
+
+    private static string WhereIsAccount(string id, uint account)
+    {
+        List<string> found = [];
+        if (id.Length == 16 && Hexadecimal(id[..8]) == account) found.Add($"first eight, then {Printable(id[8..])}");
+        if (id.Length > 8 && Hexadecimal(id[^8..]) == account && Hexadecimal(id) is not null) found.Add($"last eight, after {Printable(id[..^8])}");
+        if (id.Length <= 8 && Hexadecimal(id) == account) found.Add("all of it, hexadecimal");
+        if (ulong.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && (uint)number == account) found.Add($"lower half of the decimal number, upper {number >> 32:x8}");
+        return found.Count > 0 ? $" (account: {string.Join(" and ", found)})" : " (account: not in it)";
+    }
+
+    private static string Printable(string text) => text.All(char.IsAsciiHexDigit) ? text : "something else";
 
     // The engine has room for 1024.
     private const int LongestInfo = 1000;

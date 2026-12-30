@@ -21,7 +21,7 @@ public abstract class T5Game : IGame
     public virtual IRegistration? NewRegistration() => null;
     public IStatusProtocol Status { get; } = new T5Status();
     public bool ClientsFetchMods => true;
-    public virtual ILogins Logins { get; } = new PlutoniumLogins(hasSteamId: true, isFormKnown: false);
+    public abstract ILogins Logins { get; }
 
     public virtual IEnvelope? NewEnvelope() => new T5Envelope();
     public virtual IEnvelope? RestoreEnvelope(ReadOnlySpan<byte> state) => T5Envelope.Restore(state);

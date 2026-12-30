@@ -42,11 +42,11 @@ class Real(Server):
             if int(said[b"challenge"]) != self.challenges.get(sender): return self.send(game, OOB + b"error\nbad challenge", sender)
             if self.kind[:2] in ("t4", "t5", "t6", "iw") and self.announced:
                 account, name, address, until = self.expected.get(said.get(b"plulocity", b"").decode(), (0, "", "", 0))
-                if until < time.time() or account and account != (int(said[b"bdOnlineUserID"]) if self.kind[:2] == "t5" else int(said[b"xuid"], 16)) & 0xFFFFFFFF or name and name != said[b"name"].decode(): self.turned_away.append(p); return self.send(game, OOB + b"error\nJoin through the network's own address.", sender)
+                if until < time.time() or account and account != (int(said[b"bdOnlineUserID"], 16 if self.kind == "t5mp" else 10) if self.kind[:2] == "t5" else int(said[b"xuid"], 16)) & 0xFFFFFFFF or name and name != said[b"name"].decode(): self.turned_away.append(p); return self.send(game, OOB + b"error\nJoin through the network's own address.", sender)
             old = [k for k, (at, _) in self.where.items() if k in self.players and (at == sender or k == n)]
             if not old and len(self.players) >= self.slots: return self.send(game, OOB + b"error\nserver is full", sender)
             for k in old: self.players.pop(k, None); self.where.pop(k, None)
-            self.players[n] = {"id": before[1].decode() if self.kind == "iw5mp" else str(int(said[b"xuid"], 16) & 0xFFFFFFFF) if self.kind[:2] in ("t4", "t6") else str(int(said[b"bdOnlineUserID"]) & 0xFFFFFFFF) if self.kind[:2] == "t5" else said[b"id"].decode(), "name": said[b"name"].decode(), "address": "-", "confirmed": self.kind[:2] not in ("t4", "t5", "t6", "iw") or not self.announced or bool(account)}; self.where[n] = sender, time.time(); return self.send(game, OOB + b"connectResponse", sender)
+            self.players[n] = {"id": before[1].decode() if self.kind == "iw5mp" else str(int(said[b"xuid"], 16) & 0xFFFFFFFF) if self.kind[:2] in ("t4", "t6") else str(int(said[b"bdOnlineUserID"], 16 if self.kind == "t5mp" else 10) & 0xFFFFFFFF) if self.kind[:2] == "t5" else said[b"id"].decode(), "name": said[b"name"].decode(), "address": "-", "confirmed": self.kind[:2] not in ("t4", "t5", "t6", "iw") or not self.announced or bool(account)}; self.where[n] = sender, time.time(); return self.send(game, OOB + b"connectResponse", sender)
         if p[:4] != OOB and p[1:5] != OOB:
             three = self.kind == "boiii"; n = struct.unpack_from("<q", p, 10)[0] if three else struct.unpack_from("<h", p, 4)[0]
             if n not in self.players: return self.send(game, (b"\4" if three else b"") + OOB + b"disconnect", sender)
@@ -102,8 +102,8 @@ class Person:
                     zombies = self.kind == "t4sp"
                     self.send(OOB + rf'connect "\cg_predictItems\1\cl_punkbuster\0\cl_voice\1{"" if zombies else r"\cl_wwwDownload\1"}\com_maxfps\125\rate\25000\shortversion\12345\snaps\20\name\{self.says_name or self.name}\xuid\{self.says_id or f"{int(self.account):x}"}\protocol\{12 if zombies else 123}\challenge\{self.challenge}{r"\invited\1" if zombies else ""}\qport\{self.id}"'.encode())
                 elif self.kind[:2] == "t5":
-                    id = int(self.says_id or f"{int(self.account):x}", 16)
-                    self.send(OOB + rf'connect "\cg_predictItems\1\cl_punkbuster\0\cl_voice\1\com_maxfps\125\rate\25000\shortversion\12345\skills\0\snaps\20\name\{self.says_name or self.name}\protocol\1234\challenge\{self.challenge}\invited\1\steamid\{id:08x}01000000\qport\{self.id}\bdOnlineUserID\{1 << 56 | id}\nonce\1234567890\challengeNum\12345678901"'.encode())
+                    id = int(self.says_id or f"{int(self.account):x}", 16); online = self.kind == "t5mp"
+                    self.send(OOB + rf'connect "\cg_predictItems\1\cl_punkbuster\0\cl_voice\1{r"\cl_wwwDownload\1" if online else ""}\com_maxfps\125\rate\25000\shortversion\12345\skills\0\snaps\20\name\{self.says_name or self.name}{r"\emblem\1 2" if online else ""}\protocol\1234\challenge\{self.challenge}{"" if online else r"\invited\1"}\steamid\{id:08x}01000000\qport\{self.id}\bdOnlineUserID\{1 << 56 | id:{"x" if self.kind == "t5mp" else "d"}}\nonce\1234567890\challengeNum\12345678901"'.encode())
                 elif self.kind == "iw5mp":
                     id = self.says_id or f"{int(self.account) | 1 << 56:0>16x}"
                     self.send(OOB + rf'connect {id} "\cardtitle\123456\cl_enableDedicatedServerBrowser\1\cl_voice\1\rate\25000\name\{self.says_name or self.name}\natType\1\rank\1\prestige\10\ec_Level\0\ec_usingTag\0\ec_usingTitle\0\ec_TitleText\abcdef\ec_TitleBg\0\protocol\12345\checksum\1234567890\challenge\{self.challenge}\statver\12 3456789012\invited\1\xuid\{id}\qport\{self.id}\onlineStats\1\migrating\0\xnaddr\{"0a" * 28}0"'.encode())
