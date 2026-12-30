@@ -1046,6 +1046,8 @@ def borrowed(proxy, P):
         return send
     tried("boiii", "in pieces", pieces((1, 2, 0, "start"), (1, 2, 1, "own")), 6001); tried("boiii", "the other's after that", pieces((1, 1, 0, "all"), (2, 1, 0, "allother")), 6001); tried("boiii", "the last piece again, with the other", pieces((1, 2, 0, "start"), (1, 2, 1, "own"), (1, 2, 1, "other")), 6001)
     tried("boiii", "with the other's text as a profile", pieces((1, 1, 0, "profile")), 6001); tried("boiii", "with the other's text as a key", pieces((1, 1, 0, "key")), 6001)
+    for x in nets["iw4x"][0], nets["cod2"][0]: x.sees_proxy_at = "127.0.0.1"
+    check(until(lambda: "nobody can join on a: the proxy reaches it at 127.0.0.1" in proxy.said, 5) and proxy.said.count("nobody can join on a: the proxy") == 1, "iw4x: the log says if a server is set up so that it takes nobody, and only for that game")
     vics["iw4x"] = elsewhere("iw4x"); part = lambda n, b: bytes([n << 3 | 2, len(b) & 127 | 128, len(b) >> 7]) + b
     def fields(*order):
         def send(h, ch): text = lambda q: f'connect 0000000000000007 "\\challenge\\{ch}\\name\\Mal\\id\\7\\qport\\{q}"'.encode(); h.s.sendto(OOB + b"connect " + b"".join(part(n, text(6001 if o else vics["iw4x"].id)) for n, o in order), h.to); time.sleep(.3)

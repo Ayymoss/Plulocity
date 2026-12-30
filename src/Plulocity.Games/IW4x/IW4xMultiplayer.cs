@@ -22,6 +22,7 @@ public sealed partial class IW4xMultiplayer : InfinityWardGame
     public override ILoginReader NewLoginReader() => Login;
 
     public override bool ClientsFetchMaps => true;
+    public override bool TrustsLoopback => true;
 
     // The list of a mod's files or a map's, and each of them. The hash is of the server's password, if it has one.
     [GeneratedRegex(@"^/(list|map|file/(map/)?(?!.*\.\.)([A-Za-z0-9_.,;=!@&'()+~$^{}[\]-]|%20)+\.(iwd|ff|arena))(\?password=[0-9A-Fa-f]{64})?\z")]

@@ -32,6 +32,8 @@ Most servers turn them away by themselves, with "Join through the network's own 
 
 Plutonium gives each player's game a ticket when it starts, which says who they are. **The proxy has one of the servers' agents ask Plutonium whether a ticket is genuine, and lets nobody in without.** Then it announces the player to the server they go to, which takes nobody else. In other games the servers find out by themselves, and the proxy has no part in it.
 
+**IW4x believes everyone who comes from 127.0.0.1.** If the proxy reaches a server there, nobody can join it, and the proxy's log says so. Give the server another address of the machine in `network.json`, such as its own in the local network. Servers in containers see another address, so 127.0.0.1 is fine for those with a port published there.
+
 | Players read | Why |
 |---|---|
 | `You are in LAN mode. Start Plutonium online to play here.` | Their game has no ticket |

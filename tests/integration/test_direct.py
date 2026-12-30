@@ -12,7 +12,10 @@ def at(text): host, port = text.split(":"); return host, int(port)
 
 past = elsewhere(network, kind, server); check("own address" in past, f"nobody joins past the proxy ({past[:120]!r})")
 through = getattr(own_key, kind)(at(proxy), "Through", own_key.Key())[0]; check(through == "connectResponse", f"but through it ({through!r})")
-if kind == "boiii":  # somebody who knows a player's account sends in their name, but not through the proxy
+if kind == "iw4x":
+    inside = elsewhere(f"container:{container}", kind, "127.0.0.1:" + server.split(":")[1], "110000100001234")
+    check(all(said(inside, w) and "connectResponse" not in said(inside, w) for w in ("with a key", "claims only")), f"nor over 127.0.0.1, where the game believes everyone ({inside!r})")
+else:  # somebody who knows a player's account sends in their name, but not through the proxy
     import player as t
     t.ask(t.ALPHA[1], "import", "-", t.blob(77, 7, "Moved")); p = t.Player(77, t.ALPHA[0], 7); p.run(20, lambda: p.states); p.server_id = id = t.ident(t.ALPHA); p.run(1); p.server_id ^= 8; p.run(.5); p.server_id ^= 8; p.run(3)
     before = p.packets; stranger = t.Player(77, t.ALPHA[0], id); stranger.sequence = p.sequence + 50

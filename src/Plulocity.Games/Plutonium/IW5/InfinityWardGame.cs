@@ -18,6 +18,7 @@ public abstract class InfinityWardGame : IGame
     public abstract int ListedSlots { get; }
     public virtual IRegistration? NewRegistration() => null;
     public virtual IAnnouncement? Announcement => null;
+    public virtual bool TrustsLoopback => false;
     public abstract IStatusProtocol Status { get; }
     public virtual bool ClientsFetchMaps => false;
     public virtual bool ClientsFetchMods => false;

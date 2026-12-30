@@ -22,6 +22,9 @@ public interface IGame
     /// <summary>How to get a network onto its server list, if the proxy can do that. Null if not.</summary>
     IAnnouncement? Announcement => null;
 
+    /// <summary>True if its servers believe whoever comes from 127.0.0.1 who they are, so that the proxy may not come from there.</summary>
+    bool TrustsLoopback => false;
+
     /// <summary>The same, for a list that asks for a key. A new one for each network. Null if there is none.</summary>
     IRegistration? NewRegistration() => null;
 

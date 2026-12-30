@@ -103,6 +103,18 @@ std::string hash_of_files() {
     return more;
 }
 
+// IW4x takes whoever comes from 127.0.0.1 at their word about who they are, so nobody may come from there, the proxy included.
+const char* why_not_let_in(const std::uint8_t* ip) {
+    constexpr std::uint8_t itself[] = {127, 0, 0, 1};
+    if (std::memcmp(ip, itself, sizeof itself)) return why_past_proxy(ip);
+    static std::uint32_t said;
+    if (const auto now = milliseconds(); !said || now - said > 60000) {
+        said = now | 1;
+        host->log()->error("plulocity: nobody can join from 127.0.0.1, as IW4x does not check there who they are. Give this server another address of this machine in network.json");
+    }
+    return "This server is not set up right. Its log says why.";
+}
+
 template <typename F> bool step_in(std::uintptr_t call, std::uintptr_t& before, F* hook) {
     before = engine::called_at(call);
     return redirect_call(call, before, reinterpret_cast<const void*>(hook));
@@ -120,7 +132,7 @@ void wait_and_start() {
     for (int i = 0; i < 1200 && !ready(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(25));
     if (engine::at<std::uint8_t>(engine::where::new_map_call) == 0xE8) more_about_level = hash_of_files;
     if (!start(&server)) return;
-    if (!engine::hook_logins(why_past_proxy)) stop_server("could not hook the logins");
+    if (!engine::hook_logins(why_not_let_in)) stop_server("could not hook the logins");
     offer_console();
     if (!console::hook()) server.logging.warn("plulocity: what console commands answer cannot be read");
     offer_log();

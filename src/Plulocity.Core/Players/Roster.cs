@@ -44,7 +44,9 @@ internal sealed partial class Roster(IGame game, Relay relay, ServerRegistry ser
             var first = server.StartStamp is null;
             var (started, ended) = server.Update((int)state.Slots, start.ToString(CultureInfo.InvariantCulture), state.Map, state.Mode, state.Match.ToString(CultureInfo.InvariantCulture), state.MatchOver, (int)state.FreeSlots);
             server.Bots = state.Players.Count(p => p.Bot);
-            server.ProxyAddress = state.ProxyAddress.Length > 0 ? state.ProxyAddress : null;
+            var proxyAddress = state.ProxyAddress.Length > 0 ? state.ProxyAddress : null;
+            if (game.TrustsLoopback && proxyAddress == "127.0.0.1" && proxyAddress != server.ProxyAddress) LogTrusts(server);
+            server.ProxyAddress = proxyAddress;
             server.More = state.More;
             server.Mod = game.PlayersMod(state.Dvars.GetValueOrDefault("fs_game", ""));
             server.AllowedFiles = state.Dvars.GetValueOrDefault("plulocity_files", "");
@@ -173,6 +175,8 @@ internal sealed partial class Roster(IGame game, Relay relay, ServerRegistry ser
     private partial void LogLeft(Player player);
     [LoggerMessage(LogLevel.Information, "{Server} finished a match")]
     private partial void LogEnded(GameServer server);
+    [LoggerMessage(LogLevel.Error, "nobody can join on {Server}: the proxy reaches it at 127.0.0.1, where this game does not check who players are. Give it another address of this machine in network.json")]
+    private partial void LogTrusts(GameServer server);
     [LoggerMessage(LogLevel.Information, "{Server} is running {Map} {Mode}")]
     private partial void LogStarted(GameServer server, string map, string mode);
 }
