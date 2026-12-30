@@ -187,7 +187,7 @@ reply admin_command(const job& j) {
 
 // ---- in every frame ----
 
-void answer_job(const job& j) {
+bool answer_job(const job& j) {
     reply out = fail("no map running");
     if (engine::running()) {
         if (j.type.starts_with("agent.")) {
@@ -203,7 +203,9 @@ void answer_job(const job& j) {
         }
         else out = admin_command(j);
     }
+    if (out.is_later) return false;
     answer(j.to, j.request, out.ok ? done : failed, out.text, {reinterpret_cast<const char*>(out.payload.data()), out.payload.size()});
+    return true;
 }
 
 void offer_commands() { on_vacant.push_back([](int slot) { held_texts[slot].clear(); }); }
@@ -211,6 +213,12 @@ void offer_commands() { on_vacant.push_back([](int slot) { held_texts[slot].clea
 void do_jobs() {
     if (engine::running()) show_held_texts();
     constexpr int most_admin = 16;  // for each frame, so that a tool in a hurry does not hold up the game
+    for (job j; next_job(ticket_jobs, j);) {
+        if (answer_job(j)) continue;
+        std::lock_guard guard(job_lock);
+        ticket_jobs.push_front(std::move(j));
+        break;
+    }
     for (job j; next_job(handovers, j);) answer_job(j);
     job j;
     for (int i = 0; i < most_admin && next_job(admin_jobs, j); ++i) answer_job(j);

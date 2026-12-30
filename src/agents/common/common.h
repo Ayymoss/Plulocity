@@ -21,7 +21,8 @@ namespace {
 
 // From the proxy, whose address is `from`. The rest is in Ask, in src/contract/link.proto.
 struct request { std::string command, arg; std::vector<std::uint8_t> payload; std::string from, origin; std::uint64_t base; };
-struct reply { bool ok; std::string text; std::vector<std::uint8_t> payload; };
+// is_later: it stays in the queue until the next frame, with all that came after it.
+struct reply { bool ok; std::string text; std::vector<std::uint8_t> payload; bool is_later = false; };
 
 reply fail(std::string why) { return {false, std::move(why), {}}; }
 
@@ -32,6 +33,8 @@ std::uint32_t started_at;  // tells the proxy when this is a new process
 
 // What the proxy can ask for. Each part of the agent adds its own.
 std::map<std::string, reply (*)(const request&)> requests;
+
+int frame_number;
 
 // Called when a slot is empty or about to go to someone else, to forget its last player.
 std::vector<void (*)(int slot)> on_vacant;

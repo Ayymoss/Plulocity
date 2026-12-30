@@ -145,13 +145,15 @@ void offer_log() {
 // Something short that is the same on servers whose players may use the same files, such as "any". Empty in games where it does not matter.
 std::string (*allowed_files)() = [] { return std::string(); };
 
+bool checks_tickets;  // see ticket_check.h
+
 std::string describe() {
     wire::writer w;
     int free = 0;
     for (int i = 0; i < engine::max_clients(); ++i) free += is_open(i);
     w.text(1, engine::map_name()).text(2, engine::gametype()).number(3, engine::max_clients()).text(4, wire::utf8(engine::dvar_text("sv_hostname"))).number(6, match_number).number(7, match_over).number(8, free).number(9, std::atoi(env("PLULOCITY_SERVER_NUMBER").c_str()) & 15);  // the last only for older proxies, which take no players on a second server with the same
     if (const auto more = more_about_level(); !more.empty()) w.text(10, more.substr(more[0] == ' '));
-    w.number(19, std::max(round_now(), 0));
+    w.number(19, std::max(round_now(), 0)).number(20, checks_tickets);
     for (const char* name : {"gamename", "version", "shortversion", "fs_game", "fs_basepath", "fs_homepath", "sv_running", "g_log", "logfile", "_website"})
         if (const std::string value = engine::dvar_text(name); !value.empty()) { wire::writer pair; w.message(12, pair.text(1, name).text(2, wire::utf8(value)).out); }
     if (const auto files = allowed_files(); !files.empty()) { wire::writer pair; w.message(12, pair.text(1, "plulocity_files").text(2, files).out); }

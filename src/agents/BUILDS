@@ -19,8 +19,9 @@ need cod4x github callofduty4x/CoD4x_Server 21.3
 #   cod2, cod2x  Call of Duty 2 1.3    cod2_lnxded   SHA-1 81996ada7ffdf8ccf3f453d6d65b5a0b3f5fe057
 need cod2 github ibuddieat/zk_libcod v16.0
 # "try": it may well work with another, as the game's program is a file of its own, but that has to be tried.
-# Of Plutonium, Black Ops multiplayer's entry in the server list and players' addresses in some statuses depend on this file.
-try plutonium plutonium bin/plutonium-bootstrapper-win32.exe 25f325002ee49a993087691a26c198d305e87fe9
+# Of Plutonium, all games depend on this file: without the check of who players are, nobody new gets in. Black Ops multiplayer's
+# entry in the server list and players' addresses in some statuses do too.
+need plutonium plutonium bin/plutonium-bootstrapper-win32.exe 25f325002ee49a993087691a26c198d305e87fe9
 try cod2x github callofduty2x/CoD2x v1.4.6.8
 try iw4x github iw4x/iw4x-client r5562
 try boiii boiii boiii.exe E9F4F541CC72EE56661306886305B6EB69D13821

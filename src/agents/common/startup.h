@@ -5,6 +5,9 @@
 #include "proxy_link.h"
 #include "players.h"
 #include "visits.h"
+#ifndef NOT_PLUTONIUM
+#include "ticket_check.h"
+#endif
 
 namespace {
 
@@ -30,6 +33,11 @@ std::string plutonium_revision() {
 }
 
 void __cdecl on_frame() {
+#ifndef NOT_PLUTONIUM
+    if (!frame_number) ticket::try_out();
+    checks_tickets = ticket::usable;
+#endif
+    ++frame_number;
     if (engine::running()) {
         watch_match();
         // A freed slot may next go to someone joining normally.
@@ -59,6 +67,9 @@ bool start(pluto::iinterface* i) {
     offer_players();
     offer_visits();
     offer_commands();
+#ifndef NOT_PLUTONIUM
+    requests["login.check"] = ticket::check;
+#endif
     revision = plutonium_revision();
     if (can.empty()) can = "say tell kick exec dvar.get dvar.set script.send player.settings";
     started_at = static_cast<std::uint32_t>(clock_milliseconds() / 1000);

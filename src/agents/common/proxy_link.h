@@ -170,7 +170,7 @@ struct job {
 };
 
 std::mutex job_lock;
-std::deque<job> handovers, admin_jobs, console_jobs;  // each in order
+std::deque<job> handovers, ticket_jobs, admin_jobs, console_jobs;  // each in order
 
 // Those who asked have given up, or are gone. Acting on that late does harm.
 bool is_too_late(const job& j) { return j.to->closed || milliseconds() - j.came > j.patience; }
@@ -180,7 +180,7 @@ void queue_job(const std::shared_ptr<connection>& to, wire::envelope e) {
     if (j.type.starts_with("agent.")) for (wire::reader r(j.body); r.next();) if (r.field == 3 && r.value) j.patience = static_cast<std::uint32_t>(std::min<std::uint64_t>(r.value, 60000));
     const bool console = j.type == "exec" || j.type == "dvar.set";
     std::lock_guard guard(job_lock);
-    (console ? console_jobs : to->is_admin ? admin_jobs : handovers).push_back(std::move(j));
+    (console ? console_jobs : j.type == "agent.login.check" ? ticket_jobs : to->is_admin ? admin_jobs : handovers).push_back(std::move(j));
 }
 
 bool next_job(std::deque<job>& from, job& to) {
@@ -197,7 +197,7 @@ bool next_job(std::deque<job>& from, job& to) {
 // Nobody waits for a handover while a map loads: the players stay on, and there may be another server for them.
 void refuse_while_loading() {
     if (!is_loading()) return;
-    for (job j; next_job(handovers, j);) answer(j.to, j.request, failed, "loading a map", {});
+    for (auto* const jobs : {&handovers, &ticket_jobs}) for (job j; next_job(*jobs, j);) answer(j.to, j.request, failed, "loading a map", {});
 }
 
 // ---- threads of a connection ----
