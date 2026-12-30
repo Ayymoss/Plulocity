@@ -158,9 +158,10 @@ internal sealed partial class Relay(
     {
         _sessions.TryGetValue(from, out var session);
         // Browsers may ask more, but what a game asks to join is this.
-        if ((game.ClientsFetchMaps || game.ClientsFetchMods) && game.Status.TryReadPublic(packet.Span, out var question, out _) && game.Status.IsToJoin(question) && turnedBack.ForQuestion(from, session, game.ClientsFetchMods) is { } theirs)
+        var asksToJoin = (game.ClientsFetchMaps || game.ClientsFetchMods) && game.Status.TryReadPublic(packet.Span, out var question, out _) && game.Status.IsToJoin(question);
+        if (asksToJoin && session is { IsRejoining: true }) session.HasBegunToJoin = true;
+        if (asksToJoin && turnedBack.ForQuestion(from, session, game.ClientsFetchMods) is { } theirs)
         {
-            if (session is { IsRejoining: true }) session.HasBegunToJoin = true;
             if (!_ownAnswerLimit.Allows(from) || !MayPass(session, from)) return;
             session ??= await OpenAsync(from, door, isNew: true, ct);
             if (!session.IsPlayer && session.Server != theirs) session.Route(theirs);
@@ -207,7 +208,7 @@ internal sealed partial class Relay(
         var (kind, connection, command) = game.ReadClient(packet.Span);
         // Admin tools reach the servers, or the admin view, privately.
         if (kind is ClientPacketKind.Refused or ClientPacketKind.RemoteControl) return;
-        if (session is { IsRejoining: true } && kind is ClientPacketKind.Query or ClientPacketKind.BeforeLogin or ClientPacketKind.LoginStart) session!.HasBegunToJoin = true;
+        if (session is { IsRejoining: true } && kind is ClientPacketKind.BeforeLogin or ClientPacketKind.LoginStart) session.HasBegunToJoin = true;
         if (!MayPass(session, from)) return;
         if (session is { IsRejoining: true } && kind is ClientPacketKind.Play or ClientPacketKind.PlayerData) return;
         var isInGame = kind is ClientPacketKind.Play or ClientPacketKind.PlayerData;

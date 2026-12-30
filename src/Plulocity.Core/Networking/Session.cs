@@ -169,13 +169,13 @@ internal sealed class Session(int id, SocketAddress client, Socket door, Socket 
         get => Volatile.Read(ref _rejoin);
         set
         {
-            (_toldAgain, _repeats, HasBegunToJoin) = (Environment.TickCount64, 0, false);
+            (_toldAgain, _repeats, _toldLate, HasBegunToJoin) = (Environment.TickCount64, 0, false, false);
             Volatile.Write(ref _rejoin, value);
         }
     }
     private byte[]? _rejoin;
 
-    /// <summary>True once their game has asked or logged in after it was told to join again, so it has heard that.</summary>
+    /// <summary>True once their game has asked in order to join, or logged in, after it was told to. So it has heard that.</summary>
     public bool HasBegunToJoin { get; set; }
 
     // A game that waits for a server sends a packet each second. One in which somebody plays sends at least 15, and one that has
@@ -183,6 +183,11 @@ internal sealed class Session(int id, SocketAddress client, Socket door, Socket 
     private const int PlaysAt = 8, MostRepeats = 3;
     private long _toldAgain, _counts;
     private int _inThatSecond, _repeats;
+
+    // It can still have missed all of that, or somebody may have a very slow line. Longer than any game waits before it asks: that is
+    // up to 11 seconds in Modern Warfare 2.
+    private const int LastTimeAfter = 12_000;
+    private bool _toldLate;
 
     /// <summary>
     /// For each packet of the game's own while <see cref="IsRejoining"/>. True if they play on as before, which is what a game does
@@ -193,7 +198,14 @@ internal sealed class Session(int id, SocketAddress client, Socket door, Socket 
     {
         tellAgain = false;
         var now = Environment.TickCount64;
-        if (HasBegunToJoin || now - _toldAgain < 1000) return false; // what was on its way
+        if (HasBegunToJoin) return false;
+        if (!_toldLate && now - ToldToLoad > LastTimeAfter)
+        {
+            LoadsMap(); // from here on it is as if they were told for the first time
+            _toldAgain = now;
+            return _toldLate = tellAgain = true;
+        }
+        if (now - _toldAgain < 1000) return false; // what was on its way
         if (now - _counts > 1000) (_counts, _inThatSecond) = (now, 0);
         if (++_inThatSecond < PlaysAt) return false;
         if (_inThatSecond > PlaysAt || _repeats >= MostRepeats) return true;

@@ -508,7 +508,11 @@ def patient(proxy, P):
     joined = ann.join(); check(joined == "mp_stock2" and ann.got == files, f"and gets the mod and joins, eleven seconds after it was told ({joined}, {list(ann.got)})")
     # It has not heard it, and plays on. Then it has.
     move(bob, "mod"); again = told(bob, 2.8, .02); quiet = told(bob, 6, 1.02); joined = bob.join(); check(2 <= again <= 4 and quiet == 0 and joined == "mp_stock2", f"one that plays on is told again, until it waits ({again}, {quiet}, {joined})")
-    move(cat, "mod"); often = told(cat, 9, .02); check(3 <= often <= 4, f"but not for ever ({often})")
+    move(cat, "mod"); often = told(cat, 9, .02); late = told(cat, 5, .02); after = told(cat, 16, .02); check(3 <= often <= 4 and 1 <= late <= 4 and after == 0, f"but not for ever ({often}, later {late}, then {after})")
+    # Few packets on a bad line, the first of which are lost with what it was told. And one that has asked something else since.
+    lou = Soldier(57, lobby, P + 3); lou.play(1.5); move(lou, "mod"); told(lou, 1, .25); lou.s.sendto(OOB + b"getstatus abc", lou.to); early = told(lou, 8, .25); late = told(lou, 6, .25); check((early, late) == (0, 1), f"somebody with few packets is told once more, after a while ({early}, {late})")
+    # A game that waits so long, and then asks: not again after that.
+    max_ = Soldier(58, lobby, P + 3); max_.play(1.5); move(max_, "mod"); told(max_, 2, .01, 1); waits = told(max_, 9, 1.02); max_.ask(b"getinfo abc"); then = told(max_, 8, 1.02); check((waits, then) == (0, 0), f"nor is a game that waits for eleven seconds and has asked by then ({waits}, {then})")
     eve = Soldier(55, lobby, P + 3); eve.play(1.5); move(eve, "mod"); time.sleep(1.5)
     for _ in range(6): eve.ask(b"getinfo abc"); told(eve, 3.2, 1.02)
     last = eve.ask(b"getinfo abc"); check("mp_stock1" in last and "mods/one" not in last, f"whoever asks again and again ends up where everyone starts ({last[17:70]!r})")
