@@ -44,6 +44,9 @@ constexpr std::uint32_t status_address_calls[] = {0x62C8F8};
 constexpr std::uint32_t execute_message = 0x630F70, execute_message_call = 0x6357AA;
 // G_Say and its call for "say". There is no team chat.
 constexpr std::uint32_t say = 0x4F4CD0, say_calls[] = {0x4F4EBA};
+// G_SayTo, which gives chat to one player, and how it starts. Plutonium has a G_Say of its own, but uses this.
+constexpr std::uint32_t give_chat = 0x4F4B90;
+constexpr std::uint8_t give_chat_start[] = {0x81, 0xEC, 0xC8, 0, 0, 0};
 // G_LogPrintf, how it starts (sub esp), and what it reads the time from.
 constexpr std::uint32_t typed_call = 0x63099D;
 constexpr std::uint32_t log_print = 0x67D3D0, level_time = 0x18F6DC8;

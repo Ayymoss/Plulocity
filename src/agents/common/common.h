@@ -69,6 +69,7 @@ bool synthetic[64];
 
 // Players' own addresses, by slot. The engine only knows the proxy's.
 char real_address[64][24];  // "1.2.3.4:28960", empty if not known
+bool muted[64];            // what they say is kept from the others. By a plugin of the proxy, which says so again wherever they go
 
 std::uint8_t* find_client(const std::string& id, int min_state) {
     const auto wanted = std::atoll(id.c_str());

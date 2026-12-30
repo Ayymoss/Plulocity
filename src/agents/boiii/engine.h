@@ -14,6 +14,7 @@
 #include <cstring>
 #include <string>
 
+#include "chat_hook.h"
 #include "log_hook.h"
 #include "patch.h"
 #include "plutonium.h"
@@ -402,7 +403,7 @@ inline bool hook_status_addresses(const char* (*shown)(netadr)) {
 inline void (*say_listener)(const char* text, const std::int32_t* entity, int to_team);
 inline bool hook_chat(void (*listener)(const char*, const std::int32_t*, int)) {
     say_listener = listener;
-    return true;
+    return can_withhold_chat = true;
 }
 
 inline bool hook_log(void (*listener)(const char*)) { return hook_log_jump(where::log_print, listener); }

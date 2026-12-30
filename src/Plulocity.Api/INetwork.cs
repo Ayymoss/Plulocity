@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Net;
 using Plulocity.Api.Events;
 using Plulocity.Api.Players;
@@ -95,6 +96,26 @@ public interface INetwork
     /// best, and <see cref="HandlerOrder.Last"/> to see what came of it.
     /// </param>
     IDisposable Subscribe<TEvent>(Func<TEvent, CancellationToken, ValueTask> handler, HandlerOrder order = HandlerOrder.Normal) where TEvent : NetworkEvent;
+
+    /// <summary>The same, for a handler that has nothing to wait for.</summary>
+    /// <param name="handler">Everyone else waits for it, so it has to be quick.</param>
+    /// <param name="order">See the other one.</param>
+    IDisposable Subscribe<TEvent>(Action<TEvent> handler, HandlerOrder order = HandlerOrder.Normal) where TEvent : NetworkEvent;
+
+    /// <summary>Without this, a handler that forgets the token would be taken for one that has nothing to wait for.</summary>
+    [Obsolete("A handler that waits for something has to take a CancellationToken too: async (e, ct) => ...", error: true), EditorBrowsable(EditorBrowsableState.Never)]
+    IDisposable Subscribe<TEvent>(Func<TEvent, Task> handler, HandlerOrder order = HandlerOrder.Normal) where TEvent : NetworkEvent;
+
+    /// <summary>
+    /// Waits for something to happen once, such as for a server's next match after a command that changes the map. Counts from
+    /// when this is called, so call it before you do what brings it about, and await it afterwards. Returns null if it has
+    /// not happened in time.
+    /// </summary>
+    /// <typeparam name="TEvent">As with <see cref="Subscribe{TEvent}(Func{TEvent, CancellationToken, ValueTask}, HandlerOrder)"/>.</typeparam>
+    /// <param name="isIt">Whether this is the one. It has to be quick.</param>
+    /// <param name="patience">How long to wait.</param>
+    /// <param name="cancellationToken">Gives up.</param>
+    Task<TEvent?> WaitForAsync<TEvent>(Func<TEvent, bool> isIt, TimeSpan patience, CancellationToken cancellationToken = default) where TEvent : NetworkEvent;
 
     /// <summary>
     /// Has a say in where someone new starts. The first answer counts that is online, open and has room. Without one they go to

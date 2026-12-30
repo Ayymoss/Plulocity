@@ -77,6 +77,19 @@ internal sealed class Player(string id, string name, Session session, Switcher s
 
     private volatile bool _wasKicked;
 
+    private volatile bool _isMuted;
+    public bool IsMuted { get => _isMuted; set => _isMuted = value; }
+
+    public async Task<bool> SetMutedAsync(bool isMuted, CancellationToken cancellationToken = default)
+    {
+        if (!IsConnected || _session.Server is not { Mutes: true } server) return false;
+        _isMuted = isMuted;
+        return await TellMutedAsync(server, cancellationToken);
+    }
+
+    /// <summary>Has a server do what is wanted now.</summary>
+    public async Task<bool> TellMutedAsync(GameServer server, CancellationToken ct) => await server.Link.SendAsync("mute", ct, Connection, IsMuted ? "1"u8.ToArray() : "0"u8.ToArray()) is AgentOk;
+
     /// <summary>Where they were last seen, and what that server calls their stay.</summary>
     public (GameServer Server, ulong Visit)? Seen { get; set; }
 

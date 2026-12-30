@@ -43,6 +43,7 @@ class Server:
     frozen = 0  # until when the game stands still
     checks = True  # whether it can ask who has a ticket
     online_too = False  # whether it runs without -lan
+    mutes = True  # whether it can keep what someone says from others
     announced = True  # whether it wants to be told of logins
     def __init__(self, port, number, slots=4, map="mp_castle", mode="dm"):
         self.port, self.agent, self.number, self.slots, self.map, self.mode = port, port + 1, number, slots, map, mode
@@ -124,9 +125,9 @@ class Server:
             while (end := self.log.find(b"\n", self.logged)) >= 0: self.tell("log", link.pack((1, self.log[self.logged:end], True))); self.logged = end + 1
 
     def state(self):
-        people = [link.pack((1, self.visits.get(n, (0,))[0]), (2, p["id"]), (3, p["name"]), (4, i), (6, 50), (8, p["address"].strip("-")), (10, p.get("emulated", 0)), (11, link.zigzag(n)), (12, p.get("confirmed", True))) for i, (n, p) in enumerate(list(self.players.items()))]
+        people = [link.pack((1, self.visits.get(n, (0,))[0]), (2, p["id"]), (3, p["name"]), (4, i), (6, 50), (8, p["address"].strip("-")), (10, p.get("emulated", 0)), (11, link.zigzag(n)), (12, p.get("confirmed", True)), (13, p.get("muted", 0))) for i, (n, p) in enumerate(list(self.players.items()))]
         people += [link.pack((1, 1 + i), (3, f"bot{i}"), (4, 40 + i), (5, 1)) for i in range(self.bots)]
-        return link.pack((1, self.map), (2, self.mode), (3, self.slots), (4, f"Server {self.number}"), *((5, p, True) for p in people), (6, 1), (8, max(0, self.slots - len(self.players) - self.bots)), (9, self.number), (10, self.more), (11, getattr(self, "sees_proxy_at", "")), *((12, link.pack((1, k), (2, v)), True) for k, v in (("fs_game", self.mod), ("plulocity_files", getattr(self, "allowed", ""))) if v), (20, self.checks))
+        return link.pack((1, self.map), (2, self.mode), (3, self.slots), (4, f"Server {self.number}"), *((5, p, True) for p in people), (6, 1), (8, max(0, self.slots - len(self.players) - self.bots)), (9, self.number), (10, self.more), (11, getattr(self, "sees_proxy_at", "")), *((12, link.pack((1, k), (2, v)), True) for k, v in (("fs_game", self.mod), ("plulocity_files", getattr(self, "allowed", ""))) if v), (20, self.checks), (21, self.mutes))
 
     def listen(self, door):
         while True:
@@ -170,7 +171,7 @@ class Server:
                 for number, type, body, at in new: lane.send(link.message(link.EVENT, body, type, start=stamp, sequence=number, at=at))
                 for line in typed:  # "number text" as a command, and "! number all text" as chat
                     chat = line.startswith("! "); n, text = line.removeprefix("! ").split(" ", 1); team, text = text.split(" ", 1) if chat else ("", text)
-                    lane.send(link.message(link.EVENT, link.pack((1, link.zigzag(int(n))), (2, text), (3, team == "team")), "proxy.chat" if chat else "proxy.typed", start=stamp))
+                    lane.send(link.message(link.EVENT, link.pack((1, link.zigzag(int(n))), (2, text), (3, team == "team"), (4, self.players.get(int(n), {}).get("muted", 0))), "proxy.chat" if chat else "proxy.typed", start=stamp))
                 if now != state or time.time() - stated > 2: state, stated = now, time.time(); lane.send(link.message(link.STATE, now, start=stamp, sequence=count))
                 if time.time() - alive > .25: alive = time.time(); lane.send(link.message(link.ALIVE, link.pack((1, 5), (4, self.now()))))
                 time.sleep(.01)
@@ -204,7 +205,7 @@ class Server:
             time.sleep(self.slow); n, p = json.loads(body)
             if n in self.players and self.players[n].get("address") != p.get("address"): raise LookupError("client is already here")
             if len(self.players) >= self.slots: raise LookupError("server is full")
-            self.players[n] = {**p, "from": link.text(f, 4)}; return f"{self.map} {self.mode} {self.more}".strip(), b""
+            self.players[n] = {**p, "from": link.text(f, 4), "muted": 0}; return f"{self.map} {self.mode} {self.more}".strip(), b""
         if command == "release":
             if getattr(self, "loading", False): raise LookupError("loading a map")
             self.players.pop(client(arg))
@@ -213,6 +214,7 @@ class Server:
             if self.not_yet >= 0: raise LookupError("not yet")
             if getattr(self, "changes_map", False): raise LookupError("client is still loading")
             return f"{self.map} {self.mode}", b""
+        if command == "mute": self.players[client(arg)]["muted"] = body == b"1"
         if command == "script": to, channel = arg.split(","); self.asked_script(None if to == "-" else client(to), channel, body.decode("latin-1"))
         if command == "tell": self.told.append((client(arg), body.decode("latin-1")))
         if command == "kick": self.kicked.append(body.decode("latin-1")); self.why[client(arg)] = 0; self.players.pop(client(arg))

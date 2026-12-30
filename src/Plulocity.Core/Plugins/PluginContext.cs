@@ -16,7 +16,7 @@ internal sealed partial class PluginContext(string name, string settings, string
     // Its own, or .NET would keep the plugin's types in what all of these share, and could never unload it.
     private readonly JsonSerializerOptions _json = new(JsonSerializerDefaults.Web) { TypeInfoResolver = new DefaultJsonTypeInfoResolver() };
     private readonly Lock _lock = new();
-    private List<IDisposable>? _undo = [];
+    private HashSet<IDisposable>? _undo = [];
 
     // ---- IPluginContext ----
 
@@ -106,6 +106,17 @@ internal sealed partial class PluginContext(string name, string settings, string
     private static GameServer Own(IGameServer server) => server as GameServer ?? throw new ArgumentException("not a server of this network", nameof(server));
 
     public IDisposable Subscribe<TEvent>(Func<TEvent, CancellationToken, ValueTask> handler, HandlerOrder order) where TEvent : NetworkEvent => Keep(() => services.Events.Subscribe<TEvent>(name, (e, ct) => Run(() => handler(e, ct)), order));
+    public IDisposable Subscribe<TEvent>(Action<TEvent> handler, HandlerOrder order) where TEvent : NetworkEvent => Subscribe<TEvent>((e, _) => { handler(e); return ValueTask.CompletedTask; }, order);
+    IDisposable INetwork.Subscribe<TEvent>(Func<TEvent, Task> handler, HandlerOrder order) => Subscribe<TEvent>(async (e, _) => await handler(e), order);
+
+    public async Task<TEvent?> WaitForAsync<TEvent>(Func<TEvent, bool> isIt, TimeSpan patience, CancellationToken cancellationToken) where TEvent : NetworkEvent
+    {
+        var found = new TaskCompletionSource<TEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var waiting = Subscribe<TEvent>(e => { if (isIt(e)) found.TrySetResult(e); }, HandlerOrder.First); // it only looks
+        try { return await found.Task.WaitAsync(patience, cancellationToken); }
+        catch (TimeoutException) { return null; }
+    }
+
     public IDisposable AddServerChooser(Func<Newcomer, IGameServer?> choose, HandlerOrder order) => Keep(() => services.Choosers.Add(name, who => Run(() => choose(who)), order));
     public IDisposable AddPermissionSource(Func<IPlayer, string, bool?> source, HandlerOrder order) => Keep(() => services.Permissions.Add(name, (player, what) => Run(() => source(player, what)), order));
     public IDisposable AddFunction(string function, Func<ReadOnlyMemory<byte>, CancellationToken, ValueTask<byte[]>> handler, bool forTools) =>
@@ -119,14 +130,19 @@ internal sealed partial class PluginContext(string name, string settings, string
 
     // ---- taking it back ----
 
-    private IDisposable Keep(Func<IDisposable> start)
+    private Subscription Keep(Func<IDisposable> start)
     {
         lock (_lock)
         {
             if (_undo is null) throw new InvalidOperationException($"{name} has been stopped");
             var started = start();
             _undo.Add(started);
-            return started;
+            // Or a plugin that subscribes and stops again and again would fill the memory.
+            return new Subscription(() =>
+            {
+                lock (_lock) _undo?.Remove(started);
+                started.Dispose();
+            });
         }
     }
 

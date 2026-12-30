@@ -60,7 +60,7 @@ internal sealed partial class Roster(IGame game, Relay relay, TurnedBack turnedB
             if (newRound) events.Post(server, new RoundStarted(server, server.Round!.Value), ct);
 
             Occupant[] occupants = [.. state.Players.Where(p => !p.Bot).Select(p => new Occupant(p.Id.Length > 0 ? p.Id : Occupant.NotKnownYet, p.Name, p.Client, (int)p.Ping, p.Score, p.Emulated, p.Arriving,
-                IPEndPoint.TryParse(p.Address, out var real) ? real : null, p.Confirmed, p.Connection))];
+                IPEndPoint.TryParse(p.Address, out var real) ? real : null, p.Confirmed, p.Connection, p.Muted))];
             server.Occupants = occupants;
             foreach (var occupant in occupants) await SeenAsync(server, occupant, ct);
         }
@@ -88,6 +88,9 @@ internal sealed partial class Roster(IGame game, Relay relay, TurnedBack turnedB
         // Before they are announced as someone who has come.
         if (arrived) foreach (var other in relay.Known.All) if (other.Player is { } gone && IsBack(other, gone, session, occupant.Id)) await LeaveAsync(other, gone, ct);
         var player = session.Player ??= new Player(occupant.Id, occupant.Name, session, switcher, permissions) { IsEmulated = occupant.IsEmulated, IsConfirmed = Occupant.IsCertain(game, occupant.Id, occupant.IsConfirmed) };
+        if (arrived && session.Restored) player.IsMuted = occupant.IsMuted; // the last proxy saw to it
+        // Such as on the server they were moved to.
+        else if (occupant.IsMuted != player.IsMuted && server.Mutes) _ = player.TellMutedAsync(server, ct);
         (player.Ping, player.Score, player.Seen) = (occupant.Ping, occupant.Score, (server, occupant.Visit));
         if (!arrived)
         {

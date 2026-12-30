@@ -34,12 +34,13 @@ public sealed record PlayerJoined(IPlayer Player) : NetworkEvent;
 public sealed record PlayerRestored(IPlayer Player) : NetworkEvent;
 
 /// <summary>
-/// A player wrote in chat. The server has shown it already, within the last quarter of a second.
+/// A player wrote in chat. The server has shown it already, within the last quarter of a second, unless they are muted.
 /// </summary>
 /// <param name="Player">Who.</param>
 /// <param name="Text">What they wrote, so do not trust it.</param>
-/// <param name="ToTeam">True if only their team saw it.</param>
-public sealed record PlayerChat(IPlayer Player, string Text, bool ToTeam) : NetworkEvent;
+/// <param name="ToTeam">True if only their team saw it, or would have.</param>
+/// <param name="WasMuted">True if nobody saw it: see <see cref="IPlayer.SetMutedAsync"/>. Do not pass it on to others then.</param>
+public sealed record PlayerChat(IPlayer Player, string Text, bool ToTeam, bool WasMuted) : NetworkEvent;
 
 /// <summary>
 /// A player's server died, and they are about to be moved to another, which waits for this. They are standing still

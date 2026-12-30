@@ -83,6 +83,13 @@ void on_server_frame(int now) {
     if (each_frame) each_frame();
 }
 
+// The game packs its code away, so there is no telling where it gives chat to players. For someone who is muted it hears nothing
+// of it, and the log gets the line that it would have written.
+void log_chat(int slot, const char* said, bool to_team) {
+    auto* const c = engine::client(slot);
+    engine::log_hook("chat;%i;%llx;%i;%s;%s\n", to_team, static_cast<unsigned long long>(engine::field<std::uint64_t>(c, engine::cl::xuid)), slot, reinterpret_cast<const char*>(c + engine::cl::name), one_line(said).c_str());
+}
+
 void on_typed(int slot) {
     if (is_repeated(slot)) return;
     const std::string name = engine::argv(0);
@@ -94,6 +101,7 @@ void on_typed(int slot) {
         const char* said = text.c_str() + (chat ? 2 : 0);
         if (take_command_from_chat(slot, said)) return;
         if (engine::say_listener) engine::say_listener(said, &slot, to_team);
+        if (engine::withholds_chat) return log_chat(slot, said, to_team);
     }
     if (!take_typed(slot)) engine::call<void>(typed_before, slot);
 }

@@ -14,6 +14,7 @@
 #include <string>
 #include <string_view>
 
+#include "../common/chat_hook.h"
 #include "../common/log_hook.h"
 #include "../common/no_mod.h"
 #include "../common/patch.h"
@@ -57,6 +58,7 @@ constexpr std::uint32_t settings_text = 0x80641EA, execute_message = 0x809114E, 
 constexpr std::uint32_t verify_entry = 0x817D9F4, pure_checksums = 0x8065A0E;  // SV_VerifyIwds_f in the list of commands, FS_LoadedIwdPureChecksums
 // Calls, which may already go elsewhere
 constexpr std::uint32_t userinfo_changed_call = 0x808EEDB;                // in SV_DirectConnect
+constexpr std::uint32_t give_chat_call = 0x80FFAEB;                       // in G_Say, where it goes through all players
 constexpr std::uint32_t say_call = 0x80FFB54;                             // the one for what players type
 constexpr std::uint32_t typed_call = 0x8090BA0;                           // ClientCommand, in SV_ExecuteClientCommand
 constexpr std::uint32_t init_call = 0x80D50BA, frame_call = 0x806281A;    // Com_Init in main, and Com_Frame where errors can be caught
@@ -275,6 +277,7 @@ inline void say_hook(const std::int32_t* entity, void* to, int mode, const char*
 }
 inline bool hook_chat(void (*listener)(const char*, const std::int32_t*, int)) {
     say_listener = listener;
+    hook_giving_chat(address::give_chat_call);
     return (say_before = take_call(address::say_call, reinterpret_cast<const void*>(&say_hook)));
 }
 

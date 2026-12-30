@@ -77,7 +77,7 @@ internal sealed partial class Commands(Relay relay, ServerRegistry servers, Swit
                     if (relay.Find(server, typed.Client) is { } session) await switcher.AnnounceMapAsync(session, Text(typed.Text), ct);
                     break;
                 case "proxy.chat":
-                    Publish(typed.Client, player => new PlayerChat(player!, Text(typed.Text), typed.ToTeam));
+                    Publish(typed.Client, player => new PlayerChat(player!, Text(typed.Text), typed.ToTeam, typed.Withheld));
                     break;
                 // Not awaited: one player's slow command must not hold up everyone else's.
                 case "proxy.typed":

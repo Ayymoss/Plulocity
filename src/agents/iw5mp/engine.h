@@ -10,6 +10,7 @@
 #include <cstring>
 #include <string>
 
+#include "chat_hook.h"
 #include "log_hook.h"
 #include "patch.h"
 #include "plutonium.h"
@@ -50,6 +51,9 @@ constexpr std::uint32_t drop = 0x570980, userinfo_changed = 0x571410, map_state 
 constexpr std::uint32_t new_script_id = 0x565550, netchan_setup = 0x55BEC0, connect_call = 0x573042, migrate = 0x572550, migration_calls[] = {0x572C5B}, execute_call = 0x57699A;
 constexpr std::uint32_t team_view = 0x5707B0;  // who a player hears
 constexpr std::uint32_t script_string = 0x56A3D0, script_add_string = 0x56AC00, script_add_integer = 0x56AA20;
+// G_SayTo, which gives chat to one player, and how it starts. Plutonium has a G_Say of its own, but uses this.
+constexpr std::uint32_t give_chat = 0x502980;
+constexpr std::uint8_t give_chat_start[] = {0x81, 0xEC, 0xC0, 0, 0, 0};
 constexpr std::uint32_t say = 0x502B60, typed_call = 0x57192A;
 constexpr std::uint32_t text_new_map = 0x80B94C, text_connected = 0x80AC50;
 // The game has no G_LogPrintf of its own any more. Plutonium has one, which the game calls here.
@@ -292,6 +296,7 @@ inline bool hook_chat(void(__cdecl* listener)(const char*, const std::int32_t*, 
     constexpr std::uint8_t first[] = {0x81, 0xEC, 0xE0, 0, 0, 0};  // sub esp, 0xE0
     if (std::memcmp(reinterpret_cast<const void*>(where::say), first, sizeof first)) return false;
     say_listener = listener;
+    hook_giving_chat(where::give_chat, where::give_chat_start);
     std::uint8_t jump[] = {0xE9, 0, 0, 0, 0, 0x90};
     const auto distance = reinterpret_cast<std::uint32_t>(&say_hook) - (where::say + 5);
     std::memcpy(jump + 1, &distance, sizeof distance);

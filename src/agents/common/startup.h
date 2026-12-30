@@ -39,6 +39,7 @@ void __cdecl on_frame() {
     checks_tickets = ticket::usable;
 #endif
     ++frame_number;
+    engine::withholds_chat = false;  // a script can have the same player say something later
     if (engine::running()) {
         watch_match();
         // A freed slot may next go to someone joining normally.

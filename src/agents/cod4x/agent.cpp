@@ -58,4 +58,8 @@ FROM_SERVER int OnInit() {
 }
 
 FROM_SERVER void OnFrame() { if (each_frame) each_frame(); }
-FROM_SERVER void OnMessageSent(char* message, int slot, int*, int mode) { if (engine::say_listener) engine::say_listener(message, &slot, mode == 1); }
+// The server has logged it by now.
+FROM_SERVER void OnMessageSent(char* message, int slot, int* is_shown, int mode) {
+    if (engine::say_listener) engine::say_listener(message, &slot, mode == 1);
+    if (engine::withholds_chat) *is_shown = 0;
+}

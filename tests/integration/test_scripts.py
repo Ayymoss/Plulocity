@@ -18,6 +18,7 @@ try:
     a, b = enter(0), enter(1); crowd.run(9, lambda: a.feed is not None and b.feed is not None); crowd.run(5)
     h = heard(); check("a script can speak as soon as a player is in", all(f"{FIRST} Script{i} hello Script{i}" in h for i in (0, 1)), h)
     r = probe(a, "echo"); check("odd and long text survives both ways", "same=True" in r and "long=True" in r, r)
+    r = probe(a, "asks"); check("many questions at once each get their own answer, a server can be asked, and nobody waits for ever", "asks=True server=all nobody=none" in r, r)
     probe(a, "burst"); crowd.run(3); got = [int(x) for x in re.findall(r"Script0 echo burst(\d+)", "\n".join(heard()))]; check("many at once all arrive, in order", got == list(range(20)), got)
     r = probe(a, "flood"); check("messages nobody reads are refused in the end", "accepted=64" in r, r)
     r = probe(a, f"server {SECOND} probe"); crowd.run(2); check("a whole server can be addressed", "delivered=True" in r and f"{SECOND} - echo to the server" in heard(), r)

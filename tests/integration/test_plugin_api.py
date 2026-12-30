@@ -1,4 +1,4 @@
-"""What plugins can do, with simulated servers and players: test_plugin_api.py [FOLDER_OF_THE_PROXY [keeping|choosing|handlers|moving|consoles|scripts|leaving|calling|logs]]
+"""What plugins can do, with simulated servers and players: test_plugin_api.py [FOLDER_OF_THE_PROXY [keeping|choosing|handlers|moving|consoles|scripts|leaving|calling|logs|muting]]
 
 Each part can run at the same time as the others. What needs a real game is in test_api.py and test_scripts.py.
 """
@@ -8,7 +8,7 @@ from simulation import *
 import link
 sys.stdout.reconfigure(errors="backslashreplace")
 
-PARTS = ["keeping", "choosing", "handlers", "moving", "consoles", "scripts", "leaving", "calling", "logs"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
+PARTS = ["keeping", "choosing", "handlers", "moving", "consoles", "scripts", "leaving", "calling", "logs", "muting"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
 if PART not in (None, *PARTS): sys.exit(f"there is no part {PART}")
 SOURCE = sys.argv[1] if len(sys.argv) > 1 else "artifacts/proxy"
 def port(part): return 31000 + 40 * PARTS.index(part)
@@ -64,6 +64,9 @@ def handlers(proxy, P):
         context.Network.Subscribe<PlayerRestored>((e, ct) => { context.Logger.LogInformation("{N} is in", e.Player.Name); return ValueTask.CompletedTask; });
         context.Network.Subscribe<MatchStarted>(async (e, ct) => { var map = e.Server.Map; context.Logger.LogInformation("began {M}", map); await Task.Delay(3500, ct); context.Logger.LogInformation("done {M}", map); });
         context.Network.Subscribe<PlayerMoving>(async (e, ct) => { if (_how == "crash") throw new InvalidOperationException("on purpose"); if (_how == "hang") await Task.Delay(-1); });
+        context.Network.Subscribe<PlayerChat>(e => context.Logger.LogInformation("plainly got {T}", e.Text)); context.Network.Subscribe<PlayerChat>(e => { if (e.Text == "wait") _ = Wait(); });
+        async Task Wait() { var next = context.Network.WaitForAsync<MatchStarted>(m => m.Server.Map == "mp_later", TimeSpan.FromSeconds(6), stopping); context.Logger.LogInformation("waits"); context.Logger.LogInformation("came: {M}", (await next)?.Server.Map ?? "nothing"); }
+        for (var i = 0; i < 1000; i++) context.Network.Subscribe<PlayerChat>(_ => context.Logger.LogInformation("still there")).Dispose();
         var once = context.Network.AddCommand("once", "test", async (call, ct) => await call.ReplyAsync("once", ct)); context.Network.AddCommand("end", "test", async (call, ct) => { once.Dispose(); await call.ReplyAsync("ended", ct); });
         context.Network.AddCommand("how", "test", async (call, ct) => { _how = call.Arguments[0]; await call.ReplyAsync("ok", ct); });
         context.Network.AddCommand("go", "test", async (call, ct) => await call.ReplyAsync(await call.Player.MoveToAsync(new(context.Network.FindServer(call.Arguments[0])!), null, ct) switch { Plulocity.Api.Players.NotMoved no => $"{no.Kind}: {no.Reason}", _ => "moved" }, ct));""", members='private volatile string _how = "";')
@@ -73,6 +76,9 @@ def handlers(proxy, P):
     check(proxy.wait("last heard after"), "and the others go on"); order = re.findall(r"last heard (\w+)", proxy.news); check(order == ["stuck", "after"] and "within 5 seconds" in proxy.news, f"what one player does comes in order {order}")
     proxy.listen(); a.map = "mp_next"; proxy.wait("began mp_next"); bob = Player("Bob", 6, a, P + 3); check(proxy.wait("Bob is in", 3) and "done mp_next" not in proxy.news, "a slow plugin does not hold up who is on that server")
     a.map = "mp_other"; check(proxy.wait("began mp_other", 6) and proxy.news.index("done mp_next") < proxy.news.index("began mp_other"), "but the next match waits for its turn")
+    check("plainly got hello" in proxy.said and "still there" not in proxy.said, "a handler with nothing to wait for is simpler, and one that is disposed hears nothing")
+    proxy.listen(); a.typed.append("! 5 all wait"); proxy.wait("waits"); a.map = "mp_later"; check(proxy.wait("came: mp_later", 8), "a plugin can wait for the next match"); proxy.listen(); a.typed.append("! 5 all wait"); check(proxy.wait("came: nothing", 8), "but not for ever")
+    proxy.listen(); install(proxy, "Forgot", 'context.Network.Subscribe<PlayerChat>(async e => await Task.Delay(1));'); check(proxy.wait("has to take a CancellationToken too"), "one that forgets the token is told so")
     types(a, 5, "how crash"); r = types(a, 5, "go b"); check(r.startswith("Refused: it could not be checked") and 5 in a.players and "Slow failed to handle PlayerMoving" in proxy.news, f"a plugin that fails to say whether someone may go refuses it ({r})")
     types(a, 5, "how hang"); r = types(a, 5, "go b"); check(r.startswith("Refused: ") and 5 in a.players, f"and so does one that does not answer ({r})"); types(a, 5, "how fine"); check(types(a, 5, "once") == "once" and types(a, 5, "end") == "ended" and "no such command" in types(a, 5, "once"), "a command can be taken back")
     check(types(a, 5, "go b") == "moved" or until(lambda: 5 in b.players), "with nothing in the way they go")
@@ -181,6 +187,19 @@ def logs(proxy, P):
     check(proxy.wait(r"a logged \[  0:03 say;1;Zo\(e\);hello\]"), "as the game wrote it"); check("K;1;2" not in proxy.said and "Before" not in proxy.said, "nothing from before it asked"); check("any GameLogged" not in proxy.said, "only to who asks for just that")
     proxy.listen(); a.log += b"wait\n" + b"".join(b"line %d\n" % i for i in range(5000)); a.map = "mp_other"; check(proxy.wait("any MatchStarted", 1.4), "a slow reader does not hold up other events"); proxy.wait(r"\[line 4999\]", 15); got = [int(n) for n in re.findall(r"\[line (\d+)\]", proxy.news)]
     check(got[-1:] == [4999] and got == sorted(got) and 4000 <= len(got) < 5000, f"and if there are too many, the oldest are left out ({len(got)})")
+
+
+def muting(proxy, P):
+    """Whoever is muted stays so on other servers, and when the proxy starts over. Whether games go along with it is in test_muting.py."""
+    a, b, c = (Server(P + 10 + 2 * i, i + 1, 9) for i in range(3)); c.mutes = False; proxy.network("main", P + 3, {"a": a, "b": b, "c": c}, default="a"); ann, bob, eve = (Player(n, 5 + i, a, P + 3) for i, n in enumerate(("Ann", "Bob", "Eve")))
+    install(proxy, "Mutes", """context.Network.Subscribe<PlayerChat>((e, ct) => { context.Logger.LogInformation("{P} said {T}, muted {M}", e.Player.Name, e.Text, e.WasMuted); return ValueTask.CompletedTask; });
+        context.Network.AddCommand("mute", "test", async (call, ct) => await call.ReplyAsync($"{await context.Network.Players.First(p => p.Name == call.Arguments[0]).SetMutedAsync(call.Arguments[1] == "on", ct)}"));
+        context.Network.AddCommand("who", "test", async (call, ct) => await call.ReplyAsync("muted: " + string.Join(" ", context.Network.Players.Where(p => p.IsMuted).Select(p => p.Name))));
+        context.Network.AddCommand("go", "test", async (call, ct) => await context.Network.Players.First(p => p.Name == call.Arguments[0]).MoveToAsync(new(context.Network.FindServer(call.Arguments[1])!), null, ct));""")
+    on = lambda: proxy.wait("Eve.* on a") and until(lambda: proxy.news.count(" (100") >= 3) and time.sleep(.5); proxy.start(); on(); ask = lambda line: types(a, 7, line)
+    check(ask("mute Ann on") == "True" and a.players[5].get("muted") and ask("who") == "muted: Ann", "a server is told to mute somebody"); a.typed += ["! 5 all quiet", "! 6 all loud"]; check(proxy.wait("Ann said quiet, muted True") and proxy.wait("Bob said loud, muted False"), "plugins still hear them, and that nobody else did")
+    a.typed.append("7 go Ann b"); check(until(lambda: b.players.get(5, {}).get("muted")), "it goes with them to another server"); proxy.stop(); proxy.start(); on(); check(ask("who") == "muted: Ann" and b.players[5].get("muted"), "and stays when the proxy starts over")
+    check(ask("mute Ann off") == "True" and not b.players[5].get("muted") and ask("who") == "muted: ", "until it is taken back"); a.typed.append("7 go Bob c"); until(lambda: 6 in c.players); time.sleep(.3); check(ask("mute Bob on") == "False", "a server that cannot says so")
 
 
 for part in PARTS:

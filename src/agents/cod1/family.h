@@ -10,6 +10,7 @@
 #include <cstring>
 #include <string>
 
+#include "../common/chat_hook.h"
 #include "../common/log_hook.h"
 #include "../common/no_mod.h"
 #include "../common/patch.h"
@@ -200,6 +201,7 @@ inline bool enter_library(void* loaded) {
     if (!level || !log || !say || !script.text || !script.add_text || !script.add_number) return false;
     log_before = reinterpret_cast<decltype(log_before)>(replace_function(log, reinterpret_cast<const void*>(&log_hook), log_start, sizeof log_start));
     say_before = reinterpret_cast<decltype(say_before)>(replace_function(say, reinterpret_cast<const void*>(&say_hook), say_start, sizeof say_start));
+    hook_giving_chat(say + 0x6D9);  // where it goes through all players, in both games
     return log_before && say_before;
 }
 

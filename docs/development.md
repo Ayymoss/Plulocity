@@ -40,6 +40,8 @@ python tests/integration/simulated_network.py  # keeps one running, to try admin
 scripts/push-live           # what is committed, without dropping players
 ```
 
+`tests/integration/test_muting.py` goes straight to one running server of any game, without a proxy: it says how.
+
 **Building and the simulated tests** need the .NET 11 SDK and Python. Nothing else, and no game.
 
 **The rest** needs a Linux host with Docker, the game files, and the compilers for the agents: `docker build -t plulocity-build tools/agent-builder`. `deploy/test/make-test-stack 1` makes a test stack there; more of them make the tests faster. `HOST=user@machine` says which host it is.

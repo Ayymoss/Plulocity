@@ -153,7 +153,7 @@ std::string describe() {
     for (int i = 0; i < engine::max_clients(); ++i) free += is_open(i);
     w.text(1, engine::map_name()).text(2, engine::gametype()).number(3, engine::max_clients()).text(4, wire::utf8(engine::dvar_text("sv_hostname"))).number(6, match_number).number(7, match_over).number(8, free);
     if (const auto more = more_about_level(); !more.empty()) w.text(10, more.substr(more[0] == ' '));
-    w.number(19, std::max(round_now(), 0)).number(20, checks_tickets);
+    w.number(19, std::max(round_now(), 0)).number(20, checks_tickets).number(21, engine::can_withhold_chat);
     for (const char* name : {"gamename", "version", "shortversion", "fs_game", "fs_basepath", "fs_homepath", "sv_running", "g_log", "logfile", "_website"})
         if (const std::string value = engine::dvar_text(name); !value.empty()) { wire::writer pair; w.message(12, pair.text(1, name).text(2, wire::utf8(value)).out); }
     if (const auto files = allowed_files(); !files.empty()) { wire::writer pair; w.message(12, pair.text(1, "plulocity_files").text(2, files).out); }
@@ -166,7 +166,7 @@ std::string describe() {
         const int ping = engine::field<int>(c, engine::cl::ping);  // none has been measured until the first exchanges are done
         wire::writer p;
         p.number(1, visits[i].number).text(2, id == "-" ? "" : id).text(3, wire::utf8(one_line(reinterpret_cast<const char*>(c + engine::cl::name)))).number(4, i).number(5, bot).number(6, ping < 0 || ping > 999 ? 0 : ping)
-            .number(7, static_cast<std::uint64_t>(static_cast<std::int64_t>(engine::score(i)))).text(8, real_address[i]).number(9, arrivals[i].pending).number(10, synthetic[i]).either_sign(11, engine::connection_id(c)).number(12, !bot && (confirmed[i] || is_known_for_certain(c)));
+            .number(7, static_cast<std::uint64_t>(static_cast<std::int64_t>(engine::score(i)))).text(8, real_address[i]).number(9, arrivals[i].pending).number(10, synthetic[i]).either_sign(11, engine::connection_id(c)).number(12, !bot && (confirmed[i] || is_known_for_certain(c))).number(13, muted[i]);
         w.message(5, p.out);
     }
     return w.out;
@@ -175,7 +175,7 @@ std::string describe() {
 // What nobody needs to wait for the next regular one to learn.
 std::string outline() {
     std::string text = std::string(engine::map_name()) + " " + engine::gametype() + " " + std::to_string(match_number) + (match_over ? " over" : "") + " " + std::to_string(round_now());
-    for (int i = 0; i < engine::max_clients(); ++i) text += is_open(i) ? '-' : arrivals[i].pending ? '>' : real_address[i][0] ? '+' : '.';
+    for (int i = 0; i < engine::max_clients(); ++i) text += is_open(i) ? '-' : arrivals[i].pending ? '>' : muted[i] ? '/' : real_address[i][0] ? '+' : '.';
     return text;
 }
 

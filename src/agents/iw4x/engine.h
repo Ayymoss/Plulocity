@@ -12,6 +12,7 @@
 #include <cstring>
 #include <string>
 
+#include "chat_hook.h"
 #include "log_hook.h"
 #include "patch.h"
 #include "plutonium.h"
@@ -293,7 +294,8 @@ inline void follow_status_command() {
 inline void (*say_listener)(const char* text, const std::int32_t* entity, int to_team);
 inline bool hook_chat(void (*listener)(const char*, const std::int32_t*, int)) {
     say_listener = listener;
-    return true;
+    // Where one goes through all players, and where the other sends it to one of them.
+    return hook_giving_chat<0>(0x140199CC2) && hook_giving_chat<1>(0x14019989F);
 }
 
 inline bool hook_log(void (*listener)(const char*)) { return hook_log_jump(where::log_print, listener); }

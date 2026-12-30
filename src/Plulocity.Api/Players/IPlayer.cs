@@ -33,6 +33,9 @@ public interface IPlayer
     /// <summary>False once they have left the network.</summary>
     bool IsConnected { get; }
 
+    /// <summary>Whether they are muted: see <see cref="SetMutedAsync"/>.</summary>
+    bool IsMuted { get; }
+
     /// <summary>
     /// Whether they may do something. Plugins decide, see <see cref="INetwork.AddPermissionSource"/>.
     /// </summary>
@@ -78,6 +81,14 @@ public interface IPlayer
     /// <param name="cancellationToken">Gives up.</param>
     /// <exception cref="ArgumentException">The channel or text is not valid.</exception>
     Task<string?> AskScriptsAsync(string channel, string text, TimeSpan patience, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Has nobody see what they write in chat, themselves included, or ends that. It goes with them to other servers and
+    /// lasts until they leave, also if the proxy restarts. To have it for longer, do it again on <see cref="Events.PlayerJoined"/>.
+    /// The server's log still has what they write, so admin tools do too, and commands still work. Voice is not muted. Returns
+    /// false if their server did not do it. If it is only busy, it will as soon as it can.
+    /// </summary>
+    Task<bool> SetMutedAsync(bool isMuted, CancellationToken cancellationToken = default);
 
     /// <summary>Removes them from the network with a message, which has the same characters as others.</summary>
     Task<bool> DisconnectAsync(string reason, CancellationToken cancellationToken = default);

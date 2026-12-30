@@ -23,11 +23,10 @@ public sealed partial class PermissionsPlugin : Plugin
             Groups: new Dictionary<string, IReadOnlyList<string>> { ["everyone"] = [], ["admin"] = ["*"] },
             Players: new Dictionary<string, IReadOnlyList<string>>()));
 
-        context.Network.Subscribe<PlayerJoined>((e, _) =>
+        context.Network.Subscribe<PlayerJoined>(e =>
         {
             if (!config.AlsoUnconfirmed && !e.Player.IsConfirmed && config.Players.ContainsKey(e.Player.Id))
                 LogNotCertain(context.Logger, e.Player.Name, e.Player.Id);
-            return ValueTask.CompletedTask;
         });
         context.Network.AddPermissionSource((player, permission) =>
             (player.IsConfirmed || config.AlsoUnconfirmed ? config.Players.GetValueOrDefault(player.Id, []) : []).Append("everyone")

@@ -12,6 +12,7 @@
 #include <cstring>
 #include <string>
 
+#include "chat_hook.h"
 #include "log_hook.h"
 #include "patch.h"
 #include "plutonium.h"
@@ -252,6 +253,7 @@ inline void __cdecl say_hook(const std::int32_t* entity, void* target, int mode,
 }
 inline bool hook_chat(void(__cdecl* listener)(const char*, const std::int32_t*, int)) {
     say_listener = listener;
+    hook_giving_chat(where::give_chat, where::give_chat_start);
     bool all = true;
     for (const auto address : {where::say_call, where::say_team_call}) all &= redirect_call(address, where::say, reinterpret_cast<const void*>(&say_hook));
     return all;

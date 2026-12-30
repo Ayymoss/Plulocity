@@ -22,11 +22,7 @@ public sealed class WelcomePlugin : Plugin
         var config = context.LoadConfig(new Config("Type /server list to look around"));
         var network = context.Network;
 
-        network.Subscribe<PlayerMoved>((moved, ct) =>
-        {
-            context.Logger.LogInformation("{Player} went to {Server}", moved.Player.Name, moved.To.Name);
-            return ValueTask.CompletedTask;
-        });
+        network.Subscribe<PlayerMoved>(moved => context.Logger.LogInformation("{Player} went to {Server}", moved.Player.Name, moved.To.Name));
 
         network.AddCommand("hello", "say hello", async (call, ct) => await call.ReplyAsync(config.Text, ct));
 
@@ -80,6 +76,7 @@ And:
 | `server.Round` | The round of a zombies game, and `RoundStarted` when the next one begins |
 | `server.FreeSlots`, `server.Reserve(slots, time)` | See how much room there is, and keep some for a while |
 | `player.SendMessageAsync(text)`, `player.DisconnectAsync(reason)` | Talk to or remove someone. Whoever is still loading sees it as soon as they are in |
+| `player.SetMutedAsync(true)` | Have nobody see what they write, on any server, until they leave or you take it back. The log keeps it, so IW4MAdmin still gets it, and their commands work. Voice is not muted |
 | `Network.AddServerAsync(name, game, agent, permanent)`, `Network.RemoveServerAsync(server, permanent)` | Add and remove servers while the network runs, for good or not: [see below](#adding-and-removing-servers). Removing moves the players first |
 | `server.IsOpen` | Set to false to stop new players going there, such as before an update |
 | `player.AskScriptsAsync(channel, text, patience)`, `player.SendToScriptsAsync(channel, text)` | [Talk to game scripts](#talking-to-game-scripts). `server` has the same |
@@ -104,12 +101,13 @@ And:
 |---|---|
 | `PlayerJoined`, `PlayerRestored`, `PlayerLeft`, `PlayerRenamed` | Who is on. `PlayerRestored` is for those who were on already when the proxy started. `PlayerLeft` says why: `Quit`, `LostConnection`, `Kicked`, or `JoiningAgain` for who is expected back |
 | `PlayerMoved` | Someone is on another server |
-| `PlayerChat` | What was said, after the game has shown it |
+| `PlayerChat` | What was said, after the game has shown it. If `WasMuted`, it was not shown, so do not pass it on either |
 | `MatchStarted`, `MatchEnded`, `RoundStarted` | How a server's game goes |
 | `ServerAdded`, `ServerRemoved`, `ServerDown`, `ServerUp` | Which servers there are |
 | `ScriptMessage` | What a [game script](#talking-to-game-scripts) said |
 | `GameLogged` | A line of a server's log: [see below](#the-servers-console) |
 
+- **A handler is `e => ...`, or `async (e, ct) => ...` if it waits for something.** To wait for an event just once, there is `await network.WaitForAsync<MatchStarted>(...)`: [an example](#the-servers-console).
 - **Handlers run one after the other, and each has 5 seconds.** Then its token is cancelled, and the others go on. If one fails or takes too long at `LoggingIn` or `PlayerMoving`, the answer is no, as it may be the one that would have refused.
 - What happens to one player comes in order, and so does what happens on one server.
 - **Which plugin comes first** goes by the plugins' names, unless you say: `Subscribe<T>(handler, HandlerOrder.Late)`. `First`, `Early`, `Normal`, `Late` and `Last` are there. The last one to change an event has its way.
@@ -124,10 +122,9 @@ network.AddServerChooser(newcomer => network.FindServer("lobby"));
 `MatchEnded` comes when the final scoreboard appears, some seconds before the next map. It is the best time to move people, because they are about to see a loading screen anyway:
 
 ```csharp
-network.Subscribe<MatchEnded>((ended, _) =>
+network.Subscribe<MatchEnded>(ended =>
 {
     foreach (var player in PlayersToMove(ended.Server)) _ = player.MoveToAsync(target);
-    return ValueTask.CompletedTask;
 });
 ```
 
@@ -214,7 +211,12 @@ await server.SetDvarAsync("scr_dm_timelimit", "10");
 var limit = await server.GetDvarAsync("scr_dm_timelimit");
 ```
 
-- That a command ran does not mean that it did what you wanted. After a map change, wait for `MatchStarted`. `ran.IsBrokenOff` is usual for one.
+- That a command ran does not mean that it did what you wanted. After a map change, wait for the match. `ran.IsBrokenOff` is usual for one.
+
+  ```csharp
+  var started = network.WaitForAsync<MatchStarted>(m => m.Server == server, TimeSpan.FromMinutes(1), ct); // before the command, so as not to miss it
+  if (await server.RunCommandAsync("map mp_makin", cancellationToken: ct) is CommandNotRun || await started is null) return;
+  ```
 - How a map is named depends on the game, and some never come back from one that they do not have.
 - Commands from plugins run one at a time on each server, and the proxy's log has them with the plugin's name.
 - Never put in what a player wrote: a semicolon in it begins another command.
@@ -264,7 +266,7 @@ The plugin's side:
 ```csharp
 var points = await player.AskScriptsAsync("points_get", "", TimeSpan.FromSeconds(2), ct);   // null if there is no answer in time
 await player.SendToScriptsAsync("points_set", "10", ct);
-network.Subscribe<ScriptMessage>((message, _) => { /* message.Player, .Channel, .Text: what a script sends by itself */ return ValueTask.CompletedTask; });
+network.Subscribe<ScriptMessage>(message => { /* message.Player, .Channel, .Text: what a script sends by itself */ });
 ```
 
 - `server.AskScriptsAsync` and `server.SendToScriptsAsync` do the same for the whole server.

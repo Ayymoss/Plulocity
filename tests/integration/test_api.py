@@ -34,6 +34,10 @@ try:
 
     check("adding a server that is not there", "online=False" in probe(a, "add ghost 127.0.0.1:59998 127.0.0.1:59999")); crowd.run(3); check("  leaves it offline", "ghost:down:0:0" in probe(a, "servers")); probe(a, "remove ghost")
     check("adding a server", "added charlie" in probe(a, "add charlie " + CHARLIE)); crowd.run(3); check("  brings it online with its slots", "charlie:up:32:0" in probe(a, "servers") and "ServerUp charlie slots=32" in events())
+    check("a console command", "run=ran False" in (r := probe(a, "run bravo status")) and "map: " in r, r[:200]); check("a setting is read", "dvar=mp_airfield" in probe(a, "dvar bravo mapname")); check("  and set", "set=True" in probe(a, "set bravo scr_probe two") and "dvar=two" in probe(a, "dvar bravo scr_probe"))
+    r = probe(a, "facts bravo"); check("what is known about a server", f"127.0.0.1:{O + 28962} 127.0.0.1:{O + 28972} mod= without=False" in r, r)
+    probe(a, "hear on"); crowd.run(1); a.say_command("say loud"); crowd.run(2); check("the game's log", any(re.search(r"GameLogged alpha .*say;\d+;\d+;Api0;loud", e) for e in events())); probe(a, "hear off")
+    probe(a, "mute Api0 on"); crowd.run(1); mark = a.reliable; a.say_command("say unheard"); crowd.run(2); check("a muted player", any("PlayerChat Api0 team=False muted unheard" in e for e in events()) and not any(b"unheard" in c for n, c in a.commands.items() if n > mark)); probe(a, "mute Api0 off")
     # Take it out of the configuration, so that only the plugin's word for it is left when the proxy restarts.
     probe(a, "remove charlie"); probe(a, "add added1 " + CHARLIE); crowd.run(3); b = bots[1]; b.say_command("server added1"); crowd.run(5); check("  that players can move to", b.map == "mp_makin")
     configure(without="charlie"); subprocess.run(["docker", "restart", "-t", "10", f"{PREFIX}-proxy"], check=True, capture_output=True); crowd.run(6)
@@ -47,6 +51,7 @@ try:
     check("a match ending is noticed", any("MatchEnded bravo over=True" in e for e in took), took[-6:]); check("  and players can be moved then", done is not None and b.maps == before + 1, f"{b.map} after {b.maps - before} map loads")
     crowd.run(50, lambda: any("MatchStarted bravo over=False" in e for e in events())); check("the next match starting is noticed", any("MatchStarted bravo over=False" in e for e in events()))
     check("nobody was dropped", all(not b.dead for b in bots), [b.dead for b in bots])
+    probe(a, "kick Api1"); crowd.run(6, lambda: any("PlayerLeft Api1" in e for e in events())); check("why somebody left", "PlayerLeft Api1 Kicked" in events(), [e for e in events() if "PlayerLeft" in e])
 finally:
     rcon(O + 28962, "scr_dm_timelimit 0"); write(original); probe(a, "next none"); probe(a, "remove added1", 20); probe(a, "add charlie " + CHARLIE)
     for b in bots:

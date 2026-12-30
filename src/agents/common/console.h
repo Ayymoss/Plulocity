@@ -46,10 +46,20 @@ void __cdecl on_say(const char* text, const std::int32_t* entity, int to_team) {
     const int slot = *entity;  // an entity starts with its number, which for players is the slot
     if (slot < 0 || slot >= engine::max_clients()) return;
     if (!engine::is_person(engine::client(slot))) return;
+    engine::withholds_chat = muted[slot];
     auto line = one_line(text);
     line.erase(0, line.find_first_not_of(' '));
     if (take_command_from_chat(slot, line)) return;
-    if (!line.empty()) tell_proxy("proxy.chat", engine::connection_id(engine::client(slot)), line, to_team != 0);
+    if (!line.empty()) tell_proxy("proxy.chat", engine::connection_id(engine::client(slot)), line, to_team != 0, muted[slot]);
+}
+
+// "<connection id>", with 1 or 0 as payload.
+reply mute(const request& r) {
+    if (!engine::can_withhold_chat) return fail("this server cannot mute anyone");
+    auto* c = find_client(r.arg, engine::cs_connected);
+    if (!c || r.payload.empty()) return fail("no such client");
+    muted[engine::slot_of(c)] = r.payload[0] == '1';
+    return {true, "", {}};
 }
 
 // Has a console command passed to the proxy when a player types it.
@@ -65,6 +75,8 @@ reply register_command(const request& r) {
 void offer_console() {
     requests["register"] = register_command;
     if (!engine::hook_chat(on_say)) host->log()->warn("plulocity: plugins will not see all chat");
+    requests["mute"] = mute;
+    on_vacant.push_back([](int slot) { muted[slot] = false; });
 }
 
 }  // namespace

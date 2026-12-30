@@ -83,6 +83,9 @@ internal sealed class GameServer(string name, ServerConfig config, IPEndPoint? d
     /// <summary>True if its agent only lets in who was announced to it. False for one from before that, and while there is none.</summary>
     public bool ExpectsLogins => Link.Hello?.Can.Contains("login.expect") == true;
 
+    /// <summary>Whether its agent can keep what someone says from the others.</summary>
+    public bool Mutes => Link.Now?.State.Mutes == true;
+
     /// <summary>What there is to its level besides map and mode, in games that have more. Empty if nothing.</summary>
     public string More { get; set; } = "";
 

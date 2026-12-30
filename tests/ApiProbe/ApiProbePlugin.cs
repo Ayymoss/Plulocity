@@ -42,7 +42,7 @@ public sealed partial class ApiProbePlugin : Plugin
                 ServerDown s => s.Server.Name,
                 PlayerMoved p => $"{p.Player.Name} {p.From.Name}->{p.To.Name}",
                 ScriptMessage m => $"{m.Server.Name} {m.Player?.Name ?? "-"} {m.Channel} {m.Text}",
-                PlayerChat c => $"{c.Player.Name} team={c.ToTeam} {c.Text}",
+                PlayerChat c => $"{c.Player.Name} team={c.ToTeam}{(c.WasMuted ? " muted" : "")} {c.Text}",
                 PlayerLeft l => $"{l.Player.Name} {l.Reason}",
                 RoundStarted r => $"{r.Server.Name} {r.Round}",
                 PlayerRenamed r => $"{r.Before} is now {r.Player.Name}",
@@ -107,7 +107,8 @@ public sealed partial class ApiProbePlugin : Plugin
             case ["set", var name, var dvar, var value]: return $"set={await network.FindServer(name)!.SetDvarAsync(dvar, value, ct)}";
             case ["facts", var name]: return $"{network.FindServer(name)!.Address} {network.FindServer(name)!.AgentAddress} mod={network.FindServer(name)!.Mod} without={network.FindServer(name)!.IsWithoutAgent}";
             case ["say", .. var text]: return $"said={await player.SendMessageAsync(string.Join(' ', text), ct)}";
-            case ["hear", var on]: _hears?.Dispose(); _hears = on == "on" ? network.Subscribe<GameLogged>((line, _) => { LogEvent("GameLogged", $"{line.Server.Name} {line.Line}"); return ValueTask.CompletedTask; }) : null; return $"hears {on}";
+            case ["hear", var on]: _hears?.Dispose(); _hears = on == "on" ? network.Subscribe<GameLogged>(line => LogEvent("GameLogged", $"{line.Server.Name} {line.Line}")) : null; return $"hears {on}";
+            case ["mute", var who, var on]: return $"muted={await network.Players.First(p => p.Name == who).SetMutedAsync(on == "on", ct)}";
             case ["kick", var who]: return $"kicked={await network.Players.First(p => p.Name == who).DisconnectAsync("test", ct)}";
             case ["server", var name, var channel]: return $"delivered={await network.FindServer(name)!.SendToScriptsAsync(channel, "to the server", ct)}";
             case ["points"]: return $"points={await player.AskScriptsAsync("points_get", "", Patience, ct)}";

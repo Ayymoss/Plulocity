@@ -17,6 +17,7 @@
 #include <cstring>
 #include <string>
 
+#include "chat_hook.h"
 #include "log_hook.h"
 #include "patch.h"
 #include "server.h"
@@ -399,11 +400,11 @@ inline bool hook_status_addresses(const char* (*target)(netadr)) {
     return write_code(address_of(&NET_AdrToString), jump, sizeof jump);
 }
 
-// OnMessageSent, in agent.cpp, passes chat on.
+// OnMessageSent, in agent.cpp, passes chat on, and can keep it from being shown.
 inline void (*say_listener)(const char* text, const std::int32_t* entity, int to_team);
 inline bool hook_chat(void (*listener)(const char*, const std::int32_t*, int)) {
     say_listener = listener;
-    return true;
+    return can_withhold_chat = true;
 }
 
 // Text commands that players type, which the server itself has no use for.

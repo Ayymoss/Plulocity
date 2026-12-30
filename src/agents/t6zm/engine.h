@@ -44,6 +44,9 @@ constexpr std::uint32_t
     rounds_played = 0x233B710,  // what setroundsplayed sets, which the scripts call at the start of each round
     text_new_map = 0xC26D08,
     text_qport = 0xBE9E2C;
+// G_SayTo, which gives chat to one player, and how it starts. Plutonium has a G_Say of its own, but uses this.
+constexpr std::uint32_t give_chat = 0x82A3D0;
+constexpr std::uint8_t give_chat_start[] = {0x83, 0xEC, 0x40, 0x53, 0x8B, 0x5C, 0x24, 0x48};
 // G_LogPrintf, how it starts (sub esp), and what it reads the time from.
 constexpr std::uint32_t typed_call = 0x4B8D9A;
 constexpr std::uint32_t log_print = 0x44ACE0, level_time = 0x2338F18, log_in_seconds = 0x2288408;

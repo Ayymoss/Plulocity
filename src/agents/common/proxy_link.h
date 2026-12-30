@@ -116,9 +116,9 @@ constexpr std::uint32_t typed_counts_for = 10000;  // nobody still wants what th
 struct unnumbered { std::uint32_t when; std::string message; };
 std::deque<unnumbered> for_proxy;
 
-void tell_proxy(std::string_view type, std::int64_t client, std::string_view text, bool to_team = false) {
+void tell_proxy(std::string_view type, std::int64_t client, std::string_view text, bool to_team = false, bool withheld = false) {
     wire::writer body, w;
-    body.either_sign(1, client).text(2, text).number(3, to_team);
+    body.either_sign(1, client).text(2, text).number(3, to_team).number(4, withheld);
     w.number(1, wire::event).number(3, started_at).text(6, type).text(7, body.out);
     std::lock_guard guard(news_lock);
     if (for_proxy.size() >= most_for_proxy) for_proxy.pop_front();
