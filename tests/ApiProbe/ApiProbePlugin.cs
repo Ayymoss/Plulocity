@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net;
+using System.Text;
 using Microsoft.Extensions.Logging;
 using Plulocity.Api;
 using Plulocity.Api.Events;
@@ -68,6 +69,12 @@ public sealed partial class ApiProbePlugin : Plugin
             catch (Exception e) when (e is ArgumentException or InvalidOperationException) { answer = $"{e.GetType().Name}: {e.Message}"; }
             await call.ReplyAsync($"probe {(answer.Length > 700 ? answer[..700] : answer)}", ct);
         });
+        // The same for a tool, for players who cannot read the answer here: "WHO what ...", where WHO is - for nobody.
+        network.AddFunction("probe", async (sent, ct) =>
+        {
+            var words = Encoding.Latin1.GetString(sent.Span).Split(' ');
+            return Encoding.UTF8.GetBytes(await RunAsync(network, words[1..], network.Players.FirstOrDefault(p => p.Name == words[0])!, ct));
+        }, forTools: true);
         network.AddPermissionSource((player, permission) => permission != "probe.secret" ? null : _allowed == "crash" ? throw new InvalidOperationException("test") : player.Name == _allowed);
         network.AddCommand("secret", "needs permission", async (call, ct) => await call.ReplyAsync("probe secret ran", ct), "probe.secret");
         return ValueTask.CompletedTask;
@@ -104,6 +111,12 @@ public sealed partial class ApiProbePlugin : Plugin
                 CommandNotRun no => $"not {no.Reason}",
                 CommandUnknown unknown => $"unknown {unknown.Reason}",
             });
+            case ["change", var name, .. var command]:
+                var changing = network.FindServer(name)!;
+                var next = network.WaitForAsync<MatchStarted>(m => m.Server == changing, TimeSpan.FromSeconds(80), ct);
+                var outcome = await changing.RunCommandAsync(string.Join(' ', command), cancellationToken: ct);
+                return $"change={(outcome is CommandRan ? "ran" : "not")} started={await next is not null} map={changing.Map}";
+            case ["ask-server", var name]: return $"server={await network.FindServer(name)!.AskScriptsAsync("ask", "all of it", Patience, ct)}";
             case ["dvar", var name, var dvar]: return $"dvar={await network.FindServer(name)!.GetDvarAsync(dvar, ct)}";
             case ["set", var name, var dvar, var value]: return $"set={await network.FindServer(name)!.SetDvarAsync(dvar, value, ct)}";
             case ["facts", var name]: return $"{network.FindServer(name)!.Address} {network.FindServer(name)!.AgentAddress} mod={network.FindServer(name)!.Mod} without={network.FindServer(name)!.IsWithoutAgent}";

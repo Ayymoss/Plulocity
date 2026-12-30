@@ -275,6 +275,7 @@ network.Subscribe<ScriptMessage>(message => { /* message.Player, .Channel, .Text
 - To carry something between servers, ask for it on `PlayerMoving` and set it on `PlayerMoved`. `tests/ApiProbe` does this.
 - Text is one line of at most 1000 characters, or 980 for a question. JSON is fine.
 - Only one script should read a channel. Give each plugin its own channel names.
+- United Offensive has no `strTok` and no `getSubStr`. Go through the text letter by letter there: `question[i]`, up to `question.size`.
 - A script that uses these functions does not load on a server without the agent.
 
 ## Good to know
