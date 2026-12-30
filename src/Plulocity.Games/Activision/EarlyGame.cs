@@ -65,6 +65,11 @@ public abstract class EarlyGame : IGame
             : name.SequenceEqual("loadingnewmap"u8) ? ServerPacketKind.MapChange : ServerPacketKind.Other, OutOfBand.Printable(name));
     }
 
+    /// <summary>Whether what follows <c>connect</c> is packed.</summary>
+    protected virtual bool PacksLogin => false;
+    private static readonly LoginText Plain = new(isSigned: false), Packed = new(isSigned: false, unpack: PackedLogin.Unpack);
+    public ILoginReader NewLoginReader() => PacksLogin ? Packed : Plain;
+
     public IProgress FollowProgress() => new T4Progress();
 
     /// <param name="level">The map and game type.</param>
@@ -79,6 +84,7 @@ public sealed class CoD1Multiplayer : EarlyGame
 {
     public override string Id => "cod1";
     public override string Name => "Call of Duty";
+    protected override bool PacksLogin => true;
     public override IAnnouncement? Announcement { get; } = new ActivisionMasters("COD-1", ("codauthorize.activision.com", 20500), "", ("codmaster.activision.com", 20510));
 }
 
@@ -87,6 +93,7 @@ public sealed class UnitedOffensive : EarlyGame
 {
     public override string Id => "coduo";
     public override string Name => "Call of Duty: United Offensive";
+    protected override bool PacksLogin => true;
     public override IAnnouncement? Announcement { get; } = new ActivisionMasters("COD-1", ("coduoauthorize.activision.com", 20600), "", ("coduomaster.activision.com", 20610));
 }
 

@@ -55,6 +55,9 @@ public abstract class T5Game : IGame
     private static long? ReadId(ReadOnlySpan<byte> data, int at) =>
         data.Length >= at + 2 ? BinaryPrimitives.ReadInt16LittleEndian(data[at..]) : null;
 
+    private static readonly LoginText LoginText = new(isSigned: true);
+    public ILoginReader NewLoginReader() => LoginText;
+
     public IProgress FollowProgress() => new T5Progress();
 
     /// <param name="level">The map and game type.</param>

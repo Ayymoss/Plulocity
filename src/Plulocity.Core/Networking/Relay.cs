@@ -26,6 +26,7 @@ internal sealed partial class Relay(
     // packets in order.
     private readonly Socket[] _doors = OpenDoors(config.Listen);
     private readonly Lock _newcomers = new();
+    private long _unread = Stopwatch.GetTimestamp() - Stopwatch.Frequency * 60;
     private readonly ConcurrentDictionary<SocketAddress, Session> _sessions = new();
     /// <summary>How long a connection must be silent before a claim to replace it is believed.</summary>
     private static readonly TimeSpan Quiet = TimeSpan.FromSeconds(1);
@@ -266,6 +267,7 @@ internal sealed partial class Relay(
         // Games repeat a login that has no answer yet. One is on its way, and another could be for a different account.
         if (session.Waiting is not null && game.Logins?.IsLogin(command) == true) return;
         if (logins.IsUsed && !IsLetIn(session, kind, packet, command, ct)) return;
+        if (string.Equals(command, "connect", StringComparison.OrdinalIgnoreCase) && !KeepsNumber(session, packet.Span)) return;
         ReadOnlyMemory<byte> toServer = kind == ClientPacketKind.LoginStart ? game.Introduce(packet, session.Client) : packet;
         // Only for who has heard from that server, as otherwise the address may be forged, and it could be someone who is loading.
         if (string.Equals(command, "connect", StringComparison.OrdinalIgnoreCase) && session.IsProof(toServer.Span)) session.HasProof = true;
@@ -284,6 +286,38 @@ internal sealed partial class Relay(
             if (waiting.Count < MostWaiting) waiting.Enqueue(toServer.ToArray());
         }
         else SendToServer(session, toServer);
+    }
+
+    /// <summary>
+    /// False for a login that asks to be known by another number than one before it in the same session. The server's answer does
+    /// not say to which of them it belongs, and whoever plays may only use the one that it has let in.
+    /// </summary>
+    private bool KeepsNumber(Session session, ReadOnlySpan<byte> login)
+    {
+        var (kind, number) = session.Login.Read(login);
+        if (kind != LoginNumberKind.Whole) return kind == LoginNumberKind.Piece;
+        if (session.LoginNumber is not { } before)
+        {
+            session.LoginNumber = (number, Environment.TickCount64);
+            if (number is null && Stopwatch.GetElapsedTime(_unread) > TimeSpan.FromMinutes(1))
+            {
+                _unread = Stopwatch.GetTimestamp();
+                LogUnread(session.Id, session.Client);
+            }
+            return true;
+        }
+        if (before.Value == number) return true;
+        // Their game has started anew. A new session has another port, where no answer to the first can arrive.
+        if (!session.IsKnown && Environment.TickCount64 - before.Since > 5000) Close(session);
+        return false;
+    }
+
+    /// <summary>Whether someone who has just logged in may use that number.</summary>
+    private bool IsOwnNumber(Session session, long connection)
+    {
+        if (session.LoginNumber is { Value: { } own }) return own == connection;
+        // It could not be read, so it has to be one that the server knows, and that nobody else has asked for.
+        return session.Server.IsPlain || session.Server.Has(connection) && !Known.All.Any(s => s != session && s.Server == session.Server && s.LoginNumber is { Value: { } theirs } && theirs == connection);
     }
 
     /// <summary>False for a login that has to wait until it is known who it is, or that is refused.</summary>
@@ -593,6 +627,9 @@ internal sealed partial class Relay(
         if (session.Identified) return true;
         session.HasClaimed = true;
 
+        // Anyone who can log in could otherwise send as somebody who is on another server, and be taken for them once they come here.
+        if (session.LoggedIn && !IsOwnNumber(session, connection)) return false;
+
         // Their router gave them a new port mid-game. Same person, same id.
         var earlier = Known.With(connection).FirstOrDefault(s =>
             s != session && s.Client.Address.Equals(session.Client.Address));
@@ -682,7 +719,7 @@ internal sealed partial class Relay(
         if (isNew && back is null) await events.PublishAsync(choice, ct);
         // Nor if that server has filled up since: it says so itself, while their game would fail on another.
         var server = back?.Server ?? (choice.Server is GameServer { TakesPlayers: true, FreeSlots: > 0 } chosen ? chosen : servers.Entry);
-        var session = new Session(++_nextId, client, door, CreateSocket(new IPEndPoint(IPAddress.Any, 0)), server, game.FollowProgress(), envelope, Known.Update);
+        var session = new Session(++_nextId, client, door, CreateSocket(new IPEndPoint(IPAddress.Any, 0)), server, game.FollowProgress(), game.NewLoginReader(), envelope, Known.Update);
         if (server == back?.Server) session.Before = back?.Connection;
         if (!isBeside)
         {
@@ -793,6 +830,8 @@ internal sealed partial class Relay(
     // Not what it says, which could have the ticket in it.
     [LoggerMessage(LogLevel.Error, "#{Session} could not be checked: {Error}")]
     private partial void LogCheckFailed(int session, string error);
+    [LoggerMessage(LogLevel.Information, "#{Session} {Client} logs in with a text that cannot be read here. They get in once their server lists them")]
+    private partial void LogUnread(int session, IPEndPoint client);
     [LoggerMessage(LogLevel.Information, "#{Session} {Client} is playing on {Server}")]
     private partial void LogPlayer(int session, IPEndPoint client, GameServer server);
     [LoggerMessage(LogLevel.Information, "#{Session} continues #{Earlier} on {Server}")]

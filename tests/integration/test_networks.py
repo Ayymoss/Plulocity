@@ -8,7 +8,7 @@ from link import Tool, one, pack
 from simulation import *
 from real import Person, Real
 
-PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain", "logs", "agents", "keys", "maps", "mods", "hours", "downloads", "waits", "asks", "crowds", "stays", "leaves", "forged", "again", "returns", "claims", "beside", "wrapped", "between", "comeback", "counted", "greeted", "rescued", "crowded", "many", "tickets", "swaps", "flooded"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
+PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain", "logs", "agents", "keys", "maps", "mods", "hours", "downloads", "waits", "asks", "crowds", "stays", "leaves", "forged", "again", "returns", "claims", "beside", "wrapped", "between", "comeback", "counted", "greeted", "rescued", "crowded", "many", "tickets", "swaps", "flooded", "borrowed"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
 if PART not in (None, *PARTS): sys.exit(f"there is no part {PART}")
 SOURCE = sys.argv[1] if len(sys.argv) > 1 else "artifacts/proxy"
 # Below 32768, from where on Linux gives ports to connections, which may then have the one a server wants.
@@ -1011,6 +1011,36 @@ def flooded(proxy, P):
     stop.append(1); [s.close() for s in socks]
 
 
+def borrowed(proxy, P):
+    """Someone logs in as who they are, and then sends as somebody else, whose number is easily guessed or even public."""
+    games = "t4mp", "t5sp", "t6mp", "iw5mp", "cod1", "coduo", "cod2", "cod4x", "iw4x", "boiii"; nets = {g: real_network(proxy, P, g, 4 + 9 * i, g, 2, {} if g[:3] in ("cod", "iw4", "boi") else {"onlineMode": True}) for i, g in enumerate(games)}; proxy.start(); time.sleep(4)
+    for i, g in enumerate(games):
+        a, b = nets[g]; at = P + 4 + 9 * i; vic, mal = (Person(n + g, at, g, load=1) for n in ("Vic", "Mal")); vic.join(); check(all_on(vic), f"{g}: someone plays"); told_to(proxy, g, vic, "b"); until(lambda: vic.id in b.players, 6); time.sleep(3)
+        mal.s.close(); mal.s = bound(0, "127.0.0.2"); own = mal.id; mal.plays_as = vic.id; mal.join(); until(lambda: mal.joined, 5); time.sleep(3)
+        said = [l for l in proxy.control(f"{g} sessions").splitlines() if "127.0.0.2:" in l]; check(not any("player" in l for l in said), f"{g}: whoever logs in as themselves and then sends as somebody else is not taken for a player ({said})")
+        told_to(proxy, g, vic, "a"); back = until(lambda: vic.id in a.players, 6); time.sleep(3); check(back and vic.plays and not vic.gone, f"{g}: and the other can still go to that server, and plays on ({back}, {vic.plays}, {vic.gone})")
+        check(proxy.said.count(f"saw Vic{g} join") == 1 and f"saw Vic{g} leave" not in proxy.said, f"{g}: nor is anyone taken for them ({seen(proxy, vic)}, {proxy.control(g + ' sessions')})"); mal.state = "off"
+        eve = Person("Eve" + g, at, g, load=1).join(); check(all_on(eve) and eve.plays, f"{g}: others log in as ever ({eve.told!r})")
+    check("cannot be read here" not in proxy.said, "the proxy can read all those logins")
+    # Logins made to have the proxy think of another number than the server does. Then they send as someone who is on the other server.
+    def elsewhere(g): v = Person("Far" + g, P + 4 + 9 * games.index(g), g, load=1).join(); all_on(v); told_to(proxy, g, v, "b"); until(lambda: v.id in nets[g][1].players, 6); return v
+    def tried(g, what, send, own):
+        h = Hand(P + 4 + 9 * games.index(g), "127.0.0.3"); send(h, h.ask("getchallenge 0").split()[1]); port = h.s.getsockname()[1]; v = vics[g].id
+        for _ in range(40): h.s.sendto(struct.pack("<BBqq", 0, 0xE0, 0, v) + b"\x80" + bytes(20) if g == "boiii" else struct.pack("<IhBii", 9, v, 7, 0, 0) + b"\1" * 6, h.to); time.sleep(.05)
+        in_ = own in nets[g][0].players; check(in_ and not re.search(rf"127\.0\.0\.3:{port} is playing", proxy.said), f"{g}, {what}: the server let them in, but they are not taken for the other ({in_})"); nets[g][0].players.pop(own, None); h.s.close()
+    vics = {g: elsewhere(g) for g in ("cod2", "boiii")}; far = vics["cod2"].id
+    def texts(*logins): return lambda h, ch: [(h.tell(f'connect "\\challenge\\{ch}\\name\\Mal\\id\\7{l}'), time.sleep(.3)) for l in logins]
+    tried("cod2", "their own number first, then the other", texts(r'\qport\6001"', rf'\qport\{far}"'), 6001)
+    tried("cod2", "one as the value of another key", texts(rf'\a\qport\{far}\b\qport\6002"'), 6002)
+    tried("cod2", "two numbers in one text", texts(rf'\QPORT\{far}\qport\6003"'), 6003); tried("cod2", "one that is out of range", texts(rf'\qport\{far + 65536}"'), far + 65536)
+    def pieces(*order):
+        def send(h, ch):
+            text = lambda q: f'connect "\\challenge\\{ch}\\name\\Mal\\id\\7\\xuid\\{q:x}"'.encode() + b"\0"; parts = {"own": text(6001), "other": text(vics["boiii"].id), "start": b"x" * 40}
+            for which, count, i, part in order: h.s.sendto(OOB + b"connect " + struct.pack("<QII", which, count, i) + parts[part], h.to); time.sleep(.2)
+        return send
+    tried("boiii", "in pieces", pieces((1, 2, 0, "start"), (1, 2, 1, "own")), 6001); tried("boiii", "the other's after that", pieces((1, 1, 0, "own"), (2, 1, 0, "other")), 6001); tried("boiii", "the last piece again, with the other", pieces((1, 2, 0, "start"), (1, 2, 1, "own"), (1, 2, 1, "other")), 6001)
+
+
 def many(proxy, P):
     """More servers than an id of a map could tell apart, all of them on the same one."""
     servers = [Server(P + 10 + 2 * i, 0, slots=2, map=f"mp_{i}") for i in range(24)]; proxy.network("big", P + 3, {f"s{i}": s for i, s in enumerate(servers)}, default="s0", name="Big")
@@ -1060,7 +1090,7 @@ def returns(proxy, P):
     check((told, lobby.logins - before[0], custom.logins - before[1]) == ("zm_zod", 1, 0), f"having played there, they start where everyone does when they come back ({told}, {lobby.logins - before[0]}, {custom.logins - before[1]})")
 
 
-for part in (files, isolation, logs, listing, rescue, alone, permanent, plain, agents, keys, maps, mods, hours, downloads, waits, asks, crowds, stays, leaves, forged, again, returns, claims, beside, wrapped, between, comeback, counted, greeted, rescued, crowded, many, tickets, swaps, flooded):
+for part in (files, isolation, logs, listing, rescue, alone, permanent, plain, agents, keys, maps, mods, hours, downloads, waits, asks, crowds, stays, leaves, forged, again, returns, claims, beside, wrapped, between, comeback, counted, greeted, rescued, crowded, many, tickets, swaps, flooded, borrowed):
     if PART not in (None, part.__name__): continue
     print("==", part.__name__); base = port(part.__name__); proxy = Proxy(SOURCE, base + 2)
     try: part(proxy, base)

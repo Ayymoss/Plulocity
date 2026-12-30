@@ -7,7 +7,7 @@ namespace Plulocity.Core.Networking;
 
 /// <summary>One client address, and the backend its traffic goes to.</summary>
 /// <param name="changed">Called when who this is, whether a server knows them, or their server may have changed.</param>
-internal sealed class Session(int id, SocketAddress client, Socket door, Socket upstream, GameServer server, IProgress progress, IEnvelope? envelope, Action<Session> changed) : IDisposable
+internal sealed class Session(int id, SocketAddress client, Socket door, Socket upstream, GameServer server, IProgress progress, ILoginReader login, IEnvelope? envelope, Action<Session> changed) : IDisposable
 {
     private static readonly IPEndPoint AnyAddress = new(IPAddress.Any, 0);
 
@@ -33,6 +33,12 @@ internal sealed class Session(int id, SocketAddress client, Socket door, Socket 
 
     /// <summary>The number the client's server knows them by.</summary>
     public long? ConnectionId { get; set; }
+
+    /// <summary>Reads what they log in with.</summary>
+    public ILoginReader Login => login;
+
+    /// <summary>By what number they have asked to be known, and when. Null before a login, and with no value if that cannot be read.</summary>
+    public (long? Value, long Since)? LoginNumber { get; set; }
 
     /// <summary>True if something came with a connection id that nobody has vouched for yet.</summary>
     public bool HasClaimed { get; set; }

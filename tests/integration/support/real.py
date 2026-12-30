@@ -1,9 +1,19 @@
 """Closer to a real game than the players in simulation.py: they log in, get a new id each time, load, crash, and come back."""
 import os, random, re, struct, threading, time
+from packing import pack, unpack
 from simulation import OOB, Server, bound, soon
 
 SESSION = b"SESSION8"  # of a Black Ops server that is logged in to the online service
 def xor(data): return bytes(c ^ SESSION[i % 8] for i, c in enumerate(data))
+
+
+def wire(kind, text):
+    """How a game sends connect, as one packet or several."""
+    if kind in ("cod1", "coduo"): return [OOB + b"connect " + pack(text[8:])]
+    if kind == "iw4x": body = b"\n\x08token123\x12\x05abcde\x1a\x05fghij\"" + bytes([len(text) & 127 | 128, len(text) >> 7]) + text; return [OOB + b"connect " + body]
+    if kind != "boiii": return [OOB + text]
+    whole = b"\x30key" + os.urandom(900).replace(b"c", b"d") + b"\0signature\0" + b"profile" * 20 + text + b"\0"; pieces = [whole[i:i + 1024] for i in range(0, len(whole), 1024)]; which = random.randrange(1 << 40)
+    return [OOB + b"connect " + struct.pack("<QII", which, len(pieces), i) + p for i, p in enumerate(pieces)]
 
 
 class Real(Server):
@@ -38,15 +48,21 @@ class Real(Server):
         if self.kind == "t5mp" and p[0] in (1, 3, 13): return self.send(game, bytes([{1: 2, 3: 4, 13: 12}[p[0]], 2, 0, 16]) + b"hi", sender)
         if p.startswith(OOB + b"getchallenge"): return self.send(game, OOB + b"challengeResponse %d" % self.challenges.setdefault(sender, random.randrange(1, 1 << 30)), sender)
         if p.startswith(OOB + b"connect "):
-            before = re.match(rb'connect (\w+) "', p[4:]); said = dict(re.findall(rb"\\(\w+)\\([^\\\"]*)", p)); n = int(said[b"qport"])
+            if self.kind in ("cod1", "coduo"): p = OOB + b"connect " + unpack(p[12:])
+            elif self.kind == "iw4x": p = OOB + p[p.index(b"connect ", 12):]
+            elif self.kind == "boiii":
+                which, count, i = struct.unpack_from("<QII", p, 12); pieces = self.__dict__.setdefault("pieces", {}).setdefault((sender, which), {}); pieces[i] = p[28:]
+                if len(pieces) < count: return
+                whole = b"".join(pieces[n] for n in range(count)); p = OOB + whole[whole.rindex(b'connect "'):]
+            before = re.match(rb'connect (\w+) "', p[4:]); said = dict(re.findall(rb"\\(\w+)\\([^\\\"]*)", p)); n = int(said[b"xuid"], 16) if self.kind == "boiii" else int(said[b"qport"])
             if int(said[b"challenge"]) != self.challenges.get(sender): return self.send(game, OOB + b"error\nbad challenge", sender)
-            if self.kind[:2] in ("t4", "t5", "t6", "iw") and self.announced:
+            if self.kind[:3] in ("t4m", "t4s", "t5m", "t5s", "t6m", "t6z", "iw5") and self.announced:
                 account, name, address, until = self.expected.get(said.get(b"plulocity", b"").decode(), (0, "", "", 0))
                 if until < time.time() or account and account != (int(said[b"bdOnlineUserID"], 16 if self.kind == "t5mp" else 10) if self.kind[:2] == "t5" else int(said[b"xuid"], 16)) & 0xFFFFFFFF or name and name != said[b"name"].decode(): self.turned_away.append(p); return self.send(game, OOB + b"error\nJoin through the network's own address.", sender)
             old = [k for k, (at, _) in self.where.items() if k in self.players and (at == sender or k == n)]
             if not old and len(self.players) >= self.slots: return self.send(game, OOB + b"error\nserver is full", sender)
             for k in old: self.players.pop(k, None); self.where.pop(k, None)
-            self.players[n] = {"id": before[1].decode() if self.kind == "iw5mp" else str(int(said[b"xuid"], 16) & 0xFFFFFFFF) if self.kind[:2] in ("t4", "t6") else str(int(said[b"bdOnlineUserID"], 16 if self.kind == "t5mp" else 10) & 0xFFFFFFFF) if self.kind[:2] == "t5" else said[b"id"].decode(), "name": said[b"name"].decode(), "address": "-", "confirmed": self.kind[:2] not in ("t4", "t5", "t6", "iw") or not self.announced or bool(account)}; self.where[n] = sender, time.time(); return self.send(game, OOB + b"connectResponse", sender)
+            self.players[n] = {"id": before[1].decode() if self.kind == "iw5mp" else str(int(said[b"xuid"], 16) & 0xFFFFFFFF) if self.kind[:2] in ("t4", "t6") else str(int(said[b"bdOnlineUserID"], 16 if self.kind == "t5mp" else 10) & 0xFFFFFFFF) if self.kind[:2] == "t5" else said[b"id"].decode(), "name": said[b"name"].decode(), "address": "-", "confirmed": self.kind[:3] not in ("t4m", "t4s", "t5m", "t5s", "t6m", "t6z", "iw5") or not self.announced or bool(account)}; self.where[n] = sender, time.time(); return self.send(game, OOB + b"connectResponse", sender)
         if p[:4] != OOB and p[1:5] != OOB:
             three = self.kind == "boiii"; n = struct.unpack_from("<q", p, 10)[0] if three else struct.unpack_from("<h", p, 4)[0]
             if n not in self.players: return self.send(game, (b"\4" if three else b"") + OOB + b"disconnect", sender)
@@ -79,7 +95,8 @@ class Person:
     def first_words(self):
         ticket = self.ticket if self.ticket is not None else f"good.{self.account}.{self.name}"; upper = 1 << 56 if self.kind == "iw5mp" else 0
         return self.asks(self.kind, self.says_id or f"{int(self.account) | upper:x}", ticket, self.revision).encode()
-    def packet(self): return struct.pack("<BBqq", 0, 0xE0, 0, self.id) + b"\x80" + bytes(20) if self.kind == "boiii" else struct.pack("<IhBii", 9, self.id, 7, 0, 0) + b"\1" * 6
+    plays_as = None  # whose number they send, if not their own
+    def packet(self): return struct.pack("<BBqq", 0, 0xE0, 0, self.plays_as or self.id) + b"\x80" + bytes(20) if self.kind == "boiii" else struct.pack("<IhBii", 9, self.plays_as or self.id, 7, 0, 0) + b"\1" * 6
     def crash(self, port=None):
         self.state = "off"
         if port == "another": old = self.s; self.s = bound(0, old.getsockname()[0]); old.close()
@@ -107,6 +124,9 @@ class Person:
                 elif self.kind == "iw5mp":
                     id = self.says_id or f"{int(self.account) | 1 << 56:0>16x}"
                     self.send(OOB + rf'connect {id} "\cardtitle\123456\cl_enableDedicatedServerBrowser\1\cl_voice\1\rate\25000\name\{self.says_name or self.name}\natType\1\rank\1\prestige\10\ec_Level\0\ec_usingTag\0\ec_usingTitle\0\ec_TitleText\abcdef\ec_TitleBg\0\protocol\12345\checksum\1234567890\challenge\{self.challenge}\statver\12 3456789012\invited\1\xuid\{id}\qport\{self.id}\onlineStats\1\migrating\0\xnaddr\{"0a" * 28}0"'.encode())
+                elif self.kind in ("cod1", "coduo", "cod2", "cod4x", "iw4x", "boiii"):
+                    account = f"{self.id:x}" if self.kind == "boiii" else f"{int(self.account):x}"; info = rf'"\cg_predictItems\1\rate\25000\snaps\20\name\{self.name}\id\{self.account}\protocol\6\challenge\{self.challenge}\xuid\{account}\qport\{self.id}"'
+                    for p in wire(self.kind, (f"connect {self.id:016x} {info}" if self.kind == "iw4x" else f"connect {info}").encode()): self.send(p)
                 else: self.send(OOB + b'connect "\\challenge\\%d\\qport\\%d\\name\\%s\\id\\%s\\%s\\%s"' % (self.challenge, self.id, (self.says_name or self.name).encode(), self.account.encode(), b"xuid", (self.says_id or f"{int(self.account) | (0x1000000 << 32 if self.kind == 'iw5mp' else 0):x}").encode()))
             elif self.state == "on" and time.time() >= self.silent_until: self.send(self.packet())
     def listen(self):
@@ -123,5 +143,5 @@ class Person:
             elif text.startswith(b"challengeResponse") and self.state == "login" and self.challenge is None: self.challenge = int(text.split()[1]); self.next = 0
             elif text.startswith(b"connectResponse") and self.state == "login": self.state = "on"
             elif text.startswith(b"error"): self.challenge = None; self.told = text[6:].decode("latin-1")
-            elif text.startswith(b"loadingnewmap") and self.state == "on": self.maps.append(text.split(b"\n")[1].decode()); self.silent_until = time.time() + self.load
-            elif text.startswith(b"disconnect") and self.state == "on": self.gone += 1; self.state = "off"
+            elif text.startswith(b"loadingnewmap") and self.state == "on": self.maps.append(re.findall(rb"[\w./-]+", text)[1].decode()); self.silent_until = time.time() + self.load
+            elif text.startswith(b"disconnect") and self.state == "on" and not self.plays_as: self.gone += 1; self.state = "off"

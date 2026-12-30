@@ -46,6 +46,9 @@ public abstract class T4Game : IGame
     public IRegistration NewRegistration() => new PlutoniumRegistration(e => $"\\rounds\\{e.Round ?? (e.PlayedMode == "zom" ? 1 : 0)}\\aimassist\\1", takesAnyMode: ShowsAnyMode);
     private protected abstract bool ShowsAnyMode { get; }
 
+    private static readonly LoginText LoginText = new(isSigned: true);
+    public ILoginReader NewLoginReader() => LoginText;
+
     public IProgress FollowProgress() => new T4Progress();
 
     /// <param name="level">The map and game type.</param>

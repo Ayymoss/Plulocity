@@ -31,6 +31,7 @@ internal sealed class Fuzzer(IGame game, Random random)
     private static readonly ServerStatus Status = new(64, ["5 50 \"Player\""]);
 
     private IProgress _progress = game.FollowProgress();
+    private readonly ILoginReader _login = game.NewLoginReader();
     private IEnvelope? _envelope = game.NewEnvelope();
     private readonly Dictionary<string, int> _seen = [];
 
@@ -101,6 +102,7 @@ internal sealed class Fuzzer(IGame game, Random random)
         var read = game.ReadClient(packet);
         Note(read.Kind.ToString());
         if (read.Kind == ClientPacketKind.Play) _progress.FromClient(packet);
+        if (string.Equals(read.Command, "connect", StringComparison.OrdinalIgnoreCase)) Note($"connect {_login.Read(packet).Kind}");
         if (read.Kind == ClientPacketKind.LoginStart) game.Introduce(packet.ToArray(), From);
         _progress.Describe();
     }

@@ -49,6 +49,9 @@ public sealed class CoD4xMultiplayer : IGame
     private static long? ReadId(ReadOnlySpan<byte> data, int at) =>
         data.Length >= at + 2 ? BinaryPrimitives.ReadUInt16LittleEndian(data[at..]) : null;
 
+    private static readonly LoginText LoginText = new(isSigned: false);
+    public ILoginReader NewLoginReader() => LoginText;
+
     public IProgress FollowProgress() => new CoD4xProgress();
 
     /// <summary>

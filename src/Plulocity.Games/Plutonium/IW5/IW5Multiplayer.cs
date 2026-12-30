@@ -20,6 +20,9 @@ public sealed class IW5Multiplayer : InfinityWardGame
     // before the text, and look for someone who is already on by the one in it.
     public override ILogins Logins { get; } = new PlutoniumLogins(accountAt: 2, ticketAt: 4, upperHalf: 0x01000000, hasIdBefore: true);
 
+    private static readonly LoginText LoginText = new(isSigned: true, hasIdBefore: true);
+    public override ILoginReader NewLoginReader() => LoginText;
+
     // Plutonium's own form. Clients ignore the older games', and stand still until the map itself arrives.
     // After map and mode come the mod, for which clients leave and join again if it is another than theirs, and whether the
     // map is one of someone's own, outside of a mod.

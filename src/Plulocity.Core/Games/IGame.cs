@@ -74,6 +74,9 @@ public interface IGame
     /// <param name="from">Where the player is.</param>
     ReadOnlyMemory<byte> Introduce(ReadOnlyMemory<byte> login, System.Net.IPEndPoint from) => login;
 
+    /// <summary>For what one client sends to log in.</summary>
+    ILoginReader NewLoginReader();
+
     /// <summary>What a packet from a server is.</summary>
     ServerPacket ReadServer(ReadOnlySpan<byte> packet);
 

@@ -55,6 +55,8 @@ public abstract class InfinityWardGame : IGame
     private static long? ReadId(ReadOnlySpan<byte> data, int at) =>
         data.Length >= at + 2 ? BinaryPrimitives.ReadInt16LittleEndian(data[at..]) : null;
 
+    public abstract ILoginReader NewLoginReader();
+
     public IProgress FollowProgress() => new T4Progress();
 
     /// <param name="level">The map and game type.</param>

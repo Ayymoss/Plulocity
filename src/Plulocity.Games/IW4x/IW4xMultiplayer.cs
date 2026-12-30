@@ -18,6 +18,9 @@ public sealed partial class IW4xMultiplayer : InfinityWardGame
 
     public override IStatusProtocol Status { get; } = new IW4xStatus();
 
+    private static readonly IW4xLogin Login = new();
+    public override ILoginReader NewLoginReader() => Login;
+
     public override bool ClientsFetchMaps => true;
 
     // The list of a mod's files or a map's, and each of them. The hash is of the server's password, if it has one.
