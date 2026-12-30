@@ -140,6 +140,7 @@ inline bool hook_login(connect_function hook) {
     return redirect_call(address::client_connect_call, connect_target, reinterpret_cast<const void*>(hook));
 }
 constexpr char login_id[] = "xuid";  // what a login calls the account
+constexpr bool login_form_known = true;  // whether the proxy has seen a real one
 constexpr int login_base = 16;
 constexpr std::uint32_t login_upper = 0;  // servers only use the lower half
 
