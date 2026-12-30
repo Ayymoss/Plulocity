@@ -5,6 +5,7 @@
 #define NOT_PLUTONIUM
 #include "console.h"
 #include "own_host.h"
+#include "past_proxy.h"
 #include "scripts.h"
 #include "startup.h"
 
@@ -119,6 +120,7 @@ void wait_and_start() {
     for (int i = 0; i < 1200 && !ready(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(25));
     if (engine::at<std::uint8_t>(engine::where::new_map_call) == 0xE8) more_about_level = hash_of_files;
     if (!start(&server)) return;
+    if (!engine::hook_logins(why_past_proxy)) stop_server("could not hook the logins");
     offer_console();
     if (!console::hook()) server.logging.warn("plulocity: what console commands answer cannot be read");
     offer_log();

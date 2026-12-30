@@ -282,6 +282,22 @@ inline void take_over_messages(std::uint8_t* c, std::uint16_t last_session) {
     if (auto* m = find_message(where::outgoing, to_client, account)) { m->forgotten = 0; m->sequence = 1; m->session = std::max(static_cast<std::uint16_t>(last_session + 1), session_by_clock()); }
 }
 
+// The game has read a login, and checked whose key it is signed with, by the time it asks its scripts whether they want this player.
+// Bots have addresses of another type. Whoever is handed over was let in at their last server, and goes around this.
+inline std::uintptr_t connect_before;  // 0 until this is in place
+inline const char* (*why_not)(const std::uint8_t* ip);
+inline const char* connect_hook(int slot, int script_id) {
+    const auto& from = chan(client(slot)).remote;
+    if (from.type == 3) if (const char* const refusal = why_not(from.ip)) return refusal;
+    return call<const char*>(connect_before, slot, script_id);
+}
+inline std::uintptr_t own_connect() { return connect_before ? connect_before : called_at(where::connect_call); }
+inline bool hook_logins(const char* (*why)(const std::uint8_t*)) {
+    why_not = why;
+    connect_before = called_at(where::connect_call);
+    return redirect_call(where::connect_call, connect_before, reinterpret_cast<const void*>(&connect_hook));
+}
+
 // Mirrors the engine's connect path from the point where the login has been accepted. Returns why the
 // game refused, or null. For a rescue, progress is "<next message number>,<last command received>,<session>".
 inline const char* restore(int slot, const carried& p, const char* progress) {
@@ -320,7 +336,7 @@ inline const char* restore(int slot, const carried& p, const char* progress) {
     take_over_messages(c, static_cast<std::uint16_t>(session));
 
     // Whatever the engine's own connect path calls.
-    const char* refusal = call<const char*>(called_at(where::connect_call), slot, script_id);
+    const char* refusal = call<const char*>(own_connect(), slot, script_id);
     if (refusal) {
         call<void>(where::free_script_id, c);
         at<std::int64_t>(where::players + slot * 8) = 0;
@@ -332,13 +348,17 @@ inline const char* restore(int slot, const carried& p, const char* progress) {
 // ---- hooks ----
 
 inline void (*message_target)(void* message, std::uint8_t* c);
-// The engine goes on sending to where the login came from. The next proxy sends from somewhere else.
-inline void follow_address(std::uint8_t* c) {
+inline bool (*is_from_proxy)(const std::uint8_t* ip);
+// The engine goes on sending to where the login came from. The next proxy sends from somewhere else. False if this message is from
+// anywhere but a proxy.
+inline bool follow_address(std::uint8_t* c) {
     message_guard guard;
     if (const auto* m = find_message(where::incoming, from_client, connection_id(c)); m && m->remote.type == 3) {
+        if (!is_from_proxy(m->remote.ip)) return false;
         chan(c).remote = m->remote;
         chan(c).incoming_sequence = static_cast<std::int32_t>(m->sequence);  // the engine does not use it any more
     }
+    return true;
 }
 // Statistics and loadouts say whose they are by a number that anyone can send, from the right address.
 // Behind the proxy everybody has that, so the port has to be right too.
@@ -351,8 +371,7 @@ inline std::uint8_t* sender_hook(const netadr* from, int qport) {
     return nullptr;
 }
 inline void message_hook(std::uint8_t* c, void* message) {
-    follow_address(c);
-    message_target(message, c);
+    if (follow_address(c)) message_target(message, c);
 }
 inline bool hook_messages(void (*target)(void*, std::uint8_t*)) {
     message_target = target;

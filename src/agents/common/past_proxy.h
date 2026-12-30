@@ -22,4 +22,7 @@ bool is_past_proxy(const std::uint8_t* ip) {
     return true;
 }
 
+// The same where the game wants to hear why not, or nothing.
+[[maybe_unused]] const char* why_past_proxy(const std::uint8_t* ip) { return is_past_proxy(ip) ? past_proxy_text + sizeof "error\n" - 1 : nullptr; }
+
 }  // namespace

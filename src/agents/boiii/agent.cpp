@@ -2,6 +2,7 @@
 #define NOT_PLUTONIUM
 #include "console.h"
 #include "own_host.h"
+#include "past_proxy.h"
 #include "scripts.h"
 #include "startup.h"
 
@@ -132,7 +133,9 @@ void first_frame(int now) {
     static bool started;
     if (!started) {
         started = true;
+        engine::is_from_proxy = is_proxy_address;
         if (start(&server)) {
+            if (!engine::hook_logins(why_past_proxy)) stop_server("could not hook the logins");
             engine::share_name();
             offer_console();
             round_now = [] { return engine::gametype()[0] == 'z' ? engine::at<int>(engine::where::rounds_played) : 0; };  // multiplayer has other rounds

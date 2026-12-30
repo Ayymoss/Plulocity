@@ -183,6 +183,22 @@ inline void save(std::uint8_t* c, carried& p) {
     std::memcpy(p.stats, c + cl::stats, sizeof p.stats);
 }
 
+// The game has read a login, and checked whose key it is signed with, by the time it asks its scripts whether they want this player.
+// Bots have addresses of another type. Whoever is handed over was let in at their last server, and goes around this.
+inline std::uintptr_t connect_before;  // 0 until this is in place
+inline const char* (*why_not)(const std::uint8_t* ip);
+inline const char* connect_hook(int slot, int script_id) {
+    const auto& from = chan(client(slot)).remote;
+    if (from.type == 4) if (const char* const refusal = why_not(from.ip)) return refusal;
+    return call<const char*>(connect_before, slot, script_id);
+}
+inline std::uintptr_t own_connect() { return connect_before ? connect_before : called_at(where::connect_call); }
+inline bool hook_logins(const char* (*why)(const std::uint8_t*)) {
+    why_not = why;
+    connect_before = called_at(where::connect_call);
+    return redirect_call(where::connect_call, connect_before, reinterpret_cast<const void*>(&connect_hook));
+}
+
 // Mirrors the engine's connect path from the point where the login has been accepted.
 // Returns why the game refused, or null. For a rescue, progress is "<next message number>,<last
 // command received>".
@@ -211,7 +227,7 @@ inline const char* restore(int slot, const carried& p, const char* progress) {
     field<int>(c, cl::server_id) = p.server_id;
 
     // Whatever the engine's own connect path calls.
-    const char* refusal = call<const char*>(called_at(where::connect_call), slot, static_cast<int>(script_id));
+    const char* refusal = call<const char*>(own_connect(), slot, static_cast<int>(script_id));
     if (refusal) {
         call<void>(where::free_script_id, c);
         std::memset(c, 0, client_size);

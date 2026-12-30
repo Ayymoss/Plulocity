@@ -24,7 +24,7 @@ A network is a house with one front door. You come in by its door, and to be som
 - They take slots from players who come through the proxy.
 - Plutonium's servers with `-lan` do not check who joins.
 
-Most servers turn them away by themselves, with "Join through the network's own address.". Those of IW4x and Black Ops III do not, nor any that is without its agent. Behind some port mappings everyone seems to come from the same address, and then those of the older games cannot tell either. So close the ports all the same.
+Most servers turn them away by themselves, with "Join through the network's own address.". One that is without its agent does not. Behind some port mappings everyone seems to come from the same address, and then those of the older games cannot tell either. So close the ports all the same.
 
 [What to open in the firewalls](#servers-on-other-machines) has the ports. If people should join a server directly, leave the proxy out for that server. If it is only that a server should stand alone, it can still be behind the proxy, which lists it and relays it: see [Standalone servers](#standalone-servers).
 
