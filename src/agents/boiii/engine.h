@@ -349,16 +349,13 @@ inline const char* restore(int slot, const carried& p, const char* progress) {
 
 inline void (*message_target)(void* message, std::uint8_t* c);
 inline bool (*is_from_proxy)(const std::uint8_t* ip);
-// The engine goes on sending to where the login came from. The next proxy sends from somewhere else. False if this message is from
-// anywhere but a proxy.
-inline bool follow_address(std::uint8_t* c) {
+// The engine goes on sending to where the login came from. The next proxy sends from somewhere else.
+inline void follow_address(std::uint8_t* c) {
     message_guard guard;
-    if (const auto* m = find_message(where::incoming, from_client, connection_id(c)); m && m->remote.type == 3) {
-        if (!is_from_proxy(m->remote.ip)) return false;
+    if (const auto* m = find_message(where::incoming, from_client, connection_id(c)); m && m->remote.type == 3 && is_from_proxy(m->remote.ip)) {
         chan(c).remote = m->remote;
         chan(c).incoming_sequence = static_cast<std::int32_t>(m->sequence);  // the engine does not use it any more
     }
-    return true;
 }
 // Statistics and loadouts say whose they are by a number that anyone can send, from the right address.
 // Behind the proxy everybody has that, so the port has to be right too.
@@ -371,7 +368,8 @@ inline std::uint8_t* sender_hook(const netadr* from, int qport) {
     return nullptr;
 }
 inline void message_hook(std::uint8_t* c, void* message) {
-    if (follow_address(c)) message_target(message, c);
+    follow_address(c);
+    message_target(message, c);
 }
 inline bool hook_messages(void (*target)(void*, std::uint8_t*)) {
     message_target = target;
