@@ -75,8 +75,12 @@ internal sealed class PlutoniumLogins(int ticketAt = 2, string idKey = "xuid", b
     /// <summary>Where the \key\value text is in <c>connect "..."</c>. Null if it does not have that form.</summary>
     private static Range? Info(ReadOnlySpan<byte> login)
     {
-        var from = login.IndexOf("\"\\"u8) + 1;
-        if (from <= 0) return null;
+        // Straight after the command, as the engine takes the first word that follows.
+        if (!OutOfBand.Is(login, out var body) || !OutOfBand.TryReadCommand(body, out var name, out _)) return null;
+        var from = login.Length - body.Length + name.Length;
+        from += login[from..].IndexOfAnyExcept((byte)' ') is > 0 and var spaces ? spaces : 0;
+        if (!login[from..].StartsWith("\"\\"u8)) return null;
+        from++;
         var length = login[from..].IndexOf((byte)'"');
         return length > 0 ? new Range(from, from + length) : null;
     }

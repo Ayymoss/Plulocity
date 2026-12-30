@@ -25,7 +25,7 @@ return failed;
 
 internal sealed class Fuzzer(IGame game, Random random)
 {
-    private static readonly string[] Commands = ["getchallenge", "getchallenge 0 \"a\"", "ipAuthorize", "getinfo", "getstatus", "connect", "connectReq", "moddl_list", "rcon", "stats", "v", "dwcr", "cfl", "ihear", "mrate", "updatecmd", "HostMigrationPacket", "infoResponse\n", "statusResponse\n", "connectResponse", "loadingnewmap", "", "\u0002", "\u0003"];
+    private static readonly string[] Commands = ["getchallenge", "getchallenge 0 \"a\"", "getchallenge 1a \"b\" 5417", "connect \"\\xuid\\1a\\steamid\\1a\\name\\a\\plulocity\\1\\challenge\\1\"", "ipAuthorize", "getinfo", "getstatus", "connect", "connectReq", "moddl_list", "rcon", "stats", "v", "dwcr", "cfl", "ihear", "mrate", "updatecmd", "HostMigrationPacket", "infoResponse\n", "statusResponse\n", "connectResponse", "loadingnewmap", "", "\u0002", "\u0003"];
     private static readonly byte[] Session = [1, 2, 3, 4, 5, 6, 7, 8];
     private static readonly IPEndPoint From = new(IPAddress.Loopback, 28960);
     private static readonly ServerStatus Status = new(64, ["5 50 \"Player\""]);
@@ -56,6 +56,18 @@ internal sealed class Fuzzer(IGame game, Random random)
 
     private void Note(string what) => _seen[what] = _seen.GetValueOrDefault(what) + 1;
 
+    private void ReadLogin(byte[] packet)
+    {
+        if (game.Logins is not { } logins) return;
+        if (logins.ReadTicket(packet) is not null) Note("ticket");
+        if (logins.Mark(packet, "0123") is not { } marked) return;
+        Note("marked");
+        // The server must read the same of it as the proxy, and only the proxy's key.
+        var (before, after) = (logins.ReadLogin(packet), logins.ReadLogin(marked));
+        if (before.IsMalformed != after.IsMalformed || before.Account != after.Account || !before.Name.AsSpan().SequenceEqual(after.Name)) throw new InvalidDataException("the key changed who it is");
+        if (Encoding.Latin1.GetString(marked).Split("\\plulocity\\", StringSplitOptions.None)[0].Contains('\\', StringComparison.Ordinal)) throw new InvalidDataException("the proxy's key is not the first");
+    }
+
     private void Read(byte[] packet)
     {
         if (random.Next(500) == 0) (_progress, _envelope) = (game.FollowProgress(), game.NewEnvelope());
@@ -71,6 +83,8 @@ internal sealed class Fuzzer(IGame game, Random random)
             if (_envelope.Save() is { } state && game.RestoreEnvelope(state) is null) throw new InvalidDataException("what was saved could not be restored");
         }
         ReadClient(packet);
+
+        ReadLogin(packet);
 
         // Nobody can send these but a server. They should do no harm all the same.
         if (game.ReadServer(packet).Kind == ServerPacketKind.Play) _progress.FromServer(packet);
