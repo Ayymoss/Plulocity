@@ -73,7 +73,7 @@ bool start(pluto::iinterface* i) {
     offer_commands();
 #ifndef NOT_PLUTONIUM
     requests["login.check"] = ticket::check;
-    if (!offer_logins()) return i->log()->error("plulocity: could not hook the logins"), false;
+    if (!offer_logins()) stop_server("could not hook the logins");
 #endif
     revision = plutonium_revision();
     if (can.empty()) can = "say tell kick exec dvar.get dvar.set script.send player.settings";

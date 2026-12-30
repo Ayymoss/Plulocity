@@ -20,22 +20,41 @@ struct text {
 };
 static_assert(sizeof(text) == 24);
 
+// This may be a build where something else is where the answer should be.
+bool is_there(const void* at, std::size_t size) {
+    MEMORY_BASIC_INFORMATION m;
+    for (auto from = reinterpret_cast<std::uintptr_t>(at), to = from + size; from < to; from = reinterpret_cast<std::uintptr_t>(m.BaseAddress) + m.RegionSize)
+        if (to < from || !VirtualQuery(reinterpret_cast<void*>(from), &m, sizeof m) || m.State != MEM_COMMIT || m.Protect & (PAGE_NOACCESS | PAGE_GUARD)) return false;
+    return true;
+}
+bool read(const std::uint8_t* at, std::string& to) {
+    constexpr std::uint32_t longest = 128, most = 0x10000;
+    if (!is_there(at, sizeof(text))) return false;
+    const auto& t = *reinterpret_cast<const text*>(at);
+    if (t.capacity < sizeof t.small - 1 || t.capacity > most || t.length > t.capacity || (t.capacity >= sizeof t.small && !is_there(t.large, t.length + 1))) return false;
+    to = t.view().substr(0, longest);
+    return true;
+}
+
 struct verdict { bool answered = false, valid = false; std::string reason, name; std::uint32_t account = 0; };
 
 // What they are to call with the answer. It can come after we have stopped waiting, so it is shared.
 struct callback { const void* const* functions; std::shared_ptr<verdict> to; };
 extern const void* const callback_functions[6];
 callback* __fastcall copy(callback* self, void*, void*) { return new callback{callback_functions, self->to}; }
+void first_genuine();
 void __fastcall answered(callback* self, void*, const std::uint8_t* result) {
-    constexpr std::size_t reason_at = 0x4, account_at = 0x20, name_at = 0x24, longest = 128;
+    constexpr std::size_t reason_at = 0x4, account_at = 0x20, name_at = 0x24;
     auto& v = *self->to;
+    if (!is_there(result, name_at + sizeof(text))) return;
     if (result[0]) {
+        first_genuine();
         v.account = memory<std::uint32_t>(reinterpret_cast<std::uintptr_t>(result) + account_at);
-        v.name = reinterpret_cast<const text*>(result + name_at)->view().substr(0, longest);
+        v.answered = read(result + name_at, v.name) && v.account;
     }
-    else v.reason = one_line(std::string(reinterpret_cast<const text*>(result + reason_at)->view().substr(0, longest)));
-    v.valid = result[0] != 0;
-    v.answered = true;
+    else v.answered = read(result + reason_at, v.reason);
+    v.reason = one_line(v.reason);
+    v.valid = v.answered && result[0];
 }
 const void* __fastcall nothing(callback*, void*) { return nullptr; }
 void __fastcall discard(callback* self, void*, bool) { delete self; }
@@ -49,32 +68,6 @@ static_assert(sizeof(function) == 0x28);
 struct place { std::uint32_t services = 0, check = 0, then = 0; bool operator==(const place&) const = default; };
 place found;
 bool usable;
-
-using method = void*(__fastcall*)(void* self, void*);
-using check_method = void*(__fastcall*)(void* self, void*, void* pending, const text* ticket);
-template <typename T = method> T method_of(void* self, std::uint32_t offset) { return *reinterpret_cast<T*>(*static_cast<std::uint8_t**>(self) + offset); }
-
-verdict ask(const std::string& ticket) {
-    const auto v = std::make_shared<verdict>();
-    text t{};
-    t.length = ticket.size();
-    if (t.length < sizeof t.small) { std::memcpy(t.small, ticket.data(), t.length); t.capacity = sizeof t.small - 1; }
-    else { t.large = ticket.c_str(); t.capacity = t.length; }
-    void* const services = reinterpret_cast<void*(__cdecl*)()>(found.services)();
-    void* const service = method_of(services, 0)(services, nullptr);
-    struct { void* task; long* uses; } pending{};
-    method_of<check_method>(service, found.check)(service, nullptr, &pending, &t);
-    function f{};
-    f.held = new callback{callback_functions, v};
-    reinterpret_cast<void(__fastcall*)(void*, void*, function*)>(found.then)(pending.task, nullptr, &f);
-    delete f.held;
-    // Letting go of a std::shared_ptr of theirs.
-    if (pending.uses && InterlockedDecrement(pending.uses + 1) == 0) {
-        method_of(pending.uses, 0)(pending.uses, nullptr);
-        if (InterlockedDecrement(pending.uses + 2) == 0) method_of(pending.uses, 4)(pending.uses, nullptr);
-    }
-    return *v;
-}
 
 // call services; mov ecx, eax; mov edx, [eax]; mov eax, [edx]; call eax; mov ecx, [eax]; mov edx, [ecx + check]; lea; push;
 // lea; push; mov ecx, eax; call edx. A little later: push eax; mov ecx, esi; call then.
@@ -135,36 +128,111 @@ std::string build() {
     return out;
 }
 
-// Beside the agent.
-std::wstring note_path() {
-    HMODULE self = nullptr;
-    wchar_t own[1024];
-    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCWSTR>(&note_path), &self)) return L"";
-    const DWORD length = GetModuleFileNameW(self, own, 1024);
-    return length && length < 1024 ? std::wstring(own) + L".trying" : L"";
+// Whether what goes on now has crashed this server before: a file beside the agent that is there meanwhile, so only a crash
+// leaves it behind. It says which build that was, and how often. Servers can share a folder, so each has its own.
+struct note {
+    static constexpr int most = 3;  // crashes. One alone can also be a server that was killed just then
+    const wchar_t* ending;
+    std::wstring path{};
+    std::string now{};
+    int times = 0;
+
+    void read() {
+        HMODULE self = nullptr;
+        wchar_t own[1024];
+        if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCWSTR>(&find), &self)) return;
+        const DWORD length = GetModuleFileNameW(self, own, 1024);
+        if (!length || length >= 1024) return;
+        path = std::wstring(own) + L"." + std::to_wstring(std::atoi(env("PLULOCITY_AGENT_PORT").c_str())) + ending;
+        now = build();
+        FILE* const in = _wfopen(path.c_str(), L"rb");
+        if (!in) return;
+        char text[80]{};
+        std::fread(text, 1, sizeof text - 1, in);
+        std::fclose(in);
+        const std::string before = text;
+        if (const auto space = before.find(' '); space != std::string::npos && before.substr(0, space) == now) times = std::atoi(before.c_str() + space);
+    }
+    bool write(int count) {
+        FILE* const out = path.empty() ? nullptr : _wfopen(path.c_str(), L"wb");
+        if (!out) return false;
+        const bool done = std::fprintf(out, "%s %d", now.c_str(), count) > 0;
+        return !std::fclose(out) && done;
+    }
+    void begin() {
+        if (!write(times + 1)) host->log()->warn("plulocity: the agent cannot write in its folder. If this server now stops at every start, it is from trying to check who players are, and nothing remembers that");
+    }
+    void end() {
+        times = 0;
+        // Something else may be looking at it.
+        for (int i = 0; i < 10; ++i) {
+            if (DeleteFileW(path.c_str()) || GetLastError() == ERROR_FILE_NOT_FOUND || GetLastError() == ERROR_PATH_NOT_FOUND) return;
+            Sleep(10);
+        }
+        write(0);
+    }
+    std::string name() const {
+        std::string out;
+        for (const wchar_t ch : path) out += ch < 128 ? static_cast<char>(ch) : '?';
+        return out;
+    }
+    bool forbids() const { return times >= most; }
+} trying{L".trying"}, genuine{L".genuine"};  // apart, as the first goes well before the second begins
+
+using method = void*(__fastcall*)(void* self, void*);
+using check_method = void*(__fastcall*)(void* self, void*, void* pending, const text* ticket);
+template <typename T = method> T method_of(void* self, std::uint32_t offset) { return *reinterpret_cast<T*>(*static_cast<std::uint8_t**>(self) + offset); }
+
+// What a genuine ticket gives cannot be tried at the start, as there is none. So the first one is watched like that.
+bool saw_genuine, watches_genuine;
+void first_genuine() {
+    if (saw_genuine) return;
+    saw_genuine = watches_genuine = true;
+    genuine.begin();
 }
 
-// Once, in the first frame. Trying it on a build where it is not what it looks like may crash the server. That must not
-// happen again and again, so there is a note while it goes on, which only a crash leaves behind.
+verdict ask(const std::string& ticket) {
+    const auto v = std::make_shared<verdict>();
+    text t{};
+    t.length = ticket.size();
+    if (t.length < sizeof t.small) { std::memcpy(t.small, ticket.data(), t.length); t.capacity = sizeof t.small - 1; }
+    else { t.large = ticket.c_str(); t.capacity = t.length; }
+    void* const services = reinterpret_cast<void*(__cdecl*)()>(found.services)();
+    void* const service = method_of(services, 0)(services, nullptr);
+    struct { void* task; long* uses; } pending{};
+    method_of<check_method>(service, found.check)(service, nullptr, &pending, &t);
+    if (pending.task) {
+        function f{};
+        f.held = new callback{callback_functions, v};
+        reinterpret_cast<void(__fastcall*)(void*, void*, function*)>(found.then)(pending.task, nullptr, &f);
+        delete f.held;
+    }
+    // Letting go of a std::shared_ptr of theirs.
+    if (pending.uses && InterlockedDecrement(pending.uses + 1) == 0) {
+        method_of(pending.uses, 0)(pending.uses, nullptr);
+        if (InterlockedDecrement(pending.uses + 2) == 0) method_of(pending.uses, 4)(pending.uses, nullptr);
+    }
+    if (watches_genuine) { watches_genuine = false; genuine.end(); }
+    return *v;
+}
+
+// Once, in the first frame. Trying it on a build where it is not what it looks like may crash the server.
 void try_out() {
-    const auto path = note_path();
-    const auto now = build();
-    std::string before(65, '\0');
-    if (FILE* in = path.empty() ? nullptr : _wfopen(path.c_str(), L"rb")) { before.resize(std::fread(before.data(), 1, before.size(), in)); std::fclose(in); }
-    const char* why = "in a way this agent does not know";
-    if (before == now) why = "in a way that stopped this server when it was last tried";
+    trying.read();
+    genuine.read();
+    std::string why = "in a way this agent does not know. Update the proxy and restart the servers";
+    if (const auto& n = trying.forbids() ? trying : genuine; n.forbids()) why = "in a way that stopped this server " + std::to_string(n.times) + " times. Update the proxy and restart the servers. To have it tried again, delete " + n.name();
     else if (find()) {
-        FILE* const out = path.empty() ? nullptr : _wfopen(path.c_str(), L"wb");
-        if (out) { std::fwrite(now.data(), 1, now.size(), out); std::fclose(out); }
         std::string made_up(512, '\0');
         std::random_device random;
         for (auto& ch : made_up) ch = "0123456789abcdef"[random() & 15];
-        usable = true;
-        for (const auto& t : {std::string(), made_up}) { const auto v = ask(t); usable &= v.answered && !v.valid && !v.reason.empty(); }
-        if (out) DeleteFileW(path.c_str());
-        if (usable) return;
+        bool works = true;
+        trying.begin();
+        for (const auto& t : {std::string(), made_up}) { const auto v = ask(t); works &= v.answered && !v.valid && !v.reason.empty(); }
+        trying.end();
+        if ((usable = works)) return;
     }
-    host->log()->error((std::string("plulocity: this build of Plutonium checks who players are ") + why + ". Without another server that can, nobody new gets in. Update the proxy and restart the servers").c_str());
+    host->log()->error(("plulocity: without another server that can check who players are, nobody new gets in. This build of Plutonium does so " + why).c_str());
 }
 
 // The payload is a CheckTicket, and the answer a CheckedTicket.

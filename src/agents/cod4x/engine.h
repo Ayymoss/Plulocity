@@ -362,11 +362,11 @@ inline bool hook_messages(void (*target)(void*, std::uint8_t*)) {
     return redirect_calls(&SV_PacketEvent, &SV_ExecuteClientMessage, &message_hook) == 1 && redirect_calls(&SV_DirectConnect, &NET_CompareBaseAdr, &NET_CompareAdr) >= 1;
 }
 
-// Only players from the proxy may log in. The proxy only speaks IPv4.
+// Only players from the proxy may log in, and that only speaks IPv4. Bots do not come this way.
 inline bool (*is_past_proxy)(const std::uint8_t* ip);
 inline const char* past_proxy_text;
 inline bool turns_away(netadr* from) {
-    if (from->type != 5 && (from->type != 4 || !is_past_proxy(from->ip))) return false;
+    if (from->type == 4 && !is_past_proxy(from->ip)) return false;
     NET_OutOfBandPrint(1, from, "%s", past_proxy_text);
     return true;
 }

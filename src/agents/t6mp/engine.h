@@ -36,6 +36,7 @@ constexpr std::uint32_t
     new_script_id = 0x5B98F0,
     netchan_setup = 0x48C0F0,
     connect_call = 0x67107F,
+    migrate = 0x892FE0, migration_calls[] = {0x670BEE, 0x670DE1},
     address_text = 0x5287D0,
     say = 0x6A7A40,
     say_call = 0x47E618,

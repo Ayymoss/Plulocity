@@ -36,6 +36,21 @@ std::map<std::string, reply (*)(const request&)> requests;
 
 int frame_number;
 
+// For what must not go on without the agent: a server that takes anyone who finds it, under any name, is worse than none.
+[[noreturn, maybe_unused]] void stop_server(const char* why) {
+    const std::string text = std::string("plulocity: ") + why + ". The server stops, as anyone could join it past the proxy";
+    if (host) host->log()->error(text.c_str());
+    else std::fprintf(stderr, "%s\n", text.c_str());
+    std::fflush(nullptr);
+    std::this_thread::sleep_for(std::chrono::seconds(1));  // consoles are read by other programs
+#ifdef _WIN32
+    TerminateProcess(GetCurrentProcess(), 1);
+    for (;;) {}
+#else
+    _exit(1);
+#endif
+}
+
 // Called when a slot is empty or about to go to someone else, to forget its last player.
 std::vector<void (*)(int slot)> on_vacant;
 

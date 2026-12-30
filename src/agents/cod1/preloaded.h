@@ -123,8 +123,8 @@ __attribute__((constructor)) void step_in_everywhere() {
     if (!engine::is_supported()) { std::fprintf(stderr, "plulocity: this is not the server the agent is for\n"); return; }
     using namespace engine::address;
     bool all = redirect_call(frame_call, frame, reinterpret_cast<const void*>(&before_frame)) & redirect_call(load_call, load, reinterpret_cast<const void*>(&on_load)) &
-               redirect_call(typed_call, call_game, reinterpret_cast<const void*>(&on_typed)) & step_in(script_function_call, function_before, &find_function) & step_in(script_method_call, method_before, &find_method) &
-               step_in(challenge_call, challenge_before, &on_challenge) & step_in(connect_call, connect_before, &on_connect);
+               redirect_call(typed_call, call_game, reinterpret_cast<const void*>(&on_typed)) & step_in(script_function_call, function_before, &find_function) & step_in(script_method_call, method_before, &find_method);
+    if (!step_in(challenge_call, challenge_before, &on_challenge) || !step_in(connect_call, connect_before, &on_connect)) stop_server("could not hook the logins");
     for (const auto call : lan_calls) all &= redirect_call(call, is_lan_address, reinterpret_cast<const void*>(&is_lan));
     for (const auto call : authorize_calls) all &= redirect_call(call, engine::address::authorize, reinterpret_cast<const void*>(&ask_about));
     for (const auto call : settings_calls) all &= redirect_call(call, settings_text, reinterpret_cast<const void*>(&settings_for_clients));

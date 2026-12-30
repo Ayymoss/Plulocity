@@ -156,9 +156,17 @@ void answer(const std::shared_ptr<connection>& to, std::uint64_t request, outcom
     news.notify_all();
 }
 
-// Where the proxy last connected from, for what can only be believed from there.
-std::atomic<std::uint32_t> proxy_address;
-[[maybe_unused]] bool is_proxy_address(const std::uint8_t* ip) { std::uint32_t a; std::memcpy(&a, ip, sizeof a); return a && a == proxy_address; }
+// Where proxies are connected from, for what can only be believed from there. There can be several. The last one also counts
+// while it is away.
+std::mutex address_lock;
+std::vector<std::uint32_t> proxy_addresses;  // one for each connection
+std::uint32_t last_proxy_address;
+[[maybe_unused]] bool is_proxy_address(const std::uint8_t* ip) {
+    std::uint32_t a;
+    std::memcpy(&a, ip, sizeof a);
+    std::lock_guard guard(address_lock);
+    return a && (a == last_proxy_address || std::find(proxy_addresses.begin(), proxy_addresses.end(), a) != proxy_addresses.end());
+}
 
 // ---- what the proxy asks for ----
 
@@ -341,7 +349,9 @@ void serve(std::shared_ptr<connection> c) {
             for (wire::reader p(r.text); p.next();) (p.field == 2 ? start : p.field == 3 ? sequence : p.value) = p.value;
         }
         c->is_admin = !lane;
-        if (std::uint32_t a = 0; inet_pton(AF_INET, c->from.c_str(), &a) == 1) proxy_address = a;
+        std::uint32_t address = 0;
+        inet_pton(AF_INET, c->from.c_str(), &address);
+        { std::lock_guard guard(address_lock); proxy_addresses.push_back(last_proxy_address = address); }
         {
             std::lock_guard guard(news_lock);
             if (c->is_admin && goes_on) own_proxies.push_back(c.get());
@@ -355,6 +365,7 @@ void serve(std::shared_ptr<connection> c) {
         }
         c->close();
         if (writer.joinable()) writer.join();
+        { std::lock_guard guard(address_lock); proxy_addresses.erase(std::find(proxy_addresses.begin(), proxy_addresses.end(), address)); }
         std::lock_guard guard(news_lock);
         std::erase(own_proxies, c.get());
         news.notify_all();

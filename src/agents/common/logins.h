@@ -12,7 +12,7 @@ namespace {
 constexpr char key_name[] = "plulocity";
 
 struct expected_login {
-    std::string key;            // empty if the proxy could not put it in. Then the account tells
+    std::string key;            // empty if the proxy could not put it in. Then the account, the name and the proxy's address have to do
     std::uint32_t account = 0;  // 0 if nobody has confirmed who it is
     std::string name, address;
     std::uint32_t since = 0, lifetime = 0;
@@ -50,10 +50,7 @@ reply expect_login(const request& r) {
     if (e.key.empty() && !e.account) return fail("neither a key nor an account");
     e.since = milliseconds();
     std::erase_if(expected_logins, [](const auto& x) { return milliseconds() - x.since > x.lifetime; });
-    for (auto& x : expected_logins) if (x.key == e.key && x.account == e.account) {
-        x.since = e.since;
-        return {true, "", {}};
-    }
+    std::erase_if(expected_logins, [&](const auto& x) { return x.key == e.key && x.account == e.account; });
     if (expected_logins.size() >= most) expected_logins.pop_front();
     expected_logins.push_back(std::move(e));
     return {true, "", {}};
@@ -63,15 +60,22 @@ const char* __cdecl on_login(int slot, int script_id) {
     static const char refusal[] = "Join through the network's own address.";
     if (slot < 0 || slot >= 64) return refusal;
     auto* const c = engine::client(slot);
+    const auto& from = engine::chan(c).remote;
+    if (engine::is_inside(from)) {
+        confirmed[slot] = 0;
+        real_address[slot][0] = 0;
+        return engine::connect(slot, script_id);
+    }
     auto* const info = reinterpret_cast<char*>(c + engine::cl::userinfo);
     const auto key = value_of(info, key_name), id = value_of(info, engine::login_id), name = value_of(info, "name");
     const auto account = static_cast<std::uint32_t>(std::strtoull(std::string(id).c_str(), nullptr, 16));
     const auto found = std::find_if(expected_logins.begin(), expected_logins.end(), [&](const auto& e) {
-        return milliseconds() - e.since <= e.lifetime && e.key == key && (!e.account || e.account == account) && (!e.account || e.name == name) && (!e.used || !std::memcmp(&e.by, &engine::chan(c).remote, sizeof e.by));
+        return milliseconds() - e.since <= e.lifetime && e.key == key && (!e.key.empty() || is_proxy_address(engine::ip_of(from))) && (!e.account || e.account == account) && (!e.account || e.name == name) && (!e.used || !std::memcmp(&e.by, &from, sizeof e.by));
     });
     if (found == expected_logins.end()) return refusal;
     found->used = true;
-    std::memcpy(&found->by, &engine::chan(c).remote, sizeof found->by);
+    std::memcpy(&found->by, &from, sizeof found->by);
+    if (found->key.empty()) host->log()->warn("plulocity: a login has a form the proxy could not put its key into. It was let in by its account, name and the proxy's address");
     confirmed[slot] = found->account;
     std::snprintf(real_address[slot], sizeof real_address[slot], "%s", found->address.c_str());
     if (key.data()) {  // nobody else needs to see it

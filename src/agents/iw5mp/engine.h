@@ -47,7 +47,7 @@ constexpr std::uint32_t game_clients = 0x1C6D4D8, entities = 0x2108208;
 constexpr std::uint32_t command_nesting = 0x1CAA998, command_argc = 0x1CAA9DC, command_argv = 0x1CAA9FC;
 constexpr std::uint32_t dvar_find = 0x5BDCC0;
 constexpr std::uint32_t drop = 0x570980, userinfo_changed = 0x571410, map_state = 0x570FC0, send_command = 0x575DE0;
-constexpr std::uint32_t new_script_id = 0x565550, netchan_setup = 0x55BEC0, connect_call = 0x573042, execute_call = 0x57699A;
+constexpr std::uint32_t new_script_id = 0x565550, netchan_setup = 0x55BEC0, connect_call = 0x573042, migrate = 0x572550, migration_calls[] = {0x572C5B}, execute_call = 0x57699A;
 constexpr std::uint32_t team_view = 0x5707B0;  // who a player hears
 constexpr std::uint32_t script_string = 0x56A3D0, script_add_string = 0x56AC00, script_add_integer = 0x56AA20;
 constexpr std::uint32_t say = 0x502B60, typed_call = 0x57192A;
@@ -58,6 +58,10 @@ constexpr std::uint8_t log_print_start[] = {0x55, 0x8B, 0xEC, 0x6A, 0xFF};
 }  // namespace where
 
 struct netadr { std::int32_t type; std::uint8_t ip[4]; std::uint16_t port; std::uint8_t rest[14]; };  // type 4 is a real address
+
+// Whether it is from inside the server: a bot (type 0) or its own player (2). What comes over the network never has these.
+inline bool is_inside(const netadr& a) { return a.type == 0 || a.type == 2; }
+inline const std::uint8_t* ip_of(const netadr& a) { return a.ip; }
 static_assert(sizeof(netadr) == 24);
 
 struct netchan {
@@ -155,7 +159,11 @@ inline std::uint32_t connect_target;
 inline const char* connect(int slot, int script_id) {
     return reinterpret_cast<connect_function>(connect_target ? connect_target : called_at(where::connect_call))(slot, script_id);
 }
+// Players also log in with \migrating\1, when a game goes on at another host. That takes over a slot and may ask nobody. No
+// game does so with a server, so here it does nothing.
+inline void __cdecl refuse_migration() {}
 inline bool hook_login(connect_function hook) {
+    for (const auto call : where::migration_calls) if (!redirect_call(call, where::migrate, reinterpret_cast<const void*>(&refuse_migration))) return false;
     connect_target = called_at(where::connect_call);
     return redirect_call(where::connect_call, connect_target, reinterpret_cast<const void*>(hook));
 }

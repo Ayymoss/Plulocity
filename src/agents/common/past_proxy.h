@@ -15,7 +15,7 @@ bool is_past_proxy(const std::uint8_t* ip) {
     if (const auto now = milliseconds(); !said || now - said > 60000) {
         said = now | 1;
         char proxy[INET_ADDRSTRLEN] = "nowhere yet", text[256];
-        if (const std::uint32_t a = proxy_address) inet_ntop(AF_INET, &a, proxy, sizeof proxy);
+        if (std::lock_guard guard(address_lock); last_proxy_address) inet_ntop(AF_INET, &last_proxy_address, proxy, sizeof proxy);
         std::snprintf(text, sizeof text, "plulocity: turned away a login from %u.%u.%u.%u, as the proxy connects from %s. If both are the proxy, give this server the same address for game and agent in network.json", ip[0], ip[1], ip[2], ip[3], proxy);
         host->log()->warn(text);
     }

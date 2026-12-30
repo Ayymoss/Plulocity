@@ -42,6 +42,10 @@ constexpr std::uint32_t voice_flag = 0x4E120;
 }  // namespace cl
 
 struct netadr { std::uint8_t ip[4]; std::uint16_t port; std::uint8_t pad[2]; std::int32_t type, local, handle; };  // type 4 is a real address
+
+// Whether it is from inside the server: a bot (type 0) or its own player (2). What comes over the network never has these.
+inline bool is_inside(const netadr& a) { return a.type == 0 || a.type == 2; }
+inline const std::uint8_t* ip_of(const netadr& a) { return a.ip; }
 static_assert(sizeof(netadr) == 20);
 
 struct netchan {
@@ -132,7 +136,11 @@ inline std::uint32_t connect_target;
 inline const char* connect(int slot, int script_id) {
     return reinterpret_cast<connect_function>(connect_target ? connect_target : called_at(where::connect_call))(slot, script_id);
 }
+// Players also log in with \migrating\1, when a game goes on at another host. That takes over a slot and may ask nobody. No
+// game does so with a server, so here it does nothing.
+inline void __cdecl refuse_migration() {}
 inline bool hook_login(connect_function hook) {
+    for (const auto call : where::migration_calls) if (!redirect_call(call, where::migrate, reinterpret_cast<const void*>(&refuse_migration))) return false;
     connect_target = called_at(where::connect_call);
     return redirect_call(where::connect_call, connect_target, reinterpret_cast<const void*>(hook));
 }

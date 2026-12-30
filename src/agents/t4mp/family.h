@@ -20,6 +20,10 @@ enum client_state { cs_free, cs_zombie, cs_connected, cs_loading, cs_active };
 
 struct netadr { std::uint8_t bytes[24]; };
 
+// Whether it is from inside the server: a bot (type 0) or its own player (2). What comes over the network never has these.
+inline bool is_inside(const netadr& a) { std::int32_t type; std::memcpy(&type, a.bytes, sizeof type); return type == 0 || type == 2; }
+inline const std::uint8_t* ip_of(const netadr& a) { return a.bytes + 4; }
+
 struct netchan {
     std::int32_t outgoing_sequence;
     std::int32_t socket;

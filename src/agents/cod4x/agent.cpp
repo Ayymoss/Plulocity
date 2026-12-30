@@ -52,7 +52,7 @@ FROM_SERVER int OnInit() {
     has_same_map = engine::has_map;
     offer_scripts();
     if (!engine::hook_commands(on_typed)) server.logging.warn("plulocity: players cannot type proxy commands");
-    if (!engine::hook_logins(is_past_proxy, past_proxy_text)) server.logging.warn("plulocity: anyone who finds this server can join past the proxy");
+    if (!engine::hook_logins(is_past_proxy, past_proxy_text)) stop_server("could not hook the logins");
     return 0;
 }
 

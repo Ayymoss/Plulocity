@@ -91,7 +91,7 @@ void begin() {
     method_before = engine::take_script_call(engine::address::script_method_call, &find_method);
     if (!function_before || !method_before) server.logging.warn("plulocity: scripts cannot reach plugins");
     if (!engine::hook_commands(on_typed)) server.logging.warn("plulocity: players cannot type proxy commands");
-    if (!engine::hook_authorization([](const engine::netadr& from) { return is_proxy_address(from.ip); }, [](const engine::netadr& from) { return is_past_proxy(from.ip); }, past_proxy_text)) server.logging.warn("plulocity: the server will not find out who players are, and lets them join past the proxy");
+    if (!engine::hook_authorization([](const engine::netadr& from) { return is_proxy_address(from.ip); }, [](const engine::netadr& from) { return is_past_proxy(from.ip); }, past_proxy_text)) stop_server("could not hook the logins");
     if (!engine::name_mods()) server.logging.warn("plulocity: players who come from a server with a mod may keep it here");
     if (!engine::lift_limits()) server.logging.warn("plulocity: this version of zk_libcod will let only a few players log in at a time");
     if (!engine::hook_frames(frame)) server.logging.error("plulocity: this server is not one the agent can work in");
