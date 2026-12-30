@@ -49,6 +49,8 @@ public sealed class CoD4xMultiplayer : IGame
     private static long? ReadId(ReadOnlySpan<byte> data, int at) =>
         data.Length >= at + 2 ? BinaryPrimitives.ReadUInt16LittleEndian(data[at..]) : null;
 
+    // Those that Steam has confirmed. CoD4x gives others an id made of what their game says.
+    public IdsAre Ids => IdsAre.CheckedForSome;
     private static readonly LoginText LoginText = new(isSigned: false, takesBoth: true); // clients write it as if it were signed
     public ILoginReader NewLoginReader() => LoginText;
 

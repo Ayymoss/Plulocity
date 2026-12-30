@@ -101,6 +101,8 @@ inline std::string player_id(std::uint8_t* c) {
     const std::string known = id && *id ? id : "0";
     return known == "0" && field<int>(c, cl::state) < cs_active ? "-" : known;
 }
+// Whether Steam did. The first of the ids is only there then.
+inline bool is_confirmed_by_steam(std::uint8_t* c) { return field<std::uint64_t>(c, cl::account) != 0; }
 
 
 inline int argc() { return SV_Cmd_Argc(); }

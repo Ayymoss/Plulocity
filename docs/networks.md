@@ -30,7 +30,17 @@ Most servers turn them away by themselves, with "Join through the network's own 
 
 ### Who players are
 
-Plutonium gives each player's game a ticket when it starts, which says who they are. **The proxy has one of the servers' agents ask Plutonium whether a ticket is genuine, and lets nobody in without.** Then it announces the player to the server they go to, which takes nobody else. In other games the servers find out by themselves, and the proxy has no part in it.
+Plutonium gives each player's game a ticket when it starts, which says who they are. **The proxy has one of the servers' agents ask Plutonium whether a ticket is genuine, and lets nobody in without.** Then it announces the player to the server they go to, which takes nobody else. In other games the servers find out by themselves, and the proxy has no part in it:
+
+| Game | An id is |
+|---|---|
+| Call of Duty, United Offensive, Call of Duty 2 | What the makers of the game say of the player's address |
+| Call of Duty 4 (CoD4x) | Certain if Steam has confirmed it. Otherwise it is made of what the player's game says |
+| Modern Warfare 2 (IW4x) | Certain: it belongs to a key that only the player's game has |
+| Black Ops III (Ezz BOIII) | Of the same kind, but not relied on yet |
+| CoD2x | What the player's game says, as on a server without a proxy |
+
+Plugins and admin tools are told which ids are certain.
 
 **IW4x believes everyone who comes from 127.0.0.1.** If the proxy reaches a server there, nobody can join it, and the proxy's log says so. Give the server another address of the machine in `network.json`, such as its own in the local network. Servers in containers see another address, so 127.0.0.1 is fine for those with a port published there.
 

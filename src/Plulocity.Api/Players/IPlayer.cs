@@ -10,8 +10,8 @@ public interface IPlayer
     string Id { get; }
 
     /// <summary>
-    /// Whether <see cref="Id"/> is certain. False in a network in offline mode, where games of Plutonium's can claim any, and
-    /// for someone without an id.
+    /// Whether <see cref="Id"/> is certain. If not, someone else may have claimed it. False in a network in offline mode, in games
+    /// that do not check it, and for someone without an id. Ask this before you give anyone rights by their id.
     /// </summary>
     bool IsConfirmed { get; }
 

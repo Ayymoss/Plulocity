@@ -60,6 +60,7 @@ public sealed class BOIIIMultiplayer : IGame
             : OutOfBand.Same(name, "rcon"u8) ? ClientPacketKind.RemoteControl : ClientPacketKind.Query, Command: command);
     }
 
+    public IdsAre Ids => IdsAre.Claimed;
     public ILoginReader NewLoginReader() => new BOIIILogin();
 
     public ServerPacket ReadServer(ReadOnlySpan<byte> packet)

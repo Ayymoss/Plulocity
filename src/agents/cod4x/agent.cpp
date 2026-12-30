@@ -45,6 +45,7 @@ FROM_SERVER void OnInfoRequest(plugin_info* info) {
 FROM_SERVER int OnInit() {
     if (!start(&server)) return -1;
     not_now = engine::busy;
+    is_known_for_certain = engine::is_confirmed_by_steam;
     offer_downloads();
     offer_console();
     offer_log();

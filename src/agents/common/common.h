@@ -56,6 +56,8 @@ std::vector<void (*)(int slot)> on_vacant;
 
 // The account that the proxy let them in as, by slot. 0 if nobody has checked. See logins.h.
 std::uint32_t confirmed[64];
+// For games whose servers find out by themselves, and not for everyone.
+bool (*is_known_for_certain)(std::uint8_t* client) = [](std::uint8_t*) { return false; };
 
 // An account's number is the lower half of a longer id, which is always written in hexadecimal. 11 is the longest number with a sign.
 [[maybe_unused]] std::uint32_t account_of(const std::string& id) {

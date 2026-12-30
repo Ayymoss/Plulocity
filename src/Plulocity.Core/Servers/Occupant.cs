@@ -6,11 +6,18 @@ namespace Plulocity.Core.Servers;
 /// <param name="Id">Who they are, or <see cref="NotKnownYet"/>.</param>
 /// <param name="Arriving">True if they have been handed over but not shown up yet.</param>
 /// <param name="Address">Their real address, or null if the server has not been told.</param>
-/// <param name="IsConfirmed">True if the proxy said who they are when they logged in, and that had been checked.</param>
+/// <param name="IsConfirmed">True if the server says that who they are has been checked, by the proxy when they logged in or by itself.</param>
 internal sealed record Occupant(string Id, string Name, long ConnectionId, int Ping, int Score, bool IsEmulated, bool Arriving, IPEndPoint? Address, bool IsConfirmed = false)
 {
     /// <summary>In place of the id of someone who has only just connected, in games where that takes a moment.</summary>
     public const string NotKnownYet = "-";
+
+    /// <summary>Whether it is certain that they are who their id says.</summary>
+    /// <param name="game">Theirs.</param>
+    /// <param name="id">Theirs.</param>
+    /// <param name="isChecked">See <see cref="IsConfirmed"/>.</param>
+    public static bool IsCertain(IGame game, string id, bool isChecked) =>
+        game.Logins is { } rules ? isChecked && rules.AccountOf(id) is not null : id.AsSpan().Trim("0-").Length > 0 && (game.Ids == IdsAre.Checked || game.Ids == IdsAre.CheckedForSome && isChecked);
 
     // Test players skip the login, so nobody has vouched for their address.
     public bool Matches(IPEndPoint client, long connection) =>

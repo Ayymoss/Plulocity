@@ -87,7 +87,7 @@ internal sealed partial class Roster(IGame game, Relay relay, ServerRegistry ser
         }
         // Before they are announced as someone who has come.
         if (arrived) foreach (var other in relay.Known.All) if (other.Player is { } gone && IsBack(other, gone, session, occupant.Id)) await LeaveAsync(other, gone, ct);
-        var player = session.Player ??= new Player(occupant.Id, occupant.Name, session, switcher, permissions) { IsEmulated = occupant.IsEmulated, IsConfirmed = game.Logins is { } rules ? occupant.IsConfirmed && rules.AccountOf(occupant.Id) is not null : occupant.Id.AsSpan().Trim("0-").Length > 0 };
+        var player = session.Player ??= new Player(occupant.Id, occupant.Name, session, switcher, permissions) { IsEmulated = occupant.IsEmulated, IsConfirmed = Occupant.IsCertain(game, occupant.Id, occupant.IsConfirmed) };
         (player.Ping, player.Score) = (occupant.Ping, occupant.Score);
         if (!arrived)
         {

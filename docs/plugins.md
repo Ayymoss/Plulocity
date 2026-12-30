@@ -119,7 +119,7 @@ await network.RemoveServerAsync(extra);
 
 ## Permissions
 
-The proxy only asks plugins, and has no list of its own. `player.IsConfirmed` tells whether their id is certain: in [offline mode](networks.md#who-players-are) it is only what their game says. The bundled `Permissions` plugin reads a list from its settings, by id:
+The proxy only asks plugins, and has no list of its own. `player.IsConfirmed` tells whether their id is certain: in [offline mode](networks.md#who-players-are) and in [some games](networks.md#who-players-are) it is only what their game says. The bundled `Permissions` plugin reads a list from its settings, by id:
 
 ```json
 {
@@ -127,6 +127,8 @@ The proxy only asks plugins, and has no list of its own. `player.IsConfirmed` te
   "players": { "123456": ["admin"] }
 }
 ```
+
+Groups by id only count for players whose id is certain. `"alsoUnconfirmed": true` has them count for everyone, such as in a LAN.
 
 To use something else, such as IW4MAdmin's levels, write a plugin that calls `AddPermissionSource` and turn this one off. Without an answer from any plugin, the answer is no.
 

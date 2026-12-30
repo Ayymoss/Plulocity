@@ -65,6 +65,8 @@ public abstract class EarlyGame : IGame
             : name.SequenceEqual("loadingnewmap"u8) ? ServerPacketKind.MapChange : ServerPacketKind.Other, OutOfBand.Printable(name));
     }
 
+    public virtual IdsAre Ids => IdsAre.Checked;
+
     /// <summary>Whether what follows <c>connect</c> is packed.</summary>
     protected virtual bool PacksLogin => false;
     private static readonly LoginText Plain = new(isSigned: false), Packed = new(isSigned: false, unpack: PackedLogin.Unpack);
@@ -115,6 +117,7 @@ public sealed class CoD2Multiplayer : EarlyGame
 public sealed class CoD2xMultiplayer : EarlyGame
 {
     public override string Id => "cod2x";
+    public override IdsAre Ids => IdsAre.Claimed; // made on the player's computer
     public override string Name => "CoD2x";
     public override bool HasToRejoin(ServerFiles current, ServerFiles target) => HaveOtherFiles(current, target);
     protected override bool SendsProof => true;

@@ -148,6 +148,7 @@ internal sealed partial class ToolServer(NetworkConfig config, ServerRegistry se
         state.Game = config.Adapter.Id;
         // Who was on it is on their way to another, or gone.
         if (!state.Online) state.Players.Clear();
+        foreach (var player in state.Players) player.Confirmed = Occupant.IsCertain(config.Adapter, player.Id, player.Confirmed);
         return new Envelope { Kind = Kind.State, Server = server.Name, Start = now?.Message.Start ?? 0, Sequence = now?.Message.Sequence ?? 0, Body = state.ToByteString() };
     }
 

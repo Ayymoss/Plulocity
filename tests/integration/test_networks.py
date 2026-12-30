@@ -9,7 +9,7 @@ from simulation import *
 from real import Person, Real, signed
 import packing
 
-PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain", "logs", "agents", "keys", "maps", "mods", "hours", "downloads", "waits", "asks", "crowds", "stays", "leaves", "forged", "again", "returns", "claims", "beside", "wrapped", "between", "comeback", "counted", "greeted", "rescued", "crowded", "many", "tickets", "swaps", "flooded", "borrowed"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
+PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain", "logs", "agents", "keys", "maps", "mods", "hours", "downloads", "waits", "asks", "crowds", "stays", "leaves", "forged", "again", "returns", "claims", "beside", "wrapped", "between", "comeback", "counted", "greeted", "rescued", "crowded", "many", "tickets", "swaps", "flooded", "borrowed", "certain"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
 if PART not in (None, *PARTS): sys.exit(f"there is no part {PART}")
 SOURCE = sys.argv[1] if len(sys.argv) > 1 else "artifacts/proxy"
 # Below 32768, from where on Linux gives ports to connections, which may then have the one a server wants.
@@ -1072,6 +1072,21 @@ def borrowed(proxy, P):
     check(new.joined and gap < .7, f"packets made to take long to read keep nobody out, and nobody waits ({new.joined}, {gap:.2f} s)")
 
 
+def certain(proxy, P):
+    """Whose ids can be relied on, by the game and what its server says. Plugins and tools are told, and rights by id only count then."""
+    kinds = ("cod4x", True, True), ("cod4x", False, False), ("cod2", True, True), ("cod1", True, True), ("cod2x", True, False), ("iw4x", True, True), ("boiii", True, False), ("t4mp", True, False)  # in offline mode, the last
+    proxy.write("plugins/Certain.cs", plugin("Certain", """context.Network.Subscribe<PlayerJoined>((e, s) => { context.Logger.LogInformation("certain {Name}: {Is}, may {May}", e.Player.Name, e.Player.IsConfirmed, e.Player.HasPermission("door.open")); return ValueTask.CompletedTask; });"""))
+    proxy.write("shared/plugins/Certain.json", "{}"); people, nets = [], []
+    for i, (g, says, sure) in enumerate(kinds):
+        at = P + 4 + 11 * i; nets.append(real_network(proxy, P, f"n{i}", 4 + 11 * i, g, 1, {"tools": f"127.0.0.1:{at + 1}", **({"onlineMode": False} if g == "t4mp" else {})})[0]); nets[-1].confirms = says; people.append(Person(f"Sam{i}", at, g, load=1))
+        proxy.write(f"networks/n{i}/plugins/Permissions.json", json.dumps({"groups": {"everyone": [], "keeper": ["door.*"]}, "players": {p: ["keeper"] for p in (people[-1].account,)}, **({"alsoUnconfirmed": True} if g == "boiii" else {})}))
+    proxy.start(); time.sleep(4); [p.join() for p in people]; all_on(*people)
+    for i, (g, says, sure) in enumerate(kinds):
+        may = sure or g == "boiii"; line = re.findall(rf"certain Sam{i}: (\w+), may (\w+)", proxy.said); check(line == [(str(sure), str(may))], f"{g}, whose server says {says}: certain {sure}, rights {may} ({line})")
+        see = Tool(("127.0.0.1", P + 5 + 11 * i), f"n{i}", key=proxy.key); see.wait(lambda: see.states and see.states["a"]["players"]); told = [p["confirmed"] for p in see.states["a"]["players"]]; see.leave(); check(told == [int(sure)], f"{g}: tools are told the same ({told})")
+        check((f"Sam{i} has the id" in proxy.said) == (not may), f"{g}: the log says it to whoever has given them rights, if they have none")
+
+
 def many(proxy, P):
     """More servers than an id of a map could tell apart, all of them on the same one."""
     servers = [Server(P + 10 + 2 * i, 0, slots=2, map=f"mp_{i}") for i in range(24)]; proxy.network("big", P + 3, {f"s{i}": s for i, s in enumerate(servers)}, default="s0", name="Big")
@@ -1121,7 +1136,7 @@ def returns(proxy, P):
     check((told, lobby.logins - before[0], custom.logins - before[1]) == ("zm_zod", 1, 0), f"having played there, they start where everyone does when they come back ({told}, {lobby.logins - before[0]}, {custom.logins - before[1]})")
 
 
-for part in (files, isolation, logs, listing, rescue, alone, permanent, plain, agents, keys, maps, mods, hours, downloads, waits, asks, crowds, stays, leaves, forged, again, returns, claims, beside, wrapped, between, comeback, counted, greeted, rescued, crowded, many, tickets, swaps, flooded, borrowed):
+for part in (files, isolation, logs, listing, rescue, alone, permanent, plain, agents, keys, maps, mods, hours, downloads, waits, asks, crowds, stays, leaves, forged, again, returns, claims, beside, wrapped, between, comeback, counted, greeted, rescued, crowded, many, tickets, swaps, flooded, borrowed, certain):
     if PART not in (None, part.__name__): continue
     print("==", part.__name__); base = port(part.__name__); proxy = Proxy(SOURCE, base + 2)
     try: part(proxy, base)
