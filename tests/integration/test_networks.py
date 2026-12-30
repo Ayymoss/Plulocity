@@ -910,7 +910,7 @@ class Hand:
         for _ in range(int(seconds / .05)): self.s.sendto(struct.pack("<IhBii", 9, number, 7, 0, 0) + b"\1" * 6, self.to); time.sleep(.05)
 
 
-def login(challenge, name, account, number, form='connect "%s"', xuid=None): return form % rf"\challenge\{challenge}\qport\{number}\name\{name}\id\{account}\xuid\{xuid or f'{account:016x}'}"
+def login(challenge, name, account, number, form='connect "%s"', xuid=None, before=None): return (f'connect {before} "%s"' if before else form) % rf"\challenge\{challenge}\qport\{number}\name\{name}\id\{account}\xuid\{xuid or f'{account:016x}'}"
 
 
 def swaps(proxy, P):
@@ -942,12 +942,17 @@ context.Network.Subscribe<PlayerJoined>((e, s) => { context.Logger.LogInformatio
     # Back from another port of the same address, before the old one has been silent for long.
     ann = Person("Ann", at, load=1).join(); until(lambda: ann.joined, 9); time.sleep(2); ann.crash(port="another"); time.sleep(.5); ann.join(); check(until(lambda: ann.joined, 12) and ann.told is None, f"whoever comes back at once from another port gets in after a moment, without being told anything ({ann.told!r})")
     # Modern Warfare 3's servers know players by all of their id.
-    m = Hand(P + 24, "127.0.0.9"); ch = m.challenge(7001, "Half", "iw5mp"); r = m.ask(login(ch, "Half", 7001, 4005, xuid="deadbeef00001b59")); check(r and "could not be checked" in r and not on("Half"), f"an id of which only the lower half is right ({r!r})"); check(until(lambda: "an id that begins with deadbeef" in proxy.said, 4), "and the log says which other half came"); m.play(4005, .5)
-    ch = m.challenge(7001, "Half", "iw5mp"); r = m.ask(login(ch, "Half", 7001, 4005, xuid="0100000000001b59")); m.play(4005, 2); check(r == "connectResponse" and "JOINED 0100000000001b59 Half True" in proxy.said and "ASKED 0100000000001b59 Half" in proxy.said, f"the right one gets in, and plugins see the same id before and after ({r!r})")
+    m = Hand(P + 24, "127.0.0.9"); ch = m.challenge(7001, "Half", "iw5mp"); r = m.ask(login(ch, "Half", 7001, 4005, xuid="deadbeef00001b59", before="0100000000001b59")); check(r and "could not be checked" in r and not on("Half"), f"an id of which only the lower half is right ({r!r})"); check(until(lambda: "an id that begins with deadbeef" in proxy.said, 4), "and the log says which other half came"); m.play(4005, .5)
+    ch = m.challenge(7001, "Half", "iw5mp"); r = m.ask(login(ch, "Half", 7001, 4005, xuid="0100000000001b59", before="0100000000001b59")); m.play(4005, 2); check(r == "connectResponse" and "JOINED 0100000000001b59 Half True" in proxy.said and "ASKED 0100000000001b59 Half" in proxy.said, f"the right one gets in, and plugins see the same id before and after ({r!r})")
     r = [Hand(P + 24, "127.0.0.10").challenge(7011, "Upper", "iw5mp", upper=0x11 << 56), Hand(P + 24, "127.0.0.10").ask(Person.asks("iw5mp", f"{1 << 56 | 7001:x}", "good.7012.Lower"))]
     check(all("could not be checked" in x for x in r) and until(lambda: "an id that begins with 11000000" in proxy.said and "a ticket of another account" in proxy.said, 3), f"nor may the first step name another id than the ticket's ({r})")
-    m = Hand(P + 24, "127.0.0.11"); ch = m.challenge(7013, "Short", "iw5mp"); r = m.ask(login(ch, "Short", 7013, 4013, xuid=f"{1 << 56 | 7013:x}")); m.play(4013, 2)
+    m = Hand(P + 24, "127.0.0.11"); ch = m.challenge(7013, "Short", "iw5mp"); r = m.ask(login(ch, "Short", 7013, 4013, xuid=f"{1 << 56 | 7013:x}", before="0100000000001b65")); m.play(4013, 2)
     check(r == "connectResponse" and "ASKED 0100000000001b65 Short" in proxy.said and "JOINED 0100000000001b65 Short True" in proxy.said, f"an id without the zero at its front is the same one ({r!r})")
+    # Servers take the id from before the text there, and what they are not sure to read as the proxy does is refused.
+    r = []; odd = dict(before="0100000000001b5a"), dict(before="deadbeef00001b5f"), dict(before="0100000000001B5F"), dict(before="100000000001b5f"), dict(), dict(form='connect 0100000000001b5f %s'), dict(form='connect 0100000000001b5f x "%s"'), dict(form='connect "0100000000001b5f" "%s"'), dict(before="0100000000001b5f", xuid="0100000000001b5a")
+    for n, how in enumerate(odd): m = Hand(P + 24, "127.0.0.40"); ch = m.challenge(7007, "Odd", "iw5mp"); r.append(m.ask(login(ch, "Odd", 7007, 4020 + n, **{"xuid": "0100000000001b5f", **how})))
+    check(all(x and "could not be checked" in x for x in r) and not on("Odd") and "an id that begins with deadbeef" in proxy.said, f"Modern Warfare 3: another id before the text, or another form, is refused ({[x and x[-6:] for x in r]})")
+    m = Hand(P + 24, "127.0.0.40"); ch = m.challenge(7007, "Odd", "iw5mp"); r = m.ask(login(ch, "Odd", 7007, 4040, xuid="0100000000001b5f", before="0100000000001b5f")); check(r == "connectResponse", f"with the right one they get in ({r!r})")
     # In the words of real games.
     tom, mia = Person("Tom", P + 40, "t6mp", load=1).join(), Person("Mia", P + 24, "iw5mp", load=1).join(); check(all_on(tom, mia) and all(any(p["name"] == w.name and p["confirmed"] for p in s.players.values()) and "" not in s.expected for w, s in ((tom, d), (mia, c))), f"Black Ops II and Modern Warfare 3 let people in with the network's key in their login ({tom.told!r}, {mia.told!r})")
     told_to(proxy, "bo2", tom, "b"); check(until(lambda: tom.id in e.players, 6), "and move them")

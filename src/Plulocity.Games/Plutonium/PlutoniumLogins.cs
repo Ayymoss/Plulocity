@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Globalization;
 using System.Text;
 using Plulocity.Core.Games;
@@ -10,9 +11,13 @@ namespace Plulocity.Games.Plutonium;
 /// <param name="ticketAt">Which word of the first the ticket is. The one after it is the client's revision.</param>
 /// <param name="idKey">What the second calls the account, in hexadecimal.</param>
 /// <param name="upperHalf">The upper half of ids, in games whose servers know players by all of it. In the others they only use the lower, as a number.</param>
-internal sealed class PlutoniumLogins(int accountAt = 1, int ticketAt = 2, string idKey = "xuid", uint? upperHalf = null) : ILogins
+/// <param name="hasIdBefore">Whether the second has the whole id also as a word of its own, before the text with everything else.</param>
+/// <param name="isFormKnown">Whether the second has been seen from a real game.</param>
+internal sealed class PlutoniumLogins(int accountAt = 1, int ticketAt = 2, string idKey = "xuid", uint? upperHalf = null, bool hasIdBefore = false, bool isFormKnown = true) : ILogins
 {
-    private const int LongestTicket = 2048;
+    private const int LongestTicket = 2048, LongestId = 16;
+
+    public bool IsFormKnown => isFormKnown;
 
     public TicketClaim? ReadTicket(ReadOnlySpan<byte> loginStart)
     {
@@ -47,7 +52,7 @@ internal sealed class PlutoniumLogins(int accountAt = 1, int ticketAt = 2, strin
 
     public LoginClaim ReadLogin(ReadOnlySpan<byte> login)
     {
-        if (Info(login) is not { } at) return default;
+        if (Info(login, out var idBefore) is not { } at) return default;
         var parts = Encoding.Latin1.GetString(login[at]).Split('\\');
         string? id = null, name = null, challenge = null;
         for (var i = 1; i + 1 < parts.Length; i += 2)
@@ -57,6 +62,8 @@ internal sealed class PlutoniumLogins(int accountAt = 1, int ticketAt = 2, strin
             if (parts[i].Equals("challenge", StringComparison.OrdinalIgnoreCase)) { if (challenge is not null) return new(true); challenge = parts[i + 1]; }
         }
         var account = id is null ? null : Account(id);
+        // To the letter, as servers keep that one as it is, and one person must not have two.
+        if (hasIdBefore && (account is null || idBefore != IdOf(account.Value))) return new(true, OtherUpperHalf: OtherUpperHalf(idBefore) ?? (id is null ? null : OtherUpperHalf(id)));
         return new(id is not null && account is null, account, name is null ? null : Encoding.Latin1.GetBytes(name), int.TryParse(challenge, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number) ? number : null, id is null ? null : OtherUpperHalf(id));
     }
 
@@ -66,25 +73,35 @@ internal sealed class PlutoniumLogins(int accountAt = 1, int ticketAt = 2, strin
 
     public byte[]? Mark(ReadOnlySpan<byte> login, string key)
     {
-        if (Info(login) is not { } at) return null;
+        if (Info(login, out _) is not { } at) return null;
         var parts = Encoding.Latin1.GetString(login[at]).Split('\\');
         var info = new StringBuilder($"\\{KeyName}\\{key}");
         for (var i = 1; i < parts.Length; i += 2) if (!parts[i].Equals(KeyName, StringComparison.OrdinalIgnoreCase)) info.Append('\\').AppendJoin('\\', parts.Skip(i).Take(2));
         return info.Length > LongestInfo ? null : [.. login[..at.Start], .. Encoding.Latin1.GetBytes(info.ToString()), .. login[at.End..]];
     }
 
-    /// <summary>Where the \key\value text is in <c>connect "..."</c>. Null if it does not have that form.</summary>
-    private static Range? Info(ReadOnlySpan<byte> login)
+    /// <summary>Where the \key\value text is in <c>connect "..."</c>, or <c>connect id "..."</c>. Null if it does not have that form.</summary>
+    private Range? Info(ReadOnlySpan<byte> login, out string idBefore)
     {
+        idBefore = "";
         // Straight after the command, as the engine takes the first word that follows.
         if (!OutOfBand.Is(login, out var body) || !OutOfBand.TryReadCommand(body, out var name, out _)) return null;
         var from = login.Length - body.Length + name.Length;
         from += login[from..].IndexOfAnyExcept((byte)' ') is > 0 and var spaces ? spaces : 0;
+        if (hasIdBefore)
+        {
+            var length = login[from..].IndexOf((byte)' ');
+            if (length is < 1 or > LongestId || login.Slice(from, length).IndexOfAnyExcept(Digits) >= 0) return null;
+            idBefore = Encoding.ASCII.GetString(login.Slice(from, length));
+            from += length + 1;
+        }
         if (!login[from..].StartsWith("\"\\"u8)) return null;
         from++;
-        var length = login[from..].IndexOf((byte)'"');
-        return length > 0 ? new Range(from, from + length) : null;
+        var end = login[from..].IndexOf((byte)'"');
+        return end > 0 ? new Range(from, from + end) : null;
     }
+
+    private static readonly SearchValues<byte> Digits = SearchValues.Create("0123456789abcdefABCDEF"u8);
 
     // The account's number is the lower half.
     private static uint? Hexadecimal(string text) =>

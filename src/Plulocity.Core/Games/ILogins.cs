@@ -12,6 +12,12 @@ public interface ILogins
     /// <summary>True for the packet that asks to be let in, after the server has answered the first.</summary>
     bool IsLogin(string? command);
 
+    /// <summary>
+    /// Whether it is certain what form a real game gives that packet. Then nobody gets in with one that cannot be read here.
+    /// Otherwise the server's agent compares it, as the game has read it.
+    /// </summary>
+    bool IsFormKnown { get; }
+
     /// <summary>What such a packet says of who they are.</summary>
     LoginClaim ReadLogin(ReadOnlySpan<byte> login);
 

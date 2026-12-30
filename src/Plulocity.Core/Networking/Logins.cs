@@ -95,9 +95,11 @@ internal sealed partial class Logins(NetworkConfig config, IGame game, ServerReg
             _real[session.ClientAddress.Host] = Environment.TickCount64;
             return Refuse(session, Crowded, "many people are joining, and they are let through first when they come again");
         }
-        // If it cannot be read here, the server's agent still compares what the game has made of it. Without one, nobody does.
-        if (claim.IsMalformed || session.Server.IsPlain && !claim.IsReadable || claim.Account is { } account && account != who.Account || claim.Name is { } name && !name.AsSpan().SequenceEqual(who.Name))
-            return Refuse(session, NotChecked, claim.OtherUpperHalf is { } half ? OtherHalf(half) : "another id or name than the ticket's");
+        var mustBeReadable = game.Logins.IsFormKnown || session.Server.IsPlain; // without an agent, nobody else compares it
+        if (mustBeReadable && !claim.IsMalformed && (!claim.IsReadable || game.Logins.Mark(packet, session.LoginKey) is null)) return Refuse(session, NotChecked, "a login in a form that no game is known to send");
+        if (claim.IsMalformed || claim.Account is { } account && account != who.Account || claim.Name is { } name && !name.AsSpan().SequenceEqual(who.Name))
+            return Refuse(session, NotChecked, claim.OtherUpperHalf is { } half ? OtherHalf(half) : claim.IsMalformed ? "an id that is none, or something said twice"
+                : claim.Account is { } other && other != who.Account ? "another id than the ticket's" : "another name than the ticket's");
         if (others.FirstOrDefault(o => o.Player is { } player && !o.ClientAddress.Equals(session.ClientAddress) && !o.IsRejoining && o.InGameIdle < StillPlays && game.Logins.AccountOf(player.Id) == who.Account) is { } twin)
         {
             // Most likely the same person, whose game has just started anew. It asks again, and by then the old one has been silent for long enough.

@@ -16,8 +16,9 @@ public sealed class IW5Multiplayer : InfinityWardGame
 
     public override IStatusProtocol Status { get; } = new IW5Status();
     public override bool ClientsFetchMods => true;
-    // getchallenge 0 "<id>" <32 digits> "<ticket>" <revision>
-    public override ILogins Logins { get; } = new PlutoniumLogins(accountAt: 2, ticketAt: 4, upperHalf: 0x01000000);
+    // getchallenge 0 "<id>" <32 digits> "<ticket>" <revision>, and then connect <id> "\key\value...". Servers know players by the id
+    // before the text, and look for someone who is already on by the one in it.
+    public override ILogins Logins { get; } = new PlutoniumLogins(accountAt: 2, ticketAt: 4, upperHalf: 0x01000000, hasIdBefore: true);
 
     // Plutonium's own form. Clients ignore the older games', and stand still until the map itself arrives.
     // After map and mode come the mod, for which clients leave and join again if it is another than theirs, and whether the

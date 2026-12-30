@@ -12,7 +12,7 @@ public abstract class T4Game : IGame
     public abstract int ListedSlots { get; }
     public IStatusProtocol Status { get; } = new Quake3Status();
     public bool ClientsFetchMods => true;
-    public ILogins Logins { get; } = new PlutoniumLogins();
+    public ILogins Logins { get; } = new PlutoniumLogins(isFormKnown: false);
 
     // In game: sequence (4 bytes), connection id (2), then what T4Progress reads.
     public ClientPacket ReadClient(ReadOnlySpan<byte> packet)

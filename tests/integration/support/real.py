@@ -38,7 +38,7 @@ class Real(Server):
         if self.kind == "t5mp" and p[0] in (1, 3, 13): return self.send(game, bytes([{1: 2, 3: 4, 13: 12}[p[0]], 2, 0, 16]) + b"hi", sender)
         if p.startswith(OOB + b"getchallenge"): return self.send(game, OOB + b"challengeResponse %d" % self.challenges.setdefault(sender, random.randrange(1, 1 << 30)), sender)
         if p.startswith(OOB + b"connect "):
-            said = dict(re.findall(rb"\\(\w+)\\([^\\\"]*)", p)); n = int(said[b"qport"])
+            before = re.match(rb'connect (\w+) "', p[4:]); said = dict(re.findall(rb"\\(\w+)\\([^\\\"]*)", p)); n = int(said[b"qport"])
             if int(said[b"challenge"]) != self.challenges.get(sender): return self.send(game, OOB + b"error\nbad challenge", sender)
             if self.kind[:2] in ("t4", "t5", "t6", "iw") and self.announced:
                 account, name, address, until = self.expected.get(said.get(b"plulocity", b"").decode(), (0, "", "", 0))
@@ -46,7 +46,7 @@ class Real(Server):
             old = [k for k, (at, _) in self.where.items() if k in self.players and (at == sender or k == n)]
             if not old and len(self.players) >= self.slots: return self.send(game, OOB + b"error\nserver is full", sender)
             for k in old: self.players.pop(k, None); self.where.pop(k, None)
-            self.players[n] = {"id": said[b"xuid"].decode().zfill(16) if self.kind == "iw5mp" else str(int(said[b"xuid"], 16) & 0xFFFFFFFF) if self.kind[:2] == "t6" else said[b"id"].decode(), "name": said[b"name"].decode(), "address": "-", "confirmed": self.kind[:2] not in ("t4", "t5", "t6", "iw") or not self.announced or bool(account)}; self.where[n] = sender, time.time(); return self.send(game, OOB + b"connectResponse", sender)
+            self.players[n] = {"id": before[1].decode() if self.kind == "iw5mp" else str(int(said[b"xuid"], 16) & 0xFFFFFFFF) if self.kind[:2] == "t6" else said[b"id"].decode(), "name": said[b"name"].decode(), "address": "-", "confirmed": self.kind[:2] not in ("t4", "t5", "t6", "iw") or not self.announced or bool(account)}; self.where[n] = sender, time.time(); return self.send(game, OOB + b"connectResponse", sender)
         if p[:4] != OOB and p[1:5] != OOB:
             three = self.kind == "boiii"; n = struct.unpack_from("<q", p, 10)[0] if three else struct.unpack_from("<h", p, 4)[0]
             if n not in self.players: return self.send(game, (b"\4" if three else b"") + OOB + b"disconnect", sender)
@@ -98,6 +98,9 @@ class Person:
                 elif self.kind[:2] == "t6":  # word for word as a real one, but for the values
                     id = self.says_id or f"{int(self.account) | 1 << 56:x}"
                     self.send(OOB + rf'connect "\cg_holdToSprint\1\cl_voice\1\com_maxfps\0\rate\25000\shortversion\12345\name\{self.says_name or self.name}\natType\1\rank\10\prestige\10\teamid\0\clanAbbrevEV\0\secondScreenClient\0\xPGroupMask\123456789\availableMapPackFlags\12345\emblem\123456\protocol\1234\netfieldchk\12345678901\sessionmode\0\challenge\{self.challenge}\invited\1\xuid\{id}\steamid\{id:0>16}\qport\{self.id}\migrating\0"'.encode())
+                elif self.kind == "iw5mp":
+                    id = self.says_id or f"{int(self.account) | 1 << 56:0>16x}"
+                    self.send(OOB + rf'connect {id} "\cardtitle\123456\cl_enableDedicatedServerBrowser\1\cl_voice\1\rate\25000\name\{self.says_name or self.name}\natType\1\rank\1\prestige\10\ec_Level\0\ec_usingTag\0\ec_usingTitle\0\ec_TitleText\abcdef\ec_TitleBg\0\protocol\12345\checksum\1234567890\challenge\{self.challenge}\statver\12 3456789012\invited\1\xuid\{id}\qport\{self.id}\onlineStats\1\migrating\0\xnaddr\{"0a" * 28}0"'.encode())
                 else: self.send(OOB + b'connect "\\challenge\\%d\\qport\\%d\\name\\%s\\id\\%s\\%s\\%s"' % (self.challenge, self.id, (self.says_name or self.name).encode(), self.account.encode(), b"steamid" if self.kind[:2] == "t5" else b"xuid", (self.says_id or f"{int(self.account) | (0x1000000 << 32 if self.kind == 'iw5mp' else 0):x}").encode()))
             elif self.state == "on" and time.time() >= self.silent_until: self.send(self.packet())
     def listen(self):

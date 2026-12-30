@@ -30,7 +30,7 @@ def join(*a, **k):
 def whole(account): return f"01000000{account:0>8}" if IW5 else f"{account:0>16}"
 def try_once(s, extra="", account="1a2b", name="Made"):
     global at; at += 1; s.connect((HOST, GAME_PORT)); s.settimeout(1); m = re.search(rb"challengeResponse (-?\d+)", talk(s, (f'getchallenge 0 "{whole(account)}" {"0" * 32} "offline" 5417' if IW5 else f'getchallenge {account} "offline" 5417').encode()))
-    return talk(s, rf'connect "{extra}\challenge\{m[1].decode()}\qport\{at}\protocol\{PROTOCOL}\name\{name}\rate\25000\snaps\20\cl_voice\1\password\x\xnaddr\0a0a0a0a\{KEY}\{whole(account)}"'.encode()) if m else b"no challenge"
+    return talk(s, rf'connect {whole(account) + " " if IW5 else ""}"{extra}\challenge\{m[1].decode()}\qport\{at}\protocol\{PROTOCOL}\name\{name}\rate\25000\snaps\20\cl_voice\1\password\x\xnaddr\0a0a0a0a\{KEY}\{whole(account)}"'.encode()) if m else b"no challenge"
 def new(): return socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 
 
