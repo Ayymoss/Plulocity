@@ -64,6 +64,7 @@ internal sealed partial class Relay(
     {
         _strangers = new(Close);
         LogListening(config.Listen, servers.Default);
+        if (!config.OnlineMode) LogOffline();
         if (online.IsUsed) remembered.Load();
         var receiving = Task.WhenAll(_doors.Select(door => Task.Factory.StartNew(() => Receive(door, stoppingToken), stoppingToken, TaskCreationOptions.LongRunning, TaskScheduler.Default)));
         await Together.RunAsync(receiving, SweepAsync(stoppingToken), online.IsUsed ? RememberAsync(stoppingToken) : Task.CompletedTask);
@@ -707,6 +708,8 @@ internal sealed partial class Relay(
 
     [LoggerMessage(LogLevel.Information, "listening on {Address}, default server {Server}")]
     private partial void LogListening(IPEndPoint address, GameServer server);
+    [LoggerMessage(LogLevel.Warning, "offline mode: anyone can join under any name and id, so bans and rights by id mean nothing here")]
+    private partial void LogOffline();
     [LoggerMessage(LogLevel.Information, "#{Session} {Client} is playing on {Server}")]
     private partial void LogPlayer(int session, IPEndPoint client, GameServer server);
     [LoggerMessage(LogLevel.Information, "#{Session} continues #{Earlier} on {Server}")]

@@ -38,6 +38,12 @@ internal sealed partial record NetworkConfig
     public bool Announce { get; init; }
 
     /// <summary>
+    /// Whether the network has the game's service say who its players are. False is for a network at home: people without a
+    /// connection to that service get in, and it cannot be in the server list.
+    /// </summary>
+    public bool OnlineMode { get; init; } = true;
+
+    /// <summary>
     /// Whether the game's browser calls it modded. Leave out for what the default server says, which some games do for any mod,
     /// even one of scripts alone that players need nothing of. Black Ops and Black Ops II do not say it at all.
     /// </summary>
@@ -127,6 +133,7 @@ internal sealed partial record NetworkConfig
         if (ToolsAddress is not null && !Address.IsMatch(ToolsAddress)) return "'toolsAddress' is a name or address and a port, such as proxy.example.com:28951";
         if (!IsText(Name, LongestName)) return $"'name' is 1 to {LongestName} characters, without quotes and backslashes";
         if (!IsText(Description, LongestDescription)) return $"'description' is 1 to {LongestDescription} characters, without quotes and backslashes";
+        if (Announce && !OnlineMode) return "'announce' is true and 'onlineMode' is false. A network in the server list has to check who its players are, so change one of the two";
         if (Announce && Adapter.Announcement is null && Adapter.NewRegistration() is null) return $"{Adapter.Name} is put on its server list by the default server, which has the key, so 'announce' does nothing for it";
         return null;
     }

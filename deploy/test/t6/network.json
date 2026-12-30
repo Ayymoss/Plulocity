@@ -2,6 +2,7 @@
   "name": "Black Ops II Test Network",
   "game": "t6mp",
   "listen": "0.0.0.0:29850",
+  "onlineMode": false,
   "default": "alpha",
   "tools": "172.16.249.1:29852",
   "servers": {

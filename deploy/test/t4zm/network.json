@@ -2,6 +2,7 @@
   "name": "Zombies Test Network",
   "game": "t4sp",
   "listen": "10.10.1.22:29650",
+  "onlineMode": false,
   "default": "derriese",
   "tools": "172.16.246.1:29652",
   "servers": {

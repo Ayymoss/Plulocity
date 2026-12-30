@@ -18,17 +18,18 @@ def port(part): return 27100 + 100 * PARTS.index(part)
 def files(proxy, P):
     """Mistakes are named, and only cost the network they are in."""
     s = [Server(P + 10 + 2 * i, i % 16) for i in range(8)]; good = {"a": s[0], "b": s[1]}
-    proxy.network("good", P + 3, good, default="a")
+    proxy.network("good", P + 3, good, default="a"); proxy.network("home", P + 8, {"a": s[7]}, onlineMode=False)
     def bad(folder, expected, servers=None, /, **settings):
         proxy.network(folder, settings.pop("port", P + 4), servers or {"a": s[2]}, **settings); wrong[folder] = expected
     wrong = {}
     bad("nodefault", "'default' has to say", {"a": s[2], "b": s[3]}); bad("typo", "there is no setting 'defualt'", defualt="a"); bad("nogame", "there is no game 't9'", game="t9"); bad("elsewhere", "default server 'x' is not", default="x")
     bad("rescuer", "rescue server 'x' is not", rescue=["x"]); bad("noserver", "it has no servers", {}); bad("Upper", "small letters"); bad("twice", "two of its servers", {"a": s[2], "b": s[2]}, default="a")
-    bad("older", "there is no setting 'listedServer'", listedServer=s[3].config); bad("bo", "by the default server, which has the key", game="t5mp", announce=True); bad("longname", "'name' is 1 to 64", name="x" * 65); bad("quoted", "'description' is 1 to 128", description='a "b"')
+    bad("older", "there is no setting 'listedServer'", listedServer=s[3].config); bad("bo", "by the default server, which has the key", game="t5mp", announce=True); bad("offline", "'announce' is true and 'onlineMode' is false", announce=True, onlineMode=False); bad("longname", "'name' is 1 to 64", name="x" * 65); bad("quoted", "'description' is 1 to 128", description='a "b"')
     wrong["noserver"] = "it has no servers"; proxy.write("networks/half/network.json", {"game": "t4mp", "listen": f"127.0.0.1:{P + 4}"}); wrong["half"] = "it has to have 'servers'"; proxy.write("networks/noserver/network.json", {"game": "t4mp", "listen": f"127.0.0.1:{P + 4}", "servers": {}}); os.makedirs(proxy.path("networks/empty")); wrong["empty"] = "there is no network.json"
     bad("twin1", "twin2 also has port", {"a": s[4]}, port=P + 5); bad("twin2", "twin1 also has port", {"a": s[5]}, port=P + 5); bad("same1", "same2 also has the server at", {"a": s[6]}, port=P + 6); bad("same2", "same1 also has the server at", {"a": s[6]}, port=P + 7)
     proxy.start(); time.sleep(.5)
     for name, expected in wrong.items(): line = next((l for l in proxy.news.split("\n") if f"network {name} does not run" in l), "nothing"); check(expected in line, f"{name}: {line[-160:]}")
+    check(proxy.news.count("offline mode: anyone can join") == 1 and any("offline mode" in l and "home" in l for l in proxy.news.split("\n")), "a network in offline mode runs, and says what that means")
     check("good on" not in proxy.news and "networks" and re.search(r"good t4mp on .*, 2 of 2 servers up, 0 players", proxy.control("networks")), "the good one runs"); check("typo is not running" in proxy.control("typo sessions"), "the control port says who does not")
     proxy.network("typo", P + 4, {"a": s[2]}); check(proxy.control("typo restart") == "ok" and query(P + 4)[0]["sv_maxclients"] == "4", "a corrected one starts without a restart of the proxy")
     proxy.network("typo", P + 3, {"a": s[2]}); check("good also has port" in proxy.control("typo restart") and query(P + 4)[0] is not None, "not if that takes what another has; it goes on as it was")

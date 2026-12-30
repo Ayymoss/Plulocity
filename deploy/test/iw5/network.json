@@ -2,6 +2,7 @@
   "name": "Modern Warfare 3 Test Network",
   "game": "iw5mp",
   "listen": "0.0.0.0:30150",
+  "onlineMode": false,
   "default": "alpha",
   "tools": "172.16.252.1:30152",
   "servers": {
