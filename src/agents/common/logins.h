@@ -68,7 +68,7 @@ const char* __cdecl on_login(int slot, int script_id) {
     }
     auto* const info = reinterpret_cast<char*>(c + engine::cl::userinfo);
     const auto key = value_of(info, key_name), id = value_of(info, engine::login_id), name = value_of(info, "name");
-    const auto full = std::strtoull(std::string(id).c_str(), nullptr, 16);
+    const auto full = std::strtoull(std::string(id).c_str(), nullptr, engine::login_base);
     const auto account = !engine::login_upper || full >> 32 == engine::login_upper ? static_cast<std::uint32_t>(full) : 0;
     // Where players are known by all of their id, the engine has taken that from another place of the login.
     if (engine::login_upper && std::strtoull(engine::player_id(c).c_str(), nullptr, 16) != full) return refusal;

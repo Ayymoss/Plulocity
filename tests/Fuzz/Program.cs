@@ -25,7 +25,7 @@ return failed;
 
 internal sealed class Fuzzer(IGame game, Random random)
 {
-    private static readonly string[] Commands = ["getchallenge", "getchallenge 0 \"a\"", "getchallenge 1a \"b\" 5417", "getchallenge 0 \"010000000000001a\" 01234567890123456789012345678901 \"b\" 5417", "connect \"\\xuid\\1a\\steamid\\1a\\name\\a\\plulocity\\1\\challenge\\1\"", "ipAuthorize", "getinfo", "getstatus", "connect", "connectReq", "moddl_list", "rcon", "stats", "v", "dwcr", "cfl", "ihear", "mrate", "updatecmd", "HostMigrationPacket", "infoResponse\n", "statusResponse\n", "connectResponse", "loadingnewmap", "", "\u0002", "\u0003"];
+    private static readonly string[] Commands = ["getchallenge", "getchallenge 0 \"a\"", "getchallenge 1a \"b\" 5417", "getchallenge 0 \"010000000000001a\" 01234567890123456789012345678901 \"b\" 5417", "connect \"\\xuid\\1a\\steamid\\0000001a01100001\\bdOnlineUserID\\26\\name\\a\\plulocity\\1\\challenge\\1\"", "ipAuthorize", "getinfo", "getstatus", "connect", "connectReq", "moddl_list", "rcon", "stats", "v", "dwcr", "cfl", "ihear", "mrate", "updatecmd", "HostMigrationPacket", "infoResponse\n", "statusResponse\n", "connectResponse", "loadingnewmap", "", "\u0002", "\u0003"];
     private static readonly byte[] Session = [1, 2, 3, 4, 5, 6, 7, 8];
     private static readonly IPEndPoint From = new(IPAddress.Loopback, 28960);
     private static readonly ServerStatus Status = new(64, ["5 50 \"Player\""]);

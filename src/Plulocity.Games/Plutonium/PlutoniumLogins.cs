@@ -9,11 +9,14 @@ namespace Plulocity.Games.Plutonium;
 /// <summary>Logging in with a ticket of Plutonium's. First <c>getchallenge</c> with that, then <c>connect</c> with everything about the player.</summary>
 /// <param name="accountAt">Which word of the first the account is, in hexadecimal. The command itself is word 0.</param>
 /// <param name="ticketAt">Which word of the first the ticket is. The one after it is the client's revision.</param>
-/// <param name="idKey">What the second calls the account, in hexadecimal.</param>
+/// <param name="hasSteamId">
+/// Whether the second has the id as Steam's: <c>bdOnlineUserID</c>, in decimal, of which servers take the lower half to know a player by,
+/// and <c>steamid</c>, in hexadecimal with the lower half first. Otherwise it is <c>xuid</c>, in hexadecimal.
+/// </param>
 /// <param name="upperHalf">The upper half of ids, in games whose servers know players by all of it. In the others they only use the lower, as a number.</param>
 /// <param name="hasIdBefore">Whether the second has the whole id also as a word of its own, before the text with everything else.</param>
 /// <param name="isFormKnown">Whether the second has been seen from a real game.</param>
-internal sealed class PlutoniumLogins(int accountAt = 1, int ticketAt = 2, string idKey = "xuid", uint? upperHalf = null, bool hasIdBefore = false, bool isFormKnown = true) : ILogins
+internal sealed class PlutoniumLogins(int accountAt = 1, int ticketAt = 2, bool hasSteamId = false, uint? upperHalf = null, bool hasIdBefore = false, bool isFormKnown = true) : ILogins
 {
     private const int LongestTicket = 2048, LongestId = 16;
 
@@ -54,17 +57,26 @@ internal sealed class PlutoniumLogins(int accountAt = 1, int ticketAt = 2, strin
     {
         if (Info(login, out var idBefore) is not { } at) return default;
         var parts = Encoding.Latin1.GetString(login[at]).Split('\\');
-        string? id = null, name = null, challenge = null;
+        string? id = null, steamId = null, name = null, challenge = null;
+        var idKey = hasSteamId ? "bdOnlineUserID" : "xuid";
         for (var i = 1; i + 1 < parts.Length; i += 2)
         {
             if (parts[i].Equals(idKey, StringComparison.OrdinalIgnoreCase)) { if (id is not null) return new(true); id = parts[i + 1]; }
+            if (hasSteamId && parts[i].Equals("steamid", StringComparison.OrdinalIgnoreCase)) { if (steamId is not null) return new(true); steamId = parts[i + 1]; }
             if (parts[i].Equals("name", StringComparison.OrdinalIgnoreCase)) { if (name is not null) return new(true); name = parts[i + 1]; }
             if (parts[i].Equals("challenge", StringComparison.OrdinalIgnoreCase)) { if (challenge is not null) return new(true); challenge = parts[i + 1]; }
         }
-        var account = id is null ? null : Account(id);
+        var account = id is null ? null : hasSteamId ? Decimal(id) : Account(id);
+        if (id is not null && account is null || steamId is not null && (steamId.Length != LongestId || Hexadecimal(steamId) is null)) return new(true, OtherUpperHalf: OtherUpperHalf(id ?? ""));
+        if (hasSteamId)
+        {
+            // Without both, it is not the form that is known.
+            if (steamId is null || account is null) account = null;
+            else if (Hexadecimal(steamId[..8]) != account) return new(true);
+        }
         // To the letter, as servers keep that one as it is, and one person must not have two.
-        if (hasIdBefore && (account is null || idBefore != IdOf(account.Value))) return new(true, OtherUpperHalf: OtherUpperHalf(idBefore) ?? (id is null ? null : OtherUpperHalf(id)));
-        return new(id is not null && account is null, account, name is null ? null : Encoding.Latin1.GetBytes(name), int.TryParse(challenge, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number) ? number : null, id is null ? null : OtherUpperHalf(id));
+        if (hasIdBefore && (account is null || idBefore != IdOf(account.Value))) return new(true, OtherUpperHalf: OtherUpperHalf(idBefore));
+        return new(false, account, name is null ? null : Encoding.Latin1.GetBytes(name), int.TryParse(challenge, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number) ? number : null);
     }
 
     // The engine has room for 1024.
@@ -107,10 +119,12 @@ internal sealed class PlutoniumLogins(int accountAt = 1, int ticketAt = 2, strin
     private static uint? Hexadecimal(string text) =>
         text.Length <= 16 && ulong.TryParse(text, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var id) ? unchecked((uint)id) : null;
 
+    private static uint? Decimal(string text) => ulong.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? unchecked((uint)id) : null;
+
     // Null too for one with another upper half than any real one, which servers would take for a different player.
     private uint? Account(string id) => Hexadecimal(id) is { } account && (upperHalf is not { } upper || ulong.Parse(id, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture) >> 32 == upper) ? account : null;
 
-    private uint? OtherUpperHalf(string id) => Account(id) is null && Hexadecimal(id) is not null ? (uint)(ulong.Parse(id, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture) >> 32) : null;
+    private uint? OtherUpperHalf(string id) => upperHalf is not null && Account(id) is null && Hexadecimal(id) is not null ? (uint)(ulong.Parse(id, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture) >> 32) : null;
 
     public uint? AccountOf(string playerId) =>
         playerId.Length > PlutoniumRegistration.LongestNumber ? Account(playerId) : int.TryParse(playerId, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number) && number != 0 ? unchecked((uint)number) : null;

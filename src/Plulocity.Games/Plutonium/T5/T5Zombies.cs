@@ -13,8 +13,9 @@ public sealed class T5Zombies : T5Game
     public override bool ClientsGreet => false;
     public override IRegistration NewRegistration() => new PlutoniumRegistration(e => $@"\rounds\{e.Round ?? 1}\aimassist\1");
 
+    public override ILogins Logins { get; } = new PlutoniumLogins(hasSteamId: true);
+
     // Only multiplayer servers open a session with the online service for clients to greet.
     public override IEnvelope? NewEnvelope() => null;
     public override IEnvelope? RestoreEnvelope(ReadOnlySpan<byte> state) => null;
-
 }

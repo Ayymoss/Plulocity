@@ -120,8 +120,8 @@ inline bool hook_login(connect_function hook) {
     connect_target = called_at(address::client_connect_call);
     return redirect_call(address::client_connect_call, connect_target, reinterpret_cast<const void*>(hook));
 }
-constexpr char login_id[] = "steamid";  // what a login calls the account
-constexpr bool login_form_known = false;  // whether the proxy has seen a real one
+constexpr char login_id[] = "bdOnlineUserID";  // what a login calls the account. Servers know players by the lower half of it
+constexpr int login_base = 10;
 constexpr std::uint32_t login_upper = 0;  // servers only use the lower half
 
 inline bool is_supported() {

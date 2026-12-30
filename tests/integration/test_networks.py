@@ -915,10 +915,10 @@ def login(challenge, name, account, number, form='connect "%s"', xuid=None, befo
 
 def swaps(proxy, P):
     """One who logs in as somebody, and then as somebody else: what was found out or decided about the first says nothing about the second."""
-    a, b = real_network(proxy, P, "waw", 4, "t4mp", 2, {"onlineMode": True}); c, = real_network(proxy, P, "mw", 24, "iw5mp", 1, {"onlineMode": True}); d, e = real_network(proxy, P, "bo2", 40, "t6mp", 2, {"onlineMode": True}); at = P + 4
+    a, b = real_network(proxy, P, "waw", 4, "t4mp", 2, {"onlineMode": True}); c, = real_network(proxy, P, "mw", 24, "iw5mp", 1, {"onlineMode": True}); d, e = real_network(proxy, P, "bo2", 40, "t6mp", 2, {"onlineMode": True}); f, = real_network(proxy, P, "bo", 60, "t5sp", 1, {"onlineMode": True}); at = P + 4
     proxy.write("plugins/Door.cs", plugin("Door", """var later = 0; context.Network.Subscribe<LoggingIn>(async (e, s) => { context.Logger.LogInformation("ASKED {I} {N}", e.Id, e.Name); if (e.Name.StartsWith("Slow")) await Task.Delay(1500, s); if (e.Name == "Slowest") await Task.Delay(9000); if (e.Name == "Broken") throw new InvalidOperationException("no list of bans"); if (e.Name == "Later" && ++later > 1) e.RefusedBecause = "You are banned."; if (e.Name.EndsWith("Bad")) e.RefusedBecause = "You are banned."; });
 context.Network.Subscribe<PlayerJoined>((e, s) => { context.Logger.LogInformation("JOINED {I} {N} {C}", e.Player.Id, e.Player.Name, e.Player.IsConfirmed); return ValueTask.CompletedTask; });""")); proxy.write("shared/plugins/Door.json", "{}")
-    proxy.start(); time.sleep(4); on = lambda name: [s.number for s in (a, b, c) for p in s.players.values() if p["name"] == name]
+    proxy.start(); time.sleep(4); on = lambda name: [s.number for s in (a, b, c, f) for p in s.players.values() if p["name"] == name]
     # With one account that may, and then from the same port with one that is banned.
     x = Hand(at); ch = x.challenge(7001, "Ok"); r = x.ask(login(ch, "Ok", 7001, 4001)); check(r == "connectResponse", f"someone who may gets in ({r!r})")
     ch = x.challenge(7002, "Bad"); r = x.ask(login(ch, "Bad", 7002, 4001)); check(r and "You are banned" in r and not on("Bad") and "ASKED 7002 Bad" in proxy.said, f"then plugins are asked about their other account too ({r!r})")
@@ -953,8 +953,14 @@ context.Network.Subscribe<PlayerJoined>((e, s) => { context.Logger.LogInformatio
     for n, how in enumerate(odd): m = Hand(P + 24, "127.0.0.40"); ch = m.challenge(7007, "Odd", "iw5mp"); r.append(m.ask(login(ch, "Odd", 7007, 4020 + n, **{"xuid": "0100000000001b5f", **how})))
     check(all(x and "could not be checked" in x for x in r) and not on("Odd") and "an id that begins with deadbeef" in proxy.said, f"Modern Warfare 3: another id before the text, or another form, is refused ({[x and x[-6:] for x in r]})")
     m = Hand(P + 24, "127.0.0.40"); ch = m.challenge(7007, "Odd", "iw5mp"); r = m.ask(login(ch, "Odd", 7007, 4040, xuid="0100000000001b5f", before="0100000000001b5f")); check(r == "connectResponse", f"with the right one they get in ({r!r})")
+    # Black Ops: servers take the lower half of a decimal number, and the other id has that half first.
+    steam = lambda first, whole, name="Steve": rf"\challenge\{ch}\qport\4050\name\{name}\steamid\{first}\bdOnlineUserID\{whole}"; right = "00001b60" + "01100001", (0x01100001 << 32) + 7008; r = []; m = Hand(P + 60, "127.0.0.41")
+    for one in (steam("0110000100001b60", right[1]), steam(right[0], right[1] + 1), steam("00001b6101100001", right[1]), steam(right[0], f"{right[1]:x}"), steam("1b60", right[1]), rf"\challenge\{{ch}}\qport\4050\name\Steve\steamid\{right[0]}", steam(*right) + rf"\bdOnlineUserID\{right[1] + 1}", steam(*right, name="Stefan")):
+        ch = m.challenge(7008, "Steve"); r.append(m.ask(f'connect "{re.sub(r"(challenge.)[^0-9]*[0-9]*", lambda x: x[1] + ch, one, count=1)}"'))
+    check(all(x and "could not be checked" in x for x in r) and not on("Steve"), f"Black Ops: any id but the right one, or without one, is refused ({[x and x[-6:] for x in r]})")
+    ch = m.challenge(7008, "Steve"); r = m.ask(f'connect "{steam(*right)}"'); check(r == "connectResponse", f"and the right one gets in ({r!r})")
     # In the words of real games.
-    tom, mia = Person("Tom", P + 40, "t6mp", load=1).join(), Person("Mia", P + 24, "iw5mp", load=1).join(); check(all_on(tom, mia) and all(any(p["name"] == w.name and p["confirmed"] for p in s.players.values()) and "" not in s.expected for w, s in ((tom, d), (mia, c))), f"Black Ops II and Modern Warfare 3 let people in with the network's key in their login ({tom.told!r}, {mia.told!r})")
+    tom, mia = Person("Tom", P + 40, "t6mp", load=1).join(), Person("Mia", P + 24, "iw5mp", load=1).join(); sam = Person("Sam", P + 60, "t5sp", load=1).join(); check(all_on(tom, mia, sam) and all(any(p["name"] == w.name and p["confirmed"] for p in s.players.values()) and "" not in s.expected for w, s in ((tom, d), (mia, c), (sam, f))), f"Black Ops, its successor and Modern Warfare 3 let people in with the network's key in their login ({tom.told!r}, {mia.told!r})")
     told_to(proxy, "bo2", tom, "b"); check(until(lambda: tom.id in e.players, 6), "and move them")
     # A server without its agent compares nothing.
     a.slots = 1; b.stop(True); b.announced = False; b.up = True; check(proxy.wait("its agent does not answer", 40), "a server runs without its agent"); time.sleep(1); v = Hand(at); ch = v.challenge(7006, "Vic")
