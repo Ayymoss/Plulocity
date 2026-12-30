@@ -188,7 +188,7 @@ reply set_listing(const request& r) {
         int name = 0;
         if (std::sscanf(lines[i].c_str(), "%16s %d %n", id, &p.ping, &name) != 2 || !name) return fail("malformed player");
         // Where a game has long ids, the account's number is the lower half of them.
-        p.id = std::strlen(id) == 16 ? static_cast<int>(std::strtoull(id, nullptr, 16)) : std::atoi(id);
+        p.id = std::strlen(id) > 11 ? static_cast<int>(std::strtoull(id, nullptr, 16)) : std::atoi(id);
         p.name = lines[i].substr(name);
         players.push_back(std::move(p));
     }

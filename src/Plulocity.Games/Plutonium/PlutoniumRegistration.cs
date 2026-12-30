@@ -57,8 +57,11 @@ internal sealed partial class PlutoniumRegistration(Func<ListEntry, string> abou
 
     private static int Read(string info, string name) => int.TryParse(Quake3.InfoString.Get(info, name), CultureInfo.InvariantCulture, out var value) ? value : 0;
 
+    /// <summary>Longer ids are hexadecimal, and may lack zeros at the front.</summary>
+    public const int LongestNumber = 11;
+
     /// <summary>Where a game has long ids, the account's number is the lower half of them.</summary>
     private static int AccountOf(string id) =>
-        id.Length == 16 && ulong.TryParse(id, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var full) ? unchecked((int)full)
+        id.Length > LongestNumber && ulong.TryParse(id, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var full) ? unchecked((int)full)
         : int.TryParse(id, CultureInfo.InvariantCulture, out var number) ? number : 0;
 }

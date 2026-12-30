@@ -46,7 +46,7 @@ class Real(Server):
             old = [k for k, (at, _) in self.where.items() if k in self.players and (at == sender or k == n)]
             if not old and len(self.players) >= self.slots: return self.send(game, OOB + b"error\nserver is full", sender)
             for k in old: self.players.pop(k, None); self.where.pop(k, None)
-            self.players[n] = {"id": said[b"xuid" if self.kind == "iw5mp" else b"id"].decode(), "name": said[b"name"].decode(), "address": "-", "confirmed": self.kind[:2] not in ("t4", "t5", "t6", "iw") or not self.announced or bool(account)}; self.where[n] = sender, time.time(); return self.send(game, OOB + b"connectResponse", sender)
+            self.players[n] = {"id": said[b"xuid"].decode().zfill(16) if self.kind == "iw5mp" else str(int(said[b"xuid"], 16) & 0xFFFFFFFF) if self.kind[:2] == "t6" else said[b"id"].decode(), "name": said[b"name"].decode(), "address": "-", "confirmed": self.kind[:2] not in ("t4", "t5", "t6", "iw") or not self.announced or bool(account)}; self.where[n] = sender, time.time(); return self.send(game, OOB + b"connectResponse", sender)
         if p[:4] != OOB and p[1:5] != OOB:
             three = self.kind == "boiii"; n = struct.unpack_from("<q", p, 10)[0] if three else struct.unpack_from("<h", p, 4)[0]
             if n not in self.players: return self.send(game, (b"\4" if three else b"") + OOB + b"disconnect", sender)
@@ -74,7 +74,7 @@ class Person:
         self.number = (self.number + 1) & 0xFFFF; self.raw(struct.pack("<BBHH", 6, 2, 7, self.number) + self.tag + struct.pack("<H", len(data)) + xor(data + b"\1" * (-len(data) % 8)))
     # As real games send it. Modern Warfare 3 has the whole id, and a number of 32 digits after it.
     @staticmethod
-    def asks(kind, id, ticket, revision=5417): return f'getchallenge 0 "{id:0>16}" {"0123456789" * 3}01 "{ticket}" {revision}' if kind == "iw5mp" else f'getchallenge {id} "{ticket}" {revision}'
+    def asks(kind, id, ticket, revision=5417): return f'getchallenge 0 "{id:0>16}" {"0123456789" * 3}01 "{ticket}" {revision}\0' if kind == "iw5mp" else f'getchallenge {id} "{ticket}" {revision}'
     ticket = says_id = says_name = None; revision = 5417  # what they log in with, if not what is right
     def first_words(self):
         ticket = self.ticket if self.ticket is not None else f"good.{self.account}.{self.name}"; upper = 1 << 56 if self.kind == "iw5mp" else 0
@@ -95,7 +95,10 @@ class Person:
                 self.next = time.time() + 2
                 if self.kind == "t5mp" and not self.greeted: self.next = time.time() + .5; self.raw(bytes([self.greeting, 2, 0, 0]) + b"x" * 25 + (SESSION + b"k" * 40 if self.greeting == 3 else b""))
                 elif self.challenge is None: self.send(OOB + self.first_words())
-                else: self.send(OOB + b'connect "\\challenge\\%d\\qport\\%d\\name\\%s\\id\\%s\\%s\\%s"' % (self.challenge, self.id, (self.says_name or self.name).encode(), self.account.encode(), b"steamid" if self.kind[:2] == "t5" else b"xuid", (self.says_id or f"{int(self.account) | (0x1000000 << 32 if self.kind == 'iw5mp' else 0):016x}").encode()))
+                elif self.kind[:2] == "t6":  # word for word as a real one, but for the values
+                    id = self.says_id or f"{int(self.account) | 1 << 56:x}"
+                    self.send(OOB + rf'connect "\cg_holdToSprint\1\cl_voice\1\com_maxfps\0\rate\25000\shortversion\12345\name\{self.says_name or self.name}\natType\1\rank\10\prestige\10\teamid\0\clanAbbrevEV\0\secondScreenClient\0\xPGroupMask\123456789\availableMapPackFlags\12345\emblem\123456\protocol\1234\netfieldchk\12345678901\sessionmode\0\challenge\{self.challenge}\invited\1\xuid\{id}\steamid\{id:0>16}\qport\{self.id}\migrating\0"'.encode())
+                else: self.send(OOB + b'connect "\\challenge\\%d\\qport\\%d\\name\\%s\\id\\%s\\%s\\%s"' % (self.challenge, self.id, (self.says_name or self.name).encode(), self.account.encode(), b"steamid" if self.kind[:2] == "t5" else b"xuid", (self.says_id or f"{int(self.account) | (0x1000000 << 32 if self.kind == 'iw5mp' else 0):x}").encode()))
             elif self.state == "on" and time.time() >= self.silent_until: self.send(self.packet())
     def listen(self):
         while True:

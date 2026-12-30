@@ -96,7 +96,7 @@ internal sealed class PlutoniumLogins(int accountAt = 1, int ticketAt = 2, strin
     private uint? OtherUpperHalf(string id) => Account(id) is null && Hexadecimal(id) is not null ? (uint)(ulong.Parse(id, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture) >> 32) : null;
 
     public uint? AccountOf(string playerId) =>
-        playerId.Length == 16 ? Account(playerId) : int.TryParse(playerId, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number) && number != 0 ? unchecked((uint)number) : null;
+        playerId.Length > PlutoniumRegistration.LongestNumber ? Account(playerId) : int.TryParse(playerId, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number) && number != 0 ? unchecked((uint)number) : null;
 
     public string IdOf(uint account) => upperHalf is { } upper ? $"{upper:x8}{account:x8}" : unchecked((int)account).ToString(CultureInfo.InvariantCulture);
 

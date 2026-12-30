@@ -105,7 +105,11 @@ inline bool is_bot(std::uint8_t* c) { return field<int>(c, cl::is_bot) != 0; }
 inline bool is_person(std::uint8_t* c) { return !is_bot(c) && chan(c).remote.type == 4; }
 inline std::string player_id(std::uint8_t* c) {
     const auto* text = reinterpret_cast<const char*>(c + cl::login);
-    return *text ? std::string(text, strnlen(text, 16)) : "0";
+    std::string id(text, strnlen(text, 16));
+    if (id.empty()) return "0";
+    // Games may leave out zeros at the front. Everyone has to have one id, not two.
+    if (id.size() > 11 && id.find_first_not_of("0123456789abcdefABCDEF") == std::string::npos) id.insert(0, 16 - id.size(), '0');
+    return id;
 }
 
 

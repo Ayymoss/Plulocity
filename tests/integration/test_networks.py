@@ -915,7 +915,7 @@ def login(challenge, name, account, number, form='connect "%s"', xuid=None): ret
 
 def swaps(proxy, P):
     """One who logs in as somebody, and then as somebody else: what was found out or decided about the first says nothing about the second."""
-    a, b = real_network(proxy, P, "waw", 4, "t4mp", 2, {"onlineMode": True}); c, = real_network(proxy, P, "mw", 24, "iw5mp", 1, {"onlineMode": True}); at = P + 4
+    a, b = real_network(proxy, P, "waw", 4, "t4mp", 2, {"onlineMode": True}); c, = real_network(proxy, P, "mw", 24, "iw5mp", 1, {"onlineMode": True}); d, e = real_network(proxy, P, "bo2", 40, "t6mp", 2, {"onlineMode": True}); at = P + 4
     proxy.write("plugins/Door.cs", plugin("Door", """var later = 0; context.Network.Subscribe<LoggingIn>(async (e, s) => { context.Logger.LogInformation("ASKED {I} {N}", e.Id, e.Name); if (e.Name.StartsWith("Slow")) await Task.Delay(1500, s); if (e.Name == "Slowest") await Task.Delay(9000); if (e.Name == "Broken") throw new InvalidOperationException("no list of bans"); if (e.Name == "Later" && ++later > 1) e.RefusedBecause = "You are banned."; if (e.Name.EndsWith("Bad")) e.RefusedBecause = "You are banned."; });
 context.Network.Subscribe<PlayerJoined>((e, s) => { context.Logger.LogInformation("JOINED {I} {N} {C}", e.Player.Id, e.Player.Name, e.Player.IsConfirmed); return ValueTask.CompletedTask; });""")); proxy.write("shared/plugins/Door.json", "{}")
     proxy.start(); time.sleep(4); on = lambda name: [s.number for s in (a, b, c) for p in s.players.values() if p["name"] == name]
@@ -946,6 +946,11 @@ context.Network.Subscribe<PlayerJoined>((e, s) => { context.Logger.LogInformatio
     ch = m.challenge(7001, "Half", "iw5mp"); r = m.ask(login(ch, "Half", 7001, 4005, xuid="0100000000001b59")); m.play(4005, 2); check(r == "connectResponse" and "JOINED 0100000000001b59 Half True" in proxy.said and "ASKED 0100000000001b59 Half" in proxy.said, f"the right one gets in, and plugins see the same id before and after ({r!r})")
     r = [Hand(P + 24, "127.0.0.10").challenge(7011, "Upper", "iw5mp", upper=0x11 << 56), Hand(P + 24, "127.0.0.10").ask(Person.asks("iw5mp", f"{1 << 56 | 7001:x}", "good.7012.Lower"))]
     check(all("could not be checked" in x for x in r) and until(lambda: "an id that begins with 11000000" in proxy.said and "a ticket of another account" in proxy.said, 3), f"nor may the first step name another id than the ticket's ({r})")
+    m = Hand(P + 24, "127.0.0.11"); ch = m.challenge(7013, "Short", "iw5mp"); r = m.ask(login(ch, "Short", 7013, 4013, xuid=f"{1 << 56 | 7013:x}")); m.play(4013, 2)
+    check(r == "connectResponse" and "ASKED 0100000000001b65 Short" in proxy.said and "JOINED 0100000000001b65 Short True" in proxy.said, f"an id without the zero at its front is the same one ({r!r})")
+    # In the words of real games.
+    tom, mia = Person("Tom", P + 40, "t6mp", load=1).join(), Person("Mia", P + 24, "iw5mp", load=1).join(); check(all_on(tom, mia) and all(any(p["name"] == w.name and p["confirmed"] for p in s.players.values()) and "" not in s.expected for w, s in ((tom, d), (mia, c))), f"Black Ops II and Modern Warfare 3 let people in with the network's key in their login ({tom.told!r}, {mia.told!r})")
+    told_to(proxy, "bo2", tom, "b"); check(until(lambda: tom.id in e.players, 6), "and move them")
     # A server without its agent compares nothing.
     a.slots = 1; b.stop(True); b.announced = False; b.up = True; check(proxy.wait("its agent does not answer", 40), "a server runs without its agent"); time.sleep(1); v = Hand(at); ch = v.challenge(7006, "Vic")
     r = [v.ask(login(ch, "Ann", int(ann.account), 4006)), v.ask(login(ch, "Ann", int(ann.account), 4006, "connect %s"))]; check(all(x and "could not be checked" in x for x in r) and 4006 not in b.players, f"there a login that cannot be read is refused as well ({r})")
