@@ -23,7 +23,8 @@ internal sealed partial class OnlineServer(NetworkConfig config, ServerRegistry 
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (!IsUsed) return;
+        if (config.OnlineServer is not { Game: var game }) return;
+        if (game.Port != config.Listen.Port) LogOtherPort(config.Listen.Port, servers.Default, game.Port);
         var agent = servers.Default.Link;
         string? problem = null;
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
@@ -40,6 +41,9 @@ internal sealed partial class OnlineServer(NetworkConfig config, ServerRegistry 
         while (await timer.WaitForNextTickAsync(stoppingToken));
     }
 
+    // The online service tells players' games the server's port number, and they come to the proxy with that.
+    [LoggerMessage(LogLevel.Warning, "nobody can join, because \"listen\" has port {Port} and the default server {Server} has {Other}. Both need the same number, unless a port mapping sees to that. Players are not told why")]
+    private partial void LogOtherPort(int port, GameServer server, int other);
     [LoggerMessage(LogLevel.Warning, "nobody new can join, because the default server, which their games greet first, does not answer: {Reason}")]
     private partial void LogFailed(string reason);
 }

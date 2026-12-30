@@ -4,6 +4,8 @@ Two World at War servers behind one address, on one Linux machine, with players 
 
 **You need** Linux with Docker and Docker Compose, and the game's server files. The servers here use [Plutainer](https://github.com/Ayymoss/Plutainer), which gets Plulocity's part for the game servers from the proxy.
 
+**Nobody may join a server behind the proxy directly.** Players only ever use the proxy's address, and only the proxy may reach the servers' own ports. In the files below that is so, as the servers have no `ports:`. Do not add any. [Why, and what to do for a server that people should join directly](networks.md#nobody-joins-a-server-directly).
+
 ## 1. Three files
 
 In an empty folder, `docker-compose.yml`. Change the path of the game files, twice:
@@ -200,5 +202,9 @@ Players' games first contact a server that is logged in to the game's online ser
 | `PLUTAINER_EXTRA_ARGS` | Leave out | `"-lan"` |
 | `PLUTAINER_PORT` | The same number as in `listen` | Any |
 | Slots | `set com_maxclients "18"` in its settings. The online service refuses it with 24, the usual number, and then nobody can join | Any |
+
+**Open the network's port to the internet**, over UDP. The game finds the network only through the server browser or by its public address. With a LAN address it says "Couldn't connect to server".
+
+If the port number of `listen` and that of the default server differ, nobody can join, and the game does not say why. The proxy warns of it in its log when it starts, unless a port mapping hides the server's real one.
 
 Neither `announce` nor `PLULOCITY_LISTING_KEY_...` is needed. While the default server is down, those who play stay on, but nobody new can join.

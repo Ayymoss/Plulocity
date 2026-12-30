@@ -15,6 +15,17 @@ If you have not run it yet, start with the [quickstart](quickstart.md). This pag
 
 A network is a house with one front door. You come in by its door, and to be somewhere else you leave and go in there. So **no player is ever moved between networks**, not even of the same game. Their connection would still run through the first one's door, and neither listing could rightly count them.
 
+### Nobody joins a server directly
+
+**Players join through the proxy, always.** Only the proxy may reach the `game` and `agent` ports of the servers behind it. The proxy does not know someone who comes past it:
+
+- They cannot be moved, and are not rescued if the server dies.
+- Plugins do not know of them, and the proxy does not know where they come from.
+- They take slots from players who come through the proxy.
+- Most of these servers do not check who joins.
+
+[What to open in the firewalls](#servers-on-other-machines) has the ports. If people should join a server directly, leave the proxy out for that server. If it is only that a server should stand alone, it can still be behind the proxy, which lists it and relays it: see [Standalone servers](#standalone-servers).
+
 ### One network or two?
 
 Ask: should players be able to walk between these without reconnecting? If so, it is one. But only if they can. Everything in a network has to have the same
@@ -259,7 +270,7 @@ IW4MAdmin ──► proxy in Europe ──► servers in Europe
 
 - Black Ops multiplayer also needs the default server's `agent` port over UDP, again only for the proxy.
 - Nothing connects the other way. IW4MAdmin needs no open port for this, and never connects to a game server.
-- **Keep the game port closed to others**, or people can join past the proxy. They could not be moved then, and the traffic between proxy and server is the game's own, which this link does not encrypt.
+- **Keep the game port closed to others**, as [nobody may join past the proxy](#nobody-joins-a-server-directly). Also, the traffic between proxy and server is the game's own, which this link does not encrypt.
 - An agent turns strangers away by itself, but there is no reason to let them try.
 - The control port in `proxy.json` stays on the proxy's own machine.
 
