@@ -139,7 +139,8 @@ internal sealed class PlutoniumLogins(int accountAt = 1, int ticketAt = 2, int o
         if (!login[from..].StartsWith("\"\\"u8)) return null;
         from++;
         var end = login[from..].IndexOf((byte)'"');
-        return end > 0 ? new Range(from, from + end) : null;
+        // The game's text ends at a zero, and no game sends anything else below a space.
+        return end > 0 && login.Slice(from, end).IndexOfAnyInRange((byte)0, (byte)31) < 0 ? new Range(from, from + end) : null;
     }
 
     private static readonly SearchValues<byte> Digits = SearchValues.Create("0123456789abcdefABCDEF"u8);

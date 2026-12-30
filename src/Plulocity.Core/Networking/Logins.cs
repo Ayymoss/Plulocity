@@ -1,4 +1,5 @@
 using System.Net;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using Google.Protobuf;
 using Microsoft.Extensions.Logging;
@@ -45,6 +46,8 @@ internal sealed partial class Logins(NetworkConfig config, IGame game, ServerReg
     private const int ForKnown = 40, ForReal = 40, ForStrangers = 20, CrowdedAfter = 3;
     private int _fromKnown, _fromReal, _fromStrangers, _crowdedFor;
     private readonly Dictionary<ulong, (int Number, string Why, long Since)> _logged = []; // by address and port, as many people can be behind one address
+    private readonly Dictionary<uint, int> _linesOf = []; // in this minute, by address
+    private const int LinesInAll = 30, LinesPerAddress = 5;
     private long _second, _minute, _saidCannot = long.MinValue / 2, _saidOlder = long.MinValue / 2;
     private int _loggedThisMinute, _notLogged;
 
@@ -237,13 +240,22 @@ internal sealed partial class Logins(NetworkConfig config, IGame game, ServerReg
             if (_notLogged > 0) LogMore(_notLogged);
             (_minute, _loggedThisMinute, _notLogged) = (now / 60_000, 0, 0);
             foreach (var old in _logged.Where(l => now - l.Value.Since >= 10_000).Select(l => l.Key).ToArray()) _logged.Remove(old);
+            _linesOf.Clear();
         }
         var from = session.ClientAddress.HostAndPort;
         // Their game asks again, maybe with another session by now. What they read has to be the number that is in the log.
         if (_logged.TryGetValue(from, out var last) && last.Why == why && now - last.Since < 10_000) return new(null, Numbered(text, last.Number));
-        if (_loggedThisMinute++ >= 30) _notLogged++;
+        // Nobody can use up the lines of others by giving ever new reasons.
+        ref var lines = ref CollectionsMarshal.GetValueRefOrAddDefault(_linesOf, session.ClientAddress.Host, out _);
+        if (_loggedThisMinute >= LinesInAll || lines >= LinesPerAddress)
+        {
+            _notLogged++;
+            // Their last line is still a better one to look for than none.
+            return new(null, Numbered(text, last.Number > 0 ? last.Number : session.Id));
+        }
         else
         {
+            (lines, _loggedThisMinute) = (lines + 1, _loggedThisMinute + 1);
             _logged[from] = (session.Id, why, now);
             LogRefused(session.Id, session.Client, why);
             if (form is not null) LogForm(session.Id, form);

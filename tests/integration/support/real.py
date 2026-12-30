@@ -82,7 +82,7 @@ class Person:
     def packet(self): return struct.pack("<BBqq", 0, 0xE0, 0, self.id) + b"\x80" + bytes(20) if self.kind == "boiii" else struct.pack("<IhBii", 9, self.id, 7, 0, 0) + b"\1" * 6
     def crash(self, port=None):
         self.state = "off"
-        if port == "another": old, self.s = self.s, bound(0); old.close()
+        if port == "another": old = self.s; self.s = bound(0, old.getsockname()[0]); old.close()
     def join(self):
         self.greeting, self.greeted, self.tag, self.number = 13, False, os.urandom(8), 0
         if self.kind != "boiii": self.id = random.randrange(2000, 30000)

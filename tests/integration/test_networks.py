@@ -844,7 +844,7 @@ def tickets(proxy, P):
     for s in (a, b, alone): s.platform = "5417"
     b.checks = a.checks = True; at = P + 4; everyone = []
     def new(name, to=at, **more):
-        p = Person(name, to, "t4mp", load=2); everyone.append(p); [setattr(p, k, v) for k, v in more.items()]; return p
+        p = Person(name, to, "t4mp", load=2); p.s.close(); p.s = bound(0, f"127.0.6.{len(everyone) + 1}"); everyone.append(p); [setattr(p, k, v) for k, v in more.items()]; return p
     def line(told): n = re.search(r"\(#(\d+)\)$", told or ""); return n and until(lambda: re.search(rf"#{n[1]} \S+ was not let in: (.*)", proxy.said), 2) and re.findall(rf"#{n[1]} \S+ was not let in: (.*)", proxy.said)[-1].strip()
     def refused(p, text, what, wait=4, has_line=True): p.join(); check(until(lambda: p.told, wait) and p.told.startswith(text) and (line(p.told) or not has_line) and re.search(r" \(#\d+\)$", p.told) and not p.joined and not [x for s in (a, b, alone) for x in s.players.values() if x["name"] == p.name], f"{what}: {p.told!r}"); p.state = "off"
     proxy.write("plugins/Door.cs", plugin("Door", """context.Network.Subscribe<LoggingIn>((e, s) => { context.Logger.LogInformation("at the door {I} {N} {C} {S}", e.Id, e.Name, e.IsConfirmed, e.Server.Name); if (e.Name == "Banned") e.RefusedBecause = "You are banned."; return ValueTask.CompletedTask; });
@@ -855,7 +855,7 @@ context.Network.Subscribe<PlayerJoined>((e, s) => { context.Logger.LogInformatio
     newer = new("Newer", revision=5500).join(); check(all_on(newer), "a newer game gets in")
     thief = new("Thief", says_id="138a"); refused(thief, "Your login could not be checked", "someone else's id"); thief = new("Thief2"); thief.first_words = lambda: b'getchallenge %x "good.%d.Thief2" 5417' % (int(thief.account), int(thief.account)); thief.says_id = ann.account; refused(thief, "Your login could not be checked", "someone else's id only in the second step")
     refused(new("Liar", says_name="Ann"), "Your login could not be checked", "someone else's name")
-    twin = new("Twin"); twin.account, twin.says_name, twin.ticket = ann.account, "Ann", f"good.{ann.account}.Ann"; refused(twin, "You are already on", "an account that is on", 14); check(ann.plays, "which plays on")
+    twin = new("Twin"); twin.s.close(); twin.s = bound(0, ann.s.getsockname()[0]); twin.account, twin.says_name, twin.ticket = ann.account, "Ann", f"good.{ann.account}.Ann"; refused(twin, "You are already on", "an account that is on", 14); check(ann.plays, "which plays on")
     check(proxy.said.count(f"at the door {ann.account} Ann True a") == 1 and "Ann is in, True True" in proxy.said and "at the door 5 " not in proxy.said and "Fake" not in proxy.said, "plugins hear who logs in, and that it is certain"); refused(new("Banned"), "You are banned", "who a plugin turns away")
     # What a player reads leads to the line in the log, also with others behind the same address, and when they try again at once.
     ways = {}
@@ -863,6 +863,7 @@ context.Network.Subscribe<PlayerJoined>((e, s) => { context.Logger.LogInformatio
     lines = {n: line(w[2]) for n, w in ways.items()}; check(lines["Lan2"] == "LAN mode" and lines["Old2"] == "r5400" and lines["Fake2"] and len({w[2][-6:] for w in ways.values()}) == 3, f"three behind one address, refused for three reasons, each read the number of their own line ({lines}, {[w[2] for w in ways.values()]})")
     before = proxy.said.count("was not let in"); again = {n: w[0].ask(w[1]) for n, w in ways.items()}; time.sleep(.5); check(all(again[n] == w[2] for n, w in ways.items()) and proxy.said.count("was not let in") == before, f"whoever tries again reads the same number, and the log has no other line ({list(again.values())})")
     x = ways["Lan2"][0]; other = x.ask(ways["Old2"][1]); check(until(lambda: line(other) == "r5400", 2) and other != again["Lan2"], f"for another reason they get another line, as the first would mislead ({other!r})")
+    h = Hand(at, "127.0.0.30"); [h.ask(ways[n][1]) for _ in range(20) for n in ("Lan2", "Old2")]; h2 = Hand(at, "127.0.0.31"); r = h2.ask(ways["Lan2"][1]); check(line(r) == "LAN mode" and proxy.said.count("127.0.0.30:") <= 10, f"someone with ever new reasons does not use up the lines of others ({r!r}, {proxy.said.count('127.0.0.30:')} lines)")
     # The same ticket from another address, and from the same one with another port, as after a new start of the game.
     other = new("Ann"); other.s.close(); other.s = bound(0, "127.0.0.2"); other.account, other.ticket = newer.account, f"good.{newer.account}.Newer"; other.name = "Newer"; other.join(); check(until(lambda: other.told, 4) and other.told.startswith("Your login could not"), f"a ticket that was used at another address: {other.told!r}"); other.state = "off"
     newer.crash(port="another"); time.sleep(6); newer.join(); check(until(lambda: newer.joined, 9), "whoever comes back after a crash, from another port and with the same ticket, gets in"); asked = len(a.tickets) + len(b.tickets)
@@ -961,7 +962,7 @@ context.Network.Subscribe<PlayerJoined>((e, s) => { context.Logger.LogInformatio
     ch = m.challenge(7008, "Steve"); r = m.ask(f'connect "{steam(*right)}"'); check(r == "connectResponse", f"and the right one gets in ({r!r})")
     # World at War: the account alone, without zeros at the front.
     m = Hand(at, "127.0.0.42"); r = []
-    for how in (dict(xuid="1b61"), dict(form="connect %s"), dict(form='connect 1b62 "%s"'), dict(form='connect "%s\\xuid\\1b61"')): ch = m.challenge(7010, "Walt"); r.append(m.ask(login(ch, "Walt", 7010, 4060, **{"xuid": "1b62", **how})))
+    for how in (dict(xuid="1b61"), dict(form="connect %s"), dict(form='connect 1b62 "%s"'), dict(form='connect "%s\\xuid\\1b61"'), dict(form='connect "%s\0"'), dict(form='connect "%s\\a\\\1"')): ch = m.challenge(7010, "Walt"); r.append(m.ask(login(ch, "Walt", 7010, 4060, **{"xuid": "1b62", **how})))
     check(all(x and "could not be checked" in x for x in r) and not on("Walt"), f"World at War: another id, or another form, is refused ({[x and x[-6:] for x in r]})"); ch = m.challenge(7010, "Walt"); r = m.ask(login(ch, "Walt", 7010, 4060, xuid="1b62")); check(r == "connectResponse", f"and the right one gets in ({r!r})")
     check(re.search(r"the form of that login, for a report: \d+ bytes, 2 quotes, challenge \d+ digits, qport 4 digits, name 4 letters, id 4 digits \(account: lower half of the decimal number, upper 00000000\), xuid 4 hex \(account: not in it\)", proxy.said) and not re.search(r"for a report.*(Walt|Steve|1b62|1b60)", proxy.said), "the log has the form of such a login, and nothing of what it says")
     # In the words of real games.
