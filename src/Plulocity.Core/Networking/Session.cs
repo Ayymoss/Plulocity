@@ -219,6 +219,9 @@ internal sealed class Session(int id, SocketAddress client, Socket door, Socket 
         changed(this);
     }
 
+    /// <summary>Whether they were told to join again, as nobody had checked who they are.</summary>
+    public bool IsThrownOut { get; set; }
+
     /// <summary>When their server last said that it has them.</summary>
     public long LastListed { get => Volatile.Read(ref _lastListed); set => Volatile.Write(ref _lastListed, value); }
     private long _lastListed = Environment.TickCount64;

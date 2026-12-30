@@ -28,7 +28,10 @@ public sealed record ChoosingServer(IPAddress Address) : NetworkEvent
 /// <param name="Server">Where they will be.</param>
 public sealed record LoggingIn(IPAddress Address, string Id, string Name, bool IsConfirmed, IGameServer Server) : NetworkEvent
 {
-    /// <summary>Set to turn them away. They are shown this text.</summary>
+    /// <summary>
+    /// Set to turn them away. They are shown this text, up to 900 characters of it, and after it the number that the proxy's
+    /// log has for them, such as <c>(#12)</c>.
+    /// </summary>
     public string? RefusedBecause { get; set; }
 }
 

@@ -43,6 +43,8 @@ Plutonium gives each player's game a ticket when it starts, which says who they 
 | `Many people are joining right now. Join again.` | Far more logins than usual arrive. [The second time they are let through first](attacks.md) |
 | `Join through the network's own address.` | They came to a server itself |
 
+After each of these but the last, players read a number, such as `(#12)`. **Search the proxy's log for it if someone tells you that they cannot join**: `#12 203.0.113.7:3074 was not let in: LAN mode`. The log says more than the player is told, also for those whom a plugin turns away or who have to join again after a change to online mode. Someone who tries again within 10 seconds, for the same reason, reads the same number. The log has at most 30 such lines a minute, and then how many more there were. The numbers start over when the proxy does, so ask for the time as well.
+
 If nobody can check, nobody new gets in. Those who are on play on, and can still move.
 
 **Offline mode**, `"onlineMode": false`, lets everyone in as whoever they say. It is for a LAN without internet, and for tests with games in LAN mode. Such a network cannot be in a server list. Bans, permissions and admins in IW4MAdmin go by id, and anyone can claim any, so rely on none of them there. In Black Ops multiplayer all servers then run with `-lan`, the default one too, and only games in LAN mode can join. When a network goes back to online mode, those who are on have to join again.

@@ -10,7 +10,7 @@ namespace Plulocity.Core.Networking;
 internal sealed record Confirmed(uint Account, byte[] Name);
 
 /// <param name="Who">Null if they are not let in, or not yet.</param>
-/// <param name="Refusal">What to tell them. Null to say nothing: their game asks again by itself.</param>
+/// <param name="Refusal">What to tell them, which ends with the number of the line in the log that says why. Null to say nothing: their game asks again by itself.</param>
 /// <param name="Challenge">What to have their game send back, to see whether they are at the address they say.</param>
 internal readonly record struct Verdict(Confirmed? Who, string? Refusal, int? Challenge = null);
 
@@ -42,7 +42,7 @@ internal sealed partial class Logins(NetworkConfig config, IGame game, ServerReg
     // How many tickets may be asked about in a second. Each group has its own share, so that nobody can use up another's.
     private const int ForKnown = 40, ForReal = 40, ForStrangers = 20, CrowdedAfter = 3;
     private int _fromKnown, _fromReal, _fromStrangers, _crowdedFor;
-    private readonly Dictionary<uint, long> _logged = [];
+    private readonly Dictionary<ulong, (int Number, string Why, long Since)> _logged = []; // by address and port, as many people can be behind one address
     private long _second, _minute, _saidCannot = long.MinValue / 2, _saidOlder = long.MinValue / 2;
     private int _loggedThisMinute, _notLogged;
 
@@ -88,10 +88,10 @@ internal sealed partial class Logins(NetworkConfig config, IGame game, ServerReg
         var claim = game.Logins!.ReadLogin(packet);
         if (session.Confirmed is not { } who)
         {
-            if (claim.Challenge is not { } back || back != ChallengeFor(session.ClientAddress, 0) && back != ChallengeFor(session.ClientAddress, 1)) return new(null, Again);
+            if (claim.Challenge is not { } back || back != ChallengeFor(session.ClientAddress, 0) && back != ChallengeFor(session.ClientAddress, 1)) return Refuse(session, Again, "a login that did not begin here, or a while ago");
             if (_real.Count >= MostKnown) _real.Clear();
             _real[session.ClientAddress.Host] = Environment.TickCount64;
-            return new(null, Crowded);
+            return Refuse(session, Crowded, "many people are joining, and they are let through first when they come again");
         }
         // If it cannot be read here, the server's agent still compares what the game has made of it. Without one, nobody does.
         if (claim.IsMalformed || session.Server.IsPlain && !claim.IsReadable || claim.Account is { } account && account != who.Account || claim.Name is { } name && !name.AsSpan().SequenceEqual(who.Name))
@@ -129,12 +129,13 @@ internal sealed partial class Logins(NetworkConfig config, IGame game, ServerReg
         {
             session.UncheckedSince ??= Environment.TickCount64;
             if (isPassing && Environment.TickCount64 - session.UncheckedSince < SilentFor.TotalMilliseconds) return new(null, null);
+            var why = able.Length > 0 ? "the servers' agents do not answer" : "no server's agent can ask this Plutonium who players are";
             if (Environment.TickCount64 - _saidCannot > 60_000)
             {
                 _saidCannot = Environment.TickCount64;
-                LogCannot(able.Length > 0 ? "their agents do not answer" : "no server's agent can ask this Plutonium who players are. Update the proxy and restart the servers");
+                LogCannot(able.Length > 0 ? why : $"{why}. Update the proxy and restart the servers");
             }
-            return new(null, CannotCheck);
+            return Refuse(session, CannotCheck, why);
         };
     }
 
@@ -231,16 +232,23 @@ internal sealed partial class Logins(NetworkConfig config, IGame game, ServerReg
             (_minute, _loggedThisMinute, _notLogged) = (now / 60_000, 0, 0);
             _logged.Clear();
         }
-        var host = session.ClientAddress.Host;
-        if (_logged.TryGetValue(host, out var last) && now - last < 10_000) return new(null, text);
+        var from = session.ClientAddress.HostAndPort;
+        // Their game asks again, maybe with another session by now. What they read has to be the number that is in the log.
+        if (_logged.TryGetValue(from, out var last) && last.Why == why && now - last.Since < 10_000) return new(null, Numbered(text, last.Number));
         if (_loggedThisMinute++ >= 30) _notLogged++;
         else
         {
-            _logged[host] = now;
+            _logged[from] = (session.Id, why, now);
             LogRefused(session.Id, session.Client, why);
         }
-        return new(null, text);
+        return new(null, Numbered(text, session.Id));
     }
+
+    /// <summary>A text for a player with the number that the log has for them.</summary>
+    public static string Numbered(string text, int number) => $"{(text.Length > LongestText ? text[..LongestText] : text)} (#{number})";
+
+    // Only a plugin's can be this long. Games show up to 4095 characters, but it all has to fit into one packet.
+    private const int LongestText = 900;
 
     private static string Printable(string text) => new([.. text.Where(c => c is >= ' ' and <= '~').Take(100)]);
 

@@ -46,7 +46,7 @@ class Server:
     announced = True  # whether it wants to be told of logins
     def __init__(self, port, number, slots=4, map="mp_castle", mode="dm"):
         self.port, self.agent, self.number, self.slots, self.map, self.mode = port, port + 1, number, slots, map, mode
-        self.stamp = int(time.time()); self.players, self.typed, self.told, self.asked, self.reported, self.up = {}, [], [], [], None, False; self.first, self.addressed, self.tickets, self.expected = {}, {}, [], {}; self.bots = 0; self.cuts = 0; self.late = 0; self.slow = 0; self.asked_for = []; self.clock = 0; self.mod = self.more = ""; self.version = "dev"; self.platform = b"5417"; self.log = b"  0:01 J;1;0;Before\n"; self.start()
+        self.stamp = int(time.time()); self.kicked = []; self.players, self.typed, self.told, self.asked, self.reported, self.up = {}, [], [], [], None, False; self.first, self.addressed, self.tickets, self.expected = {}, {}, [], {}; self.bots = 0; self.cuts = 0; self.late = 0; self.slow = 0; self.asked_for = []; self.clock = 0; self.mod = self.more = ""; self.version = "dev"; self.platform = b"5417"; self.log = b"  0:01 J;1;0;Before\n"; self.start()
 
     @property
     def config(self): return {"game": f"127.0.0.1:{self.port}", "agent": f"127.0.0.1:{self.agent}"}
@@ -208,7 +208,7 @@ class Server:
             if getattr(self, "changes_map", False): raise LookupError("client is still loading")
             return f"{self.map} {self.mode}", b""
         if command == "tell": self.told.append((client(arg), body.decode("latin-1")))
-        if command == "kick": self.players.pop(client(arg))
+        if command == "kick": self.kicked.append(body.decode("latin-1")); self.players.pop(client(arg))
         if command == "address": n, address = arg.split(","); self.players[int(n)]["address"] = address; self.addressed.setdefault(int(n), time.time())
         if command == "listing": self.reported = (int(arg), body.decode("latin-1").split("\n"))
         return "", b""

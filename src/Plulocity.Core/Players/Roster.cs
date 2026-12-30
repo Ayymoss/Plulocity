@@ -78,7 +78,9 @@ internal sealed partial class Roster(IGame game, Relay relay, ServerRegistry ser
         // From before the network checked who people are. They have to log in once more.
         if (arrived && config.OnlineMode && game.Logins is not null && server.ExpectsLogins && occupant is { IsConfirmed: false, IsEmulated: false })
         {
-            await server.Link.SendAsync("kick", ct, occupant.ConnectionId.ToString(CultureInfo.InvariantCulture), Encoding.Latin1.GetBytes("Join again. This network now checks who its players are."));
+            await server.Link.SendAsync("kick", ct, occupant.ConnectionId.ToString(CultureInfo.InvariantCulture), Encoding.Latin1.GetBytes(Logins.Numbered("Join again. This network now checks who its players are.", session.Id)));
+            if (!session.IsThrownOut) LogThrownOut(session.Id, session.Client, server);
+            session.IsThrownOut = true; // it may take a moment, and is tried again until then
             return;
         }
         // Before they are announced as someone who has come.
@@ -161,6 +163,8 @@ internal sealed partial class Roster(IGame game, Relay relay, ServerRegistry ser
 
     [LoggerMessage(LogLevel.Information, "{Player} joined on {Server}")]
     private partial void LogJoined(Player player, GameServer server);
+    [LoggerMessage(LogLevel.Information, "#{Session} {Client} has to join {Server} again: nobody has checked who they are")]
+    private partial void LogThrownOut(int session, IPEndPoint client, GameServer server);
     [LoggerMessage(LogLevel.Information, "{Player} was already on {Server}")]
     private partial void LogRestored(Player player, GameServer server);
     [LoggerMessage(LogLevel.Information, "{Player} was called {Before} until now")]
