@@ -902,9 +902,9 @@ class Hand:
         self.tell(text)
         try: return self.s.recv(9999)[4:].decode("latin-1")
         except OSError: return None
-    def challenge(self, account, name, more=""):
+    def challenge(self, account, name, kind="t4mp", upper=1 << 56):
         for _ in range(5):
-            if (r := self.ask(f'getchallenge {account:x}{more} "good.{account}.{name}" 5417')) and r.startswith("challengeResponse"): return r.split()[1]
+            if (r := self.ask(Person.asks(kind, f"{account | (upper if kind == 'iw5mp' else 0):x}", f"good.{account}.{name}"))) and r.startswith("challengeResponse"): return r.split()[1]
         return r
     def play(self, number, seconds):
         for _ in range(int(seconds / .05)): self.s.sendto(struct.pack("<IhBii", 9, number, 7, 0, 0) + b"\1" * 6, self.to); time.sleep(.05)
@@ -942,8 +942,10 @@ context.Network.Subscribe<PlayerJoined>((e, s) => { context.Logger.LogInformatio
     # Back from another port of the same address, before the old one has been silent for long.
     ann = Person("Ann", at, load=1).join(); until(lambda: ann.joined, 9); time.sleep(2); ann.crash(port="another"); time.sleep(.5); ann.join(); check(until(lambda: ann.joined, 12) and ann.told is None, f"whoever comes back at once from another port gets in after a moment, without being told anything ({ann.told!r})")
     # Modern Warfare 3's servers know players by all of their id.
-    m = Hand(P + 24, "127.0.0.9"); ch = m.challenge(7001, "Half", " 0"); r = m.ask(login(ch, "Half", 7001, 4005, xuid="deadbeef00001b59")); check(r and "could not be checked" in r and not on("Half"), f"an id of which only the lower half is right ({r!r})"); check(until(lambda: "an id that begins with deadbeef" in proxy.said, 4), "and the log says which other half came"); m.play(4005, .5)
-    ch = m.challenge(7001, "Half", " 0"); r = m.ask(login(ch, "Half", 7001, 4005, xuid="0100000000001b59")); m.play(4005, 2); check(r == "connectResponse" and "JOINED 0100000000001b59 Half True" in proxy.said and "ASKED 0100000000001b59 Half" in proxy.said, f"the right one gets in, and plugins see the same id before and after ({r!r})")
+    m = Hand(P + 24, "127.0.0.9"); ch = m.challenge(7001, "Half", "iw5mp"); r = m.ask(login(ch, "Half", 7001, 4005, xuid="deadbeef00001b59")); check(r and "could not be checked" in r and not on("Half"), f"an id of which only the lower half is right ({r!r})"); check(until(lambda: "an id that begins with deadbeef" in proxy.said, 4), "and the log says which other half came"); m.play(4005, .5)
+    ch = m.challenge(7001, "Half", "iw5mp"); r = m.ask(login(ch, "Half", 7001, 4005, xuid="0100000000001b59")); m.play(4005, 2); check(r == "connectResponse" and "JOINED 0100000000001b59 Half True" in proxy.said and "ASKED 0100000000001b59 Half" in proxy.said, f"the right one gets in, and plugins see the same id before and after ({r!r})")
+    r = [Hand(P + 24, "127.0.0.10").challenge(7011, "Upper", "iw5mp", upper=0x11 << 56), Hand(P + 24, "127.0.0.10").ask(Person.asks("iw5mp", f"{1 << 56 | 7001:x}", "good.7012.Lower"))]
+    check(all("could not be checked" in x for x in r) and until(lambda: "an id that begins with 11000000" in proxy.said and "a ticket of another account" in proxy.said, 3), f"nor may the first step name another id than the ticket's ({r})")
     # A server without its agent compares nothing.
     a.slots = 1; b.stop(True); b.announced = False; b.up = True; check(proxy.wait("its agent does not answer", 40), "a server runs without its agent"); time.sleep(1); v = Hand(at); ch = v.challenge(7006, "Vic")
     r = [v.ask(login(ch, "Ann", int(ann.account), 4006)), v.ask(login(ch, "Ann", int(ann.account), 4006, "connect %s"))]; check(all(x and "could not be checked" in x for x in r) and 4006 not in b.players, f"there a login that cannot be read is refused as well ({r})")

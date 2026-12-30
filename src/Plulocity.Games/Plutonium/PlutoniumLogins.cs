@@ -6,11 +6,11 @@ using Plulocity.Games.Quake3;
 namespace Plulocity.Games.Plutonium;
 
 /// <summary>Logging in with a ticket of Plutonium's. First <c>getchallenge</c> with that, then <c>connect</c> with everything about the player.</summary>
+/// <param name="accountAt">Which word of the first the account is, in hexadecimal. The command itself is word 0.</param>
 /// <param name="ticketAt">Which word of the first the ticket is. The one after it is the client's revision.</param>
 /// <param name="idKey">What the second calls the account, in hexadecimal.</param>
-/// <param name="namesAccount">Whether the first has the account too, as its second word.</param>
 /// <param name="upperHalf">The upper half of ids, in games whose servers know players by all of it. In the others they only use the lower, as a number.</param>
-internal sealed class PlutoniumLogins(int ticketAt = 2, string idKey = "xuid", bool namesAccount = true, uint? upperHalf = null) : ILogins
+internal sealed class PlutoniumLogins(int accountAt = 1, int ticketAt = 2, string idKey = "xuid", uint? upperHalf = null) : ILogins
 {
     private const int LongestTicket = 2048;
 
@@ -19,7 +19,8 @@ internal sealed class PlutoniumLogins(int ticketAt = 2, string idKey = "xuid", b
         if (!OutOfBand.Is(loginStart, out var body)) return null;
         var words = Split(body.TrimEnd("\0\n\r "u8));
         if (words is null || words.Count <= ticketAt + 1 || words[ticketAt].Length > LongestTicket) return null;
-        return new(namesAccount ? Hexadecimal(Encoding.ASCII.GetString(words[1])) ?? 0 : null, words[ticketAt], int.TryParse(Encoding.ASCII.GetString(words[ticketAt + 1]), NumberStyles.None, CultureInfo.InvariantCulture, out var revision) ? revision : 0);
+        var id = Encoding.ASCII.GetString(words[accountAt]);
+        return new(Account(id) ?? 0, words[ticketAt], int.TryParse(Encoding.ASCII.GetString(words[ticketAt + 1]), NumberStyles.None, CultureInfo.InvariantCulture, out var revision) ? revision : 0, OtherUpperHalf(id));
     }
 
     /// <summary>As the engine does. Null if there is something in it that it might take differently.</summary>
@@ -56,7 +57,7 @@ internal sealed class PlutoniumLogins(int ticketAt = 2, string idKey = "xuid", b
             if (parts[i].Equals("challenge", StringComparison.OrdinalIgnoreCase)) { if (challenge is not null) return new(true); challenge = parts[i + 1]; }
         }
         var account = id is null ? null : Account(id);
-        return new(id is not null && account is null, account, name is null ? null : Encoding.Latin1.GetBytes(name), int.TryParse(challenge, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number) ? number : null, id is not null && account is null && Hexadecimal(id) is not null ? (uint)(ulong.Parse(id, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture) >> 32) : null);
+        return new(id is not null && account is null, account, name is null ? null : Encoding.Latin1.GetBytes(name), int.TryParse(challenge, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number) ? number : null, id is null ? null : OtherUpperHalf(id));
     }
 
     // The engine has room for 1024.
@@ -91,6 +92,8 @@ internal sealed class PlutoniumLogins(int ticketAt = 2, string idKey = "xuid", b
 
     // Null too for one with another upper half than any real one, which servers would take for a different player.
     private uint? Account(string id) => Hexadecimal(id) is { } account && (upperHalf is not { } upper || ulong.Parse(id, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture) >> 32 == upper) ? account : null;
+
+    private uint? OtherUpperHalf(string id) => Account(id) is null && Hexadecimal(id) is not null ? (uint)(ulong.Parse(id, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture) >> 32) : null;
 
     public uint? AccountOf(string playerId) =>
         playerId.Length == 16 ? Account(playerId) : int.TryParse(playerId, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number) && number != 0 ? unchecked((uint)number) : null;

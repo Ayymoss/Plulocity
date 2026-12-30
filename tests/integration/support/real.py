@@ -72,10 +72,13 @@ class Person:
     def send(self, data):
         if self.kind != "t5mp": return self.raw(data)
         self.number = (self.number + 1) & 0xFFFF; self.raw(struct.pack("<BBHH", 6, 2, 7, self.number) + self.tag + struct.pack("<H", len(data)) + xor(data + b"\1" * (-len(data) % 8)))
+    # As real games send it. Modern Warfare 3 has the whole id, and a number of 32 digits after it.
+    @staticmethod
+    def asks(kind, id, ticket, revision=5417): return f'getchallenge 0 "{id:0>16}" {"0123456789" * 3}01 "{ticket}" {revision}' if kind == "iw5mp" else f'getchallenge {id} "{ticket}" {revision}'
     ticket = says_id = says_name = None; revision = 5417  # what they log in with, if not what is right
     def first_words(self):
-        ticket = self.ticket if self.ticket is not None else f"good.{self.account}.{self.name}"; more = " 0" if self.kind == "iw5mp" else ""
-        return f'getchallenge {self.says_id or f"{int(self.account):x}"}{more} "{ticket}" {self.revision}'.encode()
+        ticket = self.ticket if self.ticket is not None else f"good.{self.account}.{self.name}"; upper = 1 << 56 if self.kind == "iw5mp" else 0
+        return self.asks(self.kind, self.says_id or f"{int(self.account) | upper:x}", ticket, self.revision).encode()
     def packet(self): return struct.pack("<BBqq", 0, 0xE0, 0, self.id) + b"\x80" + bytes(20) if self.kind == "boiii" else struct.pack("<IhBii", 9, self.id, 7, 0, 0) + b"\1" * 6
     def crash(self, port=None):
         self.state = "off"

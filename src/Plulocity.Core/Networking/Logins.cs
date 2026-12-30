@@ -76,7 +76,9 @@ internal sealed partial class Logins(NetworkConfig config, IGame game, ServerReg
     }
 
     private Verdict Compare(Session session, TicketClaim claim, Confirmed who) =>
-        claim.Account is null || claim.Account == who.Account ? new(who, null) : Refuse(session, NotChecked, "a ticket of another account");
+        claim.Account == who.Account ? new(who, null) : Refuse(session, NotChecked, claim.OtherUpperHalf is { } half ? OtherHalf(half) : "a ticket of another account");
+
+    private static string OtherHalf(uint half) => $"an id that begins with {half:x8}, unlike any known one";
 
     /// <summary>Whether someone may ask to be let in as who they say.</summary>
     /// <param name="session">Theirs.</param>
@@ -95,7 +97,7 @@ internal sealed partial class Logins(NetworkConfig config, IGame game, ServerReg
         }
         // If it cannot be read here, the server's agent still compares what the game has made of it. Without one, nobody does.
         if (claim.IsMalformed || session.Server.IsPlain && !claim.IsReadable || claim.Account is { } account && account != who.Account || claim.Name is { } name && !name.AsSpan().SequenceEqual(who.Name))
-            return Refuse(session, NotChecked, claim.OtherUpperHalf is { } half ? $"an id that begins with {half:x8}, unlike any known one" : "another id or name than the ticket's");
+            return Refuse(session, NotChecked, claim.OtherUpperHalf is { } half ? OtherHalf(half) : "another id or name than the ticket's");
         if (others.FirstOrDefault(o => o.Player is { } player && !o.ClientAddress.Equals(session.ClientAddress) && !o.IsRejoining && o.InGameIdle < StillPlays && game.Logins.AccountOf(player.Id) == who.Account) is { } twin)
         {
             // Most likely the same person, whose game has just started anew. It asks again, and by then the old one has been silent for long enough.
@@ -230,7 +232,7 @@ internal sealed partial class Logins(NetworkConfig config, IGame game, ServerReg
         {
             if (_notLogged > 0) LogMore(_notLogged);
             (_minute, _loggedThisMinute, _notLogged) = (now / 60_000, 0, 0);
-            _logged.Clear();
+            foreach (var old in _logged.Where(l => now - l.Value.Since >= 10_000).Select(l => l.Key).ToArray()) _logged.Remove(old);
         }
         var from = session.ClientAddress.HostAndPort;
         // Their game asks again, maybe with another session by now. What they read has to be the number that is in the log.

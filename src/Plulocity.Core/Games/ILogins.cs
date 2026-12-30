@@ -34,10 +34,11 @@ public interface ILogins
     byte[] Refuse(string text);
 }
 
-/// <param name="Account">Whose it is said to be. Null if this game only says so in the second step.</param>
+/// <param name="Account">Whose it is said to be. 0 if that is not an id of this game.</param>
 /// <param name="Ticket">As good as a password for some minutes, so for nobody but whoever checks it.</param>
 /// <param name="Revision">Which version of the platform the game runs. 0 if it does not say.</param>
-public sealed record TicketClaim(uint? Account, byte[] Ticket, int Revision)
+/// <param name="OtherUpperHalf">What the id begins with, if that is what is wrong with it.</param>
+public sealed record TicketClaim(uint Account, byte[] Ticket, int Revision, uint? OtherUpperHalf = null)
 {
     /// <summary>True if their game is not connected to its service, so there is nothing to check.</summary>
     public bool IsOffline => Ticket.Length == 0 || Ticket.AsSpan().SequenceEqual("offline"u8);
