@@ -96,8 +96,8 @@ class Person:
                 if self.kind == "t5mp" and not self.greeted: self.next = time.time() + .5; self.raw(bytes([self.greeting, 2, 0, 0]) + b"x" * 25 + (SESSION + b"k" * 40 if self.greeting == 3 else b""))
                 elif self.challenge is None: self.send(OOB + self.first_words())
                 elif self.kind[:2] == "t6":  # word for word as a real one, but for the values
-                    id = self.says_id or f"{int(self.account) | 1 << 56:x}"
-                    self.send(OOB + rf'connect "\cg_holdToSprint\1\cl_voice\1\com_maxfps\0\rate\25000\shortversion\12345\name\{self.says_name or self.name}\natType\1\rank\10\prestige\10\teamid\0\clanAbbrevEV\0\secondScreenClient\0\xPGroupMask\123456789\availableMapPackFlags\12345\emblem\123456\protocol\1234\netfieldchk\12345678901\sessionmode\0\challenge\{self.challenge}\invited\1\xuid\{id}\steamid\{id:0>16}\qport\{self.id}\migrating\0"'.encode())
+                    id = self.says_id or f"{int(self.account) | 1 << 56:x}"; zombies = self.kind == "t6zm"; steam = f"{int(id, 16) & 0xFFFFFFFF:08x}01000000"
+                    self.send(OOB + rf'connect "\cg_holdToSprint\1\cl_voice\1\com_maxfps\0\rate\25000\shortversion\12345\name\{self.says_name or self.name}\natType\1\rank\1{r"\lastdaysplayed\0" if zombies else r"0\prestige\10"}\teamid\0\clanAbbrevEV\0\secondScreenClient\0\xPGroupMask\{0 if zombies else 123456789}\availableMapPackFlags\12345{r"\contentAvailable\12345" if zombies else ""}\emblem\123456\protocol\1234\netfieldchk\12345678901\sessionmode\0\challenge\{self.challenge}\invited\1\xuid\{id}\steamid\{steam}\qport\{self.id}\migrating\0"'.encode())
                 elif self.kind[:2] == "t4":
                     zombies = self.kind == "t4sp"
                     self.send(OOB + rf'connect "\cg_predictItems\1\cl_punkbuster\0\cl_voice\1{"" if zombies else r"\cl_wwwDownload\1"}\com_maxfps\125\rate\25000\shortversion\12345\snaps\20\name\{self.says_name or self.name}\xuid\{self.says_id or f"{int(self.account):x}"}\protocol\{12 if zombies else 123}\challenge\{self.challenge}{r"\invited\1" if zombies else ""}\qport\{self.id}"'.encode())
