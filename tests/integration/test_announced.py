@@ -48,7 +48,9 @@ def leave():
 let_in = lambda r: r.startswith(b"connectResponse"); key = "0123456789abcdef0123456789abcdef"
 check(not let_in(join(new())), "nobody announced: refused"); expect(key); check(not let_in(join(new())), "announced with a key, and without it in the login: refused"); check(not let_in(join(new(), rf"\plulocity\{key}", account="1a2c")), "with it, but another account: refused")
 one = new(); check(let_in(join(one, rf"\plulocity\{key}")), "with it: let in"); check(not let_in(join(new(), rf"\plulocity\{key}")), "with the same key again, from elsewhere: refused"); check(on() == 1, "one is on"); leave()
-if os.environ.get("DIRECT"):  # what to run for that. @ stands for the protocol
-    expect(); r = os.popen(os.environ["DIRECT"].replace("@", PROTOCOL)).read().strip(); check(r.startswith("REFUSED"), f"announced without a key, and somebody at another address says the same first: {r[:90]}"); check(let_in(join(new())), "and the real one still gets in after that"); leave()
-expect(); check(let_in(join(new())), "announced without a key: let in"); leave(); check(not let_in(join(new())), "only once"); expect(); check(let_in(join(new())), "announced again, from another port: let in"); leave()
+if GAME in ("t4mp", "t4sp", "t5mp"):  # no real login has been seen, so the proxy may have to do without its key
+    if os.environ.get("DIRECT"):  # what to run for that. @ stands for the protocol
+        expect(); r = os.popen(os.environ["DIRECT"].replace("@", PROTOCOL)).read().strip(); check(r.startswith("REFUSED"), f"announced without a key, and somebody at another address says the same first: {r[:90]}"); check(let_in(join(new())), "and the real one still gets in after that"); leave()
+    expect(); check(let_in(join(new())), "announced without a key: let in"); leave(); check(not let_in(join(new())), "only once"); expect(); check(let_in(join(new())), "announced again, from another port: let in"); leave()
+else: r = link.ask(AGENT, "login.expect", payload=link.pack((2, 0x1a2b), (3, b"Made"), (4, "1.2.3.4:5"), (5, 15))); check(not r[0] and not let_in(join(new())), f"nobody is announced without a key ({r[1]})"); expect(key); check(let_in(join(new(), rf"\plulocity\{key}")), "with it again: let in"); leave()
 print("PASS" if not failed else f"FAIL {len(failed)}"); sys.exit(bool(failed))
