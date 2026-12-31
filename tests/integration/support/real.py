@@ -3,6 +3,7 @@ import os, random, re, struct, threading, time
 from packing import pack, unpack
 from simulation import OOB, Server, bound, soon
 
+NUMBERS = iter(random.sample(range(2000, 30000), 28000))  # that games pick for themselves. None twice, as a server would take them for the same player
 SESSION = b"SESSION8"  # of a Black Ops server that is logged in to the online service
 def xor(data): return bytes(c ^ SESSION[i % 8] for i, c in enumerate(data))
 
@@ -127,7 +128,7 @@ class Person:
         if port == "another": old = self.s; self.s = bound(0, old.getsockname()[0]); old.close()
     def join(self):
         self.greeting, self.greeted, self.tag, self.number = 13, False, os.urandom(8), 0
-        if self.kind != "boiii": self.id = random.randrange(2000, 30000)
+        if self.kind != "boiii": self.id = next(NUMBERS)
         self.told = None; self.joined, self.challenge, self.gone, self.maps, self.next, self.began, self.state = None, None, 0, [], 0, time.time(), "login"; return self
 
     def run(self):
