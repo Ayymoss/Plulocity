@@ -8,12 +8,12 @@
 namespace {
 
 // Which agent this is: the SHA-256 of its file from before build.sh wrote it in here. So it is the one that was loaded, whatever is
-// on the disk by now. volatile, or the compiler would only ever see the zeros.
-constexpr std::size_t build_text = 16;
-[[gnu::used]] const volatile char build_mark[] = "plulocity build 0000000000000000000000000000000000000000000000000000000000000000";
+// on the disk by now. volatile, or the compiler would only ever see the zeros. The words before it are for Plutainer, which only judges
+// an agent by say_that_it_runs if they are in its file. All of it is one text, so that none of it can be left out.
+[[gnu::used]] const volatile char build_mark[] = "plulocity tells that it runs, plulocity build 0000000000000000000000000000000000000000000000000000000000000000";
 std::string build_of_agent() {
     std::string out;
-    for (std::size_t i = build_text; i + 1 < sizeof build_mark; ++i) out += build_mark[i];
+    for (std::size_t i = sizeof build_mark - 1 - 64; i + 1 < sizeof build_mark; ++i) out += build_mark[i];
     return out;
 }
 

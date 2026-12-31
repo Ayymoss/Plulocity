@@ -24,7 +24,8 @@ esac
 # Which one it is, for restart.h and the proxy: the SHA-256 of the file as it is now, written over the zeros in it.
 for file in plulocity-agent.dll plulocity-agent.so powrprof.dll; do
   [ -f $file ] || continue
-  at=$(LC_ALL=C grep -abo 'plulocity build 0\{64\}' $file | cut -d: -f1)
-  [ "$(echo "$at" | wc -w)" = 1 ] || { echo "error: $file has to have one place for its build" >&2; exit 1; }
-  sha256sum $file | cut -c1-64 | tr -d '\n' | dd of=$file bs=1 seek=$((at + 16)) conv=notrunc status=none
+  mark='plulocity tells that it runs, plulocity build '
+  at=$(LC_ALL=C grep -abo "${mark}0\{64\}" $file | cut -d: -f1)
+  [ "$(echo "$at" | wc -w)" = 1 ] || { echo "error: $file has to have one place for its build, after what restart.h says there" >&2; exit 1; }
+  sha256sum $file | cut -c1-64 | tr -d '\n' | dd of=$file bs=1 seek=$((at + ${#mark})) conv=notrunc status=none
 done
