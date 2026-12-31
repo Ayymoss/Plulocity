@@ -179,7 +179,7 @@ reply admin_command(const job& j) {
 
 bool answer_job(const job& j) {
     reply out = fail("no map running");
-    if (is_stopping) out = fail("the server is restarting");
+    if (is_stopping) out = fail("the server is restarting", cause::loading_map);  // to the proxy it is the same: try again, or another
     else if (engine::running()) {
         if (j.type == "agent.restart") out = restart_game(j.to.get());
         else if (j.type.starts_with("agent.")) {
