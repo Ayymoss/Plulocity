@@ -18,7 +18,7 @@ For working on Plulocity itself. To write a plugin you need none of this: see [W
 | `deploy/iw4madmin` | Settings for an IW4MAdmin that watches a test stack |
 | `deploy/test` | Separate stacks for tests. `t4zm` and `t5zm` are for zombies, see `zombies/push` |
 | `tests/integration` | Tests with emulated players on real game servers |
-| `tests/Fuzz` | Damaged packets for what reads each game's |
+| `tests/Fuzz` | Damaged packets for what reads each game's: `dotnet run -c Release --project tests/Fuzz [packets per game] [seed]` |
 | `tests/ApiProbe` | A plugin and game script that let those tests use the plugin API |
 | `Dockerfile` | The two images that GitHub publishes: the proxy, and just the agents |
 | `tools` | Looking at servers and traffic; `tools/reverse` is for the game itself |
@@ -54,7 +54,7 @@ To build just the images: `docker build -t plulocity .` and `docker build --targ
 
 | | When | What |
 |---|---|---|
-| `.github/workflows/image.yml` | A push to `main` that changes the proxy or the agents | Runs the simulated tests, then publishes `ghcr.io/ayymoss/plulocity` |
+| `.github/workflows/image.yml` | A push to `main` that changes the proxy or the agents | Runs the simulated tests and a short `tests/Fuzz`, then publishes `ghcr.io/ayymoss/plulocity` |
 | `.github/workflows/agents.yml` | A push to `main` that changes the agents, or what builds them | Publishes `ghcr.io/ayymoss/plulocity-agents`, for whoever installs them without Plutainer |
 | `.github/workflows/game-updates.yml` | Every day | Opens an issue when a game has a build that is not in `src/agents/BUILDS`. `python scripts/check_game_updates.py` does the same by hand, without the issue |
 

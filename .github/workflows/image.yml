@@ -40,6 +40,11 @@ jobs:
       - name: Build
         run: bash scripts/build.sh
 
+      # Always the same packets, so that a failure is there again when it is looked at.
+      - name: Read damaged packets
+        run: dotnet run -c Release --project tests/Fuzz 100000 7
+        timeout-minutes: 5
+
       - name: Test plugins
         run: python3 tests/integration/test_plugins.py
 
