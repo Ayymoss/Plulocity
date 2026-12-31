@@ -531,6 +531,7 @@ internal sealed partial class Relay(
                 session.LoginNumber = number; // the server never hears of this one
                 Refuse(session, no);
             }
+            if (isReady && isMarked is not null) session.CameAs = who;
             if (isReady) foreach (var packet in session.Waiting!) SendToServer(session, packet);
             session.Waiting = null;
         }
@@ -793,7 +794,7 @@ internal sealed partial class Relay(
             session.Route(earlier.Server);
             session.LastCopy = earlier.LastCopy;
             session.Restored = earlier.Restored;
-            session.Confirmed = earlier.Confirmed;
+            session.CameAs = earlier.CameAs;
             if (earlier.Player is { } player)
             {
                 (earlier.Player, session.Player) = (null, player);

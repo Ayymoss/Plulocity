@@ -177,7 +177,7 @@ constexpr bool counts_their_messages = true;
 inline const char* check_rest(carried& p) {
     // Two texts with who they are, wherever the game has them.
     for (const auto at : cl::texts) p.identity[at + 32 - cl::identity] = 0;
-    if (std::int32_t type; std::memcpy(&type, p.remote, sizeof type), type != 4 || p.qport < 0 || p.qport > 0xFFFF) return "the copy's address is wrong";
+    if (std::int32_t type; std::memcpy(&type, p.remote, sizeof type), type != 4 || !is_qport(p.qport)) return "the copy's address is wrong";
     return nullptr;
 }
 

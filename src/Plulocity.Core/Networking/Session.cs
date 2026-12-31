@@ -104,6 +104,9 @@ internal sealed class Session(int id, SocketAddress client, Socket door, Socket 
     /// <summary>Who they are, once the ticket they log in with has been checked. Null in games and networks where nobody does.</summary>
     public Confirmed? Confirmed { get; set; }
 
+    /// <summary>The same for the login that went on to a server. Another ticket from their address changes nothing about who is there already.</summary>
+    public Confirmed? CameAs { get; set; }
+
     /// <summary>
     /// What plugins have said about a login: for which id and name, what to tell them, or null if they may, why, and when. Someone can log in
     /// with one account and then with another.

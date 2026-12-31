@@ -34,7 +34,8 @@ def with_numbers(*pairs):
     for at, n in pairs: struct.pack_into("<i", b, at, n)
     return bytes(b)
 
-NUMBER = random.randrange(20000, 30000); good = t.blob(NUMBER, 7, HOST, name="Copied") if GAME[:2] == "t4" else t.blob(NUMBER, 7, "Copied"); said = inside(g["said"]); confirmed, sent, seen = said + 4, said + 8, said + 12; kept = g["kept"]; low, high = -(1 << 31), (1 << 31) - 1
+NUMBER = random.choice(getattr(t, "HIGH", range(-30000, -20000))) if GAME != "boiii" else random.randrange(20000, 30000)  # as half of all players have
+good = t.blob(NUMBER, 7, HOST, name="Copied") if GAME[:2] == "t4" else t.blob(NUMBER, 7, "Copied"); said = inside(g["said"]); confirmed, sent, seen = said + 4, said + 8, said + 12; kept = g["kept"]; low, high = -(1 << 31), (1 << 31) - 1
 harmful = {
     "no messages sent yet": [(g["head"], 0)], "a negative message number": [(g["head"], -5)], "one that is far too high": [(g["head"], high)],
     "a negative number of commands": [(said, -1), (confirmed, -1), (sent, -1)], "more commands than are kept": [(said, kept + 1)], "very many commands": [(said, high)], "more confirmed than said": [(confirmed, 5)],

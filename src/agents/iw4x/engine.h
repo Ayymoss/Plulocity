@@ -181,7 +181,7 @@ constexpr int command_count = 128, command_size = 0x408;
 constexpr bool counts_their_messages = true;
 inline const char* check_rest(carried& p) {
     p.identity[15] = p.login[16] = 0;
-    if (p.remote.type != 4 || p.qport < 0 || p.qport > 0xFFFF) return "the copy's address is wrong";
+    if (p.remote.type != 4 || !is_qport(p.qport)) return "the copy's address is wrong";
     return nullptr;
 }
 

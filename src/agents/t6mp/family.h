@@ -192,7 +192,7 @@ inline const char* check_rest(carried& p) {
     // Up to where it has told them what has changed in their statistics. And what it was about to tell them, with how much there is.
     if (*reinterpret_cast<const std::int32_t*>(p.stats + (cl::told_until - cl::stats)) < 0) return "the copy's statistics are wrong";
     std::memset(p.stats + (cl::waiting - cl::stats), 0, cl::waiting_end - cl::waiting);
-    if (p.remote.type != 4 || p.qport < 0 || p.qport > 0xFFFF) return "the copy's address is wrong";
+    if (p.remote.type != 4 || !is_qport(p.qport)) return "the copy's address is wrong";
     return nullptr;
 }
 

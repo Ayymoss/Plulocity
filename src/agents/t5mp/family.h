@@ -160,7 +160,7 @@ inline const char* check_rest(carried& p) {
     for (const auto at : cl::texts) p.stats[at + 32 - cl::stats] = 0;
     // Up to where it has told them what has changed in their statistics.
     if (*reinterpret_cast<const std::int32_t*>(p.stats + (cl::told_until - cl::stats)) < 0) return "the copy's statistics are wrong";
-    if (std::int32_t type; std::memcpy(&type, p.remote.bytes, sizeof type), type != 4 || p.qport < 0 || p.qport > 0xFFFF) return "the copy's address is wrong";
+    if (std::int32_t type; std::memcpy(&type, p.remote.bytes, sizeof type), type != 4 || !is_qport(p.qport)) return "the copy's address is wrong";
     return nullptr;
 }
 

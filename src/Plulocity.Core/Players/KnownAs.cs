@@ -10,7 +10,7 @@ internal sealed record KnownAs(string Id, bool IsCertain)
 {
     /// <summary>Null if nothing is known yet.</summary>
     public static KnownAs? Of(Session session, IGame game) =>
-        session.Confirmed is { } who && game.Logins is { } rules ? new(rules.IdOf(who.Account), true)
+        session.CameAs is { } who && game.Logins is { } rules ? new(rules.IdOf(who.Account), true)
         : session.Player is { } player && Occupant.IsId(player.Id) ? new(player.Id, player.IsConfirmed) : null;
 
     /// <summary>Whether a server means the same with an id.</summary>

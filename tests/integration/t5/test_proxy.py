@@ -148,8 +148,11 @@ def slots_of_both(): return sum(int(ask(s[1], "roster")[1].split()[0]) for s in 
 def listing(online):
     """Many people at once. The server that would report them is the stand-in, so none of this goes anywhere."""
     crowd = []; SLOTS = slots_of_both()
+    # They never logged in through the proxy, which it only takes from a server about those who were on before it started.
+    for i in range(sum(CROWD)): ask((ALPHA if i < CROWD[0] else BRAVO)[1], "import", payload=t.blob(31000 + i, 7, f"Person{i}", emulated=False))
+    if not t.ZOMBIES: docker("restart", "-t", "1"); time.sleep(6)
     for i in range(sum(CROWD)):
-        server = ALPHA if i < CROWD[0] else BRAVO; c = Wrapped(); c.greet(); q = 31000 + i; ask(server[1], "import", payload=t.blob(q, 7, f"Person{i}", emulated=False)); p = t.Player(q, server[0], 7); p.sock.close(); p.sock = c; crowd.append(p)
+        c = Wrapped(); c.greet(); p = t.Player(31000 + i, (ALPHA if i < CROWD[0] else BRAVO)[0], 7); p.sock.close(); p.sock = c; crowd.append(p)
         for other in crowd: other.tick(); other.read()
     def run(seconds):
         end = time.time() + seconds
