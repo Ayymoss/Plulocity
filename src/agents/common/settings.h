@@ -11,6 +11,9 @@ namespace engine {
 // In the order that all engines have them, though newer ones begin with one more, "invalid".
 enum class setting_type { on_or_off, number, two_numbers, three_numbers, four_numbers, integer, choice, text, color, long_integer, long_unsigned };
 
+// Whether there was one of that name when one was last asked for. Always true in engines that do not say.
+inline bool has_setting = true;
+
 // Good until a number of others have been asked for. Empty if there is no such type.
 inline const char* setting_text(setting_type type, const void* value, int choices, const char* const* names) {
     constexpr unsigned most = 32;
@@ -59,6 +62,7 @@ inline const char* setting_text(setting_type type, const void* value, int choice
 //   first      the type's number for "on or off"
 //   type, value  where these are in it. A value has the given size
 template <typename type_field> const char* setting_text(const void* setting, std::uint32_t type, int first, std::uint32_t value, std::uint32_t size) {
+    has_setting = setting;
     if (!setting) return "";
     const auto* const s = static_cast<const std::uint8_t*>(setting);
     const auto* const limits = s + value + 3 * size;

@@ -12,6 +12,7 @@
 #include <cstring>
 #include <string>
 
+#include "../common/settings.h"
 #include "chat_hook.h"
 #include "log_hook.h"
 #include "patch.h"
@@ -93,6 +94,7 @@ inline int dvar_integer(std::uint32_t pointer) { return call<int>(where::dvar_in
 inline bool dvar_enabled(std::uint32_t pointer) { return at<dvar*>(pointer) && call<bool>(where::dvar_enabled, at<dvar*>(pointer)); }
 inline const char* dvar_text(const char* name) {
     auto* d = call<dvar*>(where::dvar_find, name);
+    has_setting = d;
     const char* text = d ? call<const char*>(where::dvar_text, d) : nullptr;
     return text ? text : "";
 }

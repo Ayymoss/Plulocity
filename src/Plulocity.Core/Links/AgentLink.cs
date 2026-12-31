@@ -255,6 +255,9 @@ internal sealed partial class AgentLink(string server, IPEndPoint address, Proxy
                 if (which == Contract.Lane.Moves) { lane.TakeAnswer(message); continue; }
                 switch (message.Kind)
                 {
+                    case Kind.Hello:
+                        Hello = Contract.Hello.Parser.ParseFrom(message.Body);
+                        break;
                     case Kind.State:
                         var state = State.Parser.ParseFrom(message.Body);
                         Now = new(message, state);

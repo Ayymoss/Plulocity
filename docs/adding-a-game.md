@@ -44,6 +44,7 @@ That is [`src/contract/link.proto`](../src/contract/link.proto): messages on a T
 | `agent.address` | `<id>,<address>:<port>` | Where a player really connects from |
 | `agent.register` | `<name>` | From now on, report this console command as `proxy.typed` |
 | `agent.script` | `<id or ->,<channel>[,<number>,<milliseconds>]` | Leaves the payload for a script to collect. With a number it is a question, which counts for that long. The answer comes as `proxy.answer` |
+| `agent.script.forget` | `<id or ->` | Nobody waits for the question any more whose number is the payload |
 | `agent.mute` | `<id>` | Payload 1: what they say is kept from the others, and only logged. 0: not any more. Only if `can` has `mute` |
 | `agent.listing` | `<slots>` | Only for a server that clients greet: what to put in the server list. Payload: map, mode, then `<player id> <ping> <name>` lines |
 | `agent.session` | | The same. Output: passed to `IEnvelope.FromClient` |

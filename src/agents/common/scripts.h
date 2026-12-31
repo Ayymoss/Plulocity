@@ -4,8 +4,8 @@
 //   [player] plulocity_answer(channel, text)   answers the question last received there: 1, or 0 if nobody waits for that
 //
 // Messages wait until a script asks for them, so none are missed while someone is loading. A script only knows the channel of
-// what it answers. So there is one question at a time on each: the next is held back until the last is answered. If that never
-// happens, or late, nobody gets the answer to another question.
+// what it answers. So there is one question at a time on each: the next is held back until the last is answered, but not for ever.
+// An answer that comes later than that is taken for one to the next question.
 #pragma once
 #include "visits.h"
 
@@ -83,6 +83,21 @@ void __cdecl script_send_method(pluto::entref who) { if (is_player(who)) script_
 void __cdecl script_receive_method(pluto::entref who) { if (is_player(who)) script_receive(who.number); }
 void __cdecl script_answer_method(pluto::entref who) { if (is_player(who)) script_answer(who.number); }
 
+// "<connection id, or - for the whole server>", with the number of a question as payload that nobody wants an answer to any more.
+// If a script has it already, that may still answer, and is given as long as for one that is late.
+reply script_forget(const request& r) {
+    const auto number = std::strtoull(std::string(r.payload.begin(), r.payload.end()).c_str(), nullptr, 10);
+    int slot = whole_server;
+    if (r.arg != "-") {
+        auto* c = find_client(r.arg, engine::cs_connected);
+        if (!c) return fail("no such client");
+        slot = engine::slot_of(c);
+    }
+    std::erase_if(for_scripts[slot], [&](const auto& m) { return m.asks.number && m.asks.number == number; });
+    for (auto& [channel, asks] : to_answer[slot]) if (asks.number == number && !is_past(asks.until)) asks.until = milliseconds();
+    return {true, "", {}};
+}
+
 reply deliver_to_scripts(int slot, const std::string& channel, const std::string& text, script_question asks = {}) {
     if (!valid_channel(channel)) return fail("bad channel");
     if (text.size() > max_line) return fail("too long");
@@ -120,6 +135,9 @@ reply script_deliver(const request& r) {
 
 void offer_scripts() {
     requests["script"] = script_deliver;
+    requests["script.forget"] = script_forget;
+    // Whatever was to answer is gone. What has not been collected yet is for the scripts that come now.
+    on_scripts_anew.push_back([] { for (auto& open : to_answer) open.clear(); });
     on_vacant.push_back([](int slot) { for_scripts[slot].clear(); to_answer[slot].clear(); });
     host->gsc()->add_function("plulocity_send", script_send_function);
     host->gsc()->add_function("plulocity_receive", script_receive_function);

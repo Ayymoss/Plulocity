@@ -113,6 +113,7 @@ inline const char* gametype() { return at<dvar*>(address::g_gametype)->current.s
 
 inline const char* dvar_text(const char* name) {
     const auto* const d = function<dvar*(const char*)>(address::find_dvar)(name);
+    has_setting = d;
     if (d && d->type >= 2 && d->type <= 4) return setting_text(static_cast<setting_type>(d->type), d->current.numbers, 0, nullptr);
     return setting_text<std::uint8_t>(d, 6, 0, 8, 4);
 }

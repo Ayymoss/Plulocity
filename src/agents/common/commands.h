@@ -8,6 +8,7 @@
 #pragma once
 #include "proxy_link.h"
 #include "scripts.h"
+#include "settings.h"
 #include "visits.h"
 
 namespace console {
@@ -146,7 +147,7 @@ reply admin_command(const job& j) {
         wire::reader r(j.body);
         if (!r.next() || r.field != 1 || !is_name(r.text)) return fail("not a name");
         const std::string value = engine::dvar_text(std::string(r.text).c_str());
-        return {true, "", {value.begin(), value.end()}};
+        return {true, engine::has_setting ? "" : "no such setting", {value.begin(), value.end()}};
     }
     const auto t = read_target(j.body);
     if (t.slot < 0) return fail("they are not on this server any more");

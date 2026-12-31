@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Globalization;
+using System.Text;
 
 namespace Plulocity.Core.Servers;
 
@@ -31,6 +33,12 @@ internal sealed class ScriptQuestions(GameServer server)
             return await answer.Task.WaitAsync(left > TimeSpan.Zero ? left : TimeSpan.Zero, ct);
         }
         catch (TimeoutException) { return null; }
+        catch (OperationCanceledException)
+        {
+            // Or a script would go on with it, and others have to wait for that.
+            _ = server.Link.SendAsync("script.forget", CancellationToken.None, to, Encoding.ASCII.GetBytes(number.ToString(CultureInfo.InvariantCulture)));
+            throw;
+        }
         finally { _open.TryRemove(number, out _); }
     }
 

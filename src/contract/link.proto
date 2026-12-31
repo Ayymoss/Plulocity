@@ -15,7 +15,7 @@ option csharp_namespace = "Plulocity.Contract";
 
 enum Kind {
   UNKNOWN = 0;
-  HELLO = 1;    // both ways, first
+  HELLO = 1;    // both ways, first. From an agent again if what it can do has changed
   STATE = 2;    // all about one server: on connecting, when something of it changes, and every few seconds
   EVENT = 3;    // one thing that happened
   COMMAND = 4;  // to the agent or the proxy

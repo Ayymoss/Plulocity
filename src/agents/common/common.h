@@ -54,6 +54,9 @@ int frame_number;
 // Called when a slot is empty or about to go to someone else, to forget its last player.
 std::vector<void (*)(int slot)> on_vacant;
 
+// Called when the game's scripts start anew, as for each map and in some games for each round.
+std::vector<void (*)()> on_scripts_anew;
+
 // The account that the proxy let them in as, by slot. 0 if nobody has checked. See logins.h.
 std::uint32_t confirmed[64];
 // For games whose servers find out by themselves, and not for everyone.

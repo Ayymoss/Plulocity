@@ -45,8 +45,12 @@ bool took_part[64];  // some games also show the final scoreboard's view to thos
 // Notices matches starting and ending. The engine's map id counts maps in one part and
 // rounds in another.
 void watch_match() {
-    static int last_map = -1;
+    static int last_map = -1, last_id = -1;
     if (!engine::running()) return;
+    if (const int id = engine::server_id(); id != last_id) {
+        last_id = id;
+        for (const auto forget : on_scripts_anew) forget();
+    }
     if (const int map = engine::maps_played(); map != last_map) {
         last_map = map;
         ++match_number;
