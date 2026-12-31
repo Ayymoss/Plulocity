@@ -270,7 +270,7 @@ internal sealed partial class Relay(
         }
         session.FromClient(kind, packet.Span);
         if (command is not null) LogFromClient(session.Id, session.Server, command, packet.Length);
-        if (connection is { } claimed && !await IdentifyAsync(session, claimed, ct)) return;
+        if (connection is { } claimed && !await IdentifyAsync(session, claimed, packet, kind == ClientPacketKind.Play, ct)) return;
         PassOn(session, kind, packet, command, ct);
     }
 
@@ -743,7 +743,7 @@ internal sealed partial class Relay(
     /// everyone reaches them from this proxy's address. So it is up to the proxy that nobody
     /// uses someone else's.
     /// </summary>
-    private async ValueTask<bool> IdentifyAsync(Session session, long connection, CancellationToken ct)
+    private async ValueTask<bool> IdentifyAsync(Session session, long connection, ReadOnlyMemory<byte> packet, bool isPlay, CancellationToken ct)
     {
         if (session.Identified) return true;
         session.HasClaimed = true;
@@ -759,6 +759,7 @@ internal sealed partial class Relay(
         if (earlier is not null && earlier.InGameIdle < Quiet) return false;
 
         if (session.LoggedIn)
+        if (!session.LoggedIn && _guesses.HasToWait(session.ClientAddress)) return false;
         {
             // They may have logged in with one id and be using another. The list of who is on
             // can be a second old, so look at who is talking as well.
@@ -766,6 +767,19 @@ internal sealed partial class Relay(
             if (Known.With(connection).Any(s => s != session && s.Server == session.Server && s.InGameIdle < Quiet)) return false;
         }
         else if (earlier is not null)
+        // The number is easily guessed, and somebody who loads a map is as silent as one who has another port now.
+        // So it takes what only that client can know.
+        if (!session.LoggedIn && earlier is { Progress.IsSteady: false })
+        {
+            if (earlier.MayBeLoading) return false;
+            LogUnsteady(earlier.Id);
+        }
+        else if (!session.LoggedIn && earlier is not null)
+        {
+            var goesOn = isPlay ? earlier.Progress.GoesOn(packet.Span, earlier.InGameIdle) : null;
+            if (goesOn == false) _guesses.Note(session.ClientAddress, connection, HashOf(packet.Span));
+            if (goesOn != true) return false;
+        }
         {
             session.Route(earlier.Server);
             session.LastCopy = earlier.LastCopy;
@@ -806,6 +820,8 @@ internal sealed partial class Relay(
             return false;
         }
 
+            // Not while a server may have yet to say who is on, as after a restart: several who play behind one address would seem to guess.
+            if (Stopwatch.GetElapsedTime(_started) > TimeSpan.FromMinutes(1) && !servers.All.Any(s => s.Health.IsDown || s.Occupants is null)) _guesses.Note(session.ClientAddress, connection, 0);
         session.ConnectionId = connection;
         session.Identified = true;
         session.Before = null; // that is who they are
@@ -830,6 +846,13 @@ internal sealed partial class Relay(
         var isKnown = servers.Locate(session.Client, other) is not null || Known.With(other).Any(s => s != session && s.Client.Address.Equals(session.Client.Address));
         return session.InGameIdle > Quiet && (isKnown || !session.Server.Has(own));
     }
+    private static int HashOf(ReadOnlySpan<byte> packet)
+    {
+        var hash = new HashCode();
+        hash.AddBytes(packet);
+        return hash.ToHashCode();
+    }
+
 
     private async ValueTask<Session> OpenAsync(SocketAddress from, Socket door, bool isNew, CancellationToken ct, IEnvelope? envelope = null, bool isBeside = false, GameServer? at = null)
     {
@@ -968,6 +991,8 @@ internal sealed partial class Relay(
     [LoggerMessage(LogLevel.Information, "closed {Session}")]
     private partial void LogClosed(Session session);
     [LoggerMessage(LogLevel.Error, "a packet of {Length} bytes could not be handled")]
+    [LoggerMessage(LogLevel.Information, "the packets of #{Session} are not numbered as expected, so somebody else at the same address could be taken for them. Please report this, with the game")]
+    private partial void LogUnsteady(int session);
     private partial void LogHandlingFailed(Exception exception, int length);
     [LoggerMessage(LogLevel.Warning, "receive failed: {Error}")]
     private partial void LogReceiveFailed(SocketError error);

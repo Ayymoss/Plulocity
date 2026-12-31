@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Globalization;
 using Plulocity.Core.Games;
+using Plulocity.Games.Quake3;
 
 namespace Plulocity.Games.BOIII;
 
@@ -20,19 +21,30 @@ internal sealed class BOIIIProgress : IProgress
     private const int Content = BOIIIMultiplayer.Header + PieceHeader;
 
     private int _serverMessage, _lastCommand, _session;
+    private readonly Counters _counters = new();
 
     // Map id (1), last message (4), last command (4).
     public void FromClient(ReadOnlySpan<byte> packet)
     {
-        if (IsStartOf(packet, FromClientChannel) && packet.Length >= Content + 9)
-            Volatile.Write(ref _lastCommand, BinaryPrimitives.ReadInt32LittleEndian(packet[(Content + 5)..]));
+        if (!IsWhole(packet)) return;
+        Volatile.Write(ref _lastCommand, BinaryPrimitives.ReadInt32LittleEndian(packet[(Content + 5)..]));
+        _counters.FromClient(Number(packet), BinaryPrimitives.ReadUInt32LittleEndian(packet[(Content + 1)..]), (uint)_lastCommand);
     }
+
+    private static bool IsWhole(ReadOnlySpan<byte> packet) => IsStartOf(packet, FromClientChannel) && packet.Length >= Content + 9;
+    private static uint Number(ReadOnlySpan<byte> packet) => BinaryPrimitives.ReadUInt32LittleEndian(packet[(BOIIIMultiplayer.Header + 3)..]);
+
+    public bool IsSteady => _counters.AreSteady;
+
+    public bool? GoesOn(ReadOnlySpan<byte> packet, TimeSpan silence) => !IsWhole(packet) ? null
+        : _counters.GoOn(Number(packet), BinaryPrimitives.ReadUInt32LittleEndian(packet[(Content + 1)..]), BinaryPrimitives.ReadUInt32LittleEndian(packet[(Content + 5)..]), silence);
 
     // Message number (4), last command (4).
     public void FromServer(ReadOnlySpan<byte> packet)
     {
         if (!IsStartOf(packet, FromServerChannel) || packet.Length < Content + 8) return;
         Volatile.Write(ref _serverMessage, BinaryPrimitives.ReadInt32LittleEndian(packet[Content..]));
+        _counters.FromServer((uint)_serverMessage);
         Volatile.Write(ref _session, BinaryPrimitives.ReadUInt16LittleEndian(packet[(BOIIIMultiplayer.Header + 1)..]));
     }
 

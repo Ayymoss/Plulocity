@@ -101,7 +101,11 @@ internal sealed class Fuzzer(IGame game, Random random)
         game.TryAnswer(packet, out _);
         var read = game.ReadClient(packet);
         Note(read.Kind.ToString());
-        if (read.Kind == ClientPacketKind.Play) _progress.FromClient(packet);
+        if (read.Kind == ClientPacketKind.Play)
+        {
+            Note($"goes on {_progress.GoesOn(packet, TimeSpan.FromSeconds(1))}");
+            _progress.FromClient(packet);
+        }
         if (string.Equals(read.Command, "connect", StringComparison.OrdinalIgnoreCase)) Note($"connect {_login.Read(packet).Kind}");
         if (read.Kind == ClientPacketKind.LoginStart) game.Introduce(packet.ToArray(), From);
         _progress.Describe();

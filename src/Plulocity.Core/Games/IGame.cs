@@ -198,6 +198,17 @@ public interface IProgress
     /// <summary>Takes a <see cref="ServerPacketKind.Play"/> packet that was passed on.</summary>
     void FromServer(ReadOnlySpan<byte> packet);
 
+    /// <summary>Whether <see cref="GoesOn"/> can be relied on for this client, by what it has sent so far.</summary>
+    bool IsSteady { get; }
+
+    /// <summary>
+    /// Whether a <see cref="ClientPacketKind.Play"/> packet from another address can be the next one of this client, by what
+    /// only that client and its server know. Null if this packet cannot tell, such as a piece of one.
+    /// </summary>
+    /// <param name="packet">What has come from there.</param>
+    /// <param name="silence">For how long nothing has come from the first.</param>
+    bool? GoesOn(ReadOnlySpan<byte> packet, TimeSpan silence);
+
     /// <summary>In the form the game's agent takes. No spaces.</summary>
     string Describe();
 }

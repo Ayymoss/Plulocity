@@ -3,7 +3,7 @@
 Run in the stack's folder with its .env loaded: test_console.py MAP_COMMAND. Needs ApiProbe in the proxy and api_probe.gsc on the servers. On PYTHONPATH:
 tests/integration/support, then the game's folder, then t6 for a game that uses its test_proxy. World at War needs just the first.
 """
-import importlib.util, os, random, re, sys, time
+import importlib.util, os, random, re, socket, sys, time
 from link import COMMAND, Tool, message, one, text as words
 
 change = " ".join(sys.argv[1:]) or "map_rotate"; failed = []
@@ -28,7 +28,9 @@ class T5:
     def __init__(self):
         import place, test_proxy as p
         self.p, self.first, self.view, self.server = p, place.FIRST, place.VIEW, p.ALPHA; self.online = p.OnlineServer(); time.sleep(2.5); self.crowd = p.join([], p.ALPHA, ["Tool0"], random.randrange(1000, 30000))
+        if p.t.ZOMBIES: self.moves_port, self.hears = self.change_port, lambda: self.crowd[0].packets > self.packets + 20  # in multiplayer, the game's own service has to greet them again
     def run(self, seconds, until=lambda: False): self.p.drive(self.crowd, seconds, until)
+    def change_port(self): one = self.crowd[0]; old = one.sock; one.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); one.go(self.p.PROXY[1]); old.close(); self.packets = one.packets
     def settle(self): return self.p.settle(self.crowd, self.server)
     def leave(self): self.p.ask(self.server[1], "release", str(self.crowd[0].qport))
 
@@ -42,6 +44,8 @@ class T6:
         self.p, self.view = p, p.VIEW; self.crowd = p.Crowd(); self.player = self.crowd.join("Tool0")
     def run(self, seconds, until=lambda: False): self.crowd.run(seconds, until)
     def settle(self): return self.crowd.settle(self.p.ALPHA)
+    def moves_port(self): old = self.player.sock; self.player.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); self.player.go(self.p.PROXY[1]); old.close(); self.packets = self.player.packets
+    def hears(self): return self.player.packets > self.packets + 20
     def leave(self): self.p.ask(self.p.ALPHA[1], "release", str(self.player.qport))
 
 
@@ -81,6 +85,8 @@ def play(game):
     if change.startswith("map "): check(said.endswith(f"map={change.split()[1]}"), "on the map that was asked for")
     game.run(5); said = probe(f"ask-server {first}"); check(said == "server=all of it", f"the scripts of the new match answer {said!r}")
     said = probe(f"ask-open {first}"); check(said == "open=answer", f"and nothing is left open from the one before {said!r}")
+    if hasattr(game, "moves_port"):  # as when their router forgets them
+        before = tool.who("Tool0"); game.moves_port(); game.run(5); after = tool.who("Tool0"); check(before and after and before[1]["connection"] == after[1]["connection"] and game.hears(), f"with another port in the middle of the game, they play on {before and before[1]['address']} {after and after[1]['address']}")
     said = probe(f"run {first} status"); check(said.startswith("run=ran ") and len(said) > 30, f"and so does its console {said[:120]!r}")
     tool.leave()
 

@@ -38,6 +38,10 @@ def soon(work):
     return work()
 
 
+def counted(began=time.time()):
+    """The number of a server's message. It only goes up, also for somebody who is moved."""
+    return int((time.time() - began) * 1000) + 1
+
 # What the agents send beside these words, which the proxy must not go by.
 CAUSES = {"no such client": 1, "they are not on this server any more": 1, "client is still loading": 2, "not yet": 3, "loading a map": 4, "server is full": 5, "no such setting": 6}
 
@@ -115,7 +119,7 @@ class Server:
             answer = f"infoResponse\n{info}\\clients\\{len(people)}" if word == b"getinfo" else "\n".join(["statusResponse", info, *people, ""])
             self.send(game, OOB + answer.encode(), sender)
         elif p.startswith(OOB + b"connect "): self.send(game, OOB + b"connectResponse", sender)
-        elif p[:4] != OOB and (n := struct.unpack_from("<h", p, 4)[0]) in self.players: self.first.setdefault(n, time.time()); self.send(game, struct.pack("<I", 5) + b"play", sender)
+        elif p[:4] != OOB and (n := struct.unpack_from("<h", p, 4)[0]) in self.players: self.first.setdefault(n, time.time()); self.send(game, struct.pack("<I", counted()) + b"play", sender)
 
     # ---- the agent ----
 
@@ -275,19 +279,20 @@ class Player:
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); self.sock.bind(("127.0.0.1", 0)); self.sock.setblocking(False); self.to = ("127.0.0.1", proxy_port)
         server.players[number] = {"id": str(1000 + number), "name": name, "address": f"127.0.0.1:{self.sock.getsockname()[1]}"}
         if not Player.everyone: threading.Thread(target=Player.play, daemon=True).start()
-        Player.everyone.append(self); self.longest = 0; self.info = ""
+        self.message = 0; Player.everyone.append(self); self.longest = 0; self.info = ""
 
     @staticmethod
     def play():
         while True:
             for p in list(Player.everyone):
-                try: p.quiet or p.sock.sendto(struct.pack("<IhBii", p.sequence, p.number, 7, 0, 0) + b"\1", p.to); p.sequence += not p.quiet
+                try: p.quiet or p.sock.sendto(struct.pack("<IhBii", p.sequence, p.number, 7, p.message, 0) + b"\1", p.to); p.sequence += not p.quiet
                 except OSError: pass
                 while True:
                     try: data = p.sock.recv(65535)
                     except ConnectionResetError: continue
                     except OSError: break
                     p.longest = max(p.longest, time.time() - p.heard); p.heard = time.time()
+                    if data[:4] != OOB and len(data) >= 4: p.message = struct.unpack_from("<I", data)[0] & 0x1FFFFFFF
                     if data.startswith(OOB + b"loadingnewmap"): p.maps.append(data.split(b"\n")[1].decode())
                     elif data.startswith(OOB + b"disconnect"): p.gone = True
                     elif b"\\mapname\\" in data: p.info = data.split(b"\\mapname\\")[1].split(b"\\")[0].decode()
