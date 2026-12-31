@@ -53,6 +53,7 @@ constexpr std::uintptr_t dvar_find = 0x140575540, dvar_integer = 0x140575C20, dv
 constexpr std::uintptr_t drop = 0x14052F430, map_state = 0x140530330, send_command = 0x140537F10, score = 0x1402A77F0, fresh_history = 0x14052E360, statistics_kind = 0x1405002D0, open_stats = 0x14054B560, player_changed = 0x140279960;
 constexpr std::uintptr_t new_script_id = 0x140165A50, free_script_id = 0x140537700, netchan_setup = 0x140519220;
 constexpr std::uintptr_t connect_call = 0x14052F2B2, execute_call = 0x140537C4C, frame_call = 0x140537EC5, typed_call = 0x14052F81B;
+constexpr std::uintptr_t migrate = 0x14052E1F0, migration_calls[] = {0x14052F02B};
 constexpr std::uintptr_t find_sender = 0x1405373B0, stats_call = 0x14052D36D, loadout_call = 0x14052D0AE;
 constexpr std::uintptr_t find_function = 0x1402E9850, find_method = 0x1402E99E0;  // BOIII starts these with a jump to its own
 constexpr std::uintptr_t script_string = 0x140171490, script_add_string = 0x14016F320, script_add_integer = 0x14016F160;
@@ -309,8 +310,11 @@ inline const char* connect_hook(int slot, int script_id) {
     return call<const char*>(connect_before, slot, script_id);
 }
 inline std::uintptr_t own_connect() { return connect_before ? connect_before : called_at(where::connect_call); }
+// For a game that goes on at another host. None comes to a server behind the proxy.
+inline void refuse_migration() {}
 inline bool hook_logins(const char* (*why)(const std::uint8_t*)) {
     why_not = why;
+    for (const auto call : where::migration_calls) if (!redirect_call(call, where::migrate, reinterpret_cast<const void*>(&refuse_migration))) return false;
     connect_before = called_at(where::connect_call);
     return redirect_call(where::connect_call, connect_before, reinterpret_cast<const void*>(&connect_hook));
 }

@@ -135,6 +135,7 @@ inline std::uint32_t connect_target;
 inline const char* connect(int slot, int script_id) {
     return reinterpret_cast<connect_function>(connect_target ? connect_target : called_at(address::client_connect_call))(slot, script_id);
 }
+// Games do not go on at another host here, so there is nothing to do for that.
 inline bool hook_login(connect_function hook) {
     connect_target = called_at(address::client_connect_call);
     return redirect_call(address::client_connect_call, connect_target, reinterpret_cast<const void*>(hook));
