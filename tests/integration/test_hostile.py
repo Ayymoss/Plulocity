@@ -1,4 +1,4 @@
-"""What one bad server or a stranger can do to a network, with simulated servers and players: test_hostile.py [FOLDER_OF_THE_PROXY [garbage|numbers|endless|takeover|tickets|answers|browsers|many|unfinished|scarce|log|pieces|restarted]]
+"""What one bad server or a stranger can do to a network, with simulated servers and players: test_hostile.py [FOLDER_OF_THE_PROXY [garbage|numbers|endless|takeover|tickets|answers|browsers|many|unfinished|scarce|log|pieces|restarted|unreadable]]
 
 Each part can run at the same time as the others. Nobody else on the network may notice any of it.
 """
@@ -9,7 +9,7 @@ import link
 sys.stdout.reconfigure(errors="backslashreplace")
 
 FLOOD = sys.argv[1:2] == ["flood"]
-PARTS = ["garbage", "numbers", "endless", "takeover", "tickets", "answers", "browsers", "many", "unfinished", "scarce", "log", "pieces", "restarted"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
+PARTS = ["garbage", "numbers", "endless", "takeover", "tickets", "answers", "browsers", "many", "unfinished", "scarce", "log", "pieces", "restarted", "unreadable"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
 if not FLOOD and PART not in (None, *PARTS): sys.exit(f"there is no part {PART}")
 SOURCE = sys.argv[1] if len(sys.argv) > 1 else "artifacts/proxy"
 # After that of test_registration.py.
@@ -208,13 +208,17 @@ def scarce(proxy, P):
 
 def log(proxy, P):
     """A server that would fill the log, or write lines into it that look like the proxy's own."""
-    good, bad = Server(P + 10, 1), Server(P + 12, 2); proxy.network("main", P + 3, {"good": good, "bad": bad}, default="good"); proxy.start(); time.sleep(2); proxy.listen(); end = time.time() + 6; n = 0
+    good, bad = Server(P + 10, 1), Server(P + 12, 2); proxy.network("main", P + 3, {"good": good, "bad": bad}, default="good")
+    proxy.write("plugins/Doors.cs", plugin("Doors", 'foreach (var (name, right) in new[] { ("door", null), ("key", "keys") }) context.Network.AddCommand(name, "x", (call, ct) => ValueTask.CompletedTask, right);')); proxy.write("networks/main/plugins/Doors.json", "{}"); proxy.write("networks/main/plugins/Permissions.json", {"groups": {"everyone": ["keys"]}, "players": {}})
+    eve = Player("Eve", 7, bad, P + 3); proxy.start(); proxy.wait("Eve .*(joined|already)"); time.sleep(2); proxy.listen(); end = time.time() + 6; n = 0
     while time.time() < end:
         n += 1
         for lane in list(bad.lanes):
             try: lane.send(link.message(link.STATE, link.pack((1, f"m{n}\n05:00:00.000 info: main Plulocity[1] made up \x1b[2J" + "x" * 150), (2, "dm"), (3, 4)), start=bad.stamp))
             except OSError: pass
     said = proxy.news; check("made up" in said and not re.search(r"^05:00:00.000", said, re.M), "no line of the log is the server's own"); check("\x1b" not in said, "nor does a terminal act on any"); check(said.count("is running") < 180, f"and there are {said.count('is running')} for {n} changes of the map")
+    # What admins do is in there all the same. That server lets others type very much meanwhile.
+    bad.typed += ["7 door"] * 300; time.sleep(1); proxy.listen(); bad.typed += [f"7 key {i}" for i in range(20)]; time.sleep(2); found = len(re.findall("typed /key", proxy.news)); check(found == 20, f"what somebody with rights types is not left out ({found} of 20)")
     time.sleep(1); good.map = "mp_other"; good.stamp += 1; good.stop(); good.start(); check(proxy.wait("good is running mp_other", 10), "those about other servers are all there")
 
 
@@ -244,6 +248,17 @@ def restarted(proxy, P):
     check(not got, "the number alone is not enough"); ann.heard = began = time.time(); ann.quiet = False; check(until(lambda: ann.heard > began, 3), "the player goes on"); time.sleep(1); check(ann.gone is None and time.time() - ann.heard < .5, "and stays")
     # The router has given them another port meanwhile. That takes longer, and they do get back.
     ann.quiet = True; proxy.stop(); old = ann.sock; ann.sock = open_at("127.0.0.1"); old.close(); proxy.start(); ann.heard = began = time.time(); ann.quiet = False; check(until(lambda: ann.heard > began, 38), f"somebody with another port since then does as well, after {ann.heard - began:.0f} s")
+
+
+def unreadable(proxy, P):
+    """Files with what the last proxy knew, which this one cannot open. Those of players who can go on, in Black Ops, and of servers that plugins have added."""
+    a, b = Server(P + 10, 1), Server(P + 12, 1); b.online_too = True; proxy.network("main", P + 3, {"a": a}); proxy.network("bo", P + 4, {"b": b}, game="t5mp", onlineMode=True); files = ["networks/main/state/servers.json", "networks/bo/state/connections.json"]
+    for f in files:
+        proxy.write(f, "{}")
+        if os.name == "nt": import ctypes; ctypes.windll.kernel32.CreateFileW(proxy.path(f), 0x80000000, 0, None, 3, 0, None)  # it is open here, and shared with nobody
+        else: os.chmod(proxy.path(f), 0)
+    if os.name != "nt" and os.getuid() == 0: print("SKIP root can read everything"); return
+    ann = Player("Ann", 5, a, P + 3); proxy.start(); check(proxy.wait("Ann .*(joined|already)", 8), "the network runs without them"); check(until(lambda: proxy.control("networks").count("1 of 1 servers up") == 2, 8), "and so does the other one"); check(all(re.search(f"{f.split('/')[-1]} cannot be read", proxy.said) for f in files), "and the log says so")
 
 
 def flood(port, first, what):
