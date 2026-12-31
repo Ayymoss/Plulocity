@@ -15,7 +15,7 @@ public sealed record CommandInfo(string Name, string Description, string Plugin,
 /// <param name="Arguments">What followed it, by words. Written by the player, so do not trust it.</param>
 /// <param name="Text">
 /// The same as it was typed, such as for a message. From the console the game only gives words, so more than one space between
-/// them becomes one, and quotes are gone. Games also stop at a certain length: about 100 characters in the chat, and 9 words in the console.
+/// them becomes one, and quotes are gone. Games also stop at a certain length: about 100 characters in the chat, and 9 words in the console. What is beyond 200 is cut off everywhere.
 /// </param>
 public sealed record CommandCall(IPlayer Player, string Name, IReadOnlyList<string> Arguments, string Text)
 {

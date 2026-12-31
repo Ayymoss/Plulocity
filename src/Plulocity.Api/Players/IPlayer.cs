@@ -58,7 +58,8 @@ public interface IPlayer
     /// <summary>
     /// Shows them a line of text. If they are still loading, they see it as soon as they are in the game. Returns false if it
     /// cannot be delivered, such as when they have left. Games only have the characters of Western European languages: of
-    /// others, those with a mark lose it, and what is left becomes a question mark.
+    /// others, those with a mark lose it, and what is left becomes a question mark. What is beyond 900 characters is cut off, and
+    /// a game may show less.
     /// </summary>
     Task<bool> SendMessageAsync(string text, CancellationToken cancellationToken = default);
 
@@ -94,6 +95,6 @@ public interface IPlayer
     /// </summary>
     Task<MuteResult> SetMutedAsync(bool isMuted, CancellationToken cancellationToken = default);
 
-    /// <summary>Removes them from the network with a message, which has the same characters as others.</summary>
+    /// <summary>Removes them from the network with a message, which has the same characters and length as others.</summary>
     Task<bool> DisconnectAsync(string reason, CancellationToken cancellationToken = default);
 }
