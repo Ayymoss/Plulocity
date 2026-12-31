@@ -44,9 +44,6 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
         {
             await Task.WhenAll(relay.Known.On(server).Where(IsOn).Select(async s =>
             {
-                // Asked before they are held, which loses what the server sends just then. Each time a piece of the map they are
-                // loading would be missing, which can take longer than until the next try, and so they would never have it all.
-                if (await Copies.FetchAsync(s, server, ct, StepTimeout) is not AgentOk) return;
                 foreach (var target in others.Where(o => o != server && o.TakesPlayers).OrderByDescending(o => o.FreeSlots))
                     if (await SwitchAsync(s, target, ct) is Switched) return;
             }));
@@ -102,6 +99,10 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
 
         var source = session.Server;
         if (source == target) return new Refused($"already on {target}", NotMovedKind.AlreadyThere);
+        // Asked before they are held, which loses what the server sends just then. If that is a piece of the map they are loading,
+        // they may never have it all, as they would be held again at the next try. Leaving to join again has a check of its own.
+        if (!HasToLeaveFor(session, target) && await Copies.FetchAsync(session, source, ct, StepTimeout) is AgentError not)
+            return new Refused(not.Reason == "client is still loading" ? "you are still loading, try again once you play" : $"{source} is not ready to let you go, try again", NotMovedKind.Busy);
         if (!agreed && session.Player is { } player && await AskAsync(player, target, ct) is { } reason) return new Refused(reason, NotMovedKind.Refused);
 
         // Before they are held, as they would stand still along with it.

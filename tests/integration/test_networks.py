@@ -1187,8 +1187,12 @@ def emptied(proxy, P):
             data = self.sock.recv(size)
             if data[4:9] == b"piece": self.pieces.append(int(data[9:]))
             return data
-    a, b = Loading(P + 10, 1), Server(P + 12, 2); proxy.network("main", P + 3, {"a": a, "b": b}, default="a"); ann = Player("Ann", 5, a, P + 3); ears = ann.sock = Ears(ann.sock)
+    a, b = Loading(P + 10, 1), Server(P + 12, 2); proxy.network("main", P + 3, {"a": a, "b": b}, default="a"); ann = Player("Ann", 5, a, P + 3); ears = ann.sock = Ears(ann.sock); proxy.write("shared/plugins/ServerCommand.json", "{}")
     proxy.start(); check(until(lambda: "1 players" in proxy.control("networks") and a.to), "someone is on"); a.asked.clear(); said = []
+    for n in range(100):  # they ask for it themselves
+        if n in (20, 50): a.typed.append("5 server b")
+        a.send(a.to[0], struct.pack("<I", 7) + b"piece%d" % n, a.to[1]); time.sleep(.01)
+    time.sleep(.3); missing = sorted(set(range(100)) - set(ears.pieces)); told = [t for who, t in a.told if who == 5]; ears.pieces.clear(); check(not missing and any("still loading" in t for t in told) and 5 in a.players, f"somebody who asks to be moved while they load is told to try again, and loses nothing ({len(missing)} missing, {told})"); a.asked.clear()
     draining = threading.Thread(target=lambda: said.append(proxy.control("main drain a"))); draining.start(); end, sent = time.time() + 5, 0
     while time.time() < end: a.send(a.to[0], struct.pack("<I", 7) + b"piece%d" % sent, a.to[1]); sent += 1; time.sleep(.01)
     time.sleep(.3); missing = sorted(set(range(sent)) - set(ears.pieces)); check(a.asked.count("copy") >= 3 and not missing and not said, f"while they load, everything reaches them ({len(missing)} of {sent} missing, asked {a.asked.count('copy')} times)")
