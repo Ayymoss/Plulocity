@@ -79,7 +79,7 @@ for progress in [with_rest(p) for p in (f"{high},0", "2000000,0", f"501,{high}",
     if outcome == 0:
         status = ask("status")[1]; mine = next(p for p in status.split(" | ") if "arriving=1" in p); check("out=-" not in mine and "reliable=-" not in mine, f"goes on from the copy: {mine[:110]}"); ask("release", str(ACCOUNT)); time.sleep(.6)
 outcome, why = imported(progress=with_rest("620,40")); check(outcome == 0, f"a rescue some way after the copy: {why}"); ask("release", str(ACCOUNT)); time.sleep(.6)
-for what, more, taken in (("as 5", [(6, "5")], False), ("with another connection number", [(8, link.zigzag(ACCOUNT + 1))], False), ("with theirs", [(8, link.zigzag(ACCOUNT))], True)):
+for what, more, taken in (("as 5", [(6, "5")], False), ("with another connection number", [(8, link.zigzag(ACCOUNT + 1))], False), ("with 0 as that", [(8, 0, True)], False), ("with theirs", [(8, link.zigzag(ACCOUNT))], True)):
     outcome, why = imported(*more); check((outcome == 0) == taken and (taken or why in ("the copy is of somebody else", "the copy is of another connection")), f"{what}: {why}"); time.sleep(.5)
 check(f"qport={ACCOUNT} " in ask("status")[1], "a copy as it should be is taken"); ask("release", str(ACCOUNT))
 print("PASS" if not failed else f"FAIL {len(failed)}"); sys.exit(bool(failed))

@@ -240,6 +240,7 @@ class Server:
         if command == "import":
             time.sleep(self.slow); n, p = json.loads(body); self.imported.append((link.text(f, 6), link.one(f, 7)))
             if link.text(f, 6) not in ("", p["id"]): raise LookupError("the copy is of somebody else")
+            if link.unzigzag(link.one(f, 8, 1)) != n: raise LookupError("the copy is of another connection")  # said for every number, 0 too
             if n in self.players and self.players[n].get("address") != p.get("address"): raise LookupError("client is already here")
             if len(self.players) >= self.slots: raise LookupError("server is full")
             self.players[n] = {**p, "from": link.text(f, 4), "muted": 0, "confirmed": link.one(f, 7)}; return f"{self.map} {self.mode} {self.more}".strip(), b""

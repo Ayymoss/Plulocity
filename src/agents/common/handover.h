@@ -219,7 +219,7 @@ reply import_client(const request& r) {
     if (is_somebody_else(engine::player_id(b.player))) return fail(somebody_else);
     std::string progress = r.arg;
     if (const char* const wrong = wrong_with_progress(progress, b.player)) return fail(wrong);
-    if (r.client && r.client != engine::connection_id(b.player)) return fail("the copy is of another connection");
+    if (r.client && *r.client != engine::connection_id(b.player)) return fail("the copy is of another connection");
     b.real_address[sizeof b.real_address - 1] = 0;
 
     int slot = -1, vacated = -1;

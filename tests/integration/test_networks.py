@@ -145,8 +145,10 @@ def rescue(proxy, P):
     modes = {"hub": "lobby", "sd1": "sd", "sd2": "sd", "sd3": "sd", "gun": "gun"}; s = {n: Server(P + 10 + 2 * i, i, 8, mode=m) for i, (n, m) in enumerate(modes.items())}; t = {n: Server(P + 30 + 2 * i, i, 8, mode=m) for i, (n, m) in enumerate(modes.items())}
     proxy.network("modes", P + 3, s, default="hub"); proxy.network("order", P + 4, t, default="hub", rescue=["gun", "sd2"])
     for i in range(3): s["sd3"].players[900 + i] = {"id": str(900 + i), "name": f"Sitting{i}", "address": "-"}
-    players = [Player(f"M{i}", 10 + i, s["sd1"], P + 3) for i in range(6)]; ordered = [Player(f"O{i}", 10 + i, t["sd1"], P + 4) for i in range(2)]
+    players = [Player(f"M{i}", i, s["sd1"], P + 3) for i in range(6)]; ordered = [Player(f"O{i}", i, t["sd1"], P + 4) for i in range(2)]  # 0 is a number like any other
     proxy.start(); check(until(lambda: "6 players" in proxy.control("networks") and "2 players" in proxy.control("networks")), "everyone is on"); time.sleep(4.5)
+    zero = re.search(r"#?(\d+)[^\n]*127\.0\.0\.1:%d\b" % ordered[0].sock.getsockname()[1], proxy.control("order sessions"))[1]
+    for x in ("sd3", "sd1"): said = proxy.control(f"order switch {zero} {x}"); check(until(lambda: 0 in t[x].players, 5), f"whoever has the number 0 is moved like anybody else ({said.strip()})"); time.sleep(1)
     s["sd1"].stop(); t["sd1"].stop(); here = lambda server, group: [p.name for p in group if p.number in server.players]
     check(until(lambda: sum(len(here(x, players)) for x in s.values() if x.up) == 6, 10), "all six are saved"); check(not here(s["hub"], players) and not here(s["gun"], players), f"on servers with the same mode: {({n: here(x, players) for n, x in s.items() if x.up})}")
     check(len(here(s["sd2"], players)) >= len(here(s["sd3"], players)) > 0, "spread out by where there is room"); check(until(lambda: len(here(t["gun"], ordered)) == 2), "or in the order the owner gave"); check(until(lambda: any("went down, so you were moved to gun" in text for _, text in t["gun"].told), 5), "and told so")

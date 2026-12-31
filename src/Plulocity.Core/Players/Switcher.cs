@@ -244,7 +244,7 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
                 return new Switched(Stopwatch.GetElapsedTime(started), IsLeaving: true);
             }
             // From here on it is finished, also if whoever asked for it is gone. Each step has a limit of its own.
-            imported = await target.Link.SendAsync("import", CancellationToken.None, payload: exported.Payload, timeout: StepTimeout, from: source.Name, who: KnownAs.Of(session, game), client: session.ConnectionId ?? 0);
+            imported = await target.Link.SendAsync("import", CancellationToken.None, payload: exported.Payload, timeout: StepTimeout, from: source.Name, who: KnownAs.Of(session, game), client: session.ConnectionId);
             if (imported is AgentOk { Text: var level })
             {
                 session.LastCopy = new(exported.Payload, target.CurrentStart);
@@ -329,7 +329,7 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
                     LogRejoins(session.Id, source, target, WhyRejoin(source, target));
                     return new Switched(TimeSpan.Zero);
                 }
-                var imported = await target.Link.SendAsync("import", ct, progress, copy.Player, from: source.Name, who: KnownAs.Of(session, game), client: session.ConnectionId ?? 0);
+                var imported = await target.Link.SendAsync("import", ct, progress, copy.Player, from: source.Name, who: KnownAs.Of(session, game), client: session.ConnectionId);
                 if (imported is AgentOk { Text: var level })
                 {
                     session.LastCopy = new(copy.Player, target.CurrentStart);

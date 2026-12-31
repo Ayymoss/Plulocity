@@ -231,7 +231,7 @@ message Ask {              // the body of "agent." commands
   uint64 base = 5;         // of a copy: the number of the last one that arrived. 0 for none
   string who = 6;          // of an import: the id that the proxy knows them by. One with another is refused. Empty if it does not know yet
   bool confirmed = 7;      // of an import: the proxy is certain of that. What the server they come from says does not count
-  sint64 client = 8;       // of an import: whose connection it has to be, see Person. 0 if the proxy does not say
+  optional sint64 client = 8;  // of an import: whose connection it has to be, see Person. 0 is a number like any other
 }
 
 message Copy {             // the output of "agent.copy"

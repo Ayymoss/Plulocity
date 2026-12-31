@@ -31,7 +31,7 @@ Whoever controls one server of a network is trusted by all of it, as with an adm
 
 - **A copy of a player is checked before the game gets it.** What does not fit is refused, and the player stays where they are.
 - **Who somebody is does not change with the server.** In Plutonium's games that comes from their login, where one of the servers checks the ticket, and in others from the first server they are on. The next server is told, and refuses a copy of anybody else. A server that says something else later is not believed, and the log says so.
-- **What such a server can still do:** see and change everything for the players who are on it, for as long as they are, and type commands in their name. So an admin trusts every server that they enter with what their rights allow. In games where the servers themselves find out who players are, it can also make up who joins on it. Whoever it calls an admin is one on all servers of the network.
+- **What such a server can still do:** see and change everything for the players who are on it, for as long as they are, and type commands in their name. So an admin trusts every server that they enter with what their rights allow. It can also pass on a wrong address of a player, which the next server then keeps, as the proxy is not always where the servers see the player's packets come from. In games where the servers themselves find out who players are, it can also make up who joins on it. Whoever it calls an admin is one on all servers of the network.
 - **Right after the proxy has started,** it knows of those who are already playing only what the servers say.
 - **Answers that never end** get a server disconnected, and only so many lines are logged for each.
 
