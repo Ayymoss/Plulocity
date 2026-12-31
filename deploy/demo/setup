@@ -28,9 +28,9 @@ install_script
 docker compose up -d --force-recreate "${servers[@]}" proxy </dev/null
 sleep 3
 # IW4MAdmin's settings are a file, so the proxy's lines for tools go in there.
-settings=iw4madmin/Plugins/Plulocity/PlulocityPluginSettings.json; admin=$(sed -nE 's/.*"admin": *"([^"]+)".*/\1/p' config/proxy.json)
+settings=iw4madmin/Plugins/Plulocity/PlulocityPluginSettings.json
 sudo chmod 600 $settings; for network in zombies mw3 waw bo3; do
-  line=$(exec 3<>"/dev/tcp/${admin/://}"; echo "$network tools" >&3; grep -m1 '^plulocity://' <&3)
+  line=$(docker compose exec -T proxy control "$network" tools </dev/null | awk '/^plulocity:/ && !n++')
   sudo sed -i -E "s#\"(LINK_${network^^}|${line%%/*}//$(cut -d/ -f3 <<< "$line")/[^\"]*)\"#\"$line\"#" $settings
 done
 docker compose up -d --force-recreate iw4madmin </dev/null

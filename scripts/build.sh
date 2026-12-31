@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 rm -rf artifacts/proxy
 dotnet publish src/Plulocity.Proxy -c Release -o artifacts/proxy --nologo -v quiet
-cp LICENSE LICENSING.md deploy/healthcheck artifacts/proxy/; cp src/Plulocity.Api/LICENSE artifacts/proxy/LICENSE-MIT  # these belong with every copy
+cp LICENSE LICENSING.md deploy/healthcheck deploy/control artifacts/proxy/; cp src/Plulocity.Api/LICENSE artifacts/proxy/LICENSE-MIT  # these belong with every copy
 
 # The licences of the packages in it. One that is new here stops the build until its text is in licences/, too.
 packages=$(dotnet nuget locals global-packages --list | sed 's/^global-packages: //' | tr '\\' /)
@@ -17,7 +17,6 @@ new=$(grep -Ev '^(google\.protobuf|microsoft\.(codeanalysis|extensions)(\.[a-z]+
   printf '\n=== .NET, with its compiler and libraries ===\n\n'; grep -v '^google' <<< "$shipped"; echo "the program's host and the code generators in generators/, from the .NET SDK"; echo; cat licences/dotnet.txt
   printf '\n=== What .NET says about works of others in it ===\n\n'; cat "$packages/$(grep '^microsoft.extensions.hosting/' <<< "$shipped")/THIRD-PARTY-NOTICES.TXT"
 } | tr -d '\r' > artifacts/proxy/THIRD-PARTY-NOTICES.txt
-
 # For servers that ask the proxy for theirs:  docker build --target agents --output artifacts/agents .
 [ ! -d artifacts/agents ] || cp -r artifacts/agents artifacts/proxy/agents
 for plugin in plugins/*/; do

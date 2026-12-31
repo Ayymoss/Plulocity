@@ -1,11 +1,11 @@
 """Moves to a server with a custom map and to one with a mod, with an emulated player whose game has neither and downloads as a
 real one does: it stays connected, asks for each file, and then for the map again. For a stack with sv_pure 0, of alpha, bravo
-with a custom map and charlie with a mod. PROXY=ADDRESS:PORT is where players join, CONTROL the proxy's port for its host, and
+with a custom map and charlie with a mod. PROXY=ADDRESS:PORT is where players join, CONTROL the proxy's control port, whose token is in the stack's folder, and
 CONTAINERS what the names of the servers start with. Each game's test_downloads.py has the player, and takes the parts to run:
 udp http quiet silent cancel given_up.
 """
 import os, re, socket, subprocess, sys, time, urllib.request
-import player as t
+import control_port, player as t
 
 HOST, PORT = os.environ["PROXY"].split(":"); PORT = int(PORT); CONTROL = int(os.environ["CONTROL"])
 NAMES = "alpha", "bravo", "charlie"; failures = []
@@ -14,8 +14,7 @@ t.GATEWAY = os.environ["STACK_GATEWAY"]; t.SERVERS.clear(); t.SERVERS.update({n:
 
 def check(ok, what): print("PASS" if ok else "FAIL", what, flush=True); ok or failures.append(what); return ok
 def rcon(server, text): subprocess.run(["docker", "exec", f"{os.environ['CONTAINERS']}-{NAMES[server]}", "rcon-cli", text], capture_output=True)
-def control(line):
-    with socket.create_connection(("127.0.0.1", CONTROL), 5) as s: s.sendall(line.encode() + b"\n"); s.shutdown(socket.SHUT_WR); return b"".join(iter(lambda: s.recv(65536), b"")).decode()
+def control(line): return control_port.send(CONTROL, line)
 def on(server, q): m = re.search(rf"\| slot=\d+ state=(\d) qport={q & 0xFFFF} ", t.ask(server, "status")[1]); return m and int(m[1])
 
 

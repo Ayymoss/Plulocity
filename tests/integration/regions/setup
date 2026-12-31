@@ -24,11 +24,12 @@ P
 (waw test1 plutest1) & (waw test2 plutest2) & (bash $B/up.sh cod4 cod4x runtime/gamefiles/plugins cod4x; cd ~/call-of-duty/plulocity/stacks/cod4; sleep 5; far plucod4) & wait
 cd ~/call-of-duty/plulocity/stacks; docker rm -f plureg-iw4m >/dev/null 2>&1 || true; mkdir -p regions; cd regions; sudo rm -rf ./iw4m; mkdir -p iw4m/{Configuration,Plulocity,Database,Log}; sleep 5
 python3 - <<P
-import json, os, socket
+import json, os, socket, subprocess
 links = []
-for port in (29051, 29151, json.load(open(os.path.expanduser("~/call-of-duty/plulocity/stacks/cod4/config/proxy.json")))["admin"].split(":")[1]):
+for stack, port in ("test1", 29051), ("test2", 29151), ("cod4", json.load(open(os.path.expanduser("~/call-of-duty/plulocity/stacks/cod4/config/proxy.json")))["admin"].split(":")[1]):
+    token = subprocess.run(["sudo", "cat", f"../{stack}/config/state/control-token"], stdout=subprocess.PIPE, check=True).stdout
     with socket.create_connection(("127.0.0.1", int(port)), 5) as s:
-        s.sendall(b"main tools\n"); s.shutdown(socket.SHUT_WR); text = b""
+        s.sendall(token + b"main tools\n"); s.shutdown(socket.SHUT_WR); text = b""
         while part := s.recv(65536): text += part
     links.append(next(l for l in text.decode().split("\n") if l.startswith("plulocity://")))
 json.dump({"Networks": [{"Link": l} for l in links]}, open("iw4m/Plulocity/PlulocityPluginSettings.json", "w"))

@@ -11,11 +11,14 @@ internal sealed record ProxyConfig
     [JsonIgnore]
     public string Directory { get; private set; } = "";
 
-    /// <summary>Control port. Unauthenticated, so it must be loopback.</summary>
+    /// <summary>Control port, for the owner on the same machine. It must be loopback.</summary>
     public required IPEndPoint Admin { get; init; }
 
     /// <summary>What others know this proxy by. Belongs in the backup.</summary>
     public string KeyDirectory => Path.Combine(Directory, "keys");
+
+    /// <summary>What whoever uses the control port has to say first.</summary>
+    public string ControlTokenPath => Path.Combine(Directory, "state", "control-token");
 
     /// <summary>What plugins in source were compiled to.</summary>
     public string CompiledDirectory => Path.Combine(Directory, "state", "compiled");

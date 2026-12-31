@@ -1,6 +1,7 @@
 """Floods the proxy from addresses it does not know, and checks that players stay and new ones still get in: test_flood.py SOURCE_IP queries|logins|address|repeated"""
 from stack import AGENT, FIRST, PROXY
 import multiprocessing, random, socket, sys, time
+import control_port
 from bot_player import Bot, Crowd, ask, blob, slots
 
 OOB = b"\xff" * 4
@@ -60,9 +61,7 @@ def during(name, packets, addresses, seconds=9, times=1):
 
 def session(newcomer):
     """The proxy's number for their connection to a server. A server would not know them under a new one."""
-    try:
-        with socket.create_connection(("127.0.0.1", PORT + 1), 3) as s:
-            s.sendall(b"main sessions\n"); s.shutdown(socket.SHUT_WR); listed = b"".join(iter(lambda: s.recv(65535), b"")).decode()
+    try: listed = control_port.send(PORT + 1, "main sessions", 3)
     except OSError: return None
     return next((line.split()[0] for line in listed.splitlines() if "{}:{} ".format(*newcomer.sock.getsockname()) in line), None)
 

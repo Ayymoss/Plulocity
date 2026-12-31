@@ -1,11 +1,17 @@
 #!/usr/bin/env python3
 """Writes settings for an IW4MAdmin test instance that watches a stack through its proxy. Run in the stack's folder, while its proxy runs."""
-import json, os, socket, sys
+import json, os, socket, subprocess, sys
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 admin = json.load(open("config/proxy.json"))["admin"].rsplit(":", 1)
+def read_token(path="config/state/control-token"):
+    try: return open(path).read()
+    except FileNotFoundError: sys.exit(f"there is no {path}: the proxy makes it when it starts")
+    except PermissionError:  # the proxy runs as another user
+        r = subprocess.run(["sudo", "cat", path], stdout=subprocess.PIPE, text=True); return r.stdout if r.returncode == 0 else sys.exit(f"you may not read {path}: run this as the user that the proxy runs as")
+token = read_token()
 def proxy(command):
     with socket.create_connection((admin[0], int(admin[1])), 5) as s:
-        s.sendall(f"{command}\n".encode()); s.shutdown(socket.SHUT_WR); text = b""
+        s.sendall(f"{token}{command}\n".encode()); s.shutdown(socket.SHUT_WR); text = b""
         while part := s.recv(65536): text += part
     return text.decode()
 lines = [next(l for l in proxy(f"{network} tools").split("\n") if l.startswith("plulocity://")) for network in sorted(os.listdir("config/networks"))]

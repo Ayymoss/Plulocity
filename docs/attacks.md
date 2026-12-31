@@ -49,5 +49,6 @@ A network passes players from server to server, so each server has to be careful
 - Keep `tools` on a private address if IW4MAdmin runs on the same network. It can be a public one, as nobody gets in without the line and connections that say nothing make room for others, but what cannot be reached cannot be flooded.
 - Do not publish the servers' own addresses, and let their ports be reached only from the proxy.
 - Keep the lines for servers and tools to yourself, and `keys` in the proxy's folder too. They are as good as remote control. Whoever has the proxy's key can take its place and run their own code in the servers, as their agent comes that way. If one got out, [make a new key](networks.md#a-new-key).
+- Run nothing else as the proxy's user. Whoever can read `state/control-token` in the proxy's folder can [send it commands](networks.md#running-it).
 - On Linux, give the proxy room for short bursts: `sysctl -w net.core.rmem_max=1048576`. It asks for that much itself, but the usual limit is a fifth of it.
 - Run what must stay up whatever happens to the rest on a proxy of its own, elsewhere.

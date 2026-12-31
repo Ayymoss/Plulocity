@@ -1,13 +1,13 @@
 """A server on its own behind the proxy: it speaks for itself, and takes its players back in after a crash: run.py test_alone"""
-import json, re, socket, subprocess, time
+import json, re, subprocess, time
+import control_port
 from test_proxy import *
 
 FILE = "config/networks/main/network.json"; original = open(FILE).read()
 
 
 def write(text): subprocess.run(["sudo", "tee", FILE], input=text.encode(), stdout=subprocess.DEVNULL, check=True)
-def control(line):
-    with socket.create_connection(("127.0.0.1", PROXY[1] + 1), 20) as s: s.sendall(line.encode() + b"\n"); s.shutdown(socket.SHUT_WR); return s.makefile().read().strip()
+def control(line): return control_port.send(PROXY[1] + 1, line)
 
 
 def main():

@@ -17,7 +17,7 @@ os.makedirs("cfg/shared/plugins"); open("cfg/shared/plugins/ServerCommand.json",
 for k, s in n.items(): os.makedirs(f"cfg/networks/n{k}"); json.dump({"game": "t4mp", "listen": f"127.0.0.1:{28950 + 10 * k}", "name": f"N{k}", "tools": f"127.0.0.1:{28952 + 10 * k}", "default": next(iter(s)), "servers": s}, open(f"cfg/networks/n{k}/network.json", "w"))
 P
 docker run -d --name sc-proxy --network container:sc-world --cpus 6 --memory 4g --ulimit nofile=65536 -u "$me" -v "$PWD/proxy:/proxy:ro" -v "$PWD/cfg:/config" $image dotnet /proxy/Plulocity.Proxy.dll /config/proxy.json >/dev/null; sleep 9
-links=$(for k in $(seq 0 $(($3 - 1))); do docker exec sc-proxy bash -c "exec 3<>/dev/tcp/127.0.0.1/28949; echo n$k tools >&3; grep -m1 ^plulocity:// <&3"; done)
+links=$(for k in $(seq 0 $(($3 - 1))); do docker exec sc-proxy bash -c "exec 3<>/dev/tcp/127.0.0.1/28949; cat /config/state/control-token >&3; echo n$k tools >&3; grep -m1 ^plulocity:// <&3"; done)
 docker run -d --name sc-tool --network container:sc-world --cpus 1 --memory 1g --ulimit nofile=65536 -u "$me" -v "$PWD/out:/s:ro" -v "$PWD:/io" $image sh -c "exec 3<>/io/tool.in; dotnet /s/Scale.dll tool $(echo $links) <&3" >/dev/null; sleep 9
 say() { echo "$2" > $1.in; }; last() { sleep "${2:-1}"; docker logs sc-$1 2>&1 | tail -1 | cut -c1-600; }
 P=$(docker inspect -f '{{.State.Pid}}' sc-proxy); W=$(docker inspect -f '{{.State.Pid}}' sc-world); used() { sudo awk '/usage_usec/{print $2}' "/sys/fs/cgroup$(sudo cut -d: -f3 /proc/$1/cgroup)/cpu.stat"; }

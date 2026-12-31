@@ -3,12 +3,14 @@
 # its business, as restarting the proxy would not help them.
 #   healthcheck /config/proxy.json
 [[ $(<"$1") =~ \"admin\"[[:space:]]*:[[:space:]]*\"([^\"]+):([0-9]+)\" ]] || { echo "no admin address in $1"; exit 1; }
+token=$(dirname "$1")/state/control-token
+[ -r "$token" ] || { echo "cannot read $token"; exit 1; }
 exec 3<>"/dev/tcp/${BASH_REMATCH[1]}/${BASH_REMATCH[2]}" || exit 1
-echo networks >&3
+printf '%s\nnetworks\n' "$(<"$token")" >&3
 failed=1
 while IFS= read -r -t 3 line <&3 && [ -n "$line" ]; do
   echo "$line"
-  [[ $line == none || $line == *"is not running" ]] && exit 1
+  [[ $line == none || $line == *"is not running" || $line == "not let in"* ]] && exit 1
   failed=0
 done
 exit $failed

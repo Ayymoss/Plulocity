@@ -4,7 +4,7 @@ What the servers do is what the proxy sees of real ones: their agent, and answer
 with it there are the tests on real servers.
 """
 import json, os, re, shutil, socket, ssl, struct, subprocess, tempfile, threading, time
-import hashlib, link
+import control_port, hashlib, link
 
 SECRETS = {}  # of the proxies here, by their fingerprints
 OOB = b"\xff" * 4; failures = []
@@ -340,10 +340,12 @@ class Proxy:
     def wait(self, pattern, seconds=8): return until(lambda: re.search(pattern, self.news), seconds)
     def close(self): self.stop(); shutil.rmtree(self.place, ignore_errors=True)
     def control(self, line, seconds=20):
-        with socket.create_connection(("127.0.0.1", self.control_port), 5) as s:
-            s.settimeout(seconds); s.sendall(line.encode() + b"\n"); s.shutdown(socket.SHUT_WR); out = b""
-            while chunk := s.recv(65536): out += chunk
-        return out.decode().strip()
+        def ask():
+            try: said = control_port.send(self.control_port, line, seconds, self.config)
+            except FileNotFoundError: return None
+            return None if said.startswith("not let in") else (said,)
+        if not (answer := until(ask, 5)): raise ConnectionError("the control port lets nobody in")  # while it starts, the token may still be the last one's
+        return answer[0]
 
 
 def query(port, command="getstatus", source="127.0.0.1"):

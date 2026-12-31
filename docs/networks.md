@@ -115,7 +115,7 @@ One proxy is enough for everything one owner runs. A second one is for someone e
 ```
 proxy.json                    the local control port: { "admin": "127.0.0.1:28951" }
 plugins/                      the plugins themselves, installed once
-state/                        plugins the proxy has compiled
+state/                        plugins the proxy has compiled, and control-token, which lets you use the control port
 keys/proxy.pem                what servers and tools know this proxy by. Made on the first start. Back it up
 shared/plugins/*.json         plugins that every network gets, with their settings
 networks/
@@ -306,7 +306,7 @@ IW4MAdmin ──► proxy in Europe ──► servers in Europe
 - Nothing connects the other way. IW4MAdmin needs no open port for this, and never connects to a game server.
 - **Keep the game port closed to others**, as [nobody may join past the proxy](#nobody-joins-a-server-directly). Also, the traffic between proxy and server is the game's own, which this link does not encrypt.
 - An agent turns strangers away by itself, but there is no reason to let them try.
-- The control port in `proxy.json` stays on the proxy's own machine.
+- The control port in `proxy.json` stays on the proxy's own machine, and [only takes commands from the proxy's owner](#running-it).
 
 What distance does, with emulated players and the same delay on both hops:
 
@@ -379,7 +379,13 @@ After an update of the proxy, servers still run the agents of the last one. Play
 docker compose exec proxy control networks
 ```
 
-Without Docker, send it as a line of text to the control port, the address in `proxy.json`, from the same machine: `echo networks | nc 127.0.0.1 28951`.
+Without Docker, use the `control` in the proxy's folder, on the same machine: `PLULOCITY_CONFIG=proxy.json bash control networks`.
+
+It reads `state/control-token`, next to `proxy.json`. Only the user that the proxy runs as can read that file, so other users and other containers on the machine cannot send commands. The proxy makes a new one at each start, so it needs no backup. A script of your own sends it as the first line to the address in `proxy.json`, and then its commands:
+
+```bash
+{ cat state/control-token; echo networks; } | nc 127.0.0.1 28951
+```
 
 | | |
 |---|---|

@@ -71,7 +71,7 @@ def impostor():
     unmoved("new port mid-game", 3)
 
 def rolling():
-    fresh(); look(); admin = lambda c: socket.create_connection(("127.0.0.1", O + 28951), 30)
+    fresh(); look()
     done = []; background(lambda: done.append(subprocess.run(["./update-agent"], capture_output=True, text=True)))
     crowd.run(6); look(); ok = [b for b in alive() if len(where(b)) == 1 and b.map == MAP[where(b)[0]]]
     check("rolling update: nobody dropped", len(ok) == len(crowd.bots), f"{len(ok)}/{len(crowd.bots)}, longest freeze {max(b.longest_gap for b in crowd.bots):.1f}s, {done[0].stdout.count('mapname')} servers updated {done[0].stderr[-200:]}")

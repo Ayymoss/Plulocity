@@ -1,13 +1,12 @@
 """Switches a crowd until someone stops hearing from their server, then records why: hunt_silence.py SOURCE_IP SECONDS"""
 from stack import GATEWAY, O, PREFIX
-import random, re, socket, subprocess, sys, threading, time
+import random, re, subprocess, sys, threading, time
+import control_port
 from bot_player import Bot, Crowd, ask, blob, slots
 AGENT = {"alpha": (O + 28971), "bravo": (O + 28972), "charlie": (O + 28975)}; GAME = {"alpha": (O + 28961), "bravo": (O + 28962), "charlie": (O + 28963)}
 order = list(AGENT); source = sys.argv[1]; end = time.time() + int(sys.argv[2]); base = random.randrange(1000, 30000); crowd = Crowd()
 
-def sessions():
-    with socket.create_connection(("127.0.0.1", (O + 28951)), 2) as s:
-        s.sendall(b"main sessions\n"); time.sleep(0.2); return s.recv(1 << 20).decode()
+def sessions(): return control_port.send(O + 28951, "main sessions")
 
 def examine(b, server, found):
     port = b.sock.getsockname()[1]

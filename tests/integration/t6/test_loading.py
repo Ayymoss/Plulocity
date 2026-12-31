@@ -2,13 +2,13 @@
 
 Run in the stack's folder like test_proxy, but not at the same time.
 """
-import socket, threading, time
+import threading, time
+import control_port
 import test_proxy as p
 from test_proxy import ALPHA, BRAVO, MAPS, STACK, check, docker
 
 
-def admin(command):
-    with socket.create_connection(("127.0.0.1", p.t.O + 29851)) as s: s.sendall(command.encode() + b"\n"); return s.makefile().readline().strip()
+def admin(command): return control_port.send(p.t.O + 29851, command, 60)
 
 
 def leave_for_bravo(crowd, silent):

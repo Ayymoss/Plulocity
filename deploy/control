@@ -1,7 +1,11 @@
 #!/bin/bash
-# In the proxy's image, sends a command to its control port and shows the answer:  docker compose exec proxy control networks
-[[ $(<"${PLULOCITY_CONFIG:-/config/proxy.json}") =~ \"admin\"[[:space:]]*:[[:space:]]*\"([^\"]+):([0-9]+)\" ]] || { echo "no admin address in proxy.json" >&2; exit 1; }
+# Sends a command to the running proxy's control port and shows the answer. In the image:  docker compose exec proxy control networks
+# Without Docker, as the user that the proxy runs as:  PLULOCITY_CONFIG=proxy.json bash control networks
+config=${PLULOCITY_CONFIG:-/config/proxy.json}; token=$(dirname "$config")/state/control-token
+[[ $(<"$config") =~ \"admin\"[[:space:]]*:[[:space:]]*\"([^\"]+):([0-9]+)\" ]] || { echo "no admin address in $config" >&2; exit 1; }
 [ $# -gt 0 ] || { echo "which command? For example: control networks" >&2; exit 1; }
+[ -e "$token" ] || { echo "there is no $token: the proxy makes it when it starts" >&2; exit 1; }
+[ -r "$token" ] || { echo "you may not read $token: run this as the user that the proxy runs as" >&2; exit 1; }
 exec 3<>"/dev/tcp/${BASH_REMATCH[1]}/${BASH_REMATCH[2]}" || exit 1
-printf '%s\n\n' "$*" >&3  # the empty one is answered with an empty line, which is how the end shows
-while IFS= read -r -t 30 line <&3 && [ -n "$line" ]; do echo "$line"; done
+printf '%s\n%s\n\n' "$(<"$token")" "$*" >&3  # the empty one is answered with an empty line, which is how the end shows
+while IFS= read -r -t 30 line <&3 && [ -n "$line" ]; do echo "$line"; [[ $line != "not let in"* ]] || exit 1; done

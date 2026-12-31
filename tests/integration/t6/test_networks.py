@@ -24,11 +24,11 @@ if len(sys.argv) > 2:  # the players in zombies: a process of their own, as each
     for p in crowd: ask(ALPHA[1], "release", str(p.qport))
     sys.exit()
 
+import control_port
 from test_proxy import *
 
 
-def control(line):
-    with socket.create_connection(("127.0.0.1", 29851), 20) as s: s.sendall(line.encode() + b"\n"); s.shutdown(socket.SHUT_WR); return s.makefile().read().strip()
+def control(line): return control_port.send(29851, line)
 
 
 def write(path, text): subprocess.run(["sudo", "install", "-D", "-o", "1000", "-g", "1000", "-m", "644", "/dev/stdin", path], input=text.encode(), check=True)
