@@ -7,11 +7,11 @@ ZOMBIES = os.environ.get("STACK_GAME") == "t5sp"
 # From each game's engine.h: carried_magic, where the blocks that move with a player begin and end, and what in them says that all statistics have arrived.
 MAGIC, USERINFO, ENTITY, STATS, RESERVED, ARRIVED = (0x315A3554, 0x71C, 0x11370, 0x3E9D5, 0x406C0, (0x3EE60, 1, 0)) if ZOMBIES else (0x31433554, 0x718, 0x556C, 0x5CE49, 0x7C2E0, (0x7C278, -1, 0xF))
 ACTIVE = "4" if ZOMBIES else "5"
-def blob(qport, server_id, name, out=500, inc=900, emulated=True, stats_in=True, address=None):  # not emulated: counted as a person. Only where nothing can be listed
+def blob(qport, server_id, name, out=500, inc=900, emulated=True, stats_in=True, address=None, checked=True):  # not emulated: counted as a person, whose login was checked, as the network asks of them. Only where nothing can be listed
     connection = bytearray(ENTITY - USERINFO); info = rf"\name\{name}\rate\25000\snaps\20\xnaddr\0a0a0a0a\password\x\cl_voice\1\protocol\1046\qport\{qport}".encode(); connection[:len(info)] = info
     stats = bytearray(RESERVED - STATS); stats_in and struct.pack_into("<ii", stats, ARRIVED[0] - STATS, *ARRIVED[1:])
     body = struct.pack("<7i", out, inc, 0, qport, server_id, 10_000_000 + qport, 0) + struct.pack("<4s4sH6x", b"\4\0\0\0", socket.inet_aton(GATEWAY), 9) + bytes(connection) + bytes(stats)
-    body += bytes(-(len(body)) % 4); return struct.pack("<3i24s", MAGIC, len(body) + 36, emulated, b"" if emulated else (address or PROXY[0] + ":1").encode()) + body
+    body += bytes(-(len(body)) % 4); return struct.pack("<3i24s", MAGIC, len(body) + 36, 1 if emulated else 2 * checked, b"" if emulated else (address or PROXY[0] + ":1").encode()) + body
 class Player:
     def __init__(s, qport, port, server_id, out=500, inc=900):
         s.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.go(port); s.qport, s.server_id, s.sequence, s.ack, s.reliable = qport, server_id, inc + 1, out - 1, 0; s.parts, s.states, s.log, s.packets = {}, 0, [], 0

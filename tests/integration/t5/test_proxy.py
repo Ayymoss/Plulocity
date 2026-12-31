@@ -163,6 +163,9 @@ def listing(online):
                 try: return s.recv(900)
                 except TimeoutError: pass
         return b""
+    if not t.ZOMBIES:
+        q = 31999; ask(BRAVO[1], "import", payload=t.blob(q, 7, "Unknown", emulated=False, checked=False)); c = Wrapped(); c.greet(); p = t.Player(q, BRAVO[0], 7); p.sock.close(); p.sock = c; crowd.append(p); run(3); m = t.me(BRAVO, q)
+        check(m is None or m["state"] == "1", f"someone whose login nobody has checked has to join again {m}"); crowd.remove(p); gone(p)
     run(8); slots, lines = online.listing or (SLOTS, []); names = [l.split(" ", 2)[2] for l in lines]
     check(t.ZOMBIES or slots == SLOTS and len(names) == len(set(names)) == sum(CROWD), f"{sum(CROWD)} people are listed on {SLOTS} slots ({len(names)} of {slots})"); check(b"\\clients\\%d\\com_maxclients\\%d\\" % (sum(CROWD), SLOTS) in query(), "a query gets the same numbers")
     if not t.ZOMBIES:
