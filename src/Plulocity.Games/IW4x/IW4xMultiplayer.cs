@@ -30,9 +30,12 @@ public sealed partial class IW4xMultiplayer : InfinityWardGame
 
     // One more line than in the older games: a hash of a custom map's files, or 0. A client that has others or none leaves,
     // and joins again to get them.
-    public override byte[] ChangeMap(string level, string modFolder) => ChangeMap(level.Split(' '));
-    private static byte[] ChangeMap(string[] level) => OutOfBand.Create($"loadingnewmap\n{level[0]}\n{level[1]}\n{(level.Length > 2 ? level[2] : "0")}\0");
+    public override byte[] ChangeMap(string level, string modFolder) => ChangeMap(Words(level));
+    private static byte[] ChangeMap(string[] level) => OutOfBand.Create($"loadingnewmap\n{level[0]}\n{level[1]}\n{level[2]}\0");
 
     // With a hash that nobody's files have.
-    public override byte[]? Rejoin(string level, string modFolder) => ChangeMap([.. level.Split(' ')[..2], "1"]);
+    public override byte[]? Rejoin(string level, string modFolder) => ChangeMap([.. Words(level)[..2], "1"]);
+
+    // Map, mode and hash, whatever the server left out.
+    private static string[] Words(string level) => level.Split(' ') is [var map, var mode, var hash, ..] ? [map, mode, hash] : level.Split(' ') is [var on, var how] ? [on, how, "0"] : [level, "", "0"];
 }

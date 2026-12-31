@@ -71,7 +71,7 @@ internal sealed partial class Relay(
         if (!config.OnlineMode) LogOffline();
         if (online.IsUsed) remembered.Load();
         var receiving = Task.WhenAll(_doors.Select(door => Task.Factory.StartNew(() => Receive(door, stoppingToken), stoppingToken, TaskCreationOptions.LongRunning, TaskScheduler.Default)));
-        await Together.RunAsync(receiving, SweepAsync(stoppingToken), online.IsUsed ? RememberAsync(stoppingToken) : Task.CompletedTask);
+        await Together.RunAsync(receiving, Steady.KeepAsync(log, SweepAsync, stoppingToken), online.IsUsed ? Steady.KeepAsync(log, RememberAsync, stoppingToken) : Task.CompletedTask);
     }
 
     // Often, because the proxy may not get to say goodbye.

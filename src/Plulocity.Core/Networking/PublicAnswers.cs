@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace Plulocity.Core.Networking;
 
@@ -9,7 +10,7 @@ namespace Plulocity.Core.Networking;
 /// Answers server browsers from memory. They need no session, and however many ask, the servers
 /// are only asked once a second.
 /// </summary>
-internal sealed class PublicAnswers(IGame game, OnlineServer online, ServerRegistry servers, NetworkStatus status) : BackgroundService
+internal sealed class PublicAnswers(IGame game, OnlineServer online, ServerRegistry servers, NetworkStatus status, ILogger<PublicAnswers> log) : BackgroundService
 {
     private static readonly TimeSpan Lifetime = TimeSpan.FromSeconds(5);
 
@@ -24,7 +25,9 @@ internal sealed class PublicAnswers(IGame game, OnlineServer online, ServerRegis
     // The answer is several times as long as the question, whose sender may be forged.
     private readonly AddressLimit _limit = new(perSecond: 30);
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) => Steady.KeepAsync(log, RunAsync, stoppingToken);
+
+    private async Task RunAsync(CancellationToken stoppingToken)
     {
         // An answer from before that would be a single server's, and it is kept for a while.
         while (!status.IsKnown) await Task.Delay(50, stoppingToken);
@@ -33,7 +36,7 @@ internal sealed class PublicAnswers(IGame game, OnlineServer online, ServerRegis
         {
             // Always the same server, or the map in the list would change whenever one fills up.
             var target = online.IsUsed ? (IPEndPoint)new IPEndPoint(IPAddress.Any, 0).Create(online.Address) : (servers.Default.IsOnline ? servers.Default : servers.Entry).EndPoint;
-            var news = await Task.WhenAll(game.Status.PublicQueries.Select(async q => (Query: q, Answer: await AskAsync(q, target, stoppingToken))));
+            var news = await Task.WhenAll(game.Status.PublicQueries.Select(async q => { Answer? answer = null; await Steady.TryAsync(log, async () => answer = await AskAsync(q, target, stoppingToken), stoppingToken); return (Query: q, Answer: answer); }));
             var answers = _answers.Where(a => !IsOld(a.Value)).ToDictionary();
             foreach (var (query, answer) in news) if (answer is not null) answers[query] = answer;
             _answers = answers;

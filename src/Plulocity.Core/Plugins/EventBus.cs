@@ -73,6 +73,11 @@ internal sealed partial class EventBus(ILogger<EventBus> log)
     // ---- what they can only take note of ----
 
     private readonly Dictionary<object, Task> _last = []; // about each. Its own lock
+    private readonly Dictionary<object, int> _waitingFor = []; // how many about each are not done. The same lock
+    private const int MostWaiting = 2000;
+
+    /// <summary>True if plugins are so far behind about this one that what is not important should be left out.</summary>
+    public bool IsBehind(object about) { lock (_last) return _waitingFor.GetValueOrDefault(about) >= MostWaiting; }
 
     /// <summary>
     /// Tells them without waiting. In order for those about the same one, and beside those about others, so that a slow plugin
@@ -97,7 +102,15 @@ internal sealed partial class EventBus(ILogger<EventBus> log)
         lock (_last)
         {
             var turn = _last[about] = AfterAsync(_last.GetValueOrDefault(about, Task.CompletedTask), handlers, networkEvent, ct);
-            _ = turn.ContinueWith(done => { lock (_last) if (_last.GetValueOrDefault(about) == done) _last.Remove(about); }, TaskScheduler.Default);
+            _waitingFor[about] = _waitingFor.GetValueOrDefault(about) + 1;
+            _ = turn.ContinueWith(done =>
+            {
+                lock (_last)
+                {
+                    if (--_waitingFor[about] == 0) _waitingFor.Remove(about);
+                    if (_last.GetValueOrDefault(about) == done) _last.Remove(about);
+                }
+            }, TaskScheduler.Default);
         }
     }
 

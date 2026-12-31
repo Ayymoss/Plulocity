@@ -9,7 +9,7 @@ namespace Plulocity.Core.Servers;
 /// <summary>Notices when a server goes down or comes back. One that is there is told of the commands, and has those let go who have moved on.</summary>
 internal sealed partial class ServerWatch(ServerRegistry servers, Relay relay, Commands commands, EventBus events, ILogger<ServerWatch> log) : BackgroundService
 {
-    protected override Task ExecuteAsync(CancellationToken stoppingToken) => servers.ForEachAsync(WatchAsync, stoppingToken);
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) => servers.ForEachAsync(log, WatchAsync, stoppingToken);
 
     private async Task WatchAsync(GameServer server, CancellationToken ct)
     {

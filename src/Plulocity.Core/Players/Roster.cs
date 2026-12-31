@@ -30,7 +30,7 @@ internal sealed partial class Roster(IGame game, Relay relay, TurnedBack turnedB
     {
         // At once, as admin tools look someone's address up when they join, and would take the proxy's for theirs.
         relay.StartedPlaying = session => _ = TellAddressAsync(session, session.Server, stoppingToken);
-        return Together.RunAsync(SweepAsync(stoppingToken), servers.ForEachAsync(FollowAsync, stoppingToken));
+        return Together.RunAsync(Steady.KeepAsync(log, SweepAsync, stoppingToken), servers.ForEachAsync(log, FollowAsync, stoppingToken));
     }
 
     /// <summary>The engine only sees the proxy, so tells it who this really is.</summary>
@@ -125,27 +125,29 @@ internal sealed partial class Roster(IGame game, Relay relay, TurnedBack turnedB
         while (await timer.WaitForNextTickAsync(ct))
         {
             var all = relay.Known.All; // sorted each time
-            foreach (var session in all)
-            {
-                if (session is not { Player: { } player, Paused: false }) continue;
-                if (session.InGameIdle > SilentAfter && all.Any(s => s.Player is { } here && here != player && IsBack(session, player, s, here.Id)))
-                {
-                    await LeaveAsync(session, player, ct);
-                    continue;
-                }
-                var dropped = WasDropped(session);
-                if (!dropped && session.Idle < GoneAfter) continue;
-                var kept = session.Server.Occupants?.Any(o => o.ConnectionId == session.ConnectionId) == true
-                    || session is { MayBeLoading: true, Server.Health.IsDown: true }; // about to be rescued
-                if (!dropped && kept && session.Idle < GivenUpAfter) continue;
-                session.Player = null;
-                session.Restored = false;
-                session.LastCopy = null; // nobody to rescue
-                if (!player.Leave()) continue;
-                LogLeft(player);
-                events.Post(player.Id, new PlayerLeft(player, player.WhyLeft(turnedBack.IsExpectedBack(session))), ct);
-            }
+            foreach (var session in all) await Steady.TryAsync(log, () => SweepAsync(session, all, ct), ct);
         }
+    }
+
+    private async Task SweepAsync(Session session, IReadOnlyCollection<Session> all, CancellationToken ct)
+    {
+        if (session is not { Player: { } player, Paused: false }) return;
+        if (session.InGameIdle > SilentAfter && all.Any(s => s.Player is { } here && here != player && IsBack(session, player, s, here.Id)))
+        {
+            await LeaveAsync(session, player, ct);
+            return;
+        }
+        var dropped = WasDropped(session);
+        if (!dropped && session.Idle < GoneAfter) return;
+        var kept = session.Server.Occupants?.Any(o => o.ConnectionId == session.ConnectionId) == true
+            || session is { MayBeLoading: true, Server.Health.IsDown: true }; // about to be rescued
+        if (!dropped && kept && session.Idle < GivenUpAfter) return;
+        session.Player = null;
+        session.Restored = false;
+        session.LastCopy = null; // nobody to rescue
+        if (!player.Leave()) return;
+        LogLeft(player);
+        events.Post(player.Id, new PlayerLeft(player, player.WhyLeft(turnedBack.IsExpectedBack(session))), ct);
     }
 
     /// <summary>

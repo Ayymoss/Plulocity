@@ -21,7 +21,9 @@ internal sealed partial class OnlineServer(NetworkConfig config, ServerRegistry 
     /// <summary>The latest last.</summary>
     public IReadOnlyList<byte[]> Sessions => _sessions;
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) => Steady.KeepAsync(log, RunAsync, stoppingToken);
+
+    private async Task RunAsync(CancellationToken stoppingToken)
     {
         if (config.OnlineServer is not { Game: var game }) return;
         if (game.Port != config.Listen.Port) LogOtherPort(config.Listen.Port, servers.Default, game.Port);

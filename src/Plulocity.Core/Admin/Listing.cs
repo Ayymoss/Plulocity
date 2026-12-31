@@ -31,8 +31,8 @@ internal sealed partial class Listing(IGame game, NetworkConfig config, ServerRe
     public string? Description { get => status.Description; set => status.Description = Check(value, NetworkConfig.LongestDescription) ?? config.Description; }
 
     protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
-        config.OnlineServer is not null ? TellAsync(servers.Default.Link, stoppingToken)
-        : config.Announce && game.NewRegistration() is { } registration ? RegisterAsync(registration, stoppingToken)
+        config.OnlineServer is not null ? Steady.KeepAsync(log, ct => TellAsync(servers.Default.Link, ct), stoppingToken)
+        : config.Announce && game.NewRegistration() is { } registration ? Steady.KeepAsync(log, ct => RegisterAsync(registration, ct), stoppingToken)
         : Task.CompletedTask;
 
     private ListEntry Entry

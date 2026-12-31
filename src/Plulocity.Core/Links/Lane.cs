@@ -37,6 +37,7 @@ internal sealed class Lane : IAsyncDisposable
     {
         public Action<Result> Answer => answer;
         public long At { get; } = Stopwatch.GetTimestamp();
+        public long Size { get; set; }
     }
 
     private Lane(TcpClient tcp, SslStream stream) => (_tcp, _stream) = (tcp, stream);
@@ -132,6 +133,12 @@ internal sealed class Lane : IAsyncDisposable
         return request;
     }
 
+    /// <summary>Whoever reads or waits finds that the connection has ended.</summary>
+    public void HangUp() => _tcp.Close();
+
+    // The longest there is, what is known of a player, takes less than one. Empty pieces take room as well.
+    private const int LongestAnswer = 16 << 20, PieceCosts = 128;
+
     public void Forget(ulong request) => _asked.TryRemove(request, out _);
 
     /// <summary>Hands a result to who asked, and takes note of how long it took if it is of a sign of life.</summary>
@@ -147,6 +154,9 @@ internal sealed class Lane : IAsyncDisposable
         }
         if (message.Kind != Kind.Result) return;
         var result = Result.Parser.ParseFrom(message.Body);
+        // Its pieces are kept until the last one is there.
+        if (result.More && _asked.TryGetValue(message.Request, out var growing) && (growing.Size += message.Body.Length + PieceCosts) > LongestAnswer)
+            throw new EndlessAnswerException($"an answer of its is longer than {LongestAnswer >> 20} MB");
         if (result.More ? _asked.TryGetValue(message.Request, out var asked) : _asked.TryRemove(message.Request, out asked)) asked.Answer(result);
     }
 
@@ -172,6 +182,9 @@ internal sealed class Lane : IAsyncDisposable
         foreach (var (request, asked) in _asked) if (_asked.TryRemove(request, out _)) asked.Answer(null!);
     }
 }
+
+/// <summary>They went on and on.</summary>
+internal sealed class EndlessAnswerException(string message) : IOException(message);
 
 /// <summary>They hung up as soon as they had seen who this proxy is, as whoever does not know it does.</summary>
 internal sealed class KeyRefusedException(string message) : IOException(message);

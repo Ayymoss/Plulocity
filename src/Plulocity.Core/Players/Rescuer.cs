@@ -17,7 +17,7 @@ internal sealed partial class Rescuer(Relay relay, ServerRegistry servers, Netwo
     private const int AtOnce = 8;
 
     protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
-        Together.RunAsync(RescueAsync(stoppingToken), servers.ForEachAsync(CopyAsync, stoppingToken));
+        Together.RunAsync(Steady.KeepAsync(log, RescueAsync, stoppingToken), servers.ForEachAsync(log, CopyAsync, stoppingToken));
 
     private async Task CopyAsync(GameServer server, CancellationToken ct)
     {
@@ -41,7 +41,7 @@ internal sealed partial class Rescuer(Relay relay, ServerRegistry servers, Netwo
             // the next tick, which also covers a lone server coming back after a restart.
             await Task.WhenAll(relay.Known.All
                 .Where(s => s is { IsLost: true, IsLoggingInAgain: false } && s.IsThere(TimeSpan.FromSeconds(5)))
-                .Select(s => RescueAsync(s, ct)));
+                .Select(s => Steady.TryAsync(log, () => RescueAsync(s, ct), ct)));
         }
     }
 

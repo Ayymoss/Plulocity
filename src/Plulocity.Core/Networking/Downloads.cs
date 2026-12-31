@@ -62,7 +62,9 @@ internal sealed partial class Downloads(IGame game, NetworkConfig config, Server
         }
     }
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) => Steady.KeepAsync(log, RunAsync, stoppingToken);
+
+    private async Task RunAsync(CancellationToken stoppingToken)
     {
         if (game.Downloads is null) return;
         using var timer = new PeriodicTimer(LookInterval);

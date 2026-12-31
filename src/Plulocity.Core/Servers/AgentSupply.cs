@@ -12,7 +12,7 @@ internal sealed partial class AgentSupply(ServerRegistry servers, NetworkConfig 
 {
     private static readonly TimeSpan Interval = TimeSpan.FromSeconds(1);
 
-    protected override Task ExecuteAsync(CancellationToken stoppingToken) => servers.ForEachAsync((server, ct) =>
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) => servers.ForEachAsync(log, (server, ct) =>
     {
         string? said = null;
         server.Link.HandsOut = AgentFolder.BuildFor(config.Adapter.Id) ?? "";
@@ -22,7 +22,7 @@ internal sealed partial class AgentSupply(ServerRegistry servers, NetworkConfig 
             if (problem is not null && problem != said) LogNotGiven(server, problem);
             said = problem;
         };
-        return Together.RunAsync(server.Link.RunAsync(log, ct), CompareAsync(server, ct));
+        return Together.RunAsync(server.Link.RunAsync(log, ct), Steady.KeepAsync(log, stop => CompareAsync(server, stop), ct));
     }, stoppingToken);
 
     /// <summary>Returns what went wrong, or null.</summary>

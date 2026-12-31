@@ -68,7 +68,7 @@ internal sealed class CoD4xRegistration : IRegistration
         // The port is the last thing before the asker's text.
         if (entry.Answer("TSource Engine Query") is not ({ Length: > 7 } before, { } after) || entry.Answer("getstatus") is not { } status) return null;
         BinaryPrimitives.WriteUInt16LittleEndian((before = [.. before]).AsSpan(^2), (ushort)entry.Listen.Port);
-        _ = int.TryParse(InfoString.Get(Encoding.Latin1.GetString(status.Before).Split('\n')[1], "build"), out var build);
+        _ = int.TryParse(InfoString.Get(Encoding.Latin1.GetString(status.Before).Split('\n').ElementAtOrDefault(1) ?? "", "build"), out var build);
         return [.. before, .. after, .. Number(_id), .. Number(build), .. Text(_secret)];
     }
 

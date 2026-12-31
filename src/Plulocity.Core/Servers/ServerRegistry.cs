@@ -107,10 +107,13 @@ internal sealed partial class ServerRegistry
     }
 
     /// <summary>
-    /// Runs something for every server, including those added later, until each is removed.
-    /// Only returns by failing, if one of them does.
+    /// Runs something for every server, including those added later, until each is removed. If it fails for one, which can only be
+    /// for something that this server sent, its connections are closed and it goes on. The others do not notice.
     /// </summary>
-    public async Task ForEachAsync(Func<GameServer, CancellationToken, Task> run, CancellationToken ct)
+    /// <param name="log">Of whoever runs it.</param>
+    /// <param name="run">Runs until it is cancelled, and can be started again.</param>
+    /// <param name="ct">Stops it.</param>
+    public async Task ForEachAsync(ILogger log, Func<GameServer, CancellationToken, Task> run, CancellationToken ct)
     {
         var servers = Channel.CreateUnbounded<GameServer>();
         lock (_lock)
@@ -132,8 +135,17 @@ internal sealed partial class ServerRegistry
         async Task UntilRemovedAsync(GameServer server)
         {
             using var either = CancellationTokenSource.CreateLinkedTokenSource(ct, server.Removed);
-            try { await run(server, either.Token); }
+            var said = long.MinValue / 2;
+            try { await Steady.KeepAsync(log, stop => run(server, stop), either.Token, Broke); }
             catch (OperationCanceledException) when (server.Removed.IsCancellationRequested && !ct.IsCancellationRequested) { }
+
+            void Broke(Exception e)
+            {
+                server.Link.HangUp();
+                if (Environment.TickCount64 - said < 10_000) return;
+                said = Environment.TickCount64;
+                LogBroke(log, e, server);
+            }
         }
     }
 
@@ -175,4 +187,7 @@ internal sealed partial class ServerRegistry
 
     [GeneratedRegex("^[A-Za-z0-9_-]{1,32}\\z")]
     private static partial Regex ValidName { get; }
+
+    [LoggerMessage(LogLevel.Error, "{Server} sent something that the proxy cannot deal with. It is disconnected, and may try again")]
+    private static partial void LogBroke(ILogger log, Exception exception, GameServer server);
 }

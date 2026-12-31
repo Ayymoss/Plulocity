@@ -29,12 +29,13 @@ internal sealed partial class Commands(Relay relay, ServerRegistry servers, Swit
     }
 
     protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
-        Together.RunAsync(servers.ForEachAsync(ListenAsync, stoppingToken), servers.ForEachAsync(ReadLogAsync, stoppingToken));
+        Together.RunAsync(servers.ForEachAsync(log, ListenAsync, stoppingToken), servers.ForEachAsync(log, ReadLogAsync, stoppingToken));
 
     /// <summary>Takes what players type, and what scripts send.</summary>
     private async Task ListenAsync(GameServer server, CancellationToken ct)
     {
         var messages = new Dictionary<long, Task>(); // the last one about each player
+        var running = new Backlog();
         await foreach (var message in server.Link.ForProxy.Reader.ReadAllAsync(ct))
         {
             if (message.Type == "script")
@@ -56,7 +57,7 @@ internal sealed partial class Commands(Relay relay, ServerRegistry servers, Swit
                     break;
                 // Not awaited: one player's slow command must not hold up everyone else's.
                 case "proxy.typed":
-                    _ = RunAsync(server, typed.Client, Text(typed.Text).Trim(' '), ct);
+                    if (running.TryBegin()) _ = running.UntilAsync(Steady.TryAsync(log, () => RunAsync(server, typed.Client, Text(typed.Text).Trim(' '), ct), ct));
                     break;
             }
         }
@@ -65,7 +66,27 @@ internal sealed partial class Commands(Relay relay, ServerRegistry servers, Swit
         {
             const long WholeServer = long.MinValue;
             foreach (var (whom, last) in messages) if (last.IsCompleted) messages.Remove(whom);
-            messages[about ?? WholeServer] = PublishAsync(messages.GetValueOrDefault(about ?? WholeServer, Task.CompletedTask), server, about, create, ct);
+            // Far more than people can type. If plugins do not keep up with that, some have to go.
+            if (events.IsBehind(server) || !running.TryBegin()) return;
+            messages[about ?? WholeServer] = running.UntilAsync(PublishAsync(messages.GetValueOrDefault(about ?? WholeServer, Task.CompletedTask), server, about, create, ct));
+        }
+    }
+
+    /// <summary>How much a server has brought about that is not done yet.</summary>
+    private sealed class Backlog
+    {
+        private const int Most = 2000;
+        private int _count;
+        public bool TryBegin()
+        {
+            if (Interlocked.Increment(ref _count) <= Most) return true;
+            Interlocked.Decrement(ref _count);
+            return false;
+        }
+        public async Task UntilAsync(Task done)
+        {
+            try { await done; }
+            finally { Interlocked.Decrement(ref _count); }
         }
     }
 
@@ -90,7 +111,7 @@ internal sealed partial class Commands(Relay relay, ServerRegistry servers, Swit
             for (var i = 0; (player = relay.Find(server, id)?.Player) is null && i < 30; i++) await Task.Delay(100, ct);
             if (player is null) { LogMessageLost(server); return; }
         }
-        events.Post(player?.Id ?? (object)server, create(player), ct);
+        if (!events.IsBehind(player?.Id ?? (object)server)) events.Post(player?.Id ?? (object)server, create(player), ct);
     }
 
     /// <summary>A server forgets the commands when it restarts.</summary>

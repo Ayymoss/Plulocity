@@ -46,11 +46,11 @@ internal sealed partial class AgentLink(string server, IPEndPoint address, Proxy
 
     private volatile Lane? _admin, _moves;
     private string? _said, _saidOfVersion;
+    private long _saidBroken = long.MinValue / 2;
     private int _refusals; // in a row, as a server that stops can hang up like that once
 
     public IPEndPoint Address => address;
 
-    /// <summary>Everything that has a number, for tools.</summary>
     // More than a game has room for by far. Without a limit, what a server says could add up to anything.
     private const int MostSlots = 1000, MostPeople = 1000, LongestName = 64, LongestLevel = 256;
 
@@ -68,6 +68,7 @@ internal sealed partial class AgentLink(string server, IPEndPoint address, Proxy
         return state;
     }
 
+    /// <summary>Everything that has a number, for tools.</summary>
     public EventStore Events { get; } = new(server);
 
     /// <summary>The last state it told of. Null until then, and while the server is away.</summary>
@@ -79,6 +80,13 @@ internal sealed partial class AgentLink(string server, IPEndPoint address, Proxy
 
     /// <summary>By how many milliseconds the clock of its machine is ahead of the proxy's. Null until it has said.</summary>
     public long? ClockAhead { get; private set; }
+
+    /// <summary>Closes both connections. They are opened again soon.</summary>
+    public void HangUp()
+    {
+        _admin?.HangUp();
+        _moves?.HangUp();
+    }
 
     private void TakeClock(long theirs) { if (theirs != 0) ClockAhead = theirs - DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(); }
 
@@ -208,6 +216,12 @@ internal sealed partial class AgentLink(string server, IPEndPoint address, Proxy
             try { await ConnectAsync(which, log, ct); }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested) { } // only silence, which may be the network
             catch (SocketException e) when (e.SocketErrorCode is SocketError.TimedOut or SocketError.HostUnreachable or SocketError.NetworkUnreachable or SocketError.HostDown) { }
+            catch (EndlessAnswerException e)
+            {
+                if (which == Contract.Lane.Admin) health.MarkGone();
+                if (Environment.TickCount64 - _saidBroken > 10_000) LogEndless(log, server, e.Message);
+                _saidBroken = Environment.TickCount64;
+            }
             catch (KeyRefusedException) when (which == Contract.Lane.Admin)
             {
                 health.MarkGone();
@@ -215,6 +229,13 @@ internal sealed partial class AgentLink(string server, IPEndPoint address, Proxy
             }
             catch (Exception e) when (e is SocketException or IOException or ObjectDisposedException) { if (which == Contract.Lane.Admin) health.MarkGone(); }
             catch (UnauthorizedAccessException e) { problem = e.Message; if (which == Contract.Lane.Admin) health.MarkGone(); }
+            catch (Exception e) when (!ct.IsCancellationRequested) // whatever it sent
+            {
+                if (which == Contract.Lane.Admin) health.MarkGone();
+                if (Environment.TickCount64 - _saidBroken > 10_000) LogBroken(log, e, server);
+                _saidBroken = Environment.TickCount64;
+                await Task.Delay(1000, ct);
+            }
             if (problem is not null && problem != _said) LogNotLetIn(log, server, _said = problem);
             await Task.Delay(Retry, ct);
         }
@@ -289,13 +310,13 @@ internal sealed partial class AgentLink(string server, IPEndPoint address, Proxy
                         StateChanged?.Invoke();
                         break;
                     case Kind.Event when message.Sequence == 0:
-                        ForProxy.Writer.TryWrite(message);
+                        if (message.Body.Length <= LongestForProxy) ForProxy.Writer.TryWrite(message);
                         break;
                     case Kind.Event:
                         var isOld = old is not null && message.Start == old.Start && message.Sequence <= old.Sequence;
                         if (!Events.Add(message) || isOld) break;
-                        if (message.Type == "script") ForProxy.Writer.TryWrite(message);
-                        else if (message.Type == "log" && WantsLog()) Log.Writer.TryWrite(message);
+                        if (message.Type == "script" && message.Body.Length <= LongestForProxy) ForProxy.Writer.TryWrite(message);
+                        else if (message.Type == "log" && message.Body.Length <= LongestLine && WantsLog()) Log.Writer.TryWrite(message);
                         else if (message.Type == "player.left") TakeLeave(PlayerLeft.Parser.ParseFrom(message.Body));
                         break;
                     case Kind.Alive when message.Request == 0:
@@ -336,6 +357,10 @@ internal sealed partial class AgentLink(string server, IPEndPoint address, Proxy
         }
     }
 
+    [LoggerMessage(LogLevel.Error, "{Server} sent something that the proxy cannot deal with. It is disconnected, and may try again")]
+    private static partial void LogBroken(ILogger logger, Exception exception, string server);
+    [LoggerMessage(LogLevel.Error, "{Server} was disconnected: {Problem}")]
+    private static partial void LogEndless(ILogger logger, string server, string problem);
     [LoggerMessage(LogLevel.Warning, "the agent of {Server} may not fit this proxy: {Problem}")]
     private static partial void LogOtherVersion(ILogger logger, string server, string problem);
     [LoggerMessage(LogLevel.Error, "{Server} is there but does not know this proxy: {Problem}. Put the line that the command \"agents\" shows into its PLULOCITY_PROXY and start it again")]

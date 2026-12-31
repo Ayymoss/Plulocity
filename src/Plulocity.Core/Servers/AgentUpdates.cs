@@ -53,7 +53,9 @@ internal sealed partial class AgentUpdates(ServerRegistry servers, NetworkConfig
     private Dictionary<string, Try> _tries = [];
     private string File => config.StatePath("agent-updates.json");
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) => Steady.KeepAsync(log, RunAsync, stoppingToken);
+
+    private async Task RunAsync(CancellationToken stoppingToken)
     {
         if (!config.UpdateAgents || AgentFolder.BuildFor(config.Adapter.Id) is not { } ours) return;
         // Without what was done before, it could restart servers again and again.

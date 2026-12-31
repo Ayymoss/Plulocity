@@ -53,7 +53,9 @@ internal sealed partial class ToolServer(NetworkConfig config, ServerRegistry se
         return text.ToString().TrimEnd('\n');
     }
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) => Steady.KeepAsync(log, RunAsync, stoppingToken);
+
+    private async Task RunAsync(CancellationToken stoppingToken)
     {
         if (config.Tools is not { } address) return;
         using var up = events.Subscribe<ServerUp>("", (e, _) => Tell("server.up", e.Server.Name), HandlerOrder.First);

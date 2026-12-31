@@ -10,7 +10,9 @@ internal sealed partial class Announcer(IGame game, NetworkConfig config, Relay 
     private const int MostTold = 500;
     private static readonly TimeSpan Pause = TimeSpan.FromMilliseconds(20);
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) => Steady.KeepAsync(log, RunAsync, stoppingToken);
+
+    private async Task RunAsync(CancellationToken stoppingToken)
     {
         if (!config.Announce || game.Announcement is not { } announcement) return;
         // Call of Duty 2's list asks who is there after the first time it hears of an address, and never again. So not before
