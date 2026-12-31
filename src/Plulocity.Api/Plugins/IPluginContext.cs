@@ -43,5 +43,6 @@ public interface IPluginContext
     /// Saves the plugin's state, replacing what was there. Do it when it changes, in case of a crash. The file is
     /// always whole: what was there before, or this.
     /// </summary>
+    /// <exception cref="InvalidOperationException">The plugin has been stopped. <see cref="Plugin.StopAsync"/> is the last chance.</exception>
     void SaveState<T>(T state) where T : class;
 }

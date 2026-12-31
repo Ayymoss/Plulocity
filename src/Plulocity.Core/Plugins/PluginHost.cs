@@ -110,6 +110,8 @@ internal sealed partial class PluginHost(NetworkServices services, PluginLibrary
         var before = _running.GetValueOrDefault(name);
         LoadedPlugin? code = null;
         Exception? failure = null;
+        var stateFile = PluginContext.StateOf(services.Config, name);
+        byte[]? state = null; // what the one before had saved
         try
         {
             code = LoadedPlugin.Load(wanted.Installed, library.Compiler);
@@ -117,7 +119,11 @@ internal sealed partial class PluginHost(NetworkServices services, PluginLibrary
             var plugin = code.Create();
             if (Check(plugin, wanted))
             {
-                if (before is not null) await StopAsync(before);
+                if (before is not null)
+                {
+                    await StopAsync(before);
+                    state = StateFile.Remember(stateFile);
+                }
                 await RunAsync(wanted, code, plugin);
                 before?.Code.Unload();
                 if (before is null) LogLoaded(name); else LogReloaded(name);
@@ -135,7 +141,12 @@ internal sealed partial class PluginHost(NetworkServices services, PluginLibrary
         if (before is null) return;
         try
         {
-            if (!_running.ContainsKey(name)) await RunAsync(before.From, before.Code, before.Code.Create());
+            if (!_running.ContainsKey(name))
+            {
+                // It may not be able to read what the new one has saved.
+                if (StateFile.PutBack(stateFile, state)) LogPutBack(name);
+                await RunAsync(before.From, before.Code, before.Code.Create());
+            }
             LogKept(name);
         }
         catch (Exception e) { LogLoadFailed(e, wanted.Installed.Path); }
@@ -201,6 +212,8 @@ internal sealed partial class PluginHost(NetworkServices services, PluginLibrary
     private partial void LogStopped(string plugin);
     [LoggerMessage(LogLevel.Warning, "plugin {Plugin} goes on as it was before the change")]
     private partial void LogKept(string plugin);
+    [LoggerMessage(LogLevel.Warning, "plugin {Plugin} has back what it had saved before the change, as the new version did not start")]
+    private partial void LogPutBack(string plugin);
     [LoggerMessage(LogLevel.Warning, "{Mistake}")]
     private partial void LogMistake(string mistake);
     [LoggerMessage(LogLevel.Warning, "plugin {Plugin} is for {Games}, and not for {Game}")]

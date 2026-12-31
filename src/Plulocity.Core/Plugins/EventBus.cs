@@ -33,7 +33,7 @@ internal sealed partial class EventBus(ILogger<EventBus> log)
     /// <returns>The first plugin that failed or took too long, for what must not go on without its answer. Null if all went well.</returns>
     public ValueTask<string?> PublishAsync(NetworkEvent networkEvent, CancellationToken ct)
     {
-        Look(networkEvent, networkEvent, ct);
+        Look(new object(), networkEvent, ct); // about nothing else. Not the event itself, as what plugins answer changes its hash
         return RunAsync(_handlers, networkEvent, ct);
     }
 

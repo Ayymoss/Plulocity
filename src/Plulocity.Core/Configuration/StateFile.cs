@@ -27,11 +27,13 @@ internal static class StateFile
         catch (InvalidDataException) { SetAside(path); return null; }
     }
 
+    private static string Aside(string path) => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{path}.damaged-{DateTime.UtcNow:yyyyMMdd-HHmmss-fff}");
+
     /// <summary>Keeps a file that cannot be read, under another name.</summary>
     /// <returns>That name.</returns>
     public static string SetAside(string path)
     {
-        var kept = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{path}.damaged-{DateTime.UtcNow:yyyyMMdd-HHmmss-fff}");
+        var kept = Aside(path);
         lock (Locks.GetOrAdd(path, _ => new())) File.Move(path, kept);
         return kept;
     }
@@ -40,7 +42,9 @@ internal static class StateFile
     /// <param name="state">What.</param>
     /// <param name="isPrivate">Keeps other users of the machine from reading it.</param>
     /// <param name="options">How to write it, if not as usual.</param>
-    public static void Save<T>(string path, T state, bool isPrivate = false, JsonSerializerOptions? options = null) where T : class
+    /// <param name="keepsOld">Leaves a copy of what is replaced beside it.</param>
+    /// <returns>The name of that copy, or null.</returns>
+    public static string? Save<T>(string path, T state, bool isPrivate = false, JsonSerializerOptions? options = null, bool keepsOld = false) where T : class
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         // Never leaves half a file, even if the process dies here.
@@ -51,7 +55,34 @@ internal static class StateFile
         lock (Locks.GetOrAdd(path, _ => new()))
         {
             using (var file = new FileStream(draft, creation)) JsonSerializer.Serialize(file, state, options ?? JsonSerializerOptions.Web);
+            // Whatever fails, such as for want of room, what was there before is still in its place.
+            var kept = keepsOld && File.Exists(path) ? Aside(path) : null;
+            if (kept is not null) File.Copy(path, kept);
             File.Move(draft, path, overwrite: true);
+            return kept;
+        }
+    }
+
+    /// <summary>What is there now, to put it back later. Null if there is nothing.</summary>
+    public static byte[]? Remember(string path)
+    {
+        lock (Locks.GetOrAdd(path, _ => new())) return File.Exists(path) ? File.ReadAllBytes(path) : null;
+    }
+
+    /// <returns>False if it is still the same.</returns>
+    public static bool PutBack(string path, byte[]? remembered)
+    {
+        lock (Locks.GetOrAdd(path, _ => new()))
+        {
+            var now = File.Exists(path) ? File.ReadAllBytes(path) : null;
+            if (now is null ? remembered is null : remembered is not null && now.AsSpan().SequenceEqual(remembered)) return false;
+            if (remembered is null) File.Delete(path);
+            else
+            {
+                File.WriteAllBytes(path + ".new", remembered);
+                File.Move(path + ".new", path, overwrite: true);
+            }
+            return true;
         }
     }
 }

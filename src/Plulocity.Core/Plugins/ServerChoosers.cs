@@ -17,13 +17,17 @@ internal sealed partial class ServerChoosers(ILogger<ServerChoosers> log)
     // Games ask again after 2 or 3 seconds, and give up after a few times.
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(1);
 
-    // Also counts those that nobody waits for any more, as a plugin may never come back from what it does.
+    // Of each. Also counts those that nobody waits for any more, as a plugin may never come back from what it does.
     private const int MostAtOnce = 32;
 
-    private sealed record Chooser(string Plugin, Func<Newcomer, CancellationToken, ValueTask<IGameServer?>> Choose);
+    private sealed class Chooser(string plugin, Func<Newcomer, CancellationToken, ValueTask<IGameServer?>> choose)
+    {
+        public string Plugin => plugin;
+        public Func<Newcomer, CancellationToken, ValueTask<IGameServer?>> Choose => choose;
+        public int Running;
+    }
     private readonly Ordered<Chooser> _choosers = new();
     private readonly ConcurrentDictionary<string, long> _logged = []; // when, by plugin
-    private int _running;
 
     public IDisposable Add(string plugin, Func<Newcomer, CancellationToken, ValueTask<IGameServer?>> choose, HandlerOrder order) => _choosers.Add(plugin, order, new Chooser(plugin, choose));
 
@@ -37,16 +41,16 @@ internal sealed partial class ServerChoosers(ILogger<ServerChoosers> log)
         limit.CancelAfter(Patience);
         foreach (var chooser in _choosers)
         {
-            if (Interlocked.Increment(ref _running) > MostAtOnce)
+            if (Interlocked.Increment(ref chooser.Running) > MostAtOnce)
             {
-                Interlocked.Decrement(ref _running);
-                if (MayLog(chooser.Plugin)) LogCrowded(MostAtOnce, chooser.Plugin);
-                return null;
+                Interlocked.Decrement(ref chooser.Running);
+                if (MayLog(chooser.Plugin)) LogCrowded(chooser.Plugin, MostAtOnce);
+                continue;
             }
             // On a thread of its own, as one that blocks would take it from everything else that the proxy does.
             var token = limit.Token;
             var choosing = Task.Factory.StartNew(() => chooser.Choose(newcomer, token).AsTask(), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default).Unwrap();
-            _ = choosing.ContinueWith(t => { _ = t.Exception; Interlocked.Decrement(ref _running); }, TaskScheduler.Default);
+            _ = choosing.ContinueWith(t => { _ = t.Exception; Interlocked.Decrement(ref chooser.Running); }, TaskScheduler.Default);
             try
             {
                 if (await choosing.WaitAsync(token) is GameServer { TakesPlayers: true, FreeSlots: > 0 } server) return server;
@@ -73,6 +77,6 @@ internal sealed partial class ServerChoosers(ILogger<ServerChoosers> log)
     private partial void LogFailed(Exception exception, string plugin);
     [LoggerMessage(LogLevel.Error, "plugin {Plugin} did not choose a server within {Seconds} second, so whoever is new starts on the default one")]
     private partial void LogLate(string plugin, double seconds);
-    [LoggerMessage(LogLevel.Warning, "{Count} choices of a server are still open, now at plugin {Plugin}, so whoever else is new starts on the default one")]
-    private partial void LogCrowded(int count, string plugin);
+    [LoggerMessage(LogLevel.Warning, "plugin {Plugin} still has {Count} choices of a server open, so it is not asked for whoever else is new")]
+    private partial void LogCrowded(string plugin, int count);
 }

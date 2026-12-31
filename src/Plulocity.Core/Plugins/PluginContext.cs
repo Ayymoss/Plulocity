@@ -34,7 +34,8 @@ internal sealed partial class PluginContext(string name, string settings, string
         finally { foreach (var setting in unknown) LogUnknown(logger, settings, setting); }
     }
 
-    private string StatePath => services.Config.StatePath(Path.Combine("plugins", $"{name}.json"));
+    private string StatePath => StateOf(services.Config, name);
+    public static string StateOf(NetworkConfig config, string plugin) => config.StatePath(Path.Combine("plugins", $"{plugin}.json"));
     private bool _isStateUnread;
     private readonly HashSet<Type> _fits = []; // what the file can be read as
 
@@ -63,10 +64,11 @@ internal sealed partial class PluginContext(string name, string settings, string
     {
         lock (_stateLock)
         {
+            // It may still be at something, while a newer version has saved its own.
+            if (_isStopped) throw new InvalidOperationException($"{name} has been stopped, and can save nothing any more");
             // The plugin may know, and go on without it, or has not looked. Its owner may still want it.
-            if ((_isStateUnread || !_fits.Contains(typeof(T)) && !Fits<T>()) && File.Exists(StatePath)) LogSetAside(logger, StateFile.SetAside(StatePath));
+            if (StateFile.Save(StatePath, state, options: _stateJson, keepsOld: _isStateUnread || !_fits.Contains(typeof(T)) && !Fits<T>()) is { } kept) LogSetAside(logger, kept);
             _isStateUnread = false;
-            StateFile.Save(StatePath, state, options: _stateJson);
             _fits.Clear();
             _fits.Add(typeof(T));
         }
@@ -79,6 +81,7 @@ internal sealed partial class PluginContext(string name, string settings, string
     }
 
     private readonly Lock _stateLock = new();
+    private bool _isStopped;
 
     // ---- INetwork ----
 
@@ -169,6 +172,7 @@ internal sealed partial class PluginContext(string name, string settings, string
 
     public void Dispose()
     {
+        lock (_stateLock) _isStopped = true;
         lock (_lock)
         {
             foreach (var started in _undo ?? []) started.Dispose();

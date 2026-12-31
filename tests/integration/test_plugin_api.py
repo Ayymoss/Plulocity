@@ -45,6 +45,17 @@ def keeping(proxy, P):
     check(len(kept) == 1 and open(os.path.join(os.path.dirname(state), kept[0])).read() == old and "y" in open(proxy.path("networks/main/state/plugins/Blind.json")).read(), f"one that saves without a look leaves a copy, once {kept}")
     install(proxy, "Many", '''await Task.WhenAll(Enumerable.Range(0, 16).Select(i => Task.Run(() => { for (var n = 0; n < 40; n++) context.SaveState(new State([.. Enumerable.Repeat(i.ToString(), 200)])); }))); ''' + say('"saved " + context.LoadState<State>()!.Banned.Count'), more="public sealed record State(List<string> Banned);")
     source = open(proxy.path("plugins/Many.cs")).read().replace("override ValueTask StartAsync", "override async ValueTask StartAsync").replace("return ValueTask.CompletedTask;", ""); proxy.listen(); proxy.write("plugins/Many.cs", source); check(proxy.wait("saved 200", 15) and "could not load" not in proxy.news, "many saves at once" + proxy.news[-300:] * ("saved 200" not in proxy.news))
+    # What goes wrong while saving loses nothing.
+    file = proxy.path("networks/main/state/plugins/Fails.json"); proxy.listen(); proxy.write("networks/main/state/plugins/Fails.json", old)
+    install(proxy, "Fails", 'try { context.SaveState(new State(["x"])); } catch (Exception e) { context.Logger.LogInformation("not saved: {T}", e.GetType().Name); }', more='public sealed record State(List<string> Names) { public string Bad => throw new InvalidOperationException("on purpose"); }')
+    check(proxy.wait("not saved: ") and open(file).read() == old and not [f for f in os.listdir(os.path.dirname(state)) if f.startswith("Fails.json.dam")], "if saving fails, what was there still is")
+    # A new version saves in its own form and then fails, and one that has been stopped is still at it.
+    form = lambda what: f"public sealed record State(List<string> {what});"; file = proxy.path("networks/main/state/plugins/Turns.json")
+    first = 'var had = context.LoadState<State>() ?? new([]); context.Logger.LogInformation("first has {N}", had.Banned.Count); if (had.Banned.Count == 0) context.SaveState(new State(["1", "2"])); ' + """
+        _ = Task.Run(async () => { await Task.Delay(-1, stopping).ContinueWith(_ => { }); await Task.Delay(700); try { context.SaveState(new State(["late"])); } catch (InvalidOperationException e) { context.Logger.LogInformation("too late: {M}", e.Message); } });"""
+    proxy.listen(); install(proxy, "Turns", first, more=form("Banned")); proxy.wait("first has 0"); proxy.wait("loaded plugin Turns"); proxy.listen(); proxy.write("plugins/Turns.cs", plugin("Turns", 'context.SaveState(new State(["new"])); throw new InvalidOperationException("on purpose");', more=form("Names")))
+    check(proxy.wait("Turns goes on as it was") and "first has 2" in proxy.news and '"2"' in open(file).read(), f"one whose new version fails after it has saved has its own back ({open(file).read()})")
+    proxy.listen(); proxy.write("plugins/Turns.cs", plugin("Turns", 'context.SaveState(new State(["new"]));', more=form("Names"))); proxy.wait("reloaded plugin Turns"); time.sleep(1.5); check("too late: Turns has been stopped" in proxy.news and "new" in open(file).read() and "late" not in open(file).read(), f"one that has been stopped cannot save over its successor ({open(file).read()})")
 
 
 def choosing(proxy, P):
@@ -72,6 +83,9 @@ def choosing(proxy, P):
     check(ann.longest < .6 and ann.gone is None and 5 in a.players, f"nor does a login in the name of somebody who plays hold them up ({ann.longest:.2f} s)")
     many = [socket.socket(socket.AF_INET, socket.SOCK_DGRAM) for _ in range(120)]; [(s.bind(("127.0.0.1", 0)), s.sendto(OOB + b"getchallenge 1", ("127.0.0.1", P + 3))) for s in many]; time.sleep(3); [s.close() for s in many]
     check(proxy.news.count("asked") <= 40, f"however many come, it is only asked so often at once ({proxy.news.count('asked')})"); check(ann.longest < .6, f"and whoever plays notices nothing ({ann.longest:.2f} s)")
+    # One that never comes back, whatever it is told. It only stands in its own way.
+    now("Ddd", 'context.Network.AddServerChooser(async (who, ct) => { await Task.Delay(-1); return null; }, Plulocity.Api.HandlerOrder.First);', "reloaded"); many = [socket.socket(socket.AF_INET, socket.SOCK_DGRAM) for _ in range(50)]; [(s.bind(("127.0.0.1", 0)), s.sendto(OOB + b"getchallenge 1", ("127.0.0.1", P + 3))) for s in many]; time.sleep(2.5); [s.close() for s in many]
+    check(where() == "c" and "plugin Ddd still has 32 choices" in proxy.news, "one that never comes back is no longer asked, and the others are"); now("Ddd", choose("b", "First"), "reloaded"); check(where() == "b", "and once it is mended, it is again")
 
 
 def handlers(proxy, P):
@@ -106,6 +120,11 @@ def handlers(proxy, P):
     proxy.listen(); install(proxy, "Forgot", 'context.Network.Subscribe<PlayerChat>(async e => await Task.Delay(1));'); check(proxy.wait("has to take a CancellationToken too"), "one that forgets the token is told so")
     types(a, 5, "how crash"); r = types(a, 5, "go b"); check(r.startswith("Refused: it could not be checked") and 5 in a.players and "Slow failed to handle PlayerMoving" in proxy.news, f"a plugin that fails to say whether someone may go refuses it ({r})")
     types(a, 5, "how hang"); r = types(a, 5, "go b"); check(r.startswith("Refused: ") and 5 in a.players, f"and so does one that does not answer ({r})"); types(a, 5, "how fine"); check(types(a, 5, "once") == "once" and types(a, 5, "end") == "ended" and "no such command" in types(a, 5, "once"), "a command can be taken back")
+    # What plugins answer is part of the event, and must not keep the proxy from letting go of it.
+    install(proxy, "Refuses", """var on = true; context.Network.Subscribe<PlayerMoving>(e => { if (on) e.RefusedBecause = "no"; }); _ = context.Network.WaitForAsync<ServerRemoved>(_ => true, TimeSpan.FromMinutes(5), stopping);
+        object Part(object of, string name) { const System.Reflection.BindingFlags any = (System.Reflection.BindingFlags)52; return of.GetType().GetFields(any).FirstOrDefault(f => f.Name.Contains(name))?.GetValue(of) ?? of.GetType().GetProperty(name, any)!.GetValue(of)!; }
+        context.Network.AddCommand("many", "test", async (call, ct) => { for (var i = 0; i < 300; i++) await call.Player.MoveToAsync(new(context.Network.FindServer("b")!), null, ct); on = false; await Task.Delay(500); await call.ReplyAsync("kept " + ((System.Collections.ICollection)Part(Part(Part(context.Network, "services"), "Events"), "_last")).Count); });"""); proxy.wait("loaded plugin Refuses")
+    r = types(a, 5, "many"); check(re.fullmatch(r"kept \d", r), f"nothing is left of 300 events that a plugin has answered ({r})")
     check(types(a, 5, "go b") == "moved" or until(lambda: 5 in b.players), "with nothing in the way they go")
 
 

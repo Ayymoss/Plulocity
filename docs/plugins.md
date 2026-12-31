@@ -53,7 +53,7 @@ The proxy compiles `.cs` files, which takes a second or two, and keeps the resul
 
 **Change one while the proxy runs, and the new version takes over** within about a second. The same goes for its settings, and for adding or removing it. Players notice nothing.
 
-- If the new version does not compile or fails to start, the one before goes on.
+- If the new version does not compile, the one before goes on. If it fails to start, the one before is started again, with what it had saved.
 - The old one stops first: its `StopAsync` runs, then its subscriptions, commands and permission sources end by themselves. Timers and connections of your own are up to you. Use the `stopping` token for those.
 - The new one starts afresh, with players already on: go through `Network.Players` instead of waiting for `PlayerJoined`. Keep what must not be lost with `SaveState`.
 - What was saved is not given up when it cannot be read, such as after a slip while editing it by hand, or when a new version expects something else. `LoadState` then throws an `InvalidDataException`. If you let it through, the file stays as it is, and the version before goes on.
@@ -123,7 +123,7 @@ network.AddServerChooser(async (newcomer, ct) => network.FindServer(await Region
 ```
 
 - All choosers together have one second. After that, whoever is new starts on the default server. Others notice nothing of a slow one.
-- Anyone can have them asked, also somebody who only looks at the server list. So keep answers that cost something, and do not call others for every one. At most 32 are asked at once.
+- Anyone can have them asked, also somebody who only looks at the server list. So keep answers that cost something, and do not call others for every one. Each chooser is only asked 32 times at once. One that never comes back is no longer asked after that, until its plugin is loaded again.
 
 `MatchEnded` comes when the final scoreboard appears, some seconds before the next map. It is the best time to move people, because they are about to see a loading screen anyway:
 
@@ -200,7 +200,7 @@ if (answer is null) return; // that plugin is not in use here
 ```
 
 - Plugins start in the order of their names, so call others when you need them, and not in `StartAsync`.
-- If the other plugin fails, you get an `InvalidOperationException` with what it said. If you cancel, you get your thread back at once, but the other may go on.
+- If the other plugin fails, you get an `InvalidOperationException` with what it said. If you cancel, you no longer wait, but the other may go on. One that blocks its thread instead of awaiting holds yours as well, whether you cancel or not.
 
 **For admin tools as well**, add `forTools: true`. IW4MAdmin, or a tool of your own, is connected to the network at its [`tools` address](networks.md#iw4madmin). It sends the command `x.points.top` as [the link](iw4madmin.md#for-other-tools) describes, without naming a server. Only tools that may run commands can.
 
@@ -242,7 +242,8 @@ If you change what is saved in a new version, the old file has to fit still, or 
 
 - **Something new** needs a default value: `record State(List<string> Banned, int Warnings = 0)`.
 - **Something you rename or take out** is still in the file. Keep it, or read the old form with a type of its own and save the new one.
-- What does not fit is never dropped without a word. If a plugin saves all the same, the file from before is kept beside it, and the log says where.
+- If a plugin saves although the file does not fit what it saves, a copy of the file is kept beside it, and the log says where.
+- A plugin that has been stopped cannot save any more: `SaveState` then throws an `InvalidOperationException`. Save the last of it in `StopAsync`.
 
 ## Muting
 
