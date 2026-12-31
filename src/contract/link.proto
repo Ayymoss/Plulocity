@@ -156,7 +156,6 @@ message ScriptMessage {          // "script", and the command "script.send"
 
 message ServerChanged {          // of the proxy itself: "server.up", "server.down", "server.added" or "server.removed"
   string server = 1;
-  string why = 2;
 }
 
 // ---- COMMAND and RESULT ----
