@@ -4,7 +4,7 @@ Its messages are compressed, then scrambled with the login's challenge and the l
 confirmed, so unlike the Black Ops players it has to read what it gets.
 """
 import json, os, re, socket, struct, time, zlib
-from bot_player import Writer, scramble
+from bot_player import Statistics, Writer, scramble
 from fake_player import ask
 from link import only_for
 
@@ -19,6 +19,7 @@ MAPS = {"alpha": "mp_dome\nwar", "bravo": "mp_hardhat\nwar"}
 # From engine.h: where the blocks that move with a player begin and end, and what in them says that all statistics have arrived.
 USERINFO, CHALLENGE, ENTITY, NAME, TYPING, LOGIN, SCRIPT_ID, STATS, ARRIVED, XUID, STATS_END = 0x670, 0x20E88, 0x21428, 0x2142C, 0x21468, 0x41CA0, 0x41CB2, 0x41CBC, 0x452BE, 0x452C8, 0x452D0
 PIECE = 0x4DE
+STATISTICS = 10  # pieces
 COMMAND, LONG_COMMAND, MAP = 2, 3, 0  # what the parts of a server's message start with
 HOSTS = {}  # for servers that have their own address, by port
 OOB = b"\xff" * 4
@@ -66,11 +67,12 @@ class Player:
         s.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.go(port); s.qport, s.server_id, s.sequence, s.ack, s.challenge = qport, server_id, inc + 1, out - 1, qport * 7
         s.reliable, s.commands, s.sent, s.server_ack = 0, {0: b""}, {0: b""}, 0  # what it has of the server's text commands, and has sent
         s.parts, s.states, s.log, s.packets, s.unreadable = {}, 0, [], 0, 0
+        s.statistics = Statistics(lambda p: s.sock.send(p), qport, STATISTICS, 1240)  # after a map change of their own server
 
     def go(s, port): s.sock.connect(HOSTS.get(port, ("127.0.0.1", port))); s.sock.setblocking(False)
 
     def tick(s):
-        w = Writer()
+        s.statistics.tick(time.time()); w = Writer()
         for n in range(s.server_ack + 1, max(s.sent) + 1): w.bits(2, 3); w.raw(struct.pack("<i", n) + s.sent[n] + b"\0")
         w.bits(3, 3); s.send(bytes(w.data))  # nothing more to say
 
@@ -86,7 +88,7 @@ class Player:
         while True:
             try: p = s.sock.recv(65535)
             except (BlockingIOError, ConnectionRefusedError): return
-            if p[:4] == OOB: s.log.append(understood(p[4:60])); continue
+            if p[:4] == OOB: s.statistics.hear(p[4:]); s.log.append(understood(p[4:60])); continue
             raw, = struct.unpack_from("<I", p); seq = raw & 0x7FFFFFFF; s.packets += 1
             if seq <= s.ack: continue
             if raw >> 31:

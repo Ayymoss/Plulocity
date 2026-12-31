@@ -5,7 +5,7 @@ from link import only_for
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 _spec = importlib.util.spec_from_file_location("iw5_player", os.path.join(HERE, "..", "iw5", "player.py")); _iw5 = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(_iw5)
-_iw5.COMMAND, _iw5.LONG_COMMAND, _iw5.MAP, _iw5.PIECE = 3, None, 1, 1300
+_iw5.COMMAND, _iw5.LONG_COMMAND, _iw5.MAP, _iw5.PIECE, _iw5.STATISTICS = 3, None, 1, 1300, 7
 _iw5.understood = lambda text: text.removesuffix(b"\n0\0") if text.startswith(b"loadingnewmap") and text.endswith(b"\n0\0") else b"ignored " + text if text.startswith(b"loadingnewmap") else text
 Player, OOB, progress = _iw5.Player, _iw5.OOB, _iw5.progress
 
