@@ -46,7 +46,7 @@ Until there is a newer agent, you can remove `PLULOCITY_PROXY` and `PLULOCITY_AG
 
 `"withoutAgent": false` in `network.json` keeps people out instead. If all servers are without their agent, nobody can join then.
 
-[`src/agents/BUILDS`](../src/agents/BUILDS) lists the builds that work. The proxy hands that out too, and Plutainer holds back an update of Plutonium that is not among them.
+[`src/agents/BUILDS`](../src/agents/BUILDS) lists the builds that work. The proxy hands that out too, and Plutainer holds back an update of Plutonium that changes a game to one that is not among them.
 
 ## Plutonium: World at War, Black Ops, Black Ops II, Modern Warfare 3
 
