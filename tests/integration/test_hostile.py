@@ -1,4 +1,4 @@
-"""What one bad server or a stranger can do to a network, with simulated servers and players: test_hostile.py [FOLDER_OF_THE_PROXY [garbage|numbers|endless|takeover|tickets|answers|browsers|many]]
+"""What one bad server or a stranger can do to a network, with simulated servers and players: test_hostile.py [FOLDER_OF_THE_PROXY [garbage|numbers|endless|takeover|tickets|answers|browsers|many|unfinished|scarce|log|pieces|restarted]]
 
 Each part can run at the same time as the others. Nobody else on the network may notice any of it.
 """
@@ -9,7 +9,7 @@ import link
 sys.stdout.reconfigure(errors="backslashreplace")
 
 FLOOD = sys.argv[1:2] == ["flood"]
-PARTS = ["garbage", "numbers", "endless", "takeover", "tickets", "answers", "browsers", "many"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
+PARTS = ["garbage", "numbers", "endless", "takeover", "tickets", "answers", "browsers", "many", "unfinished", "scarce", "log", "pieces", "restarted"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
 if not FLOOD and PART not in (None, *PARTS): sys.exit(f"there is no part {PART}")
 SOURCE = sys.argv[1] if len(sys.argv) > 1 else "artifacts/proxy"
 # After that of test_registration.py.
@@ -85,13 +85,18 @@ def takeover(proxy, P):
     began = time.time(); n = 0; got = []
     while time.time() - began < 6:
         while n < (time.time() - began) * 400: s.sendto(play(1230 + n % 9, max(1, ann.sequence + random.randrange(-1000, 1000)), ann.message + random.randrange(-1000, 1000)), ("127.0.0.1", P + 3)); n += 1  # as far as somebody can estimate them
-        got += heard(s); time.sleep(.005)
+        got += [r for r in heard(s) if r[:4] != OOB]; time.sleep(.005)  # not that it does not know them
     check(not got, f"nor are {n} tries, as an address has only a few"); ann.quiet = False; time.sleep(1.5); check(time.time() - ann.heard < .5, "the player goes on as if nothing had been")
     # Now it is the player. The first try has to do.
     time.sleep(31); ann.quiet = True; time.sleep(.2); old = ann.sock; ann.sock = open_at("127.0.0.1"); old.close(); proxy.listen(); ann.heard = began = time.time(); ann.quiet = False
     check(until(lambda: ann.heard > began, 6), "somebody whose router gives them another port goes on"); check(proxy.wait("continues #", 3) and "Ann left" not in proxy.news, f"as the same player, after {ann.heard - began:.1f} s"); time.sleep(3); check(time.time() - ann.heard < .5, "and stays")
     # The same after they were cut off for a while.
     ann.quiet = True; time.sleep(9); ann.sequence += 700; old = ann.sock; ann.sock = open_at("127.0.0.1"); old.close(); ann.heard = began = time.time(); ann.quiet = False; check(until(lambda: ann.heard > began, 6), "also after some seconds without a line")
+
+
+    # Nor does it take the way back from anybody that packets with their address name very many others.
+    bob = Player("Bob", 4321, a, P + 3); proxy.wait("Bob .*joined"); time.sleep(61 - min(60, time.time() - proxy.began)); [s.sendto(play(20000 + i), ("127.0.0.1", P + 3)) for s in (open_at("127.0.0.1"),) for i in range(300) if not time.sleep(.003)]
+    bob.quiet = True; time.sleep(.2); old = bob.sock; bob.sock = open_at("127.0.0.1"); old.close(); bob.heard = began = time.time(); bob.quiet = False; check(until(lambda: bob.heard > began, 6), "also while somebody tries very many numbers in their name")
 
 
 def tickets(proxy, P):
@@ -153,6 +158,92 @@ def many(proxy, P):
     for what in ("connect", "play", "status"):
         before = {p.number: p.sequence for p in people}; came.clear(); at_once = [subprocess.Popen([sys.executable, __file__, "flood", str(P + 3), str(20 + k), what]) for k in range(2)]; [x.wait() for x in at_once]; time.sleep(.3); sent = sum(p.sequence - before[p.number] for p in people); there = 100 * sum(came.get(p.number, 0) for p in people) / sent
         check(there >= 90, f"while strangers send many of \"{what}\", {there:.0f}% of what players send arrives ({connects[0]} logins got to the server)")
+
+
+def unfinished(proxy, P):
+    """A server that has very many answers under way at once, each of them short enough."""
+    good, bad = Server(P + 10, 1), Server(P + 12, 2); proxy.network("main", P + 3, {"good": good, "bad": bad}, default="good"); asked = []; real = bad.answer; go = threading.Event()
+    def answer(command, m):
+        if command != "tell": return real(command, m)
+        asked.append(m.request); return "", None
+    bad.answer = answer; ann = Player("Ann", 5, good, P + 3); proxy.start(); time.sleep(2); ann.longest = 0; before = memory_of(proxy); most = sent = 0; piece = link.pack((3, b"A" * 50_000), (4, 1))
+    def types():
+        while not go.is_set(): bad.typed += ["7 x"] * 200; time.sleep(.3)
+    threading.Thread(target=types, daemon=True).start(); end = time.time() + 15
+    while time.time() < end:
+        for r in asked[-400:]:
+            for lane in list(bad.lanes):
+                try: lane.send(link.message(link.RESULT, piece, request=r)); sent += 1
+                except OSError: pass
+        if not asked: time.sleep(.05)
+        most = max(most, memory_of(proxy)); 
+    go.set(); check("bad was disconnected: " in proxy.said, "it is cut off, and the log says why"); check(most - before < 300, f"the memory stays as it is ({before}, then {most} MB, after {sent // 20} MB were sent)"); check(is_whole(proxy) and ann.gone is None and ann.longest < 1.5, f"nobody else notices ({ann.longest:.2f} s)")
+
+
+def scarce(proxy, P):
+    """So many ask in the name of others that not all can be answered."""
+    a = Server(P + 10, 1, slots=64); a.players.update({200 + i: {"id": str(9000 + i), "name": f"Some player no. {i}", "address": f"127.0.0.1:{60000 + i}"} for i in range(60)}); proxy.network("main", P + 3, {"a": a})
+    # Where a container's network puts its own address in place of everybody's.
+    here = [x[4][0] for x in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET) if re.match(r"10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.", x[4][0])]
+    if here: proxy.network("house", P + 4, {"b": Server(P + 14, 2, slots=64)}, listen=f"{here[0]}:{P + 4}")
+    proxy.start(); time.sleep(2.5); the_list = open_at("127.88.0.9"); to = ("127.0.0.1", P + 3)
+    def ask(s): s.sendto(OOB + b"getstatus", to); time.sleep(.1); return heard(s)
+    full = lambda got: [r for r in got if r.count(b"Some player") == 60]
+    check(full(ask(the_list)), "a list asks while all is quiet"); stop = threading.Event(); many = [open_at(f"127.{100 + i // 250}.{i % 250}.7") for i in range(1000)]
+    def floods():
+        began = time.time(); n = 0
+        while not stop.is_set():
+            if n >= (time.time() - began) * 15000: time.sleep(.0005); continue
+            for _ in range(25): many[n % 1000].sendto(OOB + b"getstatus", to); n += 1
+    threading.Thread(target=floods, daemon=True).start(); time.sleep(5); answered = listed = wrong = 0
+    for i in range(40):
+        s = open_at(f"127.77.{i}.9"); got = ask(s); s.close(); answered += bool(full(got)); wrong += len(got) - len(full(got))
+        if i % 10 == 0: got = ask(the_list); listed += bool(full(got)); wrong += len(got) - len(full(got))
+    stop.set(); check(listed == 4, f"it still is during a flood ({listed} of 4)"); check(answered >= 36, f"and so are others who ask ({answered} of 40)"); check(not wrong, "nobody is told of fewer players than there are"); [s.close() for s in many]
+    if not here: print("SKIP this computer has no private address"); return
+    to = (here[0], P + 4); got = 0
+    for i in range(200): s = open_at(here[0]); s.sendto(OOB + b"getstatus", to); time.sleep(.005); got += len(heard(s)); s.close()
+    check(got > 190, f"200 people who all seem to be at one private address are answered at once ({got})")
+
+
+def log(proxy, P):
+    """A server that would fill the log, or write lines into it that look like the proxy's own."""
+    good, bad = Server(P + 10, 1), Server(P + 12, 2); proxy.network("main", P + 3, {"good": good, "bad": bad}, default="good"); proxy.start(); time.sleep(2); proxy.listen(); end = time.time() + 6; n = 0
+    while time.time() < end:
+        n += 1
+        for lane in list(bad.lanes):
+            try: lane.send(link.message(link.STATE, link.pack((1, f"m{n}\n05:00:00.000 info: main Plulocity[1] made up \x1b[2J" + "x" * 150), (2, "dm"), (3, 4)), start=bad.stamp))
+            except OSError: pass
+    said = proxy.news; check("made up" in said and not re.search(r"^05:00:00.000", said, re.M), "no line of the log is the server's own"); check("\x1b" not in said, "nor does a terminal act on any"); check(said.count("is running") < 180, f"and there are {said.count('is running')} for {n} changes of the map")
+    time.sleep(1); good.map = "mp_other"; good.stamp += 1; good.stop(); good.start(); check(proxy.wait("good is running mp_other", 10), "those about other servers are all there")
+
+
+def pieces(proxy, P):
+    """Black Ops III logs in with several packets at once. Those of a flood must not be in their way."""
+    a = Server(P + 10, 1); got = {}
+    def own(p):
+        if p.startswith(OOB + b"connect "): got.setdefault(p[12:20], set()).add(p[24:28])
+        return OOB + b"challengeResponse 4242" if p.startswith(OOB + b"getchallenge") else None
+    a.answer_query = own; proxy.network("main", P + 3, {"a": a}, game="boiii"); proxy.start(); time.sleep(2); to = ("127.0.0.1", P + 3)
+    def login(ip, which, n=8):
+        s = open_at(ip); until(lambda: (s.sendto(OOB + b"getchallenge", to), time.sleep(.3), heard(s))[2], 5); time.sleep(1.1); [s.sendto(OOB + b"connect " + which + struct.pack("<II", n, i) + b"x" * 900, to) for i in range(n)]; time.sleep(.5); s.close(); return len(got.get(which, ()))
+    check(login("127.9.0.1", b"quiet001") == 8, "all eight pieces arrive"); stop = threading.Event(); many = [open_at(f"127.{50 + i // 250}.{i % 250}.7") for i in range(900)]
+    def floods():
+        began = time.time(); n = 0
+        while not stop.is_set():
+            if n < (time.time() - began) * 4000: many[n % 900].sendto(OOB + b"x", to); n += 1
+            else: time.sleep(.0005)
+    threading.Thread(target=floods, daemon=True).start(); time.sleep(8); there = [login(f"127.9.0.{2 + i}", b"flood%03d" % i) for i in range(6)]; stop.set(); check(there == [8] * 6, f"also during a flood ({there})")
+
+
+def restarted(proxy, P):
+    """Right after a start the proxy only knows from the servers who is on. Somebody at the same address uses the number of a player who is silent."""
+    a = Server(P + 10, 1); proxy.network("main", P + 3, {"a": a}); proxy.start(); ann = Player("Ann", 1234, a, P + 3); proxy.wait("Ann .*(joined|already)"); time.sleep(2); a.players[1234]["address"] = "127.0.0.1:%d" % ann.sock.getsockname()[1]
+    ann.quiet = True; proxy.stop(); proxy.start(); s = open_at("127.0.0.1"); end = time.time() + 4; n = got = 0
+    while time.time() < end: n += 1; s.sendto(struct.pack("<IhBii", n, 1234, 7, 0, 0) + b"\1", ("127.0.0.1", P + 3)); time.sleep(.05); got += len([r for r in heard(s) if r[:4] != OOB])
+    check(not got, "the number alone is not enough"); ann.heard = began = time.time(); ann.quiet = False; check(until(lambda: ann.heard > began, 3), "the player goes on"); time.sleep(1); check(ann.gone is None and time.time() - ann.heard < .5, "and stays")
+    # The router has given them another port meanwhile. That takes longer, and they do get back.
+    ann.quiet = True; proxy.stop(); old = ann.sock; ann.sock = open_at("127.0.0.1"); old.close(); proxy.start(); ann.heard = began = time.time(); ann.quiet = False; check(until(lambda: ann.heard > began, 38), f"somebody with another port since then does as well, after {ann.heard - began:.0f} s")
 
 
 def flood(port, first, what):

@@ -40,7 +40,7 @@ Plutonium gives each player's game a ticket when it starts, which says who they 
 | Black Ops III (Ezz BOIII) | Of the same kind, but not relied on yet |
 | CoD2x | What the player's game says, as on a server without a proxy |
 
-Plugins and admin tools are told which ids are certain.
+Plugins and admin tools are told which ids are certain. What one server of a network says of its players counts on all of them, so [only take in servers that you trust like an admin tool](attacks.md#a-game-server-in-somebody-elses-hands).
 
 **IW4x believes everyone who comes from 127.0.0.1.** If the proxy reaches a server there, nobody can join it, and the proxy's log says so. Give the server another address of the machine in `network.json`, such as its own in the local network. Servers in containers see another address, so 127.0.0.1 is fine for those with a port published there.
 

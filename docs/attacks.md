@@ -5,7 +5,7 @@ Everyone reaches a network through one address, so that is what gets attacked. W
 ## Small floods, which the proxy handles
 
 - **Players come first.** Those a server knows are never dropped to make room for anyone.
-- **Server browsers are answered from memory**, at most a second old. The servers are asked once a second, however many people ask. Each address gets at most 30 answers a second, because the answers are larger than the questions and the sender may be forged.
+- **Server browsers are answered from memory**, at most a second old. The servers are asked once a second, however many people ask. Each address gets at most 30 answers a second, because the answers are larger than the questions and the sender may be forged. For the same reason neighbouring addresses share 64 KB a second, and all together 4 MB. Half of that is kept for those who asked before things got busy, such as server lists, and for those who ask for the first time in some seconds. Nobody ever gets a shorter answer, as it would have the wrong number of players.
 - **Strangers have limited room**, 64 connections for each address and about 2000 in all. The oldest make way, and first those who never went on after an answer, as nobody with a forged address can.
 - **When more than 200 strangers arrive in a second, they have to ask twice.** Games do so by themselves, so joining takes a moment longer. The log says `far more strangers than usual`.
 - **At most 1000 new strangers a second reach the game servers**, and 500 packets a second from any one address of strangers. Far more made players on World at War stutter.
@@ -27,12 +27,13 @@ Everyone reaches a network through one address, so that is what gets attacked. W
 
 ## A game server in somebody else's hands
 
-A network passes players from server to server, so each server has to be careful with what it gets from the others.
+Whoever controls one server of a network is trusted by all of it, as with an admin tool: what that server says about its players counts on the others too. So only put servers into a network that are yours, or belong to people you would give an admin tool. What the network does all the same is there so that a server cannot break the others:
 
 - **A copy of a player is checked before the game gets it.** What does not fit is refused, and the player stays where they are.
 - **Who somebody is does not change with the server.** In Plutonium's games that comes from their login, and in others from the first server they are on. The next server is told, and refuses a copy of anybody else. A server that says something else later is not believed, and the log says so.
-- **What such a server can still do:** see and change everything for the players who are on it, for as long as they are, and say something in their name. In games where the servers themselves find out who players are, it can also make up who joins on it. Rights that matter are safest if you do not use them on a server that others can get into.
+- **What such a server can still do:** see and change everything for the players who are on it, for as long as they are, and say something in their name. In games where the servers themselves find out who players are, it can also make up who joins on it. Whoever it calls an admin is one on all servers of the network.
 - **Right after the proxy has started,** it knows of those who are already playing only what the servers say.
+- **Answers that never end** get a server disconnected, and only so many lines are logged for each.
 
 `tests/integration/test_copies.py` sends a server copies that are wrong in many ways.
 
@@ -40,6 +41,7 @@ A network passes players from server to server, so each server has to be careful
 
 - **A flood that fills the internet connection** never gets as far as the proxy. Only the hosting company can filter it, so choose one that does so for games. It has to know UDP.
 - **Made-up logins from very many real addresses at once**, in Plutonium's games. Those cannot be told from people, so the more there are, the longer new players wait: with 200, about 6 seconds in our tests. Those who play, or did in the last day, do not notice.
+- **A flood of questions from very many forged addresses all over the internet** can take up what is left for server browsers. The network then seems to be gone from some of them for as long as it lasts. Players do not notice.
 - **Someone who forges many addresses and repeats every packet** looks just like many people arriving. Players do not notice, but new ones may need several tries.
 - **A packet that crashes the game server itself.** The proxy keeps back the kinds known to, passes on the rest, and moves the players if a server dies.
 - **Someone who knows a player's address and port** can send in their name, as they could without a proxy.

@@ -9,7 +9,7 @@ from simulation import *
 from real import Person, Real, signed
 import packing
 
-PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain", "logs", "agents", "keys", "maps", "mods", "hours", "downloads", "waits", "asks", "crowds", "stays", "leaves", "forged", "again", "returns", "claims", "beside", "wrapped", "between", "comeback", "counted", "greeted", "rescued", "crowded", "many", "tickets", "swaps", "flooded", "borrowed", "certain", "patient", "emptied", "pauses", "updates", "blamed", "shared", "unheard", "meanwhile", "believed"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
+PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain", "logs", "agents", "keys", "maps", "mods", "hours", "downloads", "waits", "asks", "crowds", "stays", "leaves", "forged", "again", "returns", "claims", "beside", "wrapped", "between", "comeback", "counted", "greeted", "rescued", "crowded", "many", "tickets", "swaps", "flooded", "borrowed", "certain", "patient", "emptied", "pauses", "updates", "blamed", "shared", "unheard", "meanwhile", "believed", "rights"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
 if PART not in (None, *PARTS): sys.exit(f"there is no part {PART}")
 SOURCE = sys.argv[1] if len(sys.argv) > 1 else "artifacts/proxy"
 # Below 32768, from where on Linux gives ports to connections, which may then have the one a server wants.
@@ -1216,6 +1216,24 @@ def certain(proxy, P):
         may = sure or g == "boiii"; line = re.findall(rf"certain Sam{i}: (\w+), may (\w+)", proxy.said); check(line == [(str(sure), str(may))], f"{g}, whose server says {says}: certain {sure}, rights {may} ({line})")
         see = Tool(("127.0.0.1", P + 5 + 11 * i), f"n{i}", key=proxy.key); see.wait(lambda: see.states.get("a", {}).get("players")); told = [p["confirmed"] for p in see.states.get("a", {}).get("players", [])]; check(told == [int(sure)], f"{g}: tools are told the same ({told}, {see.problem!r})"); see.leave()
         check((f"Sam{i} has the id" in proxy.said) == (not may), f"{g}: the log says it to whoever has given them rights, if they have none")
+
+
+def rights(proxy, P):
+    """Somebody with rights by their id goes to another server and back, and the proxy restarts. With TICKETS=1 also where the proxy checks who they are."""
+    games = ["iw4x", "cod4x", "cod2", "cod1", *(["t4mp"] if TICKETS else [])]; proxy.write("plugins/Tell.cs", plugin("Tell", """context.Network.AddCommand("tellme", "x", (call, ct) => { context.Logger.LogInformation("rights of {Name}: {Is} {Has}", call.Player.Name, call.Player.IsConfirmed, call.Player.HasPermission("door.open")); return ValueTask.CompletedTask; });"""))
+    nets = {g: real_network(proxy, P, g, 4 + 12 * i, g, 2, {"onlineMode": True} if g == "t4mp" else {}) for i, g in enumerate(games)}; sams = {g: Person(f"Sam{i}", P + 4 + 12 * i, g, load=1) for i, g in enumerate(games)}
+    for g, sam in sams.items(): proxy.write(f"networks/{g}/plugins/Tell.json", "{}"); proxy.write(f"networks/{g}/plugins/Permissions.json", {"groups": {"everyone": [], "keeper": ["door.*"]}, "players": {sam.account: ["keeper"]}})
+    def has(g):
+        """Where they are, whether their id is certain and whether they have their rights."""
+        sam = sams[g]; proxy.listen(); at = next((i for i, s in enumerate(nets[g]) if any(p.get("name") == sam.name for p in s.players.values())), None)
+        if at is None or sam.gone: return "not on"
+        n = next(n for n, p in nets[g][at].players.items() if p.get("name") == sam.name); nets[g][at].typed.append(f"{n} tellme"); proxy.wait(f"rights of {sam.name}", 3); return "ab"[at], *re.findall(rf"rights of {sam.name}: (\w+) (\w+)", proxy.news)[-1:]
+    def check_all(where, what):
+        for g in games: check((r := has(g)) == (where, ("True", "True")), f"{g}: {what} ({r})")
+    def restart(): time.sleep(2); proxy.stop(); proxy.start(); time.sleep(5)
+    proxy.start(); time.sleep(4); [p.join() for p in sams.values()]; all_on(*sams.values()); check_all("a", "they have their rights"); restart(); check_all("a", "also after the proxy has restarted")
+    [told_to(proxy, g, sams[g], "b") for g in games]; time.sleep(3); check_all("b", "they go along to another server"); restart(); check_all("b", "and stay when the proxy restarts then")
+    [told_to(proxy, g, sams[g], "a") for g in games]; time.sleep(3); check_all("a", "and are the same back on the first")
 
 
 def many(proxy, P):
