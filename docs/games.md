@@ -67,6 +67,7 @@ Until there is a newer agent, you can remove `PLULOCITY_PROXY` and `PLULOCITY_AG
 - The game's browser leaves out servers that state more than 64 slots, so that is the most the entry shows.
 - Servers behind the proxy get no `sv_authtoken`. The proxy has the token.
 - The server needs `steam_api.so` and `steamclient.so` next to it. Without them it does not know who players are, and the proxy cannot move them.
+- `sv_legacyguidmode` has to be the same on all servers of a network, as it decides which id players have. A server refuses to take somebody over who would be somebody else there.
 - Its own bans go by address too. See [Using IW4MAdmin](iw4madmin.md).
 
 ## Call of Duty, United Offensive, Call of Duty 2
