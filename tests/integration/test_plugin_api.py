@@ -11,7 +11,8 @@ sys.stdout.reconfigure(errors="backslashreplace")
 PARTS = ["keeping", "choosing", "handlers", "moving", "consoles", "scripts", "leaving", "calling", "logs", "muting"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
 if PART not in (None, *PARTS): sys.exit(f"there is no part {PART}")
 SOURCE = sys.argv[1] if len(sys.argv) > 1 else "artifacts/proxy"
-def port(part): return 31000 + 40 * PARTS.index(part)
+# After those of test_networks.py, which has room for 51 parts before these, and before that of test_registration.py.
+def port(part): return 32000 + 40 * PARTS.index(part)
 def install(proxy, name, body, settings="{}", **more): proxy.write(f"plugins/{name}.cs", plugin(name, body, **more)); proxy.write(f"shared/plugins/{name}.json", settings)
 class Door(Server):
     """Counts who logs in."""
