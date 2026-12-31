@@ -443,6 +443,11 @@ def mods(proxy, P):
 
 
 def maps(proxy, P):
+    # Modern Warfare 3 is told of a mod in another way, but asks the same before it logs in.
+    here, there = Fetcher(P + 30, 1, map="mp_dome"), Fetcher(P + 32, 2, map="mp_dome"); there.mod = "mods/custom"; proxy.network("mw3", P + 23, {"here": here, "there": there}, game="iw5mp", default="here")
+    hal = Player("Hal", 56, there, P + 23); proxy.stop(); proxy.start(); time.sleep(4); send(hal, b"moddl_list"); played = here.questions[:], there.questions[:]; there.questions.clear()
+    hal.quiet = True; there.players.pop(56, None); time.sleep(2); send(hal, b"connectReq", b"moddl_list", b"getchallenge 1")
+    check(played == ([], ["moddl_list"]) and (here.questions, there.questions) == (["connectReq", "moddl_list"], []) and (here.logins, there.logins) == (1, 0), f"in Modern Warfare 3 too, whoever left hears of the mod of the server they log in to ({played}, {here.questions}, {there.questions}, {here.logins}, {there.logins})")
     """Someone is moved to a map that their game does not have, and has to download it first."""
     lobby, custom = Fetcher(P + 10, 1, map="zm_zod"), Fetcher(P + 12, 2, map="zm_custom"); custom.mod = "usermaps"; proxy.network("bo", P + 3, {"lobby": lobby, "custom": custom}, game="boiii", default="lobby")
     ann, bob, cat = Fan(50, lobby, P + 3), Fan(51, lobby, P + 3), Fan(52, lobby, P + 3); proxy.start(); time.sleep(1.5)

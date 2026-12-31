@@ -35,8 +35,12 @@ public abstract class InfinityWardGame : IGame
         var command = OutOfBand.Printable(name);
         if (NamesPlayer(name)) return rest is [0, ..] && ReadId(rest, 1) is { } id ? new(ClientPacketKind.PlayerData, id, command) : default;
         return new(OutOfBand.Same(name, "getchallenge"u8) ? ClientPacketKind.LoginStart
+            : AsksToJoin(name) ? ClientPacketKind.BeforeLogin
             : OutOfBand.Same(name, "rcon"u8) ? ClientPacketKind.RemoteControl : ClientPacketKind.Query, Command: command);
     }
+
+    /// <summary>True for what clients ask a server that they are about to join, and what it hears decides which mod they load.</summary>
+    private protected virtual bool AsksToJoin(ReadOnlySpan<byte> name) => false;
 
     // Statistics, who hears whom, and tests of who could take the match over. The server believes them,
     // and from then on sends that player's packets to wherever this one came from.
