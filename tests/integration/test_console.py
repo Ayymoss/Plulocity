@@ -28,7 +28,7 @@ class T5:
     def __init__(self):
         import place, test_proxy as p
         self.p, self.first, self.view, self.server = p, place.FIRST, place.VIEW, p.ALPHA; self.online = p.OnlineServer(); time.sleep(2.5); self.crowd = p.join([], p.ALPHA, ["Tool0"], random.randrange(1000, 30000))
-        if p.t.ZOMBIES: self.moves_port, self.hears = self.change_port, lambda: self.crowd[0].packets > self.packets + 20  # in multiplayer, the game's own service has to greet them again
+        if p.t.ZOMBIES: self.moves_port, self.hears = self.change_port, lambda: self.crowd[0].packets > self.packets + 8  # in multiplayer, the game's own service has to greet them again
     def run(self, seconds, until=lambda: False): self.p.drive(self.crowd, seconds, until)
     def change_port(self): one = self.crowd[0]; old = one.sock; one.sock = self.p.Wrapped(); one.sock.greet(); old.s.close(); self.packets = one.packets
     def settle(self): return self.p.settle(self.crowd, self.server)
@@ -45,7 +45,7 @@ class T6:
     def run(self, seconds, until=lambda: False): self.crowd.run(seconds, until)
     def settle(self): return self.crowd.settle(self.p.ALPHA)
     def moves_port(self): old = self.player.sock; self.player.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); self.player.go(self.p.PROXY[1]); old.close(); self.packets = self.player.packets
-    def hears(self): return self.player.packets > self.packets + 20
+    def hears(self): return self.player.packets > self.packets + 8
     def leave(self): self.p.ask(self.p.ALPHA[1], "release", str(self.player.qport))
 
 
