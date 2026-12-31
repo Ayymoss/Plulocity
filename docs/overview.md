@@ -47,7 +47,7 @@ The same plugin is meant to work across games. The game-specific part is kept se
 
 It is an early prototype, but the hard part, moving a live player between servers, works on real game servers with real players.
 
-**On every game** in the [list](../README.md#games), a real player has joined from the public server list, moved between servers, stayed on through a restart of the proxy, and been moved off a server that crashed.
+**On every game** in the [list](../README.md#games), a real player has joined, moved between servers, stayed on through a restart of the proxy, and been moved off a server that crashed. Networks of each have been in the game's public server list.
 
 - A move pauses the player for about 50 milliseconds. The rest is their own loading screen.
 - We have run 90 emulated players through one proxy, and moved them between servers in bulk, without losing one or adding a delay we could measure.

@@ -1,5 +1,5 @@
 // World at War zombies and co-op (t4sp.exe, sha256 f26d4552...) addresses and layouts.
-// See common/engine-interface.md for what the shared code expects of this file and t4/family.h.
+// See common/engine-interface.md for what the shared code expects of this file and t4mp/family.h.
 #pragma once
 #include <cstdint>
 

@@ -1,5 +1,5 @@
 // Black Ops zombies (t5sp.exe, as shipped with Plutonium r5417) addresses and layouts.
-// See common/engine-interface.md for what the shared code expects of this file and t5/family.h.
+// See common/engine-interface.md for what the shared code expects of this file and t5mp/family.h.
 #pragma once
 #include <cstdint>
 

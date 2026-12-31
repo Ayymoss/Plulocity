@@ -24,7 +24,7 @@ It is an early prototype. The hard part works with real players on real servers,
 | Modern Warfare 2 | IW4x | Multiplayer |
 | Black Ops III | Ezz BOIII | Multiplayer, zombies |
 
-A real player has joined each of them and moved between servers, and found them in the public server list, except for Call of Duty, United Offensive and Call of Duty 2, which have yet to be tried there.
+A real player has joined each of them and moved between servers, and networks of each have been in the game's public server list.
 
 ## Getting started
 

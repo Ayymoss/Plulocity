@@ -40,7 +40,9 @@ That is [`src/contract/link.proto`](../src/contract/link.proto): messages on a T
 | `agent.rejoin` | `<id>` | Only for games with `HasToRejoin`: has a player leave and log in again after the next map. Refuses with `not yet` until their game knows, and is asked again. They only get the map once `announced` follows: without it, they play on. Reason: that map, passed to `IGame.ChangeMap` |
 | `agent.announced` | `<id>` | They have been told to expect the map in `proxy.level`. The agent holds it back until then, or for 1.5 seconds |
 | `agent.kick` | `<id>` | Removes a player. Payload: the reason |
-| `agent.tell` | `<id>` | Shows a player the payload. Refused while they load |
+| `agent.tell` | `<id>` | Shows a player the payload. Up to 16 wait for someone who is still loading |
+| `agent.login.check` | | Only Plutonium's: whether a ticket is genuine. Payload: `CheckTicket`. Output: `CheckedTicket` |
+| `agent.login.expect` | | Somebody is about to log in, who are refused otherwise. Payload: `ExpectLogin`. Only if `can` has `login.expect` |
 | `agent.address` | `<id>,<address>:<port>` | Where a player really connects from |
 | `agent.register` | `<name>` | From now on, report this console command as `proxy.typed` |
 | `agent.script` | `<id or ->,<channel>[,<number>,<milliseconds>]` | Leaves the payload for a script to collect. With a number it is a question, which counts for that long. The answer comes as `proxy.answer` |
