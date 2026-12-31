@@ -64,7 +64,7 @@ internal sealed partial class AgentLink(string server, IPEndPoint address, Proxy
         (state.Slots, state.FreeSlots) = (Math.Min(state.Slots, MostSlots), Math.Min(state.FreeSlots, MostSlots));
         (state.Map, state.Mode, state.More) = (Cut(state.Map, LongestLevel), Cut(state.Mode, LongestLevel), Cut(state.More, LongestLevel));
         while (state.Players.Count > MostPeople) state.Players.RemoveAt(state.Players.Count - 1);
-        foreach (var player in state.Players) player.Name = Cut(player.Name, LongestName);
+        foreach (var player in state.Players) (player.Name, player.Id) = (Cut(player.Name, LongestName), Cut(player.Id, LongestName));
         return state;
     }
 
@@ -161,6 +161,8 @@ internal sealed partial class AgentLink(string server, IPEndPoint address, Proxy
         : Hello?.Can.Contains(type) != true ? new(Outcome.Failed, "this server cannot do that", [], false)
         : await AskAsync(lane, type, body, limit, ct);
 
+    private static int MostFor(string type) => type switch { "agent.copy" => Lane.LongAnswer, "exec" or "dvar.get" => Lane.PrintedAnswer, _ => Lane.ShortAnswer };
+
     /// <summary>Null if there was no answer in time.</summary>
     internal static async Task<CommandResult?> AskAsync(Lane lane, string type, ByteString body, TimeSpan limit, CancellationToken ct)
     {
@@ -176,7 +178,7 @@ internal sealed partial class AgentLink(string server, IPEndPoint address, Proxy
                 if (piece is null) { done.TrySetResult(new(Outcome.NotKnown, "the connection was lost before the answer", [], false)); return; }
                 pieces.Add(piece.Output);
                 if (!piece.More) done.TrySetResult(new(piece.Outcome, piece.Reason, pieces.Count == 1 ? piece.Output.ToByteArray() : [.. pieces.SelectMany(p => p)], piece.Unreadable, piece.Cause));
-            }, ct);
+            }, ct, MostFor(type));
             request = await asking.WaitAsync(limit, ct);
         }
         // It may still go out, as it cannot be stopped in the middle. By then the agent finds that it is too late.
@@ -198,7 +200,7 @@ internal sealed partial class AgentLink(string server, IPEndPoint address, Proxy
     public async Task<bool> PassOnAsync(string type, ByteString body, Action<Result?> answer, CancellationToken ct)
     {
         if (_admin is not { } lane) return false;
-        try { await lane.AskAsync(type, body, answer, ct); }
+        try { await lane.AskAsync(type, body, answer, ct, MostFor(type)); }
         catch (Exception e) when (e is IOException or ObjectDisposedException) { answer(null); }
         return true;
     }

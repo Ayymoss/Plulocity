@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.Authentication;
@@ -33,11 +34,13 @@ internal sealed class Lane : IAsyncDisposable
     private readonly byte[] _head = new byte[4];
     private ulong _lastRequest;
 
-    private sealed class Asked(Action<Result> answer)
+    private sealed class Asked(Action<Result> answer, int most)
     {
         public Action<Result> Answer => answer;
+        public int Most => most;
         public long At { get; } = Stopwatch.GetTimestamp();
-        public long Size { get; set; }
+        public long Size { get; set; }  // under a lock on this, as the next one
+        public bool IsOver { get; set; }
     }
 
     private Lane(TcpClient tcp, SslStream stream) => (_tcp, _stream) = (tcp, stream);
@@ -123,12 +126,12 @@ internal sealed class Lane : IAsyncDisposable
     }
 
     /// <summary>Sends a command. The answer is called for every piece of the result, and with null if the connection ends before the last.</summary>
-    public async Task<ulong> AskAsync(string type, ByteString body, Action<Result?> answer, CancellationToken ct)
+    public async Task<ulong> AskAsync(string type, ByteString body, Action<Result?> answer, CancellationToken ct, int most = ShortAnswer)
     {
         var request = Interlocked.Increment(ref _lastRequest);
-        _asked[request] = new(answer);
+        _asked[request] = new(answer, most);
         try { await SendAsync(new Envelope { Kind = Kind.Command, Request = request, Type = type, Body = body }, ct); }
-        catch when (_asked.TryRemove(request, out _)) { throw; }
+        catch when (TryEnd(request, out _)) { throw; }
         catch (Exception e) when (e is IOException or ObjectDisposedException) { } // it has been told already that the connection ended
         return request;
     }
@@ -136,10 +139,28 @@ internal sealed class Lane : IAsyncDisposable
     /// <summary>Whoever reads or waits finds that the connection has ended.</summary>
     public void HangUp() => _tcp.Close();
 
-    // The longest there is, what is known of a player, takes less than one. Empty pieces take room as well.
-    private const int LongestAnswer = 16 << 20, PieceCosts = 128;
+    /// <summary>How long an answer may be, in all its pieces: one that says how it went, what a game prints, and all that is known of a player.</summary>
+    public const int ShortAnswer = 64 << 10, PrintedAnswer = 4 << 20, LongAnswer = 16 << 20;
 
-    public void Forget(ulong request) => _asked.TryRemove(request, out _);
+    // Of all that are not complete. Empty pieces take room as well.
+    private const int MostOpen = 24 << 20, PieceCosts = 128;
+    private long _open;
+
+    // Whoever is slow to say that they are there would have the proxy wait for ever longer.
+    private static readonly TimeSpan LongestDelay = TimeSpan.FromSeconds(2);
+
+    private bool TryEnd(ulong request, [NotNullWhen(true)] out Asked? asked)
+    {
+        if (!_asked.TryRemove(request, out asked)) return false;
+        lock (asked)
+        {
+            asked.IsOver = true;
+            Interlocked.Add(ref _open, -asked.Size);
+        }
+        return true;
+    }
+
+    public void Forget(ulong request) => TryEnd(request, out _);
 
     /// <summary>Hands a result to who asked, and takes note of how long it took if it is of a sign of life.</summary>
     public void TakeAnswer(Envelope message)
@@ -147,17 +168,27 @@ internal sealed class Lane : IAsyncDisposable
         if (message.Request == 0) return;
         if (message.Kind == Kind.Alive)
         {
-            if (!_asked.TryRemove(message.Request, out var sign)) return;
+            if (!TryEnd(message.Request, out var sign)) return;
             var took = Stopwatch.GetElapsedTime(sign.At);
-            Delay = Delay == TimeSpan.Zero || took < Delay ? took : Delay + (took - Delay) / 4;
+            var now = Delay == TimeSpan.Zero || took < Delay ? took : Delay + (took - Delay) / 4;
+            Delay = now < LongestDelay ? now : LongestDelay;
             return;
         }
         if (message.Kind != Kind.Result) return;
         var result = Result.Parser.ParseFrom(message.Body);
+        if (!_asked.TryGetValue(message.Request, out var asked)) return;
         // Its pieces are kept until the last one is there.
-        if (result.More && _asked.TryGetValue(message.Request, out var growing) && (growing.Size += message.Body.Length + PieceCosts) > LongestAnswer)
-            throw new EndlessAnswerException($"an answer of its is longer than {LongestAnswer >> 20} MB");
-        if (result.More ? _asked.TryGetValue(message.Request, out var asked) : _asked.TryRemove(message.Request, out asked)) asked.Answer(result);
+        long open;
+        lock (asked)
+        {
+            if (asked.IsOver) return;
+            var size = message.Body.Length + PieceCosts;
+            asked.Size += size;
+            open = Interlocked.Add(ref _open, size);
+        }
+        if (asked.Size > asked.Most) throw new EndlessAnswerException($"an answer of its is longer than {asked.Most >> 10} KB");
+        if (open > MostOpen) throw new EndlessAnswerException($"its answers that are not complete take up more than {MostOpen >> 20} MB");
+        if (result.More || TryEnd(message.Request, out _)) asked.Answer(result);
     }
 
     /// <summary>Tells the other side now and then that this one is there, and learns how far away it is.</summary>
@@ -166,9 +197,9 @@ internal sealed class Lane : IAsyncDisposable
         var request = 0UL;
         while (true)
         {
-            _asked.TryRemove(request, out _);
+            Forget(request);
             request = Interlocked.Increment(ref _lastRequest);
-            _asked[request] = new(_ => { });
+            _asked[request] = new(_ => { }, ShortAnswer);
             await SendAsync(new Envelope { Kind = Kind.Alive, Request = request, Body = new Alive().ToByteString() }, ct);
             await Task.Delay(SignOfLife, ct);
         }
@@ -179,7 +210,7 @@ internal sealed class Lane : IAsyncDisposable
         try { await _stream.DisposeAsync(); }
         catch (Exception e) when (e is IOException or SocketException or InvalidOperationException) { }
         _tcp.Dispose();
-        foreach (var (request, asked) in _asked) if (_asked.TryRemove(request, out _)) asked.Answer(null!);
+        foreach (var (request, asked) in _asked) if (TryEnd(request, out _)) asked.Answer(null!);
     }
 }
 
