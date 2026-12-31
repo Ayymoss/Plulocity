@@ -9,7 +9,7 @@ from simulation import *
 from real import Person, Real, signed
 import packing
 
-PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain", "logs", "agents", "keys", "maps", "mods", "hours", "downloads", "waits", "asks", "crowds", "stays", "leaves", "forged", "again", "returns", "claims", "beside", "wrapped", "between", "comeback", "counted", "greeted", "rescued", "crowded", "many", "tickets", "swaps", "flooded", "borrowed", "certain", "patient", "emptied", "pauses", "updates", "blamed", "shared", "unheard"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
+PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain", "logs", "agents", "keys", "maps", "mods", "hours", "downloads", "waits", "asks", "crowds", "stays", "leaves", "forged", "again", "returns", "claims", "beside", "wrapped", "between", "comeback", "counted", "greeted", "rescued", "crowded", "many", "tickets", "swaps", "flooded", "borrowed", "certain", "patient", "emptied", "pauses", "updates", "blamed", "shared", "unheard", "meanwhile"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
 if PART not in (None, *PARTS): sys.exit(f"there is no part {PART}")
 SOURCE = sys.argv[1] if len(sys.argv) > 1 else "artifacts/proxy"
 # Below 32768, from where on Linux gives ports to connections, which may then have the one a server wants.
@@ -343,6 +343,20 @@ def shared(proxy, P):
         proxy.stop(); other.stop(); [os.remove(p.path("networks/main/state/agent-updates.json")) for p in (proxy, other)]; [setattr(x, "build", OLD) or x.stop() or x.start() or x.restarted.clear() for x in servers]; a.gets, b.gets = NEW, NEWER
         proxy.start(); other.start(); time.sleep(30); before = count(); time.sleep(12); check(max(before) <= 2 and count() == before, f"nor do they take turns if both begin at the same time {before}, {count()}")
     finally: other.close()
+
+
+
+def meanwhile(proxy, P):
+    """What plugins and players want of a server just as it restarts for a newer agent."""
+    a, b = [Renewed(P + 10 + 2 * i, 1 + i) for i in range(2)]; b.away = 2; b.mutes = False; has_agent(proxy, NEW); proxy.network("main", P + 3, dict(a=a, b=b), default="a")
+    proxy.write("plugins/Busy.cs", plugin("Busy", """var b = context.Network.FindServer("b")!; context.Network.AddServerChooser(async (who, ct) => { await Task.Delay(300, ct); return b; });
+        context.Network.Subscribe<ServerDown>(async (e, ct) => { var began = DateTime.UtcNow; var said = await b.AskScriptsAsync("busy", "x", TimeSpan.FromSeconds(1), ct); var ran = await b.RunCommandAsync("status", false, ct);
+            context.Logger.LogInformation("asked {Said}, ran {Ran}, in {Seconds} s", said ?? "nobody", ran.GetType().Name, (int)(DateTime.UtcNow - began).TotalSeconds); });""")); proxy.write("shared/plugins/Busy.json", "{}")
+    def comes():
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as who: before = a.logins, b.logins; who.sendto(OOB + b"getchallenge 1", ("127.0.0.1", P + 3)); time.sleep(.8); return a.logins - before[0], b.logins - before[1]
+    proxy.start(); time.sleep(1); b.mutes = True; b.says_again(); check(comes() == (0, 1), "a plugin has newcomers start on b"); check(until(lambda: b.restarted, 12), "which restarts all the same, having said later what else it can do")
+    check(comes() == (1, 0), "meanwhile they start where everyone does"); check(proxy.wait("asked nobody, ran", 5) and re.search(r"asked nobody, ran \w+, in [012] s", proxy.news), "whoever asks it something is told so soon " + " ".join(re.findall("asked nobody.*", proxy.news)))
+    check(until(lambda: comes() == (0, 1), 7), "and then on b again"); check(until(lambda: a.build == NEW, 12), "the other one follows")
 
 
 class Fetcher(Server):
@@ -1286,7 +1300,7 @@ def pauses(proxy, P):
     d.paused = time.time() + 6; a.typed.append("62 server d"); back = d.paused; check(until(lambda: 62 in d.players and ask.maps, 12) and time.time() - back < 1.5, f"whoever waits for a server goes as soon as it is back (after {time.time() - back:.1f} s)"); check(ask.longest < .6, f"and played on until then ({ask.longest:.2f} s)")
 
 
-for part in (files, isolation, logs, listing, rescue, alone, permanent, plain, agents, keys, maps, mods, hours, downloads, waits, asks, crowds, stays, leaves, forged, again, returns, claims, beside, wrapped, between, comeback, counted, greeted, rescued, crowded, many, tickets, swaps, flooded, borrowed, certain, patient, emptied, pauses, updates, blamed, shared, unheard):
+for part in (files, isolation, logs, listing, rescue, alone, permanent, plain, agents, keys, maps, mods, hours, downloads, waits, asks, crowds, stays, leaves, forged, again, returns, claims, beside, wrapped, between, comeback, counted, greeted, rescued, crowded, many, tickets, swaps, flooded, borrowed, certain, patient, emptied, pauses, updates, blamed, shared, unheard, meanwhile):
     if PART not in (None, part.__name__): continue
     print("==", part.__name__); base = port(part.__name__); proxy = Proxy(SOURCE, base + 2)
     try: part(proxy, base)
