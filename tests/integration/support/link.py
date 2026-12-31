@@ -133,7 +133,7 @@ def ask(port, command, arg="-", payload=b"", host="127.0.0.1", patience=20):
             while (m := lane.read()).kind != STATE: pass
         finally: lane.close()
         s = state(m.body); people = [p for p in s["players"] if not p["bot"]]
-        head = f"{s['slots']} {m.start} {s['map']} {s['mode']} {s['match']} {s['over']} {s['free']} {len(s['players']) - len(people)} {s['number']} {s['proxy_address']}" + (" " + s["more"] if s["more"] else "")
+        head = f"{s['slots']} {m.start} {s['map']} {s['mode']} {s['match']} {s['over']} {s['free']} {len(s['players']) - len(people)} {s['proxy_address']}" + (" " + s["more"] if s["more"] else "")
         return True, head, "".join(f"{p['id'] or '-'} {p['ping']} {p['client']} {p['emulated']} {p['score']} {p['arriving']} {p['address'] or '-'} {p['name']}\n" for p in people).encode("latin-1", "replace")
     lane = AsProxy(port, host)
     try: outcome, said, output, _ = lane.ask("agent." + {"export": "copy"}.get(command, command), pack((1, arg), (2, payload), (3, 5000)))
