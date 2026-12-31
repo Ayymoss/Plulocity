@@ -119,8 +119,9 @@ public sealed partial class ApiProbePlugin : Plugin
             case ["change", var name, .. var command]:
                 var changing = network.FindServer(name)!;
                 var next = network.WaitForAsync<MatchStarted>(m => m.Server == changing, TimeSpan.FromSeconds(80), ct);
+                var early = changing.AskScriptsAsync("ask_early", "in time", TimeSpan.FromSeconds(80), ct);
                 var outcome = await changing.RunCommandAsync(string.Join(' ', command), cancellationToken: ct);
-                return $"change={(outcome is CommandRan ? "ran" : "not")} started={await next is not null} map={changing.Map}";
+                return $"early={await early ?? "none"} change={(outcome is CommandRan ? "ran" : "not")} started={await next is not null} map={changing.Map}";
             case ["ask-server", var name]: return $"server={await network.FindServer(name)!.AskScriptsAsync("ask", "all of it", Patience, ct)}";
             case ["dvar", var name, var dvar]: return $"dvar={await network.FindServer(name)!.GetDvarAsync(dvar, ct) ?? "none"}";
             case ["set", var name, var dvar, var value]: return $"set={await network.FindServer(name)!.SetDvarAsync(dvar, value, ct)}";

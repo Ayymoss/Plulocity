@@ -2,6 +2,8 @@
 init()
 {
 	level thread on_connect();
+	early = plulocity_receive("ask_early"); // while the map still loads
+	if (isDefined(early)) level thread answer_early(early);
 	for (;;)
 	{
 		text = plulocity_receive("probe");
@@ -17,6 +19,12 @@ init()
 		if (isDefined(plulocity_receive("bot_kick"))) kick(level.probe_bot getEntityNumber());
 		wait 0.05;
 	}
+}
+
+answer_early(question)
+{
+	wait 1;
+	plulocity_answer("ask_early", question);
 }
 
 on_connect()

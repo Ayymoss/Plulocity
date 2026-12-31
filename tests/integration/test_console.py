@@ -76,7 +76,8 @@ def play(game):
 
     probe(f"leave-open {first}"); game.run(1); said = probe(f"ask-open {first}"); check(said == "open=none", f"while a question is open, the next one there waits {said!r}")
     before = tool.states[first]["map"]; started = time.time(); said = probe(f"change {first} {change}", 100); took = time.time() - started
-    check(said.startswith("change=ran started=True"), f"{change!r}: a new match started after {took:.1f} s, {said!r}, before {before!r}")
+    early, _, said = said.partition(" change="); said = "change=" + said; check(said.startswith("change=ran started=True"), f"{change!r}: a new match started after {took:.1f} s, {said!r}, before {before!r}")
+    check(early == "early=in time", f"what the scripts were asked before, they answer though they had it before the first frame {early!r}")
     if change.startswith("map "): check(said.endswith(f"map={change.split()[1]}"), "on the map that was asked for")
     game.run(5); said = probe(f"ask-server {first}"); check(said == "server=all of it", f"the scripts of the new match answer {said!r}")
     said = probe(f"ask-open {first}"); check(said == "open=answer", f"and nothing is left open from the one before {said!r}")

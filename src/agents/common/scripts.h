@@ -15,7 +15,7 @@ constexpr int whole_server = 64;  // after the player slots
 constexpr std::size_t max_waiting = 1024;
 constexpr int max_unread = 64;  // per channel
 constexpr std::uint32_t answers_may_be_late = 10000;  // for so long after nobody waits any more, the next is still held back
-struct script_question { std::uint64_t number; std::uint32_t until; };  // 0 for what is none
+struct script_question { std::uint64_t number; std::uint32_t until; int collected_in; };  // number 0 for what is none. In which map, by the server's id for it
 struct script_message { std::string channel, text; script_question asks; };
 std::deque<script_message> for_scripts[whole_server + 1];
 std::map<std::string, script_question> to_answer[whole_server + 1];  // by channel
@@ -60,6 +60,7 @@ void script_receive(int slot) {
     if (found->asks.number) {
         auto& open = to_answer[slot];
         if (const auto last = open.find(found->channel); last != open.end() && !is_past(last->second.until + answers_may_be_late)) return;
+        found->asks.collected_in = engine::server_id();
         open[found->channel] = found->asks;
     }
     engine::script_return(found->text.c_str());
@@ -136,8 +137,9 @@ reply script_deliver(const request& r) {
 void offer_scripts() {
     requests["script"] = script_deliver;
     requests["script.forget"] = script_forget;
-    // Whatever was to answer is gone. What has not been collected yet is for the scripts that come now.
-    on_scripts_anew.push_back([] { for (auto& open : to_answer) open.clear(); });
+    // Whatever was to answer is gone, but for what the new scripts have collected already, as they start before the first frame.
+    // What nobody has collected yet is for them too.
+    on_scripts_anew.push_back([] { for (auto& open : to_answer) std::erase_if(open, [](const auto& asked) { return asked.second.collected_in != engine::server_id(); }); });
     on_vacant.push_back([](int slot) { for_scripts[slot].clear(); to_answer[slot].clear(); });
     host->gsc()->add_function("plulocity_send", script_send_function);
     host->gsc()->add_function("plulocity_receive", script_receive_function);
