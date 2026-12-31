@@ -52,10 +52,19 @@ internal sealed partial class NetworkStatus(IGame game, NetworkConfig config, Se
         var (answered, status) = await AskAsync(server, ct);
         if (server.HeardFromGame(answered, status)) LogPlain(server);
         return status is null ? null : status with { Players = WithoutBots(status.Players, server) };
+        status = status is null ? null : Bounded(status);
     }
 
     // Some games count bots as players, and do not say which they are. The agent knows how many of them are people.
     private static IReadOnlyList<string> WithoutBots(IReadOnlyList<string> players, GameServer server)
+    // Far more than any game has. Without a limit, what a server says could add up to anything.
+    private const int Most = 1000, LongestLine = 256;
+    private static ServerStatus Bounded(ServerStatus status) => status with
+    {
+        Slots = Math.Clamp(status.Slots, 0, Most),
+        Players = status.Players.Count <= Most && status.Players.All(p => p.Length <= LongestLine) ? status.Players : [.. status.Players.Take(Most).Select(p => p.Length <= LongestLine ? p : p[..LongestLine])],
+    };
+
     {
         if (server is not { IsOnline: true, Bots: > 0 }) return players;
         var people = server.Players;

@@ -51,6 +51,23 @@ internal sealed partial class AgentLink(string server, IPEndPoint address, Proxy
     public IPEndPoint Address => address;
 
     /// <summary>Everything that has a number, for tools.</summary>
+    // More than a game has room for by far. Without a limit, what a server says could add up to anything.
+    private const int MostSlots = 1000, MostPeople = 1000, LongestName = 64, LongestLevel = 256;
+
+    // The lines of a log, and what is typed or comes from a script. Thousands of them can wait to be read.
+    private const int LongestLine = 16 * 1024, LongestForProxy = 8 * 1024;
+
+    private static string Cut(string text, int longest) => text.Length <= longest ? text : text[..longest];
+
+    private static State Bounded(State state)
+    {
+        (state.Slots, state.FreeSlots) = (Math.Min(state.Slots, MostSlots), Math.Min(state.FreeSlots, MostSlots));
+        (state.Map, state.Mode, state.More) = (Cut(state.Map, LongestLevel), Cut(state.Mode, LongestLevel), Cut(state.More, LongestLevel));
+        while (state.Players.Count > MostPeople) state.Players.RemoveAt(state.Players.Count - 1);
+        foreach (var player in state.Players) player.Name = Cut(player.Name, LongestName);
+        return state;
+    }
+
     public EventStore Events { get; } = new(server);
 
     /// <summary>The last state it told of. Null until then, and while the server is away.</summary>
@@ -264,7 +281,7 @@ internal sealed partial class AgentLink(string server, IPEndPoint address, Proxy
                         Hello = Contract.Hello.Parser.ParseFrom(message.Body);
                         break;
                     case Kind.State:
-                        var state = State.Parser.ParseFrom(message.Body);
+                        var state = Bounded(State.Parser.ParseFrom(message.Body));
                         Now = new(message, state);
                         await States.Writer.WriteAsync((message.Start, state), ct);
                         if (!told) health.Hear(TimeSpan.Zero, loading: false, busy: false);
