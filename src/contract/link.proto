@@ -147,7 +147,7 @@ message PlayerLeft {             // "player.left", always after their last line 
 
 message LogLine { bytes line = 1; }  // "log": as the game wrote it, without the end of the line
 
-message ScriptMessage {          // "script", and the command "script.send"
+message ScriptMessage {          // "script", and the command "script.send". The text is one line of at most 1000 characters
   uint64 connection = 1;         // 0 for the whole server
   string channel = 2;
   bytes text = 3;

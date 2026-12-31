@@ -111,7 +111,7 @@ inline std::string player_id(std::uint8_t* c) {
     std::string id(text, strnlen(text, 16));
     if (id.empty()) return "0";
     // Games may leave out zeros at the front. Everyone has to have one id, not two.
-    if (id.size() > 11 && id.find_first_not_of("0123456789abcdefABCDEF") == std::string::npos) id.insert(0, 16 - id.size(), '0');
+    if (is_hexadecimal(id) && id.find_first_not_of("0123456789abcdefABCDEF") == std::string::npos) id.insert(0, 16 - id.size(), '0');
     return id;
 }
 

@@ -38,7 +38,7 @@ internal sealed record ToldState(Envelope Message, State State);
 internal sealed partial class AgentLink(string server, IPEndPoint address, ProxyKeys keys, ServerHealth health)
 {
     private static readonly TimeSpan Retry = TimeSpan.FromMilliseconds(200), ConnectLimit = TimeSpan.FromSeconds(3), HandshakeLimit = TimeSpan.FromSeconds(5),
-        DefaultLimit = TimeSpan.FromSeconds(2), Silence = TimeSpan.FromSeconds(15);
+        DefaultLimit = TimeSpan.FromSeconds(2);
 
     private const int RefusalsToSay = 3;
 
@@ -253,7 +253,7 @@ internal sealed partial class AgentLink(string server, IPEndPoint address, Proxy
             while (true)
             {
                 using var quiet = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                quiet.CancelAfter(Silence);
+                quiet.CancelAfter(Lane.Silence);
                 if (await lane.ReadAsync(quiet.Token) is not { } message) throw new IOException("it hung up");
                 if (which == Contract.Lane.Moves) { lane.TakeAnswer(message); continue; }
                 switch (message.Kind)

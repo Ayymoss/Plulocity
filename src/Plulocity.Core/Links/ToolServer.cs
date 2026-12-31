@@ -28,7 +28,7 @@ internal sealed partial class ToolServer(NetworkConfig config, ServerRegistry se
 
     private const int MostStrangers = 64, MostTools = 16, MostAtOnce = 256 * 1024;
     private const string Read = "read", Run = "run", OfTheProxy = "";
-    private static readonly TimeSpan HandshakeLimit = TimeSpan.FromSeconds(5), Silence = TimeSpan.FromSeconds(15), Regularly = TimeSpan.FromMilliseconds(500), ClockInterval = TimeSpan.FromSeconds(3), RefusalInterval = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan HandshakeLimit = TimeSpan.FromSeconds(5), Regularly = TimeSpan.FromMilliseconds(500), ClockInterval = TimeSpan.FromSeconds(3), RefusalInterval = TimeSpan.FromSeconds(10);
     private static readonly string[] Commands = ["move", "say", "tell", "kick", "exec", "dvar.get", "dvar.set", "script.send", "player.settings"];
     private static readonly string Software = $"Plulocity {Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]}";
 
@@ -310,7 +310,7 @@ internal sealed partial class ToolServer(NetworkConfig config, ServerRegistry se
             while (true)
             {
                 using var quiet = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                quiet.CancelAfter(Silence);
+                quiet.CancelAfter(Lane.Silence);
                 if (await lane.ReadAsync(quiet.Token) is not { } message) return;
                 if (message is { Kind: Kind.Command, Request: not 0 }) await TakeAsync(message, ct);
                 else lane.TakeAnswer(message); // tools send signs of life, and answer those of the proxy

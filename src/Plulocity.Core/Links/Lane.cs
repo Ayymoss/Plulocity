@@ -15,8 +15,11 @@ namespace Plulocity.Core.Links;
 internal sealed class Lane : IAsyncDisposable
 {
     public const int ContractVersion = 1;
+
+    /// <summary>How long either side may be silent before the other hangs up, and how long a message may be. In link.proto too, and in the agents.</summary>
+    public static readonly TimeSpan Silence = TimeSpan.FromSeconds(15);
     private const int LongestMessage = 1 << 20, LongestHello = 1 << 16; // strangers can send that
-    private static readonly TimeSpan SendLimit = TimeSpan.FromSeconds(15), SignOfLife = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan SignOfLife = TimeSpan.FromSeconds(3);
 
     private readonly TcpClient _tcp;
     private readonly SslStream _stream;
@@ -102,7 +105,7 @@ internal sealed class Lane : IAsyncDisposable
         await _sending.WaitAsync(ct);
         try
         {
-            using var limit = new CancellationTokenSource(SendLimit);
+            using var limit = new CancellationTokenSource(Silence);
             try
             {
                 foreach (var message in packed) await _stream.WriteAsync(message, limit.Token);

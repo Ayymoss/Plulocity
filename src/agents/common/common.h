@@ -66,9 +66,9 @@ std::uint32_t confirmed[64];
 // For games whose servers find out by themselves, and not for everyone.
 bool (*is_known_for_certain)(std::uint8_t* client) = [](std::uint8_t*) { return false; };
 
-// An account's number is the lower half of a longer id, which is always written in hexadecimal. 11 is the longest number with a sign.
+// An account's number is the lower half of a longer id, which is always written in hexadecimal.
 [[maybe_unused]] std::uint32_t account_of(const std::string& id) {
-    return static_cast<std::uint32_t>(id.size() > 11 ? std::strtoull(id.c_str(), nullptr, 16) : static_cast<std::uint64_t>(std::atoll(id.c_str())));
+    return static_cast<std::uint32_t>(engine::is_hexadecimal(id) ? std::strtoull(id.c_str(), nullptr, 16) : static_cast<std::uint64_t>(std::atoll(id.c_str())));
 }
 
 // Emulated players from the test tools, by slot.

@@ -2,8 +2,12 @@
 #pragma once
 #include <cstdint>
 #include <cstring>
+#include <string>
 
 #include "platform.h"
+
+// How ids are told apart: 11 is the longest number of 32 bits with a sign.
+namespace engine { inline bool is_hexadecimal(const std::string& id) { return id.size() > 11; } }
 
 template <typename T> T& memory(std::uintptr_t address) { return *reinterpret_cast<T*>(address); }
 
