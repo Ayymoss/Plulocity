@@ -11,6 +11,7 @@ FIRST = ["borrowed", "counted", "beside", "patient", "downloads"]
 # Most parts wait for most of their time, but some count tenths of a second, and must not wait for a processor.
 JOBS = int(os.environ.get("JOBS") or min(16, 2 * (os.cpu_count() or 2)))
 LONGEST = 600  # seconds for one part
+KEEP = os.environ.get("KEEP")  # a folder for all that each part said. With SHOW=1, that is also what its proxy did
 
 
 def parts(file):
@@ -38,6 +39,7 @@ def run(file, part):
     try: said, late = process.communicate(timeout=LONGEST)[0], False
     except subprocess.TimeoutExpired: said, late = end(process), True
     lines = said.splitlines(); checks = sum(l.startswith("PASS ") for l in lines); good = process.returncode == 0 and not late and checks > 0 and not any(l.startswith("FAIL") for l in lines)
+    if KEEP: open(os.path.join(KEEP, f"{file.removesuffix('.py')}-{part or 'all'}.txt"), "w", encoding="utf-8").write(said)
     print("PASS" if good else "FAIL", file.removesuffix(".py"), *([part] if part else []), f"- {checks} checks, {time.time() - began:.0f}s", *([f"\n{said.rstrip()}\n" + (f"stopped after {LONGEST} s" if late else f"ended with {process.returncode}")] if not good else []), flush=True)
     return good, checks
 

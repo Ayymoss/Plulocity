@@ -821,7 +821,7 @@ internal sealed partial class Relay(
         else
         {
             // Not while a server may have yet to say who is on, as after a restart: several who play behind one address would seem to guess.
-            if (Stopwatch.GetElapsedTime(_started) > TimeSpan.FromMinutes(1) && !servers.All.Any(s => s.Health.IsDown || s.Occupants is null)) _guesses.Note(session.ClientAddress, connection, 0);
+            if (Stopwatch.GetElapsedTime(_started) > TimeSpan.FromMinutes(1) && !servers.All.Any(s => s.Health.IsDown || s.Occupants is null)) _guesses.Note(session.ClientAddress, connection, null);
             // What the servers say is up to a second old, and just after starting some may not
             // have answered at all. A real player will wait.
             if (session.Age < Patience || servers.StillAsking && Stopwatch.GetElapsedTime(_started) < StartupTime) return false;

@@ -1325,5 +1325,5 @@ for name in PARTS:
     print("==", name, flush=True); base = port(name); proxy = Proxy(SOURCE, base + 2)
     try: globals()[name](proxy, base)
     except Exception: print(proxy.said[-4000:]); raise
-    finally: proxy.close()
+    finally: os.environ.get("SHOW") and print(proxy.said); proxy.close()
 finish()
