@@ -12,6 +12,7 @@ All in `namespace engine`, for one exact game binary. T4 passes some arguments i
 | `max_clients()`, `running()`, `maps_played()`, `is_bot(c)`, `is_person(c)`, `player_id(c)`, `time()`, `server_id()`, `map_name()`, `gametype()`, `score(n)`, `in_intermission(n)` | The server |
 | `drop_client`, `userinfo_changed`, `send_map_state`, `execute_client_message`, `print` | Engine functions |
 | `carried`, `carried_magic`, `save(c, p)`, `restore(slot, p, progress)` | What moves with a player. `restore` follows the engine's own connect path from where the login has been accepted. Change the magic with the layout |
+| `copied_from`, `last_text`, `command_count`, `command_size`, `counts_their_messages`, `check_rest(carried)`, `player_id(carried)` | For [copied.h](copied.h), which looks at such a copy before the game gets it, as the server it comes from may be in somebody else's hands. `check_rest` has to refuse, or mend, whatever else in it this game uses as an index, a length or a pointer. Look for those with a disassembler: some are far from the rest, such as how much of the statistics has been sent |
 | `connect(slot, script_id)`, `hook_login`, `login_id` | Plutonium's games: what a login calls in the end, which `restore` calls too, and how to step in before it |
 | `hook_messages`, `hook_status_addresses`, `netadr`, `address_text` | Where to step in |
 

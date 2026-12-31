@@ -11,6 +11,7 @@
 #include <string>
 
 #include "../common/chat_hook.h"
+#include "../common/command_ring.h"
 #include "../common/log_hook.h"
 #include "../common/patch.h"
 #include "../common/plutonium.h"
@@ -130,15 +131,16 @@ inline bool is_supported() {
 
 // ---- moving a player ----
 //
-// The game's own: prepare_slot(slot) readies an emptied one, and moved_from(c, old) corrects
-// what points into the player's structure.
+// The game's own: prepare_slot(slot) readies an emptied one. to_carry(connection, c) and arrived(c) are for what points
+// into the player's structure, and are_commands_right(connection) checks that.
 inline void prepare_slot(int slot);
-inline void moved_from(std::uint8_t* c, std::uint32_t old);
+inline void to_carry(std::uint8_t* connection, const std::uint8_t* c);
+inline void arrived(std::uint8_t* c);
+inline bool are_commands_right(std::uint8_t* connection);
 
 // Everything the next server needs of this one.
 struct carried {
     std::int32_t outgoing_sequence, incoming_sequence, dropped, qport, server_id, guid;
-    std::uint32_t old_client;  // where it was, as the commands in it point into it
     netadr remote;
     std::uint8_t connection[cl::entity - cl::userinfo];
     // T5 asks for stats once, before the first map, so they come along.
@@ -146,6 +148,19 @@ struct carried {
 };
 
 inline std::int64_t connection_id(const carried& p) { return p.qport; }
+
+// For copied.h: how many commands are kept, of what size, and where the last one that the player typed is.
+constexpr std::uint32_t copied_from = cl::userinfo, last_text = cl::entity - 0x400;
+constexpr int command_count = 128, command_size = cl::command_bytes;
+constexpr bool counts_their_messages = true;
+inline const char* check_rest(carried& p) {
+    if (!are_commands_right(p.connection)) return "the copy's commands are wrong";
+    for (const auto at : cl::texts) p.stats[at + 32 - cl::stats] = 0;
+    // Up to where it has told them what has changed in their statistics.
+    if (*reinterpret_cast<const std::int32_t*>(p.stats + (cl::told_until - cl::stats)) < 0) return "the copy's statistics are wrong";
+    if (std::int32_t type; std::memcpy(&type, p.remote.bytes, sizeof type), type != 4 || p.qport < 0 || p.qport > 0xFFFF) return "the copy's address is wrong";
+    return nullptr;
+}
 
 inline void save(std::uint8_t* c, carried& p) {
     const auto& n = chan(c);
@@ -155,10 +170,10 @@ inline void save(std::uint8_t* c, carried& p) {
     p.qport = n.qport;
     p.server_id = field<int>(c, cl::server_id);
     p.guid = field<int>(c, cl::guid);
-    p.old_client = reinterpret_cast<std::uint32_t>(c);
     p.remote = n.remote;
     if (address_mark) std::memset(p.remote.bytes + 12, 0, 4);
     std::memcpy(p.connection, c + cl::userinfo, sizeof p.connection);
+    to_carry(p.connection, c);
     std::memcpy(p.stats, c + cl::stats, sizeof p.stats);
 }
 
@@ -173,7 +188,7 @@ inline const char* restore(int slot, const carried& p, const char* progress) {
     prepare_slot(slot);
     std::memcpy(c + cl::userinfo, p.connection, sizeof p.connection);
     std::memcpy(c + cl::stats, p.stats, sizeof p.stats);
-    moved_from(c, p.old_client);
+    arrived(c);
     field<std::uint32_t>(c, cl::entity) = at<std::uint32_t>(address::entities) + slot * at<std::uint32_t>(address::entity_size);
     field<int>(c, cl::guid) = p.guid;
 

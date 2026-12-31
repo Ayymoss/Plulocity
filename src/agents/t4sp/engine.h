@@ -22,7 +22,7 @@ constexpr std::uint32_t guid = 0x52BF4, script_id = 0x52BF8, is_bot = 0x52BFC, s
 constexpr std::uint32_t voice_flag = 0x554D4;
 // Stats, which parts of them have arrived, then identity strings and ids, to end of struct.
 // Unlike multiplayer it drops a player without stats rather than asking for them.
-constexpr std::uint32_t identity = 0x554D5;
+constexpr std::uint32_t identity = 0x554D5, command_bytes = 0x208, texts[] = {0x574D6, 0x574F7};
 }  // namespace cl
 
 // gclient_t offsets

@@ -247,6 +247,18 @@ inline const char* busy(std::uint8_t* c) {
 
 inline std::int64_t connection_id(const carried& p) { return p.qport; }
 
+// For copied.h: how many commands are kept, of what size, and where the last one that the player typed is.
+constexpr std::uint32_t copied_from = cl::userinfo, last_text = cl::entity - 0x400;
+constexpr int command_count = 128, command_size = 0x408;
+constexpr bool counts_their_messages = true;
+inline const char* check_rest(carried& p) {
+    p.version[7] = p.name[35] = p.name[sizeof p.name - 1] = p.legacy_guid[sizeof p.legacy_guid - 1] = 0;
+    if (p.remote.type != 4 || p.qport < 0 || p.qport > 0xFFFF) return "the copy's address is wrong";
+    if (p.out_confirmed < 0 || p.out_next < p.out_confirmed || p.in_next < 0 || p.out_next - p.out_confirmed > max_pieces) return "the copy's second channel is wrong";
+    for (const auto& piece : p.pieces) if (piece.length < 0 || piece.length > static_cast<int>(sizeof piece.data)) return "the copy's second channel is wrong";
+    return nullptr;
+}
+
 inline void save(std::uint8_t* c, carried& p) {
     const auto& n = chan(c);
     p.outgoing_sequence = n.outgoing_sequence;

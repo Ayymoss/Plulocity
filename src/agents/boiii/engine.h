@@ -15,6 +15,7 @@
 #include <string>
 
 #include "chat_hook.h"
+#include "command_ring.h"
 #include "log_hook.h"
 #include "patch.h"
 #include "plutonium.h"
@@ -232,13 +233,12 @@ inline void raise_sessions() {
 
 // ---- moving a player ----
 
-constexpr std::uint32_t carried_magic = 0x32333754;  // "T732"
+constexpr std::uint32_t carried_magic = 0x33333754;  // "T733"
 
 // Everything the next server needs of this one.
 struct carried {
     std::int32_t outgoing_sequence, incoming_sequence, qport, server_id, rate;
     std::uint16_t session, pad;
-    std::uint64_t old_client;  // where it was, as the commands in it point into it
     netadr remote;
     std::uint8_t connection[cl::entity - cl::command_text];
     std::uint8_t identity[cl::commands_from - cl::name];  // name, clan and account
@@ -252,6 +252,22 @@ inline std::int64_t connection_id(const carried& p) {
     return account;
 }
 
+using ring = command_ring<std::uint64_t>;
+
+// For copied.h: how many commands are kept, of what size, and where the last one that the player typed is.
+constexpr std::uint32_t copied_from = cl::command_text, last_text = cl::entity - 0x400;
+constexpr int command_count = 128, command_size = 0;  // of any length, see command_ring.h
+constexpr bool counts_their_messages = false;  // the layer below does, from any number
+inline const char* check_rest(carried& p) {
+    p.connection[command_room - 1] = 0;
+    const auto next = *reinterpret_cast<const std::uint32_t*>(p.connection + command_room);  // where the next one goes
+    if (next > command_room || !ring::are_places(p.connection + (cl::commands - cl::command_text))) return "the copy's commands are wrong";
+    p.identity[31] = p.identity[39] = 0;  // name and clan
+    if (!connection_id(p) || p.remote.type != 3) return "the copy's address is wrong";
+    p.rate = std::max(p.rate, 1000);  // the least that the game takes
+    return nullptr;
+}
+
 inline void save(std::uint8_t* c, carried& p) {
     const auto& n = chan(c);
     p.outgoing_sequence = n.outgoing_sequence;
@@ -259,9 +275,9 @@ inline void save(std::uint8_t* c, carried& p) {
     p.qport = n.qport;
     p.server_id = field<int>(c, cl::server_id);
     p.rate = field<int>(c, cl::rate);
-    p.old_client = reinterpret_cast<std::uint64_t>(c);
     p.remote = n.remote;
     std::memcpy(p.connection, c + cl::command_text, sizeof p.connection);
+    ring::to_places(p.connection + (cl::commands - cl::command_text), c + cl::command_text);
     std::memcpy(p.identity, c + cl::name, sizeof p.identity);
     std::memcpy(p.stats, c + cl::stats, sizeof p.stats);
     message_guard guard;
@@ -309,10 +325,7 @@ inline const char* restore(int slot, const carried& p, const char* progress) {
     std::memcpy(c + cl::command_text, p.connection, sizeof p.connection);
     std::memcpy(c + cl::name, p.identity, sizeof p.identity);
     std::memcpy(c + cl::stats, p.stats, sizeof p.stats);
-    for (int i = 0; i < 128; ++i) {
-        auto& text = field<std::uint64_t>(c, cl::commands + i * 16);
-        if (text) text += reinterpret_cast<std::uint64_t>(c) - p.old_client;
-    }
+    ring::to_pointers(c + cl::commands, c + cl::command_text);
     // As the engine does for a player it has saved.
     call<bool>(where::open_stats, call<int>(where::statistics_kind), c + cl::stats, -1, 0x25800, c + cl::stats_view, c + cl::more_stats_view);
     field<std::uint8_t*>(c, cl::entity) = at<std::uint8_t*>(where::entities) + slot * at<std::int32_t>(where::entity_size);

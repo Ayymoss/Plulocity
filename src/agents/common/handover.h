@@ -1,5 +1,6 @@
 // Taking players over from another server, and handing them on.
 #pragma once
+#include "copied.h"
 #include "proxy_link.h"
 
 namespace {
@@ -208,8 +209,12 @@ reply copy_client(const request& r) {
 // The engine then sees a client on an old map and sends it the current one.
 reply import_client(const request& r) {
     if (r.payload.size() != sizeof(blob)) return fail("wrong payload size");
-    const auto& b = *reinterpret_cast<const blob*>(r.payload.data());
+    static std::vector<std::uint64_t> copy(sizeof(blob) / sizeof(std::uint64_t) + 1);
+    std::memcpy(copy.data(), r.payload.data(), sizeof(blob));
+    auto& b = *reinterpret_cast<blob*>(copy.data());
     if (b.magic != engine::carried_magic || b.size != sizeof(blob)) return fail("wrong payload version");
+    if (const char* const wrong = wrong_with(b.player)) return fail(wrong);
+    b.real_address[sizeof b.real_address - 1] = 0;
 
     int slot = -1, vacated = -1;
     for (int i = 0; i < engine::max_clients(); ++i) {

@@ -25,7 +25,8 @@ using script_id_type = std::uint16_t;
 constexpr std::uint32_t guid = 0x3C0F4, script_id = 0x3C0F8, is_bot = 0x3C0FC, server_id = 0x3C100;
 constexpr std::uint32_t voice_flag = 0x3E9D4;
 // With which parts have arrived, then the player's identity. It drops a player without stats.
-constexpr std::uint32_t stats = 0x3E9D5, stats_end = 0x406C0;
+constexpr std::uint32_t stats = 0x3E9D5, stats_end = 0x406C0, told_until = 0x3EE58, texts[] = {0x3EE6C, 0x3EE8D};
+constexpr int command_bytes = 0x208;
 constexpr std::uint32_t none_yet[] = {last_snapshot, 0x10F2C};
 }  // namespace cl
 
@@ -54,7 +55,7 @@ constexpr std::uint32_t session_id = 0x1112A9C;
 }  // namespace address
 
 constexpr int login_base = 10;  // of the number that says who logs in
-constexpr std::uint32_t carried_magic = 0x315A3554;  // "T5Z1"
+constexpr std::uint32_t carried_magic = 0x325A3554;  // "T5Z2"
 
 }  // namespace engine
 
@@ -63,7 +64,10 @@ constexpr std::uint32_t carried_magic = 0x315A3554;  // "T5Z1"
 namespace engine {
 
 inline void prepare_slot(int) {}
-inline void moved_from(std::uint8_t*, std::uint32_t) {}  // commands are kept in place here
+// Commands are kept in place here.
+inline void to_carry(std::uint8_t*, const std::uint8_t*) {}
+inline void arrived(std::uint8_t*) {}
+inline bool are_commands_right(std::uint8_t*) { return true; }
 
 inline bool log_has_real_time() { return false; }  // not in this one
 

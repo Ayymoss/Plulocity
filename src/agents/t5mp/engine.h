@@ -27,7 +27,8 @@ using script_id_type = std::uint32_t;
 constexpr std::uint32_t guid = 0x5A544, script_id = 0x5A548, is_bot = 0x5A550, server_id = 0x5A558;
 constexpr std::uint32_t voice_flag = 0x5CE48;
 constexpr std::uint32_t stats = 0x5CE49;  // with which parts have arrived, then the player's identity
-constexpr std::uint32_t stats_end = 0x7C2E0;
+constexpr std::uint32_t stats_end = 0x7C2E0, told_until = 0x7C26C, texts[] = {0x7C284, 0x7C2A5};
+constexpr int command_bytes = 0;  // of any length
 constexpr std::uint32_t none_yet[] = {last_snapshot};
 }  // namespace cl
 
@@ -58,7 +59,7 @@ constexpr std::uint32_t receive_packet = 0x694B30, receive_calls[] = {0x586918, 
 }  // namespace address
 
 constexpr int login_base = 16;  // of the number that says who logs in
-constexpr std::uint32_t carried_magic = 0x31433554;  // "T5C1"
+constexpr std::uint32_t carried_magic = 0x32433554;  // "T5C2"
 
 }  // namespace engine
 
@@ -71,11 +72,13 @@ inline void prepare_slot(int slot) {
     call<void>(0x50F800, slot);
 }
 
-inline void moved_from(std::uint8_t* c, std::uint32_t old) {
-    for (int i = 0; i < 128; ++i) {
-        auto& text = field<std::uint32_t>(c, cl::commands + i * 12);
-        if (text) text += reinterpret_cast<std::uint32_t>(c) - old;
-    }
+using ring = command_ring<std::uint32_t>;
+inline void to_carry(std::uint8_t* connection, const std::uint8_t* c) { ring::to_places(connection + (cl::commands - cl::userinfo), c + cl::command_text); }
+inline void arrived(std::uint8_t* c) { ring::to_pointers(c + cl::commands, c + cl::command_text); }
+inline bool are_commands_right(std::uint8_t* connection) {
+    connection[cl::command_text - 1 - cl::userinfo] = connection[cl::command_text + command_room - 1 - cl::userinfo] = 0;
+    const auto next = *reinterpret_cast<const std::uint32_t*>(connection + (cl::command_text + command_room - cl::userinfo));  // where the next one goes
+    return next <= command_room && ring::are_places(connection + (cl::commands - cl::userinfo));
 }
 
 // g_logTimeStampInSeconds

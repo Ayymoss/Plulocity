@@ -20,6 +20,7 @@ constexpr std::uint32_t last_packet_time = 0x2151C, last_connect_time = 0x21520,
 constexpr std::uint32_t unsent_buffer = 0x94F3C, fragment_buffer = 0xB4F3C;
 constexpr std::uint32_t guid = 0xB573C, script_id = 0xB5740, is_bot = 0xB5744, server_id = 0xB5748;
 constexpr std::uint32_t voice_flag = 0xB8058;
+constexpr std::uint32_t command_bytes = 0x408, texts[] = {0xBA05A, 0xBA07B};
 constexpr std::uint32_t identity = 0xBA05A;  // identity strings and ids, to end of struct. Stats before it are asked for again
 }  // namespace cl
 

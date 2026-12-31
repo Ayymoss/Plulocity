@@ -31,8 +31,8 @@ def account(number): return number if number > 1 << 32 else 0x110000100000000 + 
 def blob(number, server_id, name, out=500, inc=900, emulated=True):
     identity = bytearray(TYPING - NAME); identity[:len(name)] = name.encode(); struct.pack_into("<Q", identity, XUID - NAME, account(number))
     stats = bytearray(STATS_END - STATS); struct.pack_into("<I", stats, 0, 1 << 6 | 1 << 10); struct.pack_into("<i", stats, ARRIVED - STATS, 1)
-    body = struct.pack("<5iHHQ", out, inc, number, server_id, 25000, 1, 0, 0) + socket.inet_aton(GATEWAY) + struct.pack("<HHii", 9, 0, 3, 0) + bytes(ENTITY - TEXT) + bytes(identity) + bytes(stats); body += bytes(-len(body) % 8)
-    return struct.pack("<3i24sI", 0x32333754, len(body) + 40, emulated, b"" if emulated else b"127.0.0.1:1", 0) + body
+    body = struct.pack("<5iHH", out, inc, number, server_id, 25000, 1, 0) + socket.inet_aton(GATEWAY) + struct.pack("<HHii", 9, 0, 3, 0) + bytes(ENTITY - TEXT) + bytes(identity) + bytes(stats); body += bytes(-len(body) % 4)
+    return struct.pack("<3i24s", 0x33333754, len(body) + 36, emulated, b"" if emulated else b"127.0.0.1:1") + body
 
 
 def inflate(data):
