@@ -1306,10 +1306,10 @@ def pauses(proxy, P):
     d.paused = time.time() + 6; a.typed.append("62 server d"); back = d.paused; check(until(lambda: 62 in d.players and ask.maps, 12) and time.time() - back < 1.5, f"whoever waits for a server goes as soon as it is back (after {time.time() - back:.1f} s)"); check(ask.longest < .6, f"and played on until then ({ask.longest:.2f} s)")
 
 
-for part in (files, isolation, logs, listing, rescue, alone, permanent, plain, agents, keys, maps, mods, hours, downloads, waits, asks, crowds, stays, leaves, forged, again, returns, claims, beside, wrapped, between, comeback, counted, greeted, rescued, crowded, many, tickets, swaps, flooded, borrowed, certain, patient, emptied, pauses, updates, blamed, shared, unheard, meanwhile):
-    if PART not in (None, part.__name__): continue
-    print("==", part.__name__); base = port(part.__name__); proxy = Proxy(SOURCE, base + 2)
-    try: part(proxy, base)
+for name in PARTS:
+    if PART not in (None, name): continue
+    print("==", name, flush=True); base = port(name); proxy = Proxy(SOURCE, base + 2)
+    try: globals()[name](proxy, base)
     except Exception: print(proxy.said[-4000:]); raise
     finally: proxy.close()
 finish()

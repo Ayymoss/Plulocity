@@ -32,10 +32,8 @@ In the core: `Networks` runs each network on its own, `Games` defines what a gam
 scripts/build.sh            # proxy and plugins, to artifacts/proxy
 scripts/test                # builds, then runs every test on the test stacks
 scripts/test rejoin groups  # only some
-python tests/integration/test_plugins.py   # plugins and settings, here, with simulated servers
-python tests/integration/test_plugin_api.py   # what plugins can do, the same way
-python tests/integration/test_networks.py  # networks, the same way
-python tests/integration/test_registration.py  # getting into server lists. All four need scripts/build.sh first
+python tests/integration/run_simulated.py  # plugins, networks and server lists, here, with simulated servers. Needs scripts/build.sh first
+python tests/integration/run_simulated.py artifacts/proxy rescue mods  # only some
 python tests/integration/simulated_network.py  # keeps one running, to try admin tools against
 scripts/push-live           # what is committed, without dropping players
 ```
@@ -43,6 +41,8 @@ scripts/push-live           # what is committed, without dropping players
 `tests/integration/test_limits.py` compares what the proxy, the agents and `link.proto` each have to say for themselves. It takes no time and needs nothing.
 
 `tests/integration/test_muting.py` goes straight to one running server of any game, without a proxy: it says how. `tests/integration/test_console.py` has a plugin run commands, change the map and ask the scripts on a test stack of any game.
+
+The simulated tests are `test_networks.py`, `test_plugin_api.py`, `test_plugins.py` and `test_registration.py`. The first three have parts, listed in `PARTS`, each with ports of its own, and `run_simulated.py` runs two for each processor at a time, 16 at most, or as many as `JOBS` says. One after another they take three quarters of an hour. Only one such run fits on a machine.
 
 **Building and the simulated tests** need the .NET 11 SDK and Python. Nothing else, and no game.
 

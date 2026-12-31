@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "sup
 from simulation import *
 import link
 
-PART = sys.argv[2] if len(sys.argv) > 2 else None; PORT = 27000 + 10 * [None, "loading", "settings", "reloading"].index(PART)
+PARTS = ["loading", "settings", "reloading"]; PART = sys.argv[2] if len(sys.argv) > 2 else None; PORT = 27000 + 10 * [None, *PARTS].index(PART)
 proxy = Proxy(sys.argv[1] if len(sys.argv) > 1 else "artifacts/proxy", PORT + 2); compiled = proxy.path("state/compiled"); alpha = Server(PORT + 5, 1)
 proxy.network("main", PORT + 1, {"alpha": alpha})
 def kept(): return sorted(f for f in os.listdir(compiled) if f.endswith(".dll"))
@@ -94,8 +94,8 @@ def reloading():
 
 
 try:
-    for part in (loading, settings, reloading):
-        if PART in (None, part.__name__): print("==", part.__name__); part()
+    for part in PARTS:
+        if PART in (None, part): print("==", part); globals()[part]()
 except Exception: print(proxy.news[-3000:]); raise
 finally: proxy.close()
 finish()

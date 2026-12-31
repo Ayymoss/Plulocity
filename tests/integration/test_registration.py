@@ -6,7 +6,7 @@ import hashlib, http.server, json, os, socket, struct, sys, threading, time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "support"))
 from simulation import *
 
-P = 28100; got, masters = [], []
+P = 31500; got, masters = [], []
 # A CoD4x server's answer to Steam's query, and what follows the asker's text. And all of what it registers with.
 INFO, REST = b"\xff\xff\xff\xffI\x15Play CoD4 crash\0mp_crash\0main\0Call of Duty 4 - Modern Warfare\0\x04\x1f\x03\x10\x02dl\0\0" + b"1.8\0\x80\x20\x71", b"\0war\0\0\1\0\0\0"
 TOKEN, CHALLENGE = "0123456789ABCDEFfedcba9876543210", "C0FFEE" * 10 + "ABCD"
