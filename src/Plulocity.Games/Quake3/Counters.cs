@@ -22,8 +22,13 @@ internal sealed class Counters
 
     public void FromClient(uint packet, uint message, uint command)
     {
-        if (_seen > 0 && !GoOn(packet, message, command, TimeSpan.FromSeconds(60))) Volatile.Write(ref _odd, _odd + 1);
-        Volatile.Write(ref _seen, _seen + 1);
+        // Not before the server has been heard: somebody who goes on elsewhere is let through after a second, and has numbers of messages
+        // that came the old way.
+        if (Volatile.Read(ref _sent) != 0)
+        {
+            if (_seen > 0 && !GoOn(packet, message, command, TimeSpan.FromSeconds(60))) Volatile.Write(ref _odd, _odd + 1);
+            Volatile.Write(ref _seen, _seen + 1);
+        }
         Volatile.Write(ref _packet, packet);
         Volatile.Write(ref _message, message);
         Volatile.Write(ref _command, command);

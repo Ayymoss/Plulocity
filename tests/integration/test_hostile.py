@@ -77,9 +77,18 @@ def heard(s):
         except OSError: return got
 
 
+def cat_ports(server, number):
+    """From where the proxy sends to a server what this player does."""
+    return [server.came_from[number]]
+
+
 def takeover(proxy, P):
     """Somebody behind the same address, who has not logged in, sends as a player who is silent for a moment. And a player whose router gives them another port."""
-    a = Server(P + 10, 1); proxy.network("main", P + 3, {"a": a}); proxy.start(); time.sleep(1.5); ann = Player("Ann", 1234, a, P + 3); proxy.wait("Ann .*(joined|already)"); time.sleep(1); ann.quiet = True; time.sleep(1.5)
+    a = Server(P + 10, 1); a.came_from = {}; reply = a.reply
+    def noted(game, p, sender):
+        if p[:4] != OOB and len(p) > 5: a.came_from[struct.unpack_from("<h", p, 4)[0]] = sender[1]
+        reply(game, p, sender)
+    a.reply = noted; proxy.network("main", P + 3, {"a": a}); proxy.start(); time.sleep(1.5); ann = Player("Ann", 1234, a, P + 3); proxy.wait("Ann .*(joined|already)"); time.sleep(1); ann.quiet = True; time.sleep(1.5)
     play = lambda n, sequence=9, message=0, command=0: struct.pack("<IhBii", sequence, n, 7, message, command) + b"\1"
     s = open_at("127.0.0.1"); [s.sendto(play(1234, ann.sequence + 1 + i), ("127.0.0.1", P + 3)) for i in range(3)]; time.sleep(.5); check(not heard(s), "the number alone is not enough")
     began = time.time(); n = 0; got = []
@@ -94,6 +103,10 @@ def takeover(proxy, P):
     ann.quiet = True; time.sleep(9); ann.sequence += 700; old = ann.sock; ann.sock = open_at("127.0.0.1"); old.close(); ann.heard = began = time.time(); ann.quiet = False; check(until(lambda: ann.heard > began, 6), "also after some seconds without a line")
 
 
+    # A router that does so twice, and the second time just after they were told to load a map, when silence says nothing.
+    cat = Player("Cat", 2345, a, P + 3); proxy.wait("Cat .*joined"); time.sleep(3)
+    def moves(): old = cat.sock; cat.sock = open_at("127.0.0.1"); old.close(); cat.heard = began = time.time(); return until(lambda: cat.heard > began, 12) and cat.heard - began
+    first = moves(); time.sleep(4); [a.send(a.game, OOB + b"loadingnewmap\nmp_castle\ndm\0", ("127.0.0.1", p)) for p in cat_ports(a, 2345)]; time.sleep(1); second = moves(); check(first and first < 4 and second and second < 4, f"twice in a row, too, also while they load a map ({first and round(first, 1)} and {second and round(second, 1)} s)")
     # Nor does it take the way back from anybody that packets with their address name very many others.
     bob = Player("Bob", 4321, a, P + 3); proxy.wait("Bob .*joined"); time.sleep(61 - min(60, time.time() - proxy.began)); [s.sendto(play(20000 + i), ("127.0.0.1", P + 3)) for s in (open_at("127.0.0.1"),) for i in range(300) if not time.sleep(.003)]
     bob.quiet = True; time.sleep(.2); old = bob.sock; bob.sock = open_at("127.0.0.1"); old.close(); bob.heard = began = time.time(); bob.quiet = False; check(until(lambda: bob.heard > began, 6), "also while somebody tries very many numbers in their name")
