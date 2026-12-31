@@ -38,7 +38,9 @@ internal sealed partial class Relay(
     private static readonly TimeSpan StartupTime = TimeSpan.FromSeconds(10);
     private readonly long _started = Stopwatch.GetTimestamp();
     private long _warned = long.MinValue / 2, _faulted = long.MinValue / 2, _looked = long.MinValue / 2;
-    private readonly AddressLimit _othersLimit = new(perSecond: 5), _ownAnswerLimit = new(perSecond: 5), _costlyLimit = new(perSecond: 5);
+    private readonly AddressLimit _othersLimit = new(perSecond: 5), _ownAnswerLimit = new(perSecond: 5), _costlyLimit = new(perSecond: 5), _browserLimit = new(perSecond: 30);
+    private readonly AnswerBudget _budget = new();
+    private readonly Guesses _guesses = new();
     private int _nextId;
     private Strangers _strangers = null!; // set at the start, as it needs this
 
@@ -172,7 +174,7 @@ internal sealed partial class Relay(
         }
         if (answers.TryAnswer(packet.Span, from, out var answer))
         {
-            if (answer.Length > 0) Send(door, answer, from);
+            if (answer.Length > 0 && _budget.Allows(from, answer.Length)) Send(door, answer, from);
             return;
         }
         if (game.TryAnswer(packet.Span, out var direct))
@@ -202,6 +204,8 @@ internal sealed partial class Relay(
                 isOfNext = true;
             }
             known = opened;
+            // What browsers ask that server, each time anew.
+            if (opened.Kind == EnvelopeKind.Greeting && packet.Span.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xFF, 0xFF, 0xFF]) && !_browserLimit.Allows(from)) return;
             if (opened.Kind is EnvelopeKind.Start or EnvelopeKind.Greeting or EnvelopeKind.UnknownSession && (_choice.IsMade || MayPass(session, from)))
             {
                 if (!await IsHeldAsync(session, opened.Kind == EnvelopeKind.Start ? ClientPacketKind.LoginStart : ClientPacketKind.Query, whole, from, door, known, envelope, isOfNext, ct))
@@ -662,7 +666,11 @@ internal sealed partial class Relay(
                 if (online.IsUsed && from.Equals(online.Address))
                 {
                     session.FromServer(ServerPacketKind.Other, buffer.AsSpan(0, length));
-                    if (session.Envelope?.FromOnlineServer(buffer.AsSpan(0, length)) == true) Send(session.Door, status.Rewrite(buffer.AsMemory(0, length)).Span, session.ClientAddress);
+                    if (session.Envelope?.FromOnlineServer(buffer.AsSpan(0, length)) == true)
+                    {
+                        var told = status.Rewrite(buffer.AsMemory(0, length));
+                        if (session.IsKnown || _budget.Allows(session.ClientAddress, told.Length)) Send(session.Door, told.Span, session.ClientAddress);
+                    }
                     continue;
                 }
                 // Drop anything not from the current backend: strays from the previous
@@ -680,7 +688,8 @@ internal sealed partial class Relay(
                 // A server that has started again tells players it does not know to leave. They are about to be taken back in.
                 // Or the client logs in again, and that is about who they were.
                 if (command == "disconnect" && (session.Next is not null || session.IsLost || session is { LastCopy: not null, Server.CurrentStart: null })) continue;
-                SendToClient(session, status.Rewrite(packet).Span);
+                var answer = status.Rewrite(packet);
+                if (session.IsKnown || _budget.Allows(session.ClientAddress, answer.Length)) SendToClient(session, answer.Span);
             }
             catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException
                 or SocketException { SocketErrorCode: SocketError.OperationAborted })
@@ -750,6 +759,7 @@ internal sealed partial class Relay(
 
         // Anyone who can log in could otherwise send as somebody who is on another server, and be taken for them once they come here.
         if (session.LoggedIn && !IsOwnNumber(session, connection)) return false;
+        if (!session.LoggedIn && _guesses.HasToWait(session.ClientAddress)) return false;
 
         // Their router gave them a new port mid-game. Same person, same id.
         var earlier = Known.With(connection).FirstOrDefault(s =>
@@ -757,16 +767,6 @@ internal sealed partial class Relay(
         if (earlier is { Paused: true }) return false; // mid-switch: decide on the next packet
         // Unless that one is still talking. Then this is someone else at the same address.
         if (earlier is not null && earlier.InGameIdle < Quiet) return false;
-
-        if (session.LoggedIn)
-        if (!session.LoggedIn && _guesses.HasToWait(session.ClientAddress)) return false;
-        {
-            // They may have logged in with one id and be using another. The list of who is on
-            // can be a second old, so look at who is talking as well.
-            if (session.Server.Occupants?.Any(o => o.ConnectionId == connection && !o.Matches(session.Client, connection) && o.Address is not null) == true) return false;
-            if (Known.With(connection).Any(s => s != session && s.Server == session.Server && s.InGameIdle < Quiet)) return false;
-        }
-        else if (earlier is not null)
         // The number is easily guessed, and somebody who loads a map is as silent as one who has another port now.
         // So it takes what only that client can know.
         if (!session.LoggedIn && earlier is { Progress.IsSteady: false })
@@ -780,6 +780,15 @@ internal sealed partial class Relay(
             if (goesOn == false) _guesses.Note(session.ClientAddress, connection, HashOf(packet.Span));
             if (goesOn != true) return false;
         }
+
+        if (session.LoggedIn)
+        {
+            // They may have logged in with one id and be using another. The list of who is on
+            // can be a second old, so look at who is talking as well.
+            if (session.Server.Occupants?.Any(o => o.ConnectionId == connection && !o.Matches(session.Client, connection) && o.Address is not null) == true) return false;
+            if (Known.With(connection).Any(s => s != session && s.Server == session.Server && s.InGameIdle < Quiet)) return false;
+        }
+        else if (earlier is not null)
         {
             session.Route(earlier.Server);
             session.LastCopy = earlier.LastCopy;
@@ -811,6 +820,8 @@ internal sealed partial class Relay(
         }
         else
         {
+            // Not while a server may have yet to say who is on, as after a restart: several who play behind one address would seem to guess.
+            if (Stopwatch.GetElapsedTime(_started) > TimeSpan.FromMinutes(1) && !servers.All.Any(s => s.Health.IsDown || s.Occupants is null)) _guesses.Note(session.ClientAddress, connection, 0);
             // What the servers say is up to a second old, and just after starting some may not
             // have answered at all. A real player will wait.
             if (session.Age < Patience || servers.StillAsking && Stopwatch.GetElapsedTime(_started) < StartupTime) return false;
@@ -820,8 +831,6 @@ internal sealed partial class Relay(
             return false;
         }
 
-            // Not while a server may have yet to say who is on, as after a restart: several who play behind one address would seem to guess.
-            if (Stopwatch.GetElapsedTime(_started) > TimeSpan.FromMinutes(1) && !servers.All.Any(s => s.Health.IsDown || s.Occupants is null)) _guesses.Note(session.ClientAddress, connection, 0);
         session.ConnectionId = connection;
         session.Identified = true;
         session.Before = null; // that is who they are
@@ -837,6 +846,13 @@ internal sealed partial class Relay(
         return true;
     }
 
+    private static int HashOf(ReadOnlySpan<byte> packet)
+    {
+        var hash = new HashCode();
+        hash.AddBytes(packet);
+        return hash.ToHashCode();
+    }
+
     /// <summary>
     /// Whether someone in the game may be another than their address was last known for. A server or this proxy has to know them,
     /// unless the first has left.
@@ -846,13 +862,6 @@ internal sealed partial class Relay(
         var isKnown = servers.Locate(session.Client, other) is not null || Known.With(other).Any(s => s != session && s.Client.Address.Equals(session.Client.Address));
         return session.InGameIdle > Quiet && (isKnown || !session.Server.Has(own));
     }
-    private static int HashOf(ReadOnlySpan<byte> packet)
-    {
-        var hash = new HashCode();
-        hash.AddBytes(packet);
-        return hash.ToHashCode();
-    }
-
 
     private async ValueTask<Session> OpenAsync(SocketAddress from, Socket door, bool isNew, CancellationToken ct, IEnvelope? envelope = null, bool isBeside = false, GameServer? at = null)
     {
@@ -982,6 +991,8 @@ internal sealed partial class Relay(
     private partial void LogTaken(int session, IPEndPoint client, GameServer server);
     [LoggerMessage(LogLevel.Information, "#{Session} {Client} is playing on {Server}")]
     private partial void LogPlayer(int session, IPEndPoint client, GameServer server);
+    [LoggerMessage(LogLevel.Information, "the packets of #{Session} are not numbered as expected, so somebody else at the same address could be taken for them. Please report this, with the game")]
+    private partial void LogUnsteady(int session);
     [LoggerMessage(LogLevel.Information, "#{Session} continues #{Earlier} on {Server}")]
     private partial void LogContinues(int session, int earlier, GameServer server);
     [LoggerMessage(LogLevel.Information, "#{Session} has gone, someone new is at their address")]
@@ -991,8 +1002,6 @@ internal sealed partial class Relay(
     [LoggerMessage(LogLevel.Information, "closed {Session}")]
     private partial void LogClosed(Session session);
     [LoggerMessage(LogLevel.Error, "a packet of {Length} bytes could not be handled")]
-    [LoggerMessage(LogLevel.Information, "the packets of #{Session} are not numbered as expected, so somebody else at the same address could be taken for them. Please report this, with the game")]
-    private partial void LogUnsteady(int session);
     private partial void LogHandlingFailed(Exception exception, int length);
     [LoggerMessage(LogLevel.Warning, "receive failed: {Error}")]
     private partial void LogReceiveFailed(SocketError error);
