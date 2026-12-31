@@ -353,7 +353,7 @@ internal sealed partial class Relay(
             var before = session.HasProof ? session.Before : null;
             if (session.HasProof) session.Before = null;
             session.Waiting = new([toServer.ToArray()]);
-            _ = PrepareLoginAsync(session, session.Confirmed, before, isToAnnounce ? marked is not null : null, number, ct);
+            _ = PassOnPreparedAsync(session, session.Confirmed, before, isToAnnounce ? marked is not null : null, number, ct);
         }
         else if (session.Waiting is { } waiting)
         {
@@ -475,6 +475,17 @@ internal sealed partial class Relay(
 
     // Games repeat a login, and plugins need not be asked each time. But someone can be banned between two.
     private static readonly TimeSpan AnswerCounts = TimeSpan.FromSeconds(5);
+
+    private async Task PassOnPreparedAsync(Session session, Confirmed? who, long? before, bool? isMarked, (long? Value, long Since)? number, CancellationToken ct)
+    {
+        try { await PrepareLoginAsync(session, who, before, isMarked, number, ct); }
+        catch (Exception e) when (!ct.IsCancellationRequested)
+        {
+            LogPrepareFailed(e, session.Id, session.Server);
+            // Their game asks again by itself. Otherwise all that it sends from now on would wait for this.
+            lock (_newcomers) session.Waiting = null;
+        }
+    }
 
     /// <summary>Readies the server for a login, and then passes on what they have sent since.</summary>
     /// <param name="session">Where someone logs in.</param>
@@ -935,6 +946,8 @@ internal sealed partial class Relay(
     private partial void LogListening(IPEndPoint address, GameServer server);
     [LoggerMessage(LogLevel.Warning, "offline mode: anyone can join under any name and id, so bans and rights by id mean nothing here")]
     private partial void LogOffline();
+    [LoggerMessage(LogLevel.Error, "the login of #{Session} could not be prepared on {Server}")]
+    private partial void LogPrepareFailed(Exception exception, int session, GameServer server);
     // Not what it says, which could have the ticket in it.
     [LoggerMessage(LogLevel.Error, "#{Session} could not be checked: {Error}")]
     private partial void LogCheckFailed(int session, string error);
