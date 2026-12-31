@@ -36,7 +36,7 @@ Every server behind the proxy runs the **agent**, a library that the game loads.
 
 The agent may say `unsupported game binary`. It then stops the server, as anyone could join it past the proxy. Update the proxy, as newer agents come with it, and start the server again. Plutainer does that by itself, with a pause in between.
 
-Until there is a newer agent, you can remove `PLULOCITY_PROXY` from that server to have it run without one. Then close its game port to everyone but the proxy, as nothing in the server turns people away any more. They can join it through the proxy, once it has run for 20 seconds without its agent and no other server has room. But:
+Until there is a newer agent, you can remove `PLULOCITY_PROXY` and `PLULOCITY_AGENT_PORT` from that server to have it run without one. Then close its game port to everyone but the proxy, as nothing in the server turns people away any more. They can join it through the proxy, once it has run for 20 seconds without its agent and no other server has room. But:
 
 - nobody can be moved to it or away, or rescued from it
 - players' addresses are not known on it, only the proxy's

@@ -72,9 +72,10 @@ const char* what_is_wrong() {
     return engine::is_supported() ? nullptr : unsupported;
 }
 
-// Only ends a server that belongs behind a proxy. One without PLULOCITY_PROXY is a server like any other, and goes on.
+// Only ends a server that belongs behind a proxy, as either setting says: the line can be empty by mistake. One without both is a
+// server like any other, and goes on.
 void stop_if_behind_proxy(const char* why) {
-    if (!env("PLULOCITY_PROXY").empty()) stop_server((std::string(why) + ", or remove PLULOCITY_PROXY to run this server alone").c_str());
+    if (!env("PLULOCITY_PROXY").empty() || !env("PLULOCITY_AGENT_PORT").empty()) stop_server((std::string(why) + ", or remove PLULOCITY_PROXY and PLULOCITY_AGENT_PORT to run this server alone").c_str());
 }
 
 // Returns false, having said why, if the agent cannot work here and the server goes on without.
