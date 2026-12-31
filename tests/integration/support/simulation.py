@@ -265,7 +265,9 @@ TICKETS = bool(os.environ.get("TICKETS"))
 if TICKETS:  # whoever begins a login without one, in tests that are about something else, gets theirs here
     def send_with_ticket(self, data, to, plain=socket.socket.sendto):
         if data == OOB + b"getchallenge 1":
-            port = self.getsockname()[1]; who = next(((1000 + p.number, p.name) for p in Player.everyone if p.sock is self), (port, f"Of{port}")); data = OOB + b'getchallenge %x "good.%d.%s" 5417' % (who[0], who[0], who[1].encode())
+            try: port = self.getsockname()[1]
+            except OSError: self.bind(("127.0.0.1", 0)); port = self.getsockname()[1]  # Windows, before the first packet
+            who = next(((1000 + p.number, p.name) for p in Player.everyone if p.sock is self), (port, f"Of{port}")); data = OOB + b'getchallenge %x "good.%d.%s" 5417' % (who[0], who[0], who[1].encode())
         return plain(self, data, to)
     socket.socket.sendto = send_with_ticket
 
