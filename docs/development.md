@@ -42,7 +42,7 @@ scripts/push-live           # what is committed, without dropping players
 
 `tests/integration/test_muting.py` goes straight to one running server of any game, without a proxy: it says how. `tests/integration/test_console.py` has a plugin run commands, change the map and ask the scripts on a test stack of any game.
 
-The simulated tests are `test_networks.py`, `test_plugin_api.py`, `test_plugins.py` and `test_registration.py`. The first three have parts, listed in `PARTS`, each with ports of its own, and `run_simulated.py` runs two for each processor at a time, 16 at most, or as many as `JOBS` says. One after another they take three quarters of an hour. Only one such run fits on a machine.
+The simulated tests are `test_networks.py`, `test_plugin_api.py`, `test_plugins.py` and `test_registration.py`. The first three have parts, listed in `PARTS`, each with ports of its own, and `run_simulated.py` runs two for each processor at a time, 16 at most, or as many as `JOBS` says. One after another they take three quarters of an hour. Only one such run fits on a machine. It also runs `test_limits.py`, which only reads the sources.
 
 **Building and the simulated tests** need the .NET 11 SDK and Python. Nothing else, and no game.
 

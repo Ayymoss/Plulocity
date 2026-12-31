@@ -5,7 +5,7 @@ JOBS in the environment says how many at a time. Fails if a part fails, does not
 import ast, concurrent.futures, os, signal, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-FILES = ["test_networks.py", "test_plugin_api.py", "test_plugins.py", "test_registration.py"]
+FILES = ["test_networks.py", "test_plugin_api.py", "test_plugins.py", "test_registration.py", "test_limits.py"]
 # They take minutes, and would otherwise be left at the end, alone.
 FIRST = ["borrowed", "counted", "beside", "patient", "downloads"]
 # Most parts wait for most of their time, but some count tenths of a second, and must not wait for a processor.
