@@ -149,10 +149,13 @@ def listing(online):
     """Many people at once. The server that would report them is the stand-in, so none of this goes anywhere."""
     crowd = []; SLOTS = slots_of_both()
     # They never logged in through the proxy, which it only takes from a server about those who were on before it started.
-    for i in range(sum(CROWD)): ask((ALPHA if i < CROWD[0] else BRAVO)[1], "import", payload=t.blob(31000 + i, 7, f"Person{i}", emulated=False))
+    # Each at the address where the server knows them, as only that counts in the first half minute.
+    def seat(): c = Wrapped(); c.s.bind(("127.0.0.1", 0)); return c, "127.0.0.1:%d" % c.s.getsockname()[1]
+    seats = [seat() for _ in range(sum(CROWD))]
+    for i in range(sum(CROWD)): ask((ALPHA if i < CROWD[0] else BRAVO)[1], "import", payload=t.blob(31000 + i, 7, f"Person{i}", emulated=False, address=seats[i][1]))
     if not t.ZOMBIES: docker("restart", "-t", "1"); time.sleep(6)
     for i in range(sum(CROWD)):
-        c = Wrapped(); c.greet(); p = t.Player(31000 + i, (ALPHA if i < CROWD[0] else BRAVO)[0], 7); p.sock.close(); p.sock = c; crowd.append(p)
+        c = seats[i][0]; c.greet(); p = t.Player(31000 + i, (ALPHA if i < CROWD[0] else BRAVO)[0], 7); p.sock.close(); p.sock = c; crowd.append(p)
         for other in crowd: other.tick(); other.read()
     def run(seconds):
         end = time.time() + seconds
@@ -167,7 +170,7 @@ def listing(online):
                 except TimeoutError: pass
         return b""
     if not t.ZOMBIES:
-        q = 31999; ask(BRAVO[1], "import", payload=t.blob(q, 7, "Unknown", emulated=False, checked=False)); c = Wrapped(); c.greet(); p = t.Player(q, BRAVO[0], 7); p.sock.close(); p.sock = c; crowd.append(p); run(3); m = t.me(BRAVO, q)
+        q = 31999; c, at = seat(); ask(BRAVO[1], "import", payload=t.blob(q, 7, "Unknown", emulated=False, checked=False, address=at)); c.greet(); p = t.Player(q, BRAVO[0], 7); p.sock.close(); p.sock = c; crowd.append(p); run(3); m = t.me(BRAVO, q)
         check(m is None or m["state"] == "1", f"someone whose login nobody has checked has to join again {m}"); crowd.remove(p); gone(p)
     run(8); slots, lines = online.listing or (SLOTS, []); names = [l.split(" ", 2)[2] for l in lines]
     check(t.ZOMBIES or slots == SLOTS and len(names) == len(set(names)) == sum(CROWD), f"{sum(CROWD)} people are listed on {SLOTS} slots ({len(names)} of {slots})"); check(b"\\clients\\%d\\com_maxclients\\%d\\" % (sum(CROWD), SLOTS) in query(), "a query gets the same numbers")

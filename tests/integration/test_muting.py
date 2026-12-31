@@ -68,7 +68,7 @@ try:
     has = lambda p, word: any(word.encode() in (c if isinstance(c, bytes) else str(c).encode("latin-1", "replace")) for c in getattr(p, "commands", {}).values())
     reads = bool(getattr(b, "commands", None)); reads and check(has(b, "early word"), "and they see it once they are in")
     if not reads: run(8)  # until the game has said what it says to everyone who arrives
-    counted = {}
+    counted, kept = {}, {}
     def phase(word, muted, command="say", team=0):
         """What somebody says, and who gets it."""
         # Where these players cannot read, by how many commands they are sent. The game has some of its own to send, so it is said three times.
@@ -76,11 +76,13 @@ try:
         def sent(what): before = [int(me(q)["rel"]) for q in (base, base + 1)]; [(what(), run(1.2)) for _ in range(times)]; return [int(me(q)["rel"]) - was for q, was in zip((base, base + 1), before)]
         usual = [0, 0] if reads else sent(lambda: None); n, l = len(heard), len(logged); da, db = (x - y for x, y in zip(sent(lambda: say(a, f"{command} {word}")), usual))
         lines = [x for x in logged[l:] if word in x]; chat = [h for h in heard[n:] if word in h[1]]; seen = has(b, word) if reads else db >= 2
+        # A copy of somebody has the last commands that they were sent, as text. That says it for certain, where a game sends many of its own.
+        if not reads: kept[word] = [(ask("export", str(number(q)))[2] or b"").count(word.encode()) for q in (base, base + 1)]; kept[word][0] = max(0, kept[word][0] - 1); print(f"     that often in the copies of both, without what the first typed last: {kept[word]}")
         got = [c for p in (a, b) for c in getattr(p, "commands", {}).values() if word.encode() in (c if isinstance(c, bytes) else str(c).encode("latin-1", "replace"))]
         print(f"     {command} {word}: {got} sent {da} more to the one who said it and {db} more to the other than usual ({usual}), log {lines}, proxy told {chat}")
         counted[word] = db; seen = seen or not reads and not muted  # those are compared in the end
         if not muted: check(seen and lines and chat and not chat[0][3], f"{word}: the other gets it, and the log" if reads else f"{word}: the log has it, and the proxy")
-        else: check(not seen and not has(a, word) and (reads or da < times), f"{word}: nobody gets it"); check(len(lines) == times, f"{word}: the log has it once"); check(len(chat) == times and chat[0][3] == 1, f"{word}: the proxy is told, and that nobody saw it")
+        else: check(not seen and not has(a, word) if reads else not any(kept[word]) if all(kept["openly"]) else db < 2 and da < times, f"{word}: nobody gets it"); check(len(lines) == times, f"{word}: the log has it once"); check(len(chat) == times and chat[0][3] == 1, f"{word}: the proxy is told, and that nobody saw it")
         return lines
     check("mute" in [str(c, "ascii") for c in lane.hello.get(5, [])], "the server says that it can mute"); first = phase("openly", False); check(ask("mute", str(number(base)), b"1")[0], "muted"); second = phase("silently", True); os.environ.get("STACK_GAME") in ("t4sp", "t5sp") or phase("teamwise", True, "say_team")  # those have no team chat
     same = lambda lines, word: re.sub(r"^[\s\d:]+", "", lines[0]).replace(word, "WORD") if lines else None
@@ -88,7 +90,8 @@ try:
     run(.5); check(any(one(unpack(p), 13) and text(unpack(p), 3) == "Talker" for p in states[0].get(5, [])), "the state says who is muted"); n = len(heard); ask("register", "probe"); say(a, "say /probe x"); run(1); check(("typed", "probe x") in heard[n:], "commands in the chat still work")
     w = me(base + 1); say(b, "say other"); run(1.5); check(any(h[1].endswith("other") and not h[3] for h in heard) and (not reads or has(a, "other")), "and others are not muted"); ask("mute", str(number(base)), b"0"); phase("again", False)
     # A game can hold some of them back, so how many it is does not matter, but that there are more.
-    reads or check(min(counted["openly"], counted["again"]) > max(n for w, n in counted.items() if w not in ("openly", "again")), f"the other is only sent what is not muted {counted}")
+    if all(kept.get("openly", [0])): check(all(kept.pop("openly")) and all(kept.pop("again")) and not any(any(k) for k in kept.values()), "both are only sent what is not muted")
+    else: reads or check(min(counted["openly"], counted["again"]) > max(n for w, n in counted.items() if w not in ("openly", "again")), f"the other is only sent what is not muted {counted}")
     # As a plugin has it done. Admin tools are to hear that it was no wish of theirs.
     visit = {text(v, 3): one(v, 1) for v in map(unpack, states[0].get(5, []))}; answer = ask("kick", str(number(base)), b"enough"); run(3); check(answer[0] and gone.get(visit.get("Talker")) == 2 and visit.get("Hearer") not in gone, f"whoever is removed leaves as kicked {answer[:2]}, {gone}, {visit}")
 finally:
