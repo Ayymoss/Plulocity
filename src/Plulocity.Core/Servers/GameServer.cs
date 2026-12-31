@@ -31,6 +31,28 @@ internal sealed class GameServer(string name, ServerConfig config, IPEndPoint? d
     /// </summary>
     public IReadOnlyDictionary<long, string> FoundCertain { get; set; } = new Dictionary<long, string>();
 
+    // What this server makes the proxy log. Honest ones need far fewer.
+    private const int MostLines = 100, LinesPerSecond = 5;
+    private readonly Lock _saying = new();
+    private (double Left, long At) _lines = (MostLines, Environment.TickCount64);
+    private int _leftOut;
+
+    /// <summary>Whether to log another line that this server is the reason for. It could otherwise fill the disk.</summary>
+    /// <param name="leftOut">How many were left out before this one.</param>
+    public bool MayLog(out int leftOut)
+    {
+        lock (_saying)
+        {
+            var now = Environment.TickCount64;
+            _lines = (Math.Min(MostLines, _lines.Left + (now - _lines.At) / 1000.0 * LinesPerSecond), now);
+            leftOut = 0;
+            if (_lines.Left < 1) { _leftOut++; return false; }
+            _lines.Left--;
+            (leftOut, _leftOut) = (_leftOut, 0);
+            return true;
+        }
+    }
+
     /// <summary>Differs each time the server process starts. Null until it is first heard from.</summary>
     public string? StartStamp { get; private set; }
 

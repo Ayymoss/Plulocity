@@ -109,7 +109,7 @@ internal sealed partial class Commands(Relay relay, ServerRegistry servers, Swit
         {
             // A script can greet someone before the proxy has noticed they are in.
             for (var i = 0; (player = relay.Find(server, id)?.Player) is null && i < 30; i++) await Task.Delay(100, ct);
-            if (player is null) { LogMessageLost(server); return; }
+            if (player is null) { if (server.MayLog(log)) LogMessageLost(server); return; }
         }
         if (!events.IsBehind(player?.Id ?? (object)server)) events.Post(player?.Id ?? (object)server, create(player), ct);
     }
@@ -139,11 +139,11 @@ internal sealed partial class Commands(Relay relay, ServerRegistry servers, Swit
         if (relay.Find(server, id)?.Player is not { } player)
         {
             // Better than to leave them wondering. Such as while a game's own login service takes its time.
-            LogStranger(name, server, connection);
+            if (server.MayLog(log)) LogStranger(name, server, connection);
             await server.Link.SendAsync("tell", ct, connection, "The server does not know who you are yet. Try again in a moment."u8.ToArray());
             return;
         }
-        LogCommand(player, name, text);
+        if (server.MayLog(log)) LogCommand(player, name, text);
         if (command.Permission is { } needed && !player.HasPermission(needed))
         {
             await player.SendMessageAsync($"you are not allowed to use /{name.ToLowerInvariant()}", ct);

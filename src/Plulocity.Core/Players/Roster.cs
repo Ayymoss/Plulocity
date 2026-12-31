@@ -53,8 +53,8 @@ internal sealed partial class Roster(IGame game, Relay relay, TurnedBack turnedB
             int? round = state.Round > 0 ? (int)state.Round : null;
             var newRound = !first && round is not null && round != server.Round;
             server.Round = round;
-            if (first || started) LogStarted(server, state.Map, state.Mode);
-            if (ended) LogEnded(server);
+            if ((first || started) && server.MayLog(log)) LogStarted(server, state.Map, state.Mode);
+            if (ended && server.MayLog(log)) LogEnded(server);
             if (started) events.Post(server, new MatchStarted(server), ct);
             if (ended) events.Post(server, new MatchEnded(server), ct);
             if (newRound) events.Post(server, new RoundStarted(server, server.Round!.Value), ct);
@@ -84,7 +84,7 @@ internal sealed partial class Roster(IGame game, Relay relay, TurnedBack turnedB
         if (!isSame && session.WrongAbout != server)
         {
             session.WrongAbout = server;
-            LogOther(server, session.Id, session.Client, occupant.Id, known!.Id);
+            if (server.MayLog(log)) LogOther(server, session.Id, session.Client, occupant.Id, known!.Id);
         }
         if (arrived && !isSame) return; // nobody gets the rights of either
         // A server's own word only counts where its game finds out who people are, and for those who were on before this proxy started.
@@ -103,7 +103,7 @@ internal sealed partial class Roster(IGame game, Relay relay, TurnedBack turnedB
         if (arrived && session.Restored) player.IsMuted = occupant.IsMuted; // the last proxy saw to it
         // Such as on the server they were moved to.
         else if (occupant.IsMuted != player.IsMuted && server.CanMute) _ = player.TellMutedAsync(server, ct);
-        else if (player.IsMuted && !occupant.IsMuted && player.HeardOn != server) { player.HeardOn = server; LogNotMuted(player, server); }
+        else if (player.IsMuted && !occupant.IsMuted && player.HeardOn != server) { player.HeardOn = server; if (server.MayLog(log)) LogNotMuted(player, server); }
         if (player.HeardOn is not null && player.HeardOn != server) player.HeardOn = null;
         (player.Ping, player.Score, player.Seen) = (occupant.Ping, occupant.Score, (server, occupant.Visit));
         if (!arrived)
@@ -111,7 +111,7 @@ internal sealed partial class Roster(IGame game, Relay relay, TurnedBack turnedB
             if (player.Name == occupant.Name || !isSame) return;
             var before = player.Name;
             player.Name = occupant.Name;
-            LogRenamed(player, before);
+            if (server.MayLog(log)) LogRenamed(player, before);
             events.Post(player.Id, new PlayerRenamed(player, before), ct);
             return;
         }
