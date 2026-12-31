@@ -30,7 +30,7 @@ This explains the above, and does not change it.
 
 ## Works of others
 
-None of their files are in this repository. The agents call the games' servers, and restate the names, layouts and addresses that takes. Mbed TLS and Protocol Buffers are built in.
+Of their files, this repository only has licences, in `licences`. The agents call the games' servers, and restate the names, layouts and addresses that takes. Those with "in the agents" or "in the proxy" are built in, and their licences are in `THIRD-PARTY-NOTICES.txt`, which comes with every copy of the proxy and of the agents.
 
 | | Licence |
 |---|---|
@@ -39,4 +39,7 @@ None of their files are in this repository. The agents call the games' servers, 
 | [Ezz BOIII](https://github.com/Ezz-lol/boiii-free) | GNU General Public License, version 3 |
 | [Mbed TLS](https://github.com/Mbed-TLS/mbedtls), in the agents | Apache License 2.0 or GNU General Public License, version 2 or later. Used under the former |
 | [Protocol Buffers for .NET](https://github.com/protocolbuffers/protobuf), in the proxy | BSD, 3 clauses |
+| [.NET](https://github.com/dotnet/dotnet) and [its compiler, Roslyn](https://github.com/dotnet/roslyn), in the proxy: `Microsoft.Extensions`, `Microsoft.CodeAnalysis`, `System.Diagnostics.EventLog` and code generators | MIT |
+| [GCC](https://gcc.gnu.org)'s libraries, in the agents | GNU General Public License, version 3 or later, with the GCC Runtime Library Exception, which allows this |
+| [mingw-w64](https://www.mingw-w64.org)'s libraries, in the agents for Windows | Zope Public License 2.1, MIT and other permissive ones |
 | [Plutonium plugin SDK](https://github.com/plutoniummod/plutonium-sdk) | None stated. `src/agents/common/plutonium.h` describes the same interface in our own words |

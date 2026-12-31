@@ -25,4 +25,11 @@ build() {
 build windows32 i686-w64-mingw32-ar i686-w64-mingw32-gcc-posix -msse2 -mstackrealign
 build windows64 x86_64-w64-mingw32-ar x86_64-w64-mingw32-gcc-posix
 build linux32 ar gcc -m32 -fPIC
+# What of all this ends up in the agents, with its licence. Goes with every copy of them.
+{
+  echo "Works of others in Plulocity's agents, with their licences."
+  printf '\n=== Mbed TLS %s, in all agents. Used under the Apache License 2.0 ===\n\n' "$version"; cat "$source/LICENSE"
+  printf '\n=== The libraries of GCC, in all agents ===\n\n'; cat /usr/share/doc/gcc-12-base/copyright
+  printf '\n=== The libraries of mingw-w64, in the agents for Windows (.dll) ===\n\n'; cat /usr/share/doc/mingw-w64-common/copyright
+} > /THIRD-PARTY-NOTICES.txt
 rm -rf /tmp/*
