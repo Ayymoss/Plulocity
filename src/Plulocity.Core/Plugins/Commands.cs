@@ -143,8 +143,10 @@ internal sealed partial class Commands(Relay relay, ServerRegistry servers, Swit
             await server.Link.SendAsync("tell", ct, connection, "The server does not know who you are yet. Try again in a moment."u8.ToArray());
             return;
         }
-        if (server.MayLog(log)) LogCommand(player, name, text);
-        if (command.Permission is { } needed && !player.HasPermission(needed))
+        var mayRun = command.Permission is not { } needed || player.HasPermission(needed);
+        // What somebody with rights does is always in there, however much others type.
+        if (command.Permission is not null && mayRun || server.MayLog(log)) LogCommand(player, name, text);
+        if (!mayRun)
         {
             await player.SendMessageAsync($"you are not allowed to use /{name.ToLowerInvariant()}", ct);
             return;
