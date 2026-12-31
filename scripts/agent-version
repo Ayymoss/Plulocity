@@ -1,0 +1,6 @@
+#!/bin/bash
+# The version of the agents: the last commit that changed them or what they are built with, or the release's TAG.
+# Both images take it from here. A proxy tells by it whether a server has the agent that it would give it.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+echo "${TAG:-$(git log -1 --abbrev=7 --format=%h -- src/agents tools/agent-builder Dockerfile)}"

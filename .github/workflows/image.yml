@@ -6,7 +6,8 @@ name: Test and publish the image
 on:
   push:
     branches: [main]
-    paths-ignore: ['**.md', 'docs/**', 'deploy/test/**', 'deploy/demo/**', 'tools/**']
+    # The last one that fits a file counts, so what builds the agents is not left out.
+    paths: ['**', '!**.md', '!docs/**', '!deploy/test/**', '!deploy/demo/**', '!tools/**', 'tools/agent-builder/**']
   release:
     types: [published]
   workflow_dispatch:
@@ -63,7 +64,7 @@ jobs:
       - id: agents
         env:
           TAG: ${{ github.event.release.tag_name }}
-        run: echo "version=${TAG:-$(git log -1 --abbrev=7 --format=%h -- src/agents)}" >> "$GITHUB_OUTPUT"
+        run: version=$(bash scripts/agent-version); echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - id: meta
         uses: docker/metadata-action@v5

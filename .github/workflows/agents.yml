@@ -6,7 +6,8 @@ name: Publish the agents
 on:
   push:
     branches: [main]
-    paths: ['src/agents/**', '.github/workflows/agents.yml']
+    # The first three are what scripts/agent-version looks at.
+    paths: ['src/agents/**', 'tools/agent-builder/**', Dockerfile, scripts/agent-version, '.github/workflows/agents.yml']
   release:
     types: [published]
   workflow_dispatch:
@@ -45,7 +46,7 @@ jobs:
       - id: version
         env:
           TAG: ${{ github.event.release.tag_name }}
-        run: echo "version=${TAG:-$(git log -1 --abbrev=7 --format=%h -- src/agents)}" >> "$GITHUB_OUTPUT"
+        run: version=$(bash scripts/agent-version); echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - id: meta
         uses: docker/metadata-action@v5
