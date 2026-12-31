@@ -1207,6 +1207,7 @@ def pauses(proxy, P):
     began = time.time(); b.paused = began + 9; c.frozen = began + 14; ask.longest = 0
     check(until(lambda: 61 not in c.players or flee.maps, 12) and 8 < time.time() - began < 11, f"a game that hangs while its agent talks loses its players after a while ({time.time() - began:.1f} s)")
     time.sleep(max(0, began + 12 - time.time())); check(60 in b.players and not stay.maps and stay.gone is None, "one that paused for 9 seconds and is back keeps them"); check("b is down" not in proxy.news, "and never counted as down")
+    d.paused = time.time() + 6; a.typed.append("62 server d"); back = d.paused; check(until(lambda: 62 in d.players and ask.maps, 12) and time.time() - back < 1.5, f"whoever waits for a server goes as soon as it is back (after {time.time() - back:.1f} s)"); check(ask.longest < .6, f"and played on until then ({ask.longest:.2f} s)")
 
 
 for part in (files, isolation, logs, listing, rescue, alone, permanent, plain, agents, keys, maps, mods, hours, downloads, waits, asks, crowds, stays, leaves, forged, again, returns, claims, beside, wrapped, between, comeback, counted, greeted, rescued, crowded, many, tickets, swaps, flooded, borrowed, certain, patient, emptied, pauses):

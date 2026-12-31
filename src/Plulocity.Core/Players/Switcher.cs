@@ -58,7 +58,7 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
     private static readonly TimeSpan[] Again = [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(10)];
 
     /// <summary>
-    /// Moves a player, and tries again for a while if the server stands still. Meanwhile they play on.
+    /// Moves a player, and tries again for a while if the server stands still, and as soon as it goes on. Meanwhile they play on.
     /// </summary>
     /// <param name="player">Who.</param>
     /// <param name="target">Where to.</param>
@@ -73,14 +73,31 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
         {
             if (result is not Refused { Passes: true }) return result;
             if (next == Again[0] && whenWaiting is not null) await whenWaiting(ct);
-            if (next - Stopwatch.GetElapsedTime(started) is { Ticks: > 0 } pause) await Task.Delay(pause, ct);
-            if (!player.IsConnected) return new Refused($"{player.Name} has left", NotMovedKind.Left);
-            if (player.LastMove != move || player.Session.Server != source) return new Refused("another move took its place", NotMovedKind.Replaced);
-            // Plugins have agreed already.
-            result = target.Health.IsDown ? new Refused("", Passes: true) : await SwitchAsync(player.Session, target, ct, reservation, agreed: true);
+            do
+            {
+                await WaitUntilBackAsync(target, next - Stopwatch.GetElapsedTime(started), ct);
+                if (!player.IsConnected) return new Refused($"{player.Name} has left", NotMovedKind.Left);
+                if (player.LastMove != move || player.Session.Server != source) return new Refused("another move took its place", NotMovedKind.Replaced);
+                // Plugins have agreed already.
+                result = target.Health.IsDown ? new Refused("", Passes: true) : await SwitchAsync(player.Session, target, ct, reservation, agreed: true);
+            }
+            while (result is Refused { Passes: true } && Stopwatch.GetElapsedTime(started) < next);
         }
         return result is Refused { Passes: true } ? new Refused($"{target} did not come back, try again in a moment", NotMovedKind.Offline) : result;
     }
+
+    /// <summary>For this long, or until the server goes on after it stood still.</summary>
+    private static async Task WaitUntilBackAsync(GameServer target, TimeSpan patience, CancellationToken ct)
+    {
+        var (started, stoodStill) = (Stopwatch.GetTimestamp(), false);
+        while (patience - Stopwatch.GetElapsedTime(started) is { Ticks: > 0 } left && !(stoodStill && !target.Health.StandsStill))
+        {
+            stoodStill |= target.Health.StandsStill;
+            await Task.Delay(left < LookAgain ? left : LookAgain, ct);
+        }
+    }
+
+    private static readonly TimeSpan LookAgain = TimeSpan.FromMilliseconds(100);
 
     /// <summary>
     /// One try. The target accepts the player before the source lets go, so any failure up to

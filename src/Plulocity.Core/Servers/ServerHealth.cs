@@ -29,6 +29,9 @@ internal sealed class ServerHealth(bool starting)
     /// <summary>True while a map loads, when it can do nothing else.</summary>
     public bool IsLoading { get; private set; }
 
+    /// <summary>True as soon as nothing is heard of a running game, long before that counts as down.</summary>
+    public bool StandsStill { get { lock (_lock) return !_connected || _mayStandStill || _frameAge > Pause || Stopwatch.GetElapsedTime(_heard) > Pause; } }
+
     /// <summary>Its agent is there, and says how the game is doing.</summary>
     public void Hear(TimeSpan frameAge, bool loading, bool busy)
     {
