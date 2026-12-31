@@ -781,7 +781,7 @@ def claims(proxy, P):
     while time.time() < stop: play(cat, 779); time.sleep(.2)
     check(cat.gone is None and cat.longest < .6 and told_to(proxy, "waw", cat, None) == "a", f"and they get back in ({cat.gone}, {cat.longest:.1f} s)")
     # What this is for: a router gives the port of someone who has left to someone else behind it, in the middle of the game.
-    bob.quiet = dan.quiet = True; a.players.pop(51, None); time.sleep(2.5); bob.number = 53; bob.maps.clear(); bob.gone = None; bob.heard = time.time(); bob.quiet = False; time.sleep(1.5); check(time.time() - bob.heard < .3 and bob.gone is None and told_to(proxy, "waw", bob, None) == "a", "someone else at that address goes on playing there")
+    bob.quiet = dan.quiet = True; a.players.pop(51, None); time.sleep(2.5); bob.number, bob.sequence, bob.message = 53, dan.sequence, dan.message; bob.maps.clear(); bob.gone = None; bob.heard = time.time(); bob.quiet = False; time.sleep(1.5); check(time.time() - bob.heard < .3 and bob.gone is None and told_to(proxy, "waw", bob, None) == "a", "someone else at that address goes on playing there")
 
 
 def beside(proxy, P):

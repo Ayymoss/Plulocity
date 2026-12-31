@@ -2,7 +2,7 @@
 
 Each part can run at the same time as the others. Nobody else on the network may notice any of it.
 """
-import os, re, socket, struct, subprocess, sys, threading, time
+import os, random, re, socket, struct, subprocess, sys, threading, time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "support"))
 from simulation import *
 import link
@@ -84,7 +84,7 @@ def takeover(proxy, P):
     s = open_at("127.0.0.1"); [s.sendto(play(1234, ann.sequence + 1 + i), ("127.0.0.1", P + 3)) for i in range(3)]; time.sleep(.5); check(not heard(s), "the number alone is not enough")
     began = time.time(); n = 0; got = []
     while time.time() - began < 6:
-        while n < (time.time() - began) * 400: s.sendto(play(1230 + n % 9, ann.sequence + n % 50, ann.message - n % 40), ("127.0.0.1", P + 3)); n += 1
+        while n < (time.time() - began) * 400: s.sendto(play(1230 + n % 9, max(1, ann.sequence + random.randrange(-1000, 1000)), ann.message + random.randrange(-1000, 1000)), ("127.0.0.1", P + 3)); n += 1  # as far as somebody can estimate them
         got += heard(s); time.sleep(.005)
     check(not got, f"nor are {n} tries, as an address has only a few"); ann.quiet = False; time.sleep(1.5); check(time.time() - ann.heard < .5, "the player goes on as if nothing had been")
     # Now it is the player. The first try has to do.

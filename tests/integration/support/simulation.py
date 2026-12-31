@@ -3,7 +3,7 @@
 What the servers do is what the proxy sees of real ones: their agent, and answers to queries. For whether games go along
 with it there are the tests on real servers.
 """
-import json, os, re, shutil, socket, ssl, struct, subprocess, tempfile, threading, time
+import json, os, re, shutil, socket, ssl, struct, subprocess, sys, tempfile, threading, time
 import control_port, hashlib, link
 
 SECRETS = {}  # of the proxies here, by their fingerprints
@@ -326,6 +326,9 @@ class Proxy:
 
     def start(self, text="listening on", seconds=15):
         """Starts it, waits until it has said something, and returns how long that took."""
+        with socket.socket() as other:  # such as a proxy that a run which was stopped has left behind
+            other.settimeout(.2)
+            if other.connect_ex(("127.0.0.1", self.control_port)) == 0: sys.exit(f"port {self.control_port} is in use, most likely by a proxy of another run: stop that first")
         self.mark = len(self.said); began = time.time()
         self.process = subprocess.Popen(["dotnet", os.path.join(self.folder, "Plulocity.Proxy.dll"), self.path("proxy.json")], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", env={**os.environ, **self.environment})
         threading.Thread(target=self.read, args=(self.process,), daemon=True).start(); self.wait(text, seconds); return time.time() - began
