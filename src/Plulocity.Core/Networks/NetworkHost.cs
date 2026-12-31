@@ -42,6 +42,7 @@ internal static class NetworkHost
             .AddHostedService(s => s.GetRequiredService<Relay>())
             .AddHostedService(s => s.GetRequiredService<NetworkStatus>())
             .AddHostedService(s => s.GetRequiredService<PublicAnswers>())
+            .AddHostedService<ServerWatch>()
             .AddHostedService(s => s.GetRequiredService<Commands>())
             .AddHostedService(s => s.GetRequiredService<Roster>())
             .AddHostedService<Rescuer>()

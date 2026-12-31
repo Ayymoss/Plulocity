@@ -9,7 +9,7 @@ using Plulocity.Api.Plugins;
 
 namespace Plulocity.Core.Plugins;
 
-/// <summary>Watches each server's health, and runs the commands its players type.</summary>
+/// <summary>Runs the commands that players type, and passes on what else a server's agent has for plugins: chat, messages of scripts and the log.</summary>
 internal sealed partial class Commands(Relay relay, ServerRegistry servers, Switcher switcher, EventBus events, ILogger<Commands> log) : BackgroundService
 {
     private sealed record Command(string Plugin, string Description, string? Permission, Func<CommandCall, CancellationToken, ValueTask> Run);
@@ -29,32 +29,7 @@ internal sealed partial class Commands(Relay relay, ServerRegistry servers, Swit
     }
 
     protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
-        Together.RunAsync(servers.ForEachAsync(WatchAsync, stoppingToken), servers.ForEachAsync(ListenAsync, stoppingToken), servers.ForEachAsync(ReadLogAsync, stoppingToken));
-
-    private async Task WatchAsync(GameServer server, CancellationToken ct)
-    {
-        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(100));
-        while (await timer.WaitForNextTickAsync(ct))
-        {
-            if (server.Health.Update(server.Link.Delay))
-            {
-                var down = server.Health.IsDown;
-                if (down) { server.MarkDown(); LogDown(server); }
-                else LogUp(server);
-                events.Post(server, down ? new ServerDown(server) : new ServerUp(server), ct);
-            }
-            if (server.Health.IsDown || server.CurrentStart is null) continue;
-            await RegisterWithAsync(server, ct);
-            foreach (var player in server.LeftBehind.Players)
-            {
-                var isBack = relay.Known.On(server).Any(s => s.Identified && s.ConnectionId?.ToString(CultureInfo.InvariantCulture) == player);
-                // Until they are gone: it says no while it loads a map, and the connection for this can come back a moment
-                // later than the one that says the server is up.
-                if (isBack) server.LeftBehind.Remove(player);
-                else if (!await server.LeftBehind.ReleaseAsync(player, async () => await server.Link.SendAsync("release", ct, player) is AgentOk or AgentError { Reason: "no such client" })) break;
-            }
-        }
-    }
+        Together.RunAsync(servers.ForEachAsync(ListenAsync, stoppingToken), servers.ForEachAsync(ReadLogAsync, stoppingToken));
 
     /// <summary>Takes what players type, and what scripts send.</summary>
     private async Task ListenAsync(GameServer server, CancellationToken ct)
@@ -119,7 +94,7 @@ internal sealed partial class Commands(Relay relay, ServerRegistry servers, Swit
     }
 
     /// <summary>A server forgets the commands when it restarts.</summary>
-    private async Task RegisterWithAsync(GameServer server, CancellationToken ct)
+    public async Task RegisterWithAsync(GameServer server, CancellationToken ct)
     {
         if (server.StartStamp is not { } stamp || server.CommandsKnownTo == (stamp, _version)) return;
         var (version, complete) = (_version, true);
@@ -171,8 +146,4 @@ internal sealed partial class Commands(Relay relay, ServerRegistry servers, Swit
     private partial void LogNotRegistered(string command, GameServer server, string reason);
     [LoggerMessage(LogLevel.Warning, "{Server} sent a message about someone who has gone")]
     private partial void LogMessageLost(GameServer server);
-    [LoggerMessage(LogLevel.Warning, "{Server} is down")]
-    private partial void LogDown(GameServer server);
-    [LoggerMessage(LogLevel.Information, "{Server} is back")]
-    private partial void LogUp(GameServer server);
 }
