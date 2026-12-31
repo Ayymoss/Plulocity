@@ -57,7 +57,7 @@ void __cdecl on_say(const char* text, const std::int32_t* entity, int to_team) {
 reply mute(const request& r) {
     if (!engine::can_withhold_chat) return fail("this server cannot mute anyone");
     auto* c = find_client(r.arg, engine::cs_connected);
-    if (!c || r.payload.empty()) return fail("no such client");
+    if (!c || r.payload.empty()) return no_such_client();
     muted[engine::slot_of(c)] = r.payload[0] == '1';
     return {true, "", {}};
 }

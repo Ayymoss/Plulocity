@@ -186,12 +186,24 @@ enum Outcome {
   NOT_KNOWN = 3;     // the connection was lost before the answer. Never send it again by itself
 }
 
+// What came in the way, for whoever has to act on it. More may follow, so take one that you do not know for OTHER.
+enum Cause {
+  OTHER = 0;            // also from something older
+  NOT_HERE = 1;         // the player is not on this server
+  STILL_LOADING = 2;    // the player is, a map
+  NOT_YET = 3;          // ask again in a moment
+  LOADING_MAP = 4;      // the server is, and does nothing else meanwhile
+  SERVER_FULL = 5;
+  NO_SUCH_SETTING = 6;  // of "dvar.get", which is DONE all the same, with no output. Some games cannot tell
+}
+
 message Result {
   Outcome outcome = 1;
-  string reason = 2;       // for people to read, if it is not DONE
+  string reason = 2;       // for people to read, if it is not DONE. The words can change
   bytes output = 3;        // as the game wrote it. A long one comes in several results
   bool more = 4;           // another result for the same request follows
   bool unreadable = 5;     // it ran, but this game does not let its output be read
+  Cause cause = 6;
 }
 
 // ---- ALIVE ----

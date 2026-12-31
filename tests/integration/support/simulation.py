@@ -38,6 +38,10 @@ def soon(work):
     return work()
 
 
+# What the agents send beside these words, which the proxy must not go by.
+CAUSES = {"no such client": 1, "they are not on this server any more": 1, "client is still loading": 2, "not yet": 3, "loading a map": 4, "server is full": 5, "no such setting": 6}
+
+
 class Server:
     """A game server with its agent. Without `queries`, as a game that does not say who is on."""
     frozen = 0  # until when the game stands still, while its agent goes on
@@ -183,7 +187,7 @@ class Server:
                 try: text, payload = self.answer(m.type.removeprefix("agent."), m); outcome = 0
                 except LookupError as e: outcome, text, payload = ([*e.args, 1][1]), str(e.args[0]), b""
                 if payload is None: continue  # it never says
-                lane.send(link.message(link.RESULT, link.pack((1, outcome), (2, text), (3, payload)), request=m.request))
+                cause = CAUSES.get(text, 0); lane.send(link.message(link.RESULT, link.pack((1, outcome), (2, text + " (in other words)" * (cause > 0)), (3, payload), (6, cause)), request=m.request))
         except (OSError, ValueError, IndexError, struct.error): pass
         finally:
             s.close()

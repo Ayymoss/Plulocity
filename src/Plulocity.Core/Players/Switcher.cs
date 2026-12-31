@@ -3,6 +3,7 @@ using System.Globalization;
 using Microsoft.Extensions.Logging;
 using Plulocity.Api.Events;
 using Plulocity.Api.Players;
+using Plulocity.Contract;
 
 namespace Plulocity.Core.Players;
 
@@ -119,7 +120,7 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
         // Asked before they are held, which loses what the server sends just then. If that is a piece of the map they are loading,
         // they may never have it all, as they would be held again at the next try. Leaving to join again has a check of its own.
         if (!HasToLeaveFor(session, target) && await Copies.FetchAsync(session, source, ct, StepTimeout) is AgentError not)
-            return new Refused(not.Reason == "client is still loading" ? "you are still loading, try again once you play" : $"{source} is not ready to let you go, try again", NotMovedKind.Busy);
+            return new Refused(not.Cause == Cause.StillLoading ? "you are still loading, try again once you play" : $"{source} is not ready to let you go, try again", NotMovedKind.Busy);
         if (!agreed && session.Player is { } player && await AskAsync(player, target, ct) is { } reason) return new Refused(reason, NotMovedKind.Refused);
 
         // Before they are held, as they would stand still along with it.
@@ -258,7 +259,7 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
             // The player is already playing on the source again.
             if (MayHaveThem(problem, wasLeftBehind)) target.LeftBehind.Add(connection);
             LogFailed(session.Id, source, target, reason, held.TotalMilliseconds);
-            return IsPassing(problem) ? Restarting(target) : new Refused($"{target}: {reason}", reason == "server is full" ? NotMovedKind.Full : NotMovedKind.Failed);
+            return IsPassing(problem) ? Restarting(target) : new Refused($"{target}: {reason}", problem.Cause == Cause.ServerFull ? NotMovedKind.Full : NotMovedKind.Failed);
         }
 
         LogSwitched(session.Id, source, target, held.TotalMilliseconds);
@@ -273,7 +274,7 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
     private static bool MayHaveThem(AgentError failed, bool wasLeftBehind) => wasLeftBehind || failed.Kind != AgentFailure.Refused;
 
     // A game does nothing else while it loads a map, and may not have said yet that it does.
-    private static bool IsPassing(AgentError error) => error is { Kind: not AgentFailure.Refused } or { Reason: "loading a map" };
+    private static bool IsPassing(AgentError error) => error is { Kind: not AgentFailure.Refused } or { Cause: Cause.LoadingMap };
     private static Refused Restarting(GameServer target) => new($"{target} is restarting, try again in a moment", NotMovedKind.Offline, Passes: true);
 
     /// <summary>
@@ -402,7 +403,7 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
         {
             var (started, connection) = (Stopwatch.GetTimestamp(), session.ConnectionId!.Value.ToString(CultureInfo.InvariantCulture));
             var (reply, mayLeave) = (await AskAsync(), false);
-            while (reply is AgentError { Reason: "not yet" } && Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(3))
+            while (reply is AgentError { Cause: Cause.NotYet } && Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(3))
             {
                 mayLeave = true;
                 await Task.Delay(50, ct);

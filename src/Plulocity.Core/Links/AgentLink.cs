@@ -10,7 +10,7 @@ using Plulocity.Contract;
 namespace Plulocity.Core.Links;
 
 internal sealed record AgentOk(string Text, byte[] Payload);
-internal sealed record AgentError(AgentFailure Kind, string Reason);
+internal sealed record AgentError(AgentFailure Kind, string Reason, Cause Cause = Cause.Other);
 
 internal enum AgentFailure
 {
@@ -26,7 +26,7 @@ internal enum AgentFailure
 internal union AgentReply(AgentOk, AgentError);
 
 /// <summary>What a command came to. <see cref="Outcome.NotKnown"/> if the connection was lost, in which case it must not be sent again.</summary>
-internal sealed record CommandResult(Outcome Outcome, string Reason, byte[] Output, bool IsUnreadable);
+internal sealed record CommandResult(Outcome Outcome, string Reason, byte[] Output, bool IsUnreadable, Cause Cause = Cause.Other);
 
 /// <summary>What a server told of itself, and the message it came in.</summary>
 internal sealed record ToldState(Envelope Message, State State);
@@ -125,7 +125,7 @@ internal sealed partial class AgentLink(string server, IPEndPoint address, Proxy
             {
                 Outcome.Done => new AgentOk(result.Reason, result.Output),
                 Outcome.NotKnown => new AgentError(AgentFailure.Gone, "agent hung up"),
-                _ => new AgentError(AgentFailure.Refused, result.Reason),
+                _ => new AgentError(AgentFailure.Refused, result.Reason, result.Cause),
             };
     }
 
@@ -149,7 +149,7 @@ internal sealed partial class AgentLink(string server, IPEndPoint address, Proxy
             {
                 if (piece is null) { done.TrySetResult(new(Outcome.NotKnown, "the connection was lost before the answer", [], false)); return; }
                 pieces.Add(piece.Output);
-                if (!piece.More) done.TrySetResult(new(piece.Outcome, piece.Reason, pieces.Count == 1 ? piece.Output.ToByteArray() : [.. pieces.SelectMany(p => p)], piece.Unreadable));
+                if (!piece.More) done.TrySetResult(new(piece.Outcome, piece.Reason, pieces.Count == 1 ? piece.Output.ToByteArray() : [.. pieces.SelectMany(p => p)], piece.Unreadable, piece.Cause));
             }, ct);
             request = await asking.WaitAsync(limit, ct);
         }

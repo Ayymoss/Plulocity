@@ -8,6 +8,7 @@ using System.Text;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Plulocity.Api.Events;
+using Cause = Plulocity.Contract.Cause;
 
 namespace Plulocity.Core.Networking;
 
@@ -499,7 +500,7 @@ internal sealed partial class Relay(
         // It says no while it loads a map.
         for (var i = 0; before is { } connection && i < 20 && !session.IsClosed; i++)
         {
-            if (await session.Server.Link.SendAsync("release", ct, connection.ToString(CultureInfo.InvariantCulture)) is AgentOk or AgentError { Reason: "no such client" }) break;
+            if (await session.Server.Link.SendAsync("release", ct, connection.ToString(CultureInfo.InvariantCulture)) is AgentOk or AgentError { Cause: Cause.NotHere }) break;
             await Task.Delay(200, ct);
         }
         var (refusal, isReady) = ((Verdict?)null, true);

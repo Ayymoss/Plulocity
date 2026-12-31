@@ -165,8 +165,8 @@ sent_copy sent_copies[64];
 // The answer is a Copy: only what has changed, if the proxy has the last one.
 reply copy_client(const request& r) {
     auto* c = find_client(r.arg, engine::cs_connected);
-    if (!c) return fail("no such client");
-    if (engine::field<int>(c, engine::cl::state) != engine::cs_active) return fail("client is still loading");
+    if (!c) return no_such_client();
+    if (engine::field<int>(c, engine::cl::state) != engine::cs_active) return fail("client is still loading", cause::still_loading);
     if (const char* why = not_now(c)) return fail(why);
 
     static std::vector<std::uint8_t> bytes;
@@ -227,7 +227,7 @@ reply import_client(const request& r) {
         if (is_open(i) && vacated < 0) vacated = i;
     }
     if (slot < 0) slot = vacated;
-    if (slot < 0) return fail("server is full");
+    if (slot < 0) return fail("server is full", cause::server_full);
 
     for (const auto forget : on_vacant) forget(slot);
     if (const char* refusal = engine::restore(slot, b.player, r.arg.c_str())) return fail(std::string("refused by game: ") + refusal);
@@ -254,7 +254,7 @@ reply import_client(const request& r) {
 
 reply release_client(const request& r) {
     auto* c = find_client(r.arg, engine::cs_connected);
-    if (!c) return fail("no such client");
+    if (!c) return no_such_client();
     let_go(c);
     return {true, "", {}};
 }
@@ -272,7 +272,7 @@ void (*on_announced)(std::uint8_t* c);
 // The proxy has told them to expect the map that started while they were on their way in.
 reply announced(const request& r) {
     auto* c = find_client(r.arg, engine::cs_connected);
-    if (!c) return fail("no such client");
+    if (!c) return no_such_client();
     if (on_announced) on_announced(c);
     arrivals[engine::slot_of(c)].unannounced = false;
     return {true, "", {}};

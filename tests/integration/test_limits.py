@@ -13,4 +13,9 @@ for what, *places in (
     ("characters for scripts", ("contract/link.proto", r"one line of at most (\d+) characters", 1), ("Plulocity.Core/Servers/ScriptChannel.cs", r"MaxText = (\d+);", 1), ("agents/common/common.h", r"max_line = (\d+);", 1))):
     values = {file: find(file, pattern) * by for file, pattern, by in places}; same = len(set(values.values())) == 1; failed += not same
     print("PASS" if same else "FAIL", what, values)
+def read(file):
+    with open(os.path.join(ROOT, *file.split("/")), encoding="utf-8") as f: return f.read()
+contract = {n.lower(): int(v) for n, v in re.findall(r"(\w+) = (\d+);", re.search(r"enum Cause \{(.*?)\n\}", read("contract/link.proto"), re.S)[1])}
+agents = {n: int(v) for n, v in re.findall(r"(\w+) = (\d+)", re.search(r"enum class cause [^{]*\{(.*?)\}", read("agents/common/common.h"), re.S)[1])}
+failed += contract != agents or len(contract) < 2; print("PASS" if contract == agents and len(contract) > 1 else "FAIL", "why something is not done", contract, agents)
 print("PASS" if not failed else f"FAIL {failed}"); sys.exit(bool(failed))

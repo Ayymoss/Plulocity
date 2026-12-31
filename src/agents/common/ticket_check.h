@@ -237,7 +237,7 @@ reply check(const request& r) {
     static int in_this_frame, last_frame;
     if (!usable) return fail("cannot check");
     if (frame_number != last_frame) { last_frame = frame_number; in_this_frame = 0; }
-    if (++in_this_frame > most) return {false, "", {}, true};
+    if (++in_this_frame > most) return {false, "", {}, cause::other, true};
     std::string ticket;
     for (wire::reader a({reinterpret_cast<const char*>(r.payload.data()), r.payload.size()}); a.next();) if (a.field == 1) ticket = a.text;
     const auto v = ask(ticket);

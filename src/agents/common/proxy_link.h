@@ -145,14 +145,14 @@ struct connection {
 
 enum outcome { done = 0, failed = 1, broken_off = 2 };
 
-void answer(const std::shared_ptr<connection>& to, std::uint64_t request, outcome how, std::string_view reason, std::string_view output, bool unreadable = false) {
+void answer(const std::shared_ptr<connection>& to, std::uint64_t request, outcome how, std::string_view reason, std::string_view output, bool unreadable = false, cause what = cause::other) {
     constexpr std::size_t piece = 256 * 1024;
     std::lock_guard guard(news_lock);
     do {
         const auto part = output.substr(0, piece);
         output.remove_prefix(part.size());
         wire::writer body, w;
-        body.number(1, how).text(2, reason).text(3, part).number(4, !output.empty()).number(5, unreadable);
+        body.number(1, how).text(2, reason).text(3, part).number(4, !output.empty()).number(5, unreadable).number(6, static_cast<std::uint64_t>(what));
         w.number(1, wire::result).number(3, started_at).number(5, request).message(7, body.out);
         to->answers.push_back(std::move(w.out));
     } while (!output.empty());
@@ -208,7 +208,7 @@ bool next_job(std::deque<job>& from, job& to) {
 // Nobody waits for a handover while a map loads: the players stay on, and there may be another server for them.
 void refuse_while_loading() {
     if (!is_loading()) return;
-    for (auto* const jobs : {&handovers, &ticket_jobs}) for (job j; next_job(*jobs, j);) answer(j.to, j.request, failed, "loading a map", {});
+    for (auto* const jobs : {&handovers, &ticket_jobs}) for (job j; next_job(*jobs, j);) answer(j.to, j.request, failed, "loading a map", {}, false, cause::loading_map);
 }
 
 // ---- threads of a connection ----

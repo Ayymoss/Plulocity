@@ -60,13 +60,10 @@ internal sealed partial class ServerConsole(GameServer server, ILogger log)
     [GeneratedRegex("pass|pwd|rcon|key|token|secret|auth|login|ticket|licen[sc]e", RegexOptions.IgnoreCase)]
     private static partial Regex Secrets { get; }
 
-    // As the agents say it. They answer all the same, as tools take no setting for an empty one.
-    private const string NoSuchSetting = "no such setting";
-
     public async Task<string?> GetDvarAsync(string name, CancellationToken ct)
     {
         CheckName(name);
-        return await server.Link.RunAsync("dvar.get", new GetDvar { Name = name }.ToByteString(), Limit, ct) is { Outcome: Outcome.Done, Reason: not NoSuchSetting } result ? GameText.From(result.Output) : null;
+        return await server.Link.RunAsync("dvar.get", new GetDvar { Name = name }.ToByteString(), Limit, ct) is { Outcome: Outcome.Done, Cause: not Cause.NoSuchSetting } result ? GameText.From(result.Output) : null;
     }
 
     public async Task<bool> SetDvarAsync(string name, string value, CancellationToken ct)

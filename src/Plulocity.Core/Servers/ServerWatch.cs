@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Plulocity.Api.Events;
+using Plulocity.Contract;
 
 namespace Plulocity.Core.Servers;
 
@@ -30,7 +31,7 @@ internal sealed partial class ServerWatch(ServerRegistry servers, Relay relay, C
                 // Until they are gone: it says no while it loads a map, and the connection for this can come back a moment
                 // later than the one that says the server is up.
                 if (isBack) server.LeftBehind.Remove(player);
-                else if (!await server.LeftBehind.ReleaseAsync(player, async () => await server.Link.SendAsync("release", ct, player) is AgentOk or AgentError { Reason: "no such client" })) break;
+                else if (!await server.LeftBehind.ReleaseAsync(player, async () => await server.Link.SendAsync("release", ct, player) is AgentOk or AgentError { Cause: Cause.NotHere })) break;
             }
         }
     }

@@ -23,19 +23,19 @@ reply have_rejoin(const request& r) {
     using namespace engine;
     constexpr std::uint32_t until_done = 300;  // a client confirms a command when it comes, and follows it with the next frame
     auto* c = find_client(r.arg, cs_connected);
-    if (!c) return fail("no such client");
+    if (!c) return no_such_client();
     const int slot = slot_of(c);
     auto& l = those_who_leave[slot];
-    if (arrivals[slot].pending || field<int>(c, cl::state) != cs_active) return fail("client is still loading");
+    if (arrivals[slot].pending || field<int>(c, cl::state) != cs_active) return fail("client is still loading", cause::still_loading);
     const auto who = static_cast<std::int64_t>(connection_id(c));
     if (!l.command || l.who != who) {
         set_client_setting(c, "activeAction", leave_and_join);
         l = {who, field<int>(c, cl::reliable_sequence), 0, 0, false};
     }
     l.asked_at = milliseconds();
-    if (field<int>(c, cl::reliable_acknowledge) < l.command) return fail("not yet");
+    if (field<int>(c, cl::reliable_acknowledge) < l.command) return fail("not yet", cause::not_yet);
     if (!l.heard_at) l.heard_at = milliseconds();
-    if (milliseconds() - l.heard_at < until_done) return fail("not yet");
+    if (milliseconds() - l.heard_at < until_done) return fail("not yet", cause::not_yet);
     l.ready = true;
     return {true, level(), {}};
 }

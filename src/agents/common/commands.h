@@ -155,10 +155,10 @@ reply admin_command(const job& j) {
         wire::reader r(j.body);
         if (!r.next() || r.field != 1 || !is_name(r.text)) return fail("not a name");
         const std::string value = engine::dvar_text(std::string(r.text).c_str());
-        return {true, engine::has_setting ? "" : "no such setting", {value.begin(), value.end()}};
+        return {true, "", {value.begin(), value.end()}, engine::has_setting ? cause::other : cause::no_such_setting};
     }
     const auto t = read_target(j.body);
-    if (t.slot < 0) return fail("they are not on this server any more");
+    if (t.slot < 0) return fail("they are not on this server any more", cause::not_here);
     auto* const c = t.slot == whole_server ? nullptr : engine::client(t.slot);
     if (j.type == "script.send") return deliver_to_scripts(t.slot, t.channel, t.text);
     if (!c) return fail("it has to say whom");
@@ -198,7 +198,7 @@ bool answer_job(const job& j) {
         else out = admin_command(j);
     }
     if (out.is_later) return false;
-    answer(j.to, j.request, out.ok ? done : failed, out.text, {reinterpret_cast<const char*>(out.payload.data()), out.payload.size()});
+    answer(j.to, j.request, out.ok ? done : failed, out.text, {reinterpret_cast<const char*>(out.payload.data()), out.payload.size()}, false, out.what);
     return true;
 }
 

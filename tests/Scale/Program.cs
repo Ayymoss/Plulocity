@@ -368,12 +368,12 @@ internal sealed class GameServer(int index, int port, int slots)
     {
         var ask = Ask.Parser.ParseFrom(message.Body);
         var result = new Result();
-        void Refuse(string why) => (result.Outcome, result.Reason) = (Outcome.Failed, why);
+        void Refuse(string why, Cause cause) => (result.Outcome, result.Reason, result.Cause) = (Outcome.Failed, why, cause);
         switch (message.Type)
         {
             case "agent.copy":
                 var id = int.Parse(ask.Argument);
-                if (!On.TryGetValue(id, out _)) { Refuse("no such client"); break; }
+                if (!On.TryGetValue(id, out _)) { Refuse("no such client", Cause.NotHere); break; }
                 var number = _copies.AddOrUpdate(id, 1UL, (_, last) => last + 1);
                 var copy = new Copy { Number = number };
                 if (ask.Base == number - 1 && ask.Base != 0)
@@ -391,7 +391,7 @@ internal sealed class GameServer(int index, int port, int slots)
                 break;
             case "agent.import":
                 var who = People[BinaryPrimitives.ReadInt32LittleEndian(ask.Payload.Span)];
-                if (On.Count >= slots) { Refuse("server is full"); break; }
+                if (On.Count >= slots) { Refuse("server is full", Cause.ServerFull); break; }
                 On[who.Id] = who;
                 _copies.TryRemove(who.Id, out _);
                 Joined(who, ask.From);
@@ -400,7 +400,7 @@ internal sealed class GameServer(int index, int port, int slots)
                 break;
             case "agent.release":
                 if (On.TryRemove(int.Parse(ask.Argument), out var gone)) Tell("player.left", new PlayerLeft { Connection = Visit(gone), Id = $"{1000 + gone.Id}", Why = Reason.LeftForAnother });
-                else Refuse("no such client");
+                else Refuse("no such client", Cause.NotHere);
                 break;
         }
         Interlocked.Add(ref Out, result.Output.Length);

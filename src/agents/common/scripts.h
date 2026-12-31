@@ -90,7 +90,7 @@ reply script_forget(const request& r) {
     int slot = whole_server;
     if (r.arg != "-") {
         auto* c = find_client(r.arg, engine::cs_connected);
-        if (!c) return fail("no such client");
+        if (!c) return no_such_client();
         slot = engine::slot_of(c);
     }
     std::erase_if(for_scripts[slot], [&](const auto& m) { return m.asks.number && m.asks.number == number; });
@@ -127,7 +127,7 @@ reply script_deliver(const request& r) {
     int slot = whole_server;
     if (r.arg.substr(0, comma) != "-") {
         auto* c = find_client(r.arg.substr(0, comma), engine::cs_connected);
-        if (!c) return fail("no such client");
+        if (!c) return no_such_client();
         slot = engine::slot_of(c);
     }
     return deliver_to_scripts(slot, channel, std::string(r.payload.begin(), r.payload.end()), asks);

@@ -22,10 +22,13 @@ namespace {
 
 // From the proxy, whose address is `from`. The rest is in Ask, in src/contract/link.proto.
 struct request { std::string command, arg; std::vector<std::uint8_t> payload; std::string from, origin; std::uint64_t base; };
+// What the proxy goes by if something was not done. The words are for people. See Cause in src/contract/link.proto.
+enum class cause : std::uint64_t { other = 0, not_here = 1, still_loading = 2, not_yet = 3, loading_map = 4, server_full = 5, no_such_setting = 6 };
 // is_later: it stays in the queue until the next frame, with all that came after it.
-struct reply { bool ok; std::string text; std::vector<std::uint8_t> payload; bool is_later = false; };
+struct reply { bool ok; std::string text; std::vector<std::uint8_t> payload; cause what = cause::other; bool is_later = false; };
 
-reply fail(std::string why) { return {false, std::move(why), {}}; }
+reply fail(std::string why, cause what = cause::other) { return {false, std::move(why), {}, what}; }
+reply no_such_client() { return fail("no such client", cause::not_here); }
 
 pluto::iinterface* host;
 std::uint32_t started_at;  // tells the proxy when this is a new process
