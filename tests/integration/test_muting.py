@@ -43,7 +43,7 @@ else:
         for p in players: p.server_id ^= 8
         run(1.5)
 
-heard, logged, states = [], [], []; lane = AsProxy(AGENT, HOST, lane=ADMIN, since=(0, 0)); lane.stream.settimeout(None)
+heard, logged, states, gone = [], [], [], {}; lane = AsProxy(AGENT, HOST, lane=ADMIN, since=(0, 0)); lane.stream.settimeout(None)
 def listen():
     try:
         while True:
@@ -51,6 +51,7 @@ def listen():
             if m.type == "proxy.chat": heard.append((unzigzag(one(m.fields, 1)), text(m.fields, 2), one(m.fields, 3), one(m.fields, 4)))
             elif m.type == "log": logged.append(one(m.fields, 1, b"").decode("latin-1"))
             elif m.type == "proxy.typed": heard.append(("typed", text(m.fields, 2)))
+            elif m.type == "player.left": gone[one(m.fields, 1)] = one(m.fields, 4)
             elif m.kind == STATE: states[:] = [unpack(m.body)]
     except OSError: pass
 def stay():
@@ -88,6 +89,8 @@ try:
     w = me(base + 1); say(b, "say other"); run(1.5); check(any(h[1].endswith("other") and not h[3] for h in heard) and (not reads or has(a, "other")), "and others are not muted"); ask("mute", str(number(base)), b"0"); phase("again", False)
     # A game can hold some of them back, so how many it is does not matter, but that there are more.
     reads or check(min(counted["openly"], counted["again"]) > max(n for w, n in counted.items() if w not in ("openly", "again")), f"the other is only sent what is not muted {counted}")
+    # As a plugin has it done. Admin tools are to hear that it was no wish of theirs.
+    visit = {text(v, 3): one(v, 1) for v in map(unpack, states[0].get(5, []))}; answer = ask("kick", str(number(base)), b"enough"); run(3); check(answer[0] and gone.get(visit.get("Talker")) == 2 and visit.get("Hearer") not in gone, f"whoever is removed leaves as kicked {answer[:2]}, {gone}, {visit}")
 finally:
     for q in (base, base + 1): ask("release", str(number(q)))
 sys.exit(bool(failed))

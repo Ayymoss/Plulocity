@@ -77,20 +77,15 @@ std::string plain(std::string_view text) {
     for (auto& ch : out) if (ch == '"' || static_cast<unsigned char>(ch) < ' ') ch = ' ';
     return out.substr(0, 900);
 }
-std::string plain(const std::vector<std::uint8_t>& text) { return plain(std::string_view(reinterpret_cast<const char*>(text.data()), text.size())); }
-
-reply kick(const request& r) {
-    auto* c = find_client(r.arg, engine::cs_connected);
-    if (!c) return fail("no such client");
-    engine::drop_client(c, plain(r.payload).c_str());
-    return {true, "", {}};
-}
+std::string_view said(const std::vector<std::uint8_t>& payload) { return {reinterpret_cast<const char*>(payload.data()), payload.size()}; }
 
 // Chat only shows once someone has loaded the map, so what they are told before that waits.
 constexpr std::size_t most_held = 16;
 std::deque<std::string> held_texts[64];
 
-reply tell_client(std::uint8_t* c, const std::string& text) {
+reply tell_client(std::uint8_t* c, std::string_view words) {
+    if (!engine::is_person(c)) return {true, "", {}};
+    const auto text = plain(words);
     auto& held = held_texts[engine::slot_of(c)];
     if (engine::field<int>(c, engine::cl::state) == engine::cs_active && held.empty()) engine::print(c, text);
     else if (held.size() < most_held) held.push_back(text);
@@ -109,14 +104,14 @@ void show_held_texts() {
 
 reply tell(const request& r) {
     auto* c = find_client(r.arg, engine::cs_connected);
-    return c ? tell_client(c, plain(r.payload)) : fail("no such client");
+    return c ? tell_client(c, said(r.payload)) : no_such_client();
 }
 
 // "<connection id>,<ip>:<port>"
 reply set_address(const request& r) {
     const auto comma = r.arg.find(',');
     auto* c = find_client(r.arg.substr(0, comma), engine::cs_connected);
-    if (!c || comma == std::string::npos) return fail("no such client");
+    if (!c || comma == std::string::npos) return no_such_client();
     std::snprintf(real_address[engine::slot_of(c)], sizeof real_address[0], "%s", r.arg.c_str() + comma + 1);
     return {true, "", {}};
 }
@@ -124,7 +119,6 @@ reply set_address(const request& r) {
 void offer_players() {
     on_vacant.push_back([](int slot) { took_part[slot] = false; held_texts[slot].clear(); });
     requests["status"] = status;
-    requests["kick"] = kick;
     requests["tell"] = tell;
     requests["address"] = set_address;
     if (!engine::hook_status_addresses(status_address)) host->log()->warn("plulocity: status will show the proxy's address");

@@ -222,7 +222,7 @@ class Server:
         if not m.type.startswith("agent."):  # from a tool
             if command == "say": self.told += [(n, link.text(f, 1)) for n in self.players]
             elif command == "tell": self.told.append((visitor(), link.text(f, 2)))
-            elif command == "kick": self.players.pop(visitor())
+            elif command == "kick": self.why[visitor()] = 2; self.players.pop(visitor())
             elif command == "player.settings": visitor(); return "", link.pack((1, link.one(f, 1)), (2, link.pack((1, "rate"), (2, "25000"))))
             elif command == "exec": return "", self.ran(link.one(f, 1, b""))
             elif command == "dvar.get": found = {"mapname": self.map, "g_empty": ""}.get(link.text(f, 1)); return "" if found is not None else "no such setting", (found or "").encode()
@@ -250,7 +250,7 @@ class Server:
         if command == "script.forget": self.forgotten.append(int(body))
         if command == "script": to, channel, *question = arg.split(","); self.asked_script(None if to == "-" else client(to), channel, body.decode("latin-1"), int(question[0]) if question else 0)
         if command == "tell": self.told.append((client(arg), body.decode("latin-1")))
-        if command == "kick": self.kicked.append(body.decode("latin-1")); self.why[client(arg)] = 0; self.players.pop(client(arg))
+        if command == "kick": self.kicked.append(body.decode("latin-1")); self.why[client(arg)] = 2; self.players.pop(client(arg))
         if command == "address": n, address = arg.split(","); self.players[int(n)]["address"] = address; self.addressed.setdefault(int(n), time.time())
         if command == "listing": self.reported = (int(arg), body.decode("latin-1").split("\n"))
         return "", b""

@@ -167,12 +167,10 @@ reply admin_command(const job& j) {
         return {true, "", {out.begin(), out.end()}};
     }
     if (j.type == "tell") {
-        return engine::is_person(c) ? tell_client(c, plain(t.text)) : reply{true, "", {}};
+        return tell_client(c, t.text);
     }
     if (j.type == "kick") {
-        { std::lock_guard guard(visits_lock); known_reasons[t.slot] = reason::kicked; }
-        engine::drop_client(c, plain(t.text).c_str());
-        return {true, "", {}};
+        return kick_client(c, t.text);
     }
     return fail("this server cannot do that");
 }

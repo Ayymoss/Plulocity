@@ -50,6 +50,18 @@ void end_visit(int slot) {
     known_reasons.erase(slot);
 }
 
+// By a plugin or an admin tool.
+reply kick_client(std::uint8_t* c, std::string_view why) {
+    { std::lock_guard guard(visits_lock); known_reasons[engine::slot_of(c)] = reason::kicked; }
+    engine::drop_client(c, plain(why).c_str());
+    return {true, "", {}};
+}
+
+reply kick(const request& r) {
+    auto* c = find_client(r.arg, engine::cs_connected);
+    return c ? kick_client(c, said(r.payload)) : no_such_client();
+}
+
 void tell_address(int slot) {
     auto& v = visits[slot];
     if (!v.number || !real_address[slot][0] || v.address == real_address[slot]) return;
@@ -213,6 +225,7 @@ reply take_in(const request& r) {
 
 void offer_visits() {
     requests["import"] = take_in;
+    requests["kick"] = kick;
     on_let_go = [](int slot, bool arrived) { std::lock_guard guard(visits_lock); known_reasons[slot] = arrived ? reason::left_for_another : reason::never_arrived; };
 }
 
