@@ -105,6 +105,7 @@ class Bot:
         self.reliable, self.commands = 0, {0: b""}
         self.sent_number, self.sent = 0, {0: b""}
         self.server_ack = 0
+        self.unsent, self.stats_at = 0, 0  # the pieces of their statistics that the server has yet to confirm, as bits
         self.feed = None               # set while in a map
         self.map, self.maps, self.dead = None, 0, None
         self.surprises = 0             # maps it was not told to expect, which a real client does not survive
@@ -134,6 +135,7 @@ class Bot:
         body = WIRE.pack(self, w.data)
         self.send(struct.pack("<IHBiI", self.sequence, self.qport & 0xFFFF, self.server_id, self.acknowledge, WIRE.confirm(self)) + body)
         self.sequence += 1
+        if self.unsent and now - self.stats_at > .5: self.send_statistics()  # a piece can get lost, and without it nobody gets in
 
     def send(self, data):
         try: self.sock.send(data)
@@ -163,10 +165,15 @@ class Bot:
             self.acknowledge = seq
             self.message(seq, message)
 
+    def send_statistics(self):
+        self.stats_at = time.time()
+        for i in range(7):
+            if self.unsent >> i & 1: self.send(OOB + b"stats\0" + struct.pack("<HB", self.qport & 0xFFFF, i) + bytes(752 if i == 6 else 1240))
+
     def out_of_band(self, p):
         if p.startswith(b"requeststats"):
-            for i in range(7):
-                self.send(OOB + b"stats\0" + struct.pack("<HB", self.qport & 0xFFFF, i) + bytes(752 if i == 6 else 1240))
+            self.unsent = 0x7F; self.send_statistics()
+        elif p.startswith(b"statResponse"): self.unsent = int(p.split()[1].rstrip(b"\0"))  # which pieces it still lacks
         elif p.startswith(b"loadingnewmap"): self.feed = None
         # Tests put players on a server without the proxy knowing. If the server then freezes for a moment, as zombies
         # does when a game starts, the proxy says it has never heard of them. They have to be in for it to count.
