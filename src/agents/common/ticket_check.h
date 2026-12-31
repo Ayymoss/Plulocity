@@ -20,13 +20,6 @@ struct text {
 };
 static_assert(sizeof(text) == 24);
 
-// This may be a build where something else is where the answer should be.
-bool is_there(const void* at, std::size_t size) {
-    MEMORY_BASIC_INFORMATION m;
-    for (auto from = reinterpret_cast<std::uintptr_t>(at), to = from + size; from < to; from = reinterpret_cast<std::uintptr_t>(m.BaseAddress) + m.RegionSize)
-        if (to < from || !VirtualQuery(reinterpret_cast<void*>(from), &m, sizeof m) || m.State != MEM_COMMIT || m.Protect & (PAGE_NOACCESS | PAGE_GUARD)) return false;
-    return true;
-}
 bool read(const std::uint8_t* at, std::string& to) {
     constexpr std::uint32_t longest = 128, most = 0x10000;
     if (!is_there(at, sizeof(text))) return false;

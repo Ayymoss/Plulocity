@@ -268,7 +268,8 @@ inline const char*(__cdecl* status_target)(netadr);
 inline const char* __cdecl status_hook(const netadr* a) { return status_target(*a); }
 inline bool hook_status_addresses(const char*(__cdecl* target)(netadr)) {
     status_target = target;
-    return redirect_call(0x12AC2F5D, 0x12A9F930, reinterpret_cast<const void*>(&status_hook));
+    constexpr std::uintptr_t call_at = 0x12AC2F5D;
+    return is_there(reinterpret_cast<const void*>(call_at), 5) && redirect_call(call_at, 0x12A9F930, reinterpret_cast<const void*>(&status_hook));
 }
 
 // Where the server acts on what a player typed, chat included. True from the listener if that is done with.

@@ -7,6 +7,17 @@
 
 template <typename T> T& memory(std::uintptr_t address) { return *reinterpret_cast<T*>(address); }
 
+#ifdef _WIN32
+// Whether there is anything to read. For what lies in somebody else's part of the process, such as Plutonium's, which may be a
+// build that has something else there, or nothing.
+inline bool is_there(const void* at, std::size_t size) {
+    MEMORY_BASIC_INFORMATION m;
+    for (auto from = reinterpret_cast<std::uintptr_t>(at), to = from + size; from < to; from = reinterpret_cast<std::uintptr_t>(m.BaseAddress) + m.RegionSize)
+        if (to < from || !VirtualQuery(reinterpret_cast<void*>(from), &m, sizeof m) || m.State != MEM_COMMIT || m.Protect & (PAGE_NOACCESS | PAGE_GUARD)) return false;
+    return true;
+}
+#endif
+
 inline bool write_code(std::uintptr_t address, const void* bytes, std::size_t size) {
     auto* const to = reinterpret_cast<void*>(address);
 #ifdef _WIN32

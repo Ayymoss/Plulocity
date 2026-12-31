@@ -241,7 +241,7 @@ inline const char* address_text(netadr a) { return call<const char*>(where::addr
 inline const char*(__cdecl* status_target)(netadr);
 inline bool hook_status_addresses(const char*(__cdecl* target)(netadr)) {
     constexpr std::uint32_t load = 0x12B76204;  // mov edx, [pointer]
-    if (at<std::uint16_t>(load) != 0x158B || at<std::uint32_t>(load + 2) != 0x1261D380) return false;
+    if (!is_there(reinterpret_cast<const void*>(load), 6) || at<std::uint16_t>(load) != 0x158B || at<std::uint32_t>(load + 2) != 0x1261D380) return false;
     status_target = target;
     const auto pointer = reinterpret_cast<std::uint32_t>(&status_target);
     return write_code(load + 2, &pointer, sizeof pointer);

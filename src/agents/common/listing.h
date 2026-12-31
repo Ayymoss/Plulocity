@@ -128,11 +128,7 @@ inline void* __fastcall build(void* self, void* edx, void* result) {
 inline const char* install() {
     // Plutonium is linked together with the game's fixed address range, so it cannot move.
     auto* const base = reinterpret_cast<std::uint8_t*>(0x12400000);
-    const auto matches = [&](std::uint32_t offset, const void* bytes, std::size_t size) {
-        MEMORY_BASIC_INFORMATION m;
-        return VirtualQuery(base + offset, &m, sizeof m) && m.State == MEM_COMMIT &&
-               !(m.Protect & (PAGE_NOACCESS | PAGE_GUARD)) && !std::memcmp(base + offset, bytes, size);
-    };
+    const auto matches = [&](std::uint32_t offset, const void* bytes, std::size_t size) { return is_there(base + offset, size) && !std::memcmp(base + offset, bytes, size); };
 
     auto* const slot = reinterpret_cast<void**>(base + 0x531D10);
     void* const expected = base + 0xAE0150;
