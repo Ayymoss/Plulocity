@@ -189,7 +189,7 @@ bool is_too_late(const job& j) { return j.to->closed || milliseconds() - j.came 
 void queue_job(const std::shared_ptr<connection>& to, wire::envelope e) {
     job j{to, e.request, std::move(e.type), std::move(e.body), milliseconds(), 30000};
     if (j.type.starts_with("agent.")) for (wire::reader r(j.body); r.next();) if (r.field == 3 && r.value) j.patience = static_cast<std::uint32_t>(std::min<std::uint64_t>(r.value, 60000));
-    const bool console = j.type == "exec" || j.type == "dvar.set" || j.type == "agent.restart";
+    const bool console = j.type == "exec" || j.type == "dvar.set";
     std::lock_guard guard(job_lock);
     (console ? console_jobs : j.type == "agent.login.check" ? ticket_jobs : to->is_admin ? admin_jobs : handovers).push_back(std::move(j));
 }

@@ -360,14 +360,14 @@ Every network is a program within the program, with its own sockets, players, pl
 After an update of the proxy, servers still run the agents of the last one. Players notice nothing of that, but what is new may not work yet. So the proxy has those servers restart, and they get the new agent as they start:
 
 - **Only empty ones.** Nobody has been on for a minute, nobody is on the way, and no plugin [keeps slots](plugins.md) there. Bots do not count. Until then people can join as always. The server itself looks once more before it stops.
-- **One after the other**, the default server after the others. Each has to run with its new agent for two and a half minutes before the next one follows. With several servers, one only restarts while another takes players.
+- **One after the other**, the default server only if no other one is empty that has to restart as well. Each has to run with its new agent for two and a half minutes before the next one follows. With several servers, one only restarts while another takes players.
 - **Once for each agent.** If a server comes back with its last agent, or not within 5 minutes, the proxy's log says so, and no other server of the network is restarted for that agent.
 - **Only where the server is sure to start again.** Plutainer does that by itself, whatever the container's restart policy is. If the game does not run with the new agent, it goes back to the last one. It leaves out servers with an agent that you put there yourself.
 - **The game stays the version it is**, except that Plutonium is updated as at any start, if the new agent works with that.
 
 `"updateAgents": false` in `network.json` turns it off. The log then only names the servers with another agent.
 
-**Without Plutainer**, set `PLULOCITY_RESTART` for the game to the name of a file that does not exist yet, if whatever runs it starts it again when it ends, with the agent that the proxy hands out. The agent makes that file just before it stops the game, so a stop like this can be told from a crash. Remove it before each start.
+**Without Plutainer**, set `PLULOCITY_RESTART` for the game to the name of a file that does not exist yet, if whatever runs it starts it again when it ends, with the agent that the proxy hands out. The agent makes that file just before it stops the game, so a stop like this can be told from a crash. Remove it before each start. While the game runs, the agent touches a second file every 5 seconds, with `.runs` after that name, so that you can tell whether the game hangs.
 
 **With several proxies in front of a server**, it keeps its agent for as long as a proxy that hands out the same one is connected.
 

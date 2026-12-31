@@ -56,6 +56,7 @@ void __cdecl on_frame() {
 #endif
     }
     saw_frame(match_over);
+    say_that_it_runs();
     do_jobs();
     if (!runs_commands_elsewhere) run_commands();
 }

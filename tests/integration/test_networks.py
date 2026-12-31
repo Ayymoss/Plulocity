@@ -9,7 +9,7 @@ from simulation import *
 from real import Person, Real, signed
 import packing
 
-PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain", "logs", "agents", "keys", "maps", "mods", "hours", "downloads", "waits", "asks", "crowds", "stays", "leaves", "forged", "again", "returns", "claims", "beside", "wrapped", "between", "comeback", "counted", "greeted", "rescued", "crowded", "many", "tickets", "swaps", "flooded", "borrowed", "certain", "patient", "emptied", "pauses", "updates", "blamed", "shared"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
+PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain", "logs", "agents", "keys", "maps", "mods", "hours", "downloads", "waits", "asks", "crowds", "stays", "leaves", "forged", "again", "returns", "claims", "beside", "wrapped", "between", "comeback", "counted", "greeted", "rescued", "crowded", "many", "tickets", "swaps", "flooded", "borrowed", "certain", "patient", "emptied", "pauses", "updates", "blamed", "shared", "unheard"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
 if PART not in (None, *PARTS): sys.exit(f"there is no part {PART}")
 SOURCE = sys.argv[1] if len(sys.argv) > 1 else "artifacts/proxy"
 # Below 32768, from where on Linux gives ports to connections, which may then have the one a server wants.
@@ -287,8 +287,8 @@ def agents(proxy, P):
 
 OLD, NEW, NEWER = "1" * 64, "2" * 64, "3" * 64
 def has_agent(proxy, build):
-    """What this proxy hands out from its next start on. It restarts servers that are empty for 2 seconds, believes in an agent after 3, and gives up on a server after 6."""
-    path = os.path.join(proxy.folder, "agents", "t4mp", "agent.dll"); os.makedirs(os.path.dirname(path), exist_ok=True); proxy.configure("AgentUpdateSeconds", "2,3,6")
+    """What this proxy hands out from its next start on. It restarts servers that are empty for 2 seconds, believes in an agent after 3, gives up on a server after 6, and expects it to stop within 2."""
+    path = os.path.join(proxy.folder, "agents", "t4mp", "agent.dll"); os.makedirs(os.path.dirname(path), exist_ok=True); proxy.configure("AgentUpdateSeconds", "2,3,6,2")
     with open(path, "wb") as f: f.write(b"code plulocity build " + build.encode() + b"\0 more")
 
 
@@ -312,9 +312,23 @@ def blamed(proxy, P):
     b.gets = OLD; proxy.start(); check(proxy.wait("b was restarted for the agent of this proxy, but still has another", 15), "a server that comes back with its last agent is named"); time.sleep(7); check(count() == [0, 1, 0], f"it is left alone, and so are the others {count()}")
     proxy.stop(); proxy.start(); time.sleep(8); check(count() == [0, 1, 0], f"also by the next proxy {count()}")
     c.away = 1000; b.stop(); b.build = NEW; b.start(); check(until(lambda: count() == [0, 1, 1], 14), f"once somebody has solved it, it goes on {count()}"); check(proxy.wait("c was restarted for the agent of this proxy, and is not back", 14), "a server that does not come back is named"); check(count() == [0, 1, 1], f"and nobody else is restarted {count()}")
-    # The proxy ends just as it has told a server, and hears no answer.
-    proxy.stop(); c.build = NEW; c.start(); has_agent(proxy, NEWER); a.gets = b.gets = c.gets = NEWER; [x.asked.clear() for x in servers]; b.on_restart = proxy.stop; proxy.start(); until(lambda: count() == [0, 1, 0], 10); b.on_restart = None
-    until(lambda: proxy.process is None); b.build = NEW; time.sleep(1); proxy.start(); time.sleep(5); check(b.asked.count("restart") == 1, f"a proxy that starts over does not tell it again {count()}")
+    # The proxy ends just as it has told a server, which restarts. The next one knows of it only from what was written down.
+    def ends(): proxy.stop(); threading.Thread(target=b.again, args=(OLD,), daemon=True).start()
+    proxy.stop(); c.build = NEW; c.start(); has_agent(proxy, NEWER); a.gets = b.gets = c.gets = NEWER; [x.asked.clear() for x in servers]; b.on_restart = ends; proxy.start(); until(lambda: count() == [0, 1, 0], 10); b.on_restart = None
+    until(lambda: proxy.process is None); time.sleep(1); proxy.start(); check(proxy.wait("still has another", 9), "the next proxy sees that it was restarted"); time.sleep(5); check(count() == [0, 1, 0], f"and does not tell it again {count()}")
+
+
+def unheard(proxy, P):
+    """Restarts that do not happen, though the server was told, and a disk on which nothing can be written down."""
+    a, b = servers = [Renewed(P + 10 + 2 * i, 1 + i) for i in range(2)]; has_agent(proxy, NEW); proxy.network("main", P + 3, dict(a=a, b=b), default="a"); count = lambda: [x.asked.count("restart") for x in servers]
+    stuck = proxy.path("networks/main/state/agent-updates.json.new"); os.makedirs(stuck); proxy.start(); check(proxy.wait("no server is restarted for a newer agent while", 9), "it is said that it cannot be written down"); time.sleep(6)
+    check(count() == [0, 0] and proxy.news.count("no server is restarted") == 1 and "2 of 2 servers up" in proxy.control("networks"), f"once, no server is told, and the network goes on {count()}")
+    b.on_restart = lambda: None; os.rmdir(stuck); check(proxy.wait("b was told to restart for the agent of this proxy, but goes on", 14), "a server that goes on is named"); who = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); who.sendto(OOB + b"getchallenge 1", ("127.0.0.1", P + 3)); a.no = "someone is on"
+    check(until(lambda: count()[1] == 2, 9), "told again"); check(proxy.wait("b was told 3 times to restart", 20), "and given up after the third time"); time.sleep(8); check(count()[1] == 3, f"for good {count()}")
+    proxy.stop(); proxy.start(); time.sleep(8); check(count()[1] == 3, f"also by the next proxy {count()}"); b.on_restart = None; a.no = None; b.stop(); b.build = NEW; b.start(); check(until(lambda: a.build == NEW, 14), "until somebody restarts it")
+    # Its connection is lost at that moment, once.
+    proxy.stop(); has_agent(proxy, NEWER); a.no = "someone is on"; b.asked.clear(); b.on_restart = b.hang_up; proxy.start(); check(proxy.wait("b was told to restart for the agent of this proxy, but goes on", 14), "one whose connection is lost just then goes on too"); b.on_restart = None
+    check(until(lambda: b.build == NEWER, 9) and until(lambda: "b runs with the agent" in proxy.news, 6), "and restarts the next time")
 
 
 def shared(proxy, P):
@@ -1272,7 +1286,7 @@ def pauses(proxy, P):
     d.paused = time.time() + 6; a.typed.append("62 server d"); back = d.paused; check(until(lambda: 62 in d.players and ask.maps, 12) and time.time() - back < 1.5, f"whoever waits for a server goes as soon as it is back (after {time.time() - back:.1f} s)"); check(ask.longest < .6, f"and played on until then ({ask.longest:.2f} s)")
 
 
-for part in (files, isolation, logs, listing, rescue, alone, permanent, plain, agents, keys, maps, mods, hours, downloads, waits, asks, crowds, stays, leaves, forged, again, returns, claims, beside, wrapped, between, comeback, counted, greeted, rescued, crowded, many, tickets, swaps, flooded, borrowed, certain, patient, emptied, pauses, updates, blamed, shared):
+for part in (files, isolation, logs, listing, rescue, alone, permanent, plain, agents, keys, maps, mods, hours, downloads, waits, asks, crowds, stays, leaves, forged, again, returns, claims, beside, wrapped, between, comeback, counted, greeted, rescued, crowded, many, tickets, swaps, flooded, borrowed, certain, patient, emptied, pauses, updates, blamed, shared, unheard):
     if PART not in (None, part.__name__): continue
     print("==", part.__name__); base = port(part.__name__); proxy = Proxy(SOURCE, base + 2)
     try: part(proxy, base)

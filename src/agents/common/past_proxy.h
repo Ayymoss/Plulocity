@@ -23,6 +23,9 @@ bool is_past_proxy(const std::uint8_t* ip) {
 }
 
 // The same where the game wants to hear why not, or nothing.
-[[maybe_unused]] const char* why_past_proxy(const std::uint8_t* ip) { return is_past_proxy(ip) ? past_proxy_text + sizeof "error\n" - 1 : nullptr; }
+[[maybe_unused]] const char* why_past_proxy(const std::uint8_t* ip) {
+    if (is_stopping) return "The server is restarting. Try again.";
+    return is_past_proxy(ip) ? past_proxy_text + sizeof "error\n" - 1 : nullptr;
+}
 
 }  // namespace

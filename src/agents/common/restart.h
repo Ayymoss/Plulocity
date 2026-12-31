@@ -1,6 +1,7 @@
 // Stops the game for the proxy, so that it starts again with a newer agent. Only on a server that is started again whenever that
 // happens: whatever does that says so with PLULOCITY_RESTART. It is the name of a file that the agent leaves behind before it
-// stops the game, by which a stop like this can be told from a crash. Plutainer does that.
+// stops the game, by which a stop like this can be told from a crash. Plutainer does that. The same name with ".runs" is touched every
+// few seconds while the game runs its frames, so that a new agent with which it hangs can be told from one that works.
 #pragma once
 #include "commands.h"
 
@@ -65,19 +66,29 @@ void end_if_it_hangs(int) {
 #endif
 }
 
-// Where the game runs its commands, and in the same frame as it looks for people.
-void restart(const job& j) {
-    const auto refuse = [&](const char* why) { answer(j.to, j.request, failed, why, {}); };
+// On the server's own thread, where players come in as well, and from the same moment on nobody does: in a game that runs its commands
+// on another thread, someone could otherwise come between this and the quit. See answer_job.
+reply restart(const connection* asks) {
     const auto path = env("PLULOCITY_RESTART");
-    if (path.empty()) return refuse("nothing starts this server again");
-    if (const auto* const why = what_keeps_it()) return refuse(why);
-    if (is_from_another_proxy(j.to.get())) return refuse("its agent is from another proxy, which is connected as well");
-    if (!leave_word(path)) return refuse("it cannot write the file that PLULOCITY_RESTART names");
+    if (path.empty()) return fail("nothing starts this server again");
+    if (const auto* const why = what_keeps_it()) return fail(why);
+    if (is_from_another_proxy(asks)) return fail("its agent is from another proxy, which is connected as well");
+    if (!leave_word(path)) return fail("it cannot write the file that PLULOCITY_RESTART names");
     std::printf("plulocity: the game stops, and starts again with the proxy's agent\n");
     std::fflush(stdout);
-    answer(j.to, j.request, done, "", {});
     in_background(end_if_it_hangs, 0);
-    run_command("quit");
+    is_stopping = true;
+    return {true, "", {}};
+}
+
+// In every frame of the server.
+void say_that_it_runs() {
+    constexpr std::uint32_t interval = 5000;
+    static const auto path = env("PLULOCITY_RESTART");
+    static std::uint32_t last;
+    if (path.empty() || (last && milliseconds() - last < interval)) return;
+    last = milliseconds();
+    leave_word(path + ".runs");
 }
 
 void offer_restart() {

@@ -23,7 +23,8 @@ namespace {
 // Set by a game whose commands belong on another thread than its server's, which then calls run_commands itself.
 bool runs_commands_elsewhere;
 
-void (*restart_game)(const job& j);  // see restart.h
+// To start again with another agent, see restart.h.
+reply (*restart_game)(const connection* asks);
 
 job running;            // the console command, while there is one
 bool is_running;
@@ -69,10 +70,14 @@ bool is_name(std::string_view text) {
 // On the thread where the game runs commands of its own.
 void run_commands() {
     if (is_running) finish_command(broken_off, "the game broke it off, as it does when a map ends");
+    if (is_stopping) {
+        static bool is_told;  // it may take the game a few frames, or it hangs. Nobody waits for what it prints
+        if (!is_told) { is_told = true; console::execute("quit"); }
+        return;
+    }
     if (!engine::running()) return;
     job j;
     if (!next_job(console_jobs, j)) return;
-    if (j.type == "agent.restart") return restart_game(j);
     std::string text, value;
     bool wants_output = false;
     for (wire::reader r(j.body); r.next();) {
@@ -176,8 +181,10 @@ reply admin_command(const job& j) {
 
 bool answer_job(const job& j) {
     reply out = fail("no map running");
-    if (engine::running()) {
-        if (j.type.starts_with("agent.")) {
+    if (is_stopping) out = fail("the server is restarting");
+    else if (engine::running()) {
+        if (j.type == "agent.restart") out = restart_game(j.to.get());
+        else if (j.type.starts_with("agent.")) {
             request r{j.type.substr(6), "-", {}, j.to->from, {}, 0};
             for (wire::reader a(j.body); a.next();) switch (a.field) {
                 case 1: r.arg = a.text; break;

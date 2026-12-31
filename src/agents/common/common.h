@@ -3,6 +3,7 @@
 #include "platform.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <deque>
@@ -35,6 +36,9 @@ std::uint32_t started_at;  // tells the proxy when this is a new process
 std::map<std::string, reply (*)(const request&)> requests;
 
 int frame_number;
+
+// The game is about to quit, and nobody may come any more. Set for good, by the server's own thread. See restart.h.
+std::atomic<bool> is_stopping;
 
 // For what must not go on without the agent: a server that takes anyone who finds it, under any name, is worse than none.
 [[noreturn, maybe_unused]] void stop_server(const char* why) {
