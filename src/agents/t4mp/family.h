@@ -174,6 +174,7 @@ inline std::string player_id(const carried& p) { return std::to_string(p.guid); 
 constexpr std::uint32_t copied_from = cl::userinfo, last_text = cl::entity - 0x400;
 constexpr int command_count = 128, command_size = cl::command_bytes;
 constexpr bool counts_their_messages = true;
+template <typename F> bool goes_on_with_rest(const carried&, long long&, long long&, F) { return true; }  // has no more
 inline const char* check_rest(carried& p) {
     // Two texts with who they are, wherever the game has them.
     for (const auto at : cl::texts) p.identity[at + 32 - cl::identity] = 0;

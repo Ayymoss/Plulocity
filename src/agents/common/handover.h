@@ -217,6 +217,9 @@ reply import_client(const request& r) {
     const auto is_somebody_else = [&r](const std::string& id) { return !r.who.empty() && !id.empty() && !std::equal(id.begin(), id.end(), r.who.begin(), r.who.end(), [](char x, char y) { return std::tolower(static_cast<unsigned char>(x)) == std::tolower(static_cast<unsigned char>(y)); }); };
     constexpr char somebody_else[] = "the copy is of somebody else";
     if (is_somebody_else(engine::player_id(b.player))) return fail(somebody_else);
+    std::string progress = r.arg;
+    if (const char* const wrong = wrong_with_progress(progress, b.player)) return fail(wrong);
+    if (r.client && r.client != engine::connection_id(b.player)) return fail("the copy is of another connection");
     b.real_address[sizeof b.real_address - 1] = 0;
 
     int slot = -1, vacated = -1;
@@ -238,7 +241,7 @@ reply import_client(const request& r) {
     if (slot < 0) return fail("server is full", cause::server_full);
 
     for (const auto forget : on_vacant) forget(slot);
-    if (const char* refusal = engine::restore(slot, b.player, r.arg.c_str())) return fail(std::string("refused by game: ") + refusal);
+    if (const char* refusal = engine::restore(slot, b.player, progress.c_str())) return fail(std::string("refused by game: ") + refusal);
 
     using namespace engine;
     auto* c = client(slot);

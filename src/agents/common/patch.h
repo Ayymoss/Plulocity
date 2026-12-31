@@ -9,6 +9,9 @@
 // How ids are told apart: 11 is the longest number of 32 bits with a sign.
 namespace engine { inline bool is_hexadecimal(const std::string& id) { return id.size() > 11; } }
 
+// Whether a number can count messages, commands or pieces. The bits above say something else in some games.
+namespace engine { constexpr std::int32_t most_counted = 1 << 28; inline bool is_count(std::int64_t n) { return n >= 0 && n < most_counted; } }
+
 // The number that a player's packets have has 16 bits. Most games read it with a sign, and then half of all people have a negative one.
 namespace engine { inline bool is_qport(std::int32_t n) { return n >= -0x8000 && n <= 0xFFFF; } }
 

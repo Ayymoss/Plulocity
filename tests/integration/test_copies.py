@@ -35,7 +35,8 @@ def with_numbers(*pairs):
     return bytes(b)
 
 NUMBER = random.choice(getattr(t, "HIGH", range(-30000, -20000))) if GAME != "boiii" else random.randrange(20000, 30000)  # as half of all players have
-good = t.blob(NUMBER, 7, HOST, name="Copied") if GAME[:2] == "t4" else t.blob(NUMBER, 7, "Copied"); said = inside(g["said"]); confirmed, sent, seen = said + 4, said + 8, said + 12; kept = g["kept"]; low, high = -(1 << 31), (1 << 31) - 1
+good = t.blob(NUMBER, 7, HOST, name="Copied") if GAME[:2] == "t4" else t.blob(NUMBER, 7, "Copied"); ACCOUNT = t.account(NUMBER) if GAME == "boiii" else NUMBER  # what the server knows their connection by
+said = inside(g["said"]); confirmed, sent, seen = said + 4, said + 8, said + 12; kept = g["kept"]; low, high = -(1 << 31), (1 << 31) - 1
 harmful = {
     "no messages sent yet": [(g["head"], 0)], "a negative message number": [(g["head"], -5)], "one that is far too high": [(g["head"], high)],
     "a negative number of commands": [(said, -1), (confirmed, -1), (sent, -1)], "more commands than are kept": [(said, kept + 1)], "very many commands": [(said, high)], "more confirmed than said": [(confirmed, 5)],
@@ -50,21 +51,35 @@ else: harmful["a connection number that is none"] = [(g["head"] + 12, 1 << 20)]
 if GAME == "cod4x":
     at = ADDRESS + 32; pieces = at + 12
     harmful |= {"a second channel that begins below zero": [(at + 4, -5)], "one that ends before it begins": [(at, 1), (at + 4, 5)], "one with more pieces than there are": [(at, 9)], "one with very many": [(at, 0x100000)], "a piece that is too long": [(pieces, 1201)], "one with a negative length": [(pieces + 1204, -1)], "a negative number of the next piece": [(at + 8, -1)]}
+if GAME == "cod4x": harmful |= {"a second channel that is far too high": [(at, high), (at + 4, high - 1)], "one that expects far too much": [(at + 8, high)]}
+if g["ring"]: harmful["a command without a text that they have yet to confirm"] = [(said, 3)]
 STATISTICS = {"t5mp": (0x7C26C, 0x5CE49, 0x556C), "t5sp": (0x3EE58, 0x3E9D5, 0x11370), "t6mp": (0x4E044, 0x40298, 0x558C + 0x48), "t6zm": (0x4E044, 0x40298, 0x558C + 0x48)}
-if GAME in STATISTICS: at, begin, end = STATISTICS[GAME]; harmful["statistics told up to before their start"] = [(inside(end) + at - begin, -4)]
+if GAME in STATISTICS: at, begin, end = STATISTICS[GAME]; harmful |= {"statistics told up to before their start": [(inside(end) + at - begin, -4)], "and up to far after their end": [(inside(end) + at - begin, 0x7000000)]}
 
 before = ask("status")[1]; check(before != "", f"the server answers: {before[:60]}")
 for what, numbers in harmful.items():
     ok, why, _ = ask("import", payload=with_numbers(*numbers)); check(not ok and why.startswith("the copy's"), f"{what}: {'taken' if ok else why}")
-    if ok: ask("release", str(NUMBER)); time.sleep(1)
-check(f"qport={NUMBER} " not in ask("status")[1] and ask("status")[1].count("slot=") == before.count("slot="), "none of them took a slot")
+    if ok: ask("release", str(ACCOUNT)); time.sleep(1)
+check(f"qport={ACCOUNT} " not in ask("status")[1] and ask("status")[1].count("slot=") == before.count("slot="), "none of them took a slot")
 if not g["ring"]:  # the commands' texts, up to the times and types behind each
     b = bytearray(good); b[inside(g["start"]) + 1200:said] = bytes(x or 65 for x in good[inside(g["start"]) + 1200:said])
-    ok, why, _ = ask("import", payload=bytes(b)); check(ok, f"texts without an end get one: {why}"); time.sleep(2); check(ask("status")[0], "and the server goes on"); ask("release", str(NUMBER)); time.sleep(1)
-for who, taken in (("5", False), ("", True)):
+    ok, why, _ = ask("import", payload=bytes(b)); check(ok, f"texts without an end get one: {why}"); time.sleep(2); check(ask("status")[0], "and the server goes on"); ask("release", str(ACCOUNT)); time.sleep(1)
+def imported(*more, progress="-"):
     lane = link.AsProxy(PORT, HOST)
-    try: outcome, why, *_ = lane.ask("agent.import", link.pack((1, "-"), (2, good), (3, 5000), (6, who)))
+    try: return lane.ask("agent.import", link.pack((1, progress), (2, good), (3, 5000), *more))[:2]
     finally: lane.close()
-    check((outcome == 0) == taken and (taken or why == "the copy is of somebody else"), f"as {who or 'whoever they are'}: {why}"); time.sleep(.5)
-check(f"qport={NUMBER} " in ask("status")[1] or GAME == "boiii", "a copy as it should be is taken"); ask("release", str(NUMBER))
+# How far they had got when their server died. The player can have written any of it, and it takes the place of what the copy says.
+rest = {"cod4x": ("0,0", (f"{high},0", f"0,{high}", "-7,0", "70000,0")), "boiii": ("1", ("70000", "-1"))}.get(GAME, ("", ()))
+def with_rest(first, last=rest[0]): return first + ("," + last if last else "")
+for progress in [with_rest(p) for p in (f"{high},0", "2000000,0", f"501,{high}", "501,70000", "501,-7", "-5,0")] + [with_rest("501,0", r) for r in rest[1]] + ["x", "501"]:
+    outcome, why = imported(progress=progress)
+    # What is behind the copy is only as old as a proxy that has just started, and the copy counts then.
+    mended = any(n.startswith("-") for n in progress.split(",")) and not (GAME == "boiii" and progress.endswith("-1"))
+    check((outcome == 0) if mended else (outcome == 1 and why.startswith("how far they had got")), f"a rescue at {progress}: {why}")
+    if outcome == 0:
+        status = ask("status")[1]; mine = next(p for p in status.split(" | ") if "arriving=1" in p); check("out=-" not in mine and "reliable=-" not in mine, f"goes on from the copy: {mine[:110]}"); ask("release", str(ACCOUNT)); time.sleep(.6)
+outcome, why = imported(progress=with_rest("620,40")); check(outcome == 0, f"a rescue some way after the copy: {why}"); ask("release", str(ACCOUNT)); time.sleep(.6)
+for what, more, taken in (("as 5", [(6, "5")], False), ("with another connection number", [(8, link.zigzag(ACCOUNT + 1))], False), ("with theirs", [(8, link.zigzag(ACCOUNT))], True)):
+    outcome, why = imported(*more); check((outcome == 0) == taken and (taken or why in ("the copy is of somebody else", "the copy is of another connection")), f"{what}: {why}"); time.sleep(.5)
+check(f"qport={ACCOUNT} " in ask("status")[1], "a copy as it should be is taken"); ask("release", str(ACCOUNT))
 print("PASS" if not failed else f"FAIL {len(failed)}"); sys.exit(bool(failed))

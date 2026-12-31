@@ -78,7 +78,8 @@ inline void arrived(std::uint8_t* c) { ring::to_pointers(c + cl::commands, c + c
 inline bool are_commands_right(std::uint8_t* connection) {
     connection[cl::command_text - 1 - cl::userinfo] = connection[cl::command_text + command_room - 1 - cl::userinfo] = 0;
     const auto next = *reinterpret_cast<const std::uint32_t*>(connection + (cl::command_text + command_room - cl::userinfo));  // where the next one goes
-    return next <= command_room && ring::are_places(connection + (cl::commands - cl::userinfo));
+    const auto number = [connection](std::uint32_t at) { return *reinterpret_cast<const std::int32_t*>(connection + (at - cl::userinfo)); };
+    return next <= command_room && ring::are_places(connection + (cl::commands - cl::userinfo), number(cl::reliable_sequence), number(cl::reliable_acknowledge));
 }
 
 // g_logTimeStampInSeconds

@@ -184,13 +184,15 @@ inline std::string player_id(const carried& p) {
 constexpr std::uint32_t copied_from = cl::userinfo, last_text = cl::entity - 0x400;
 constexpr int command_count = 128, command_size = 0;  // of any length, see command_ring.h
 constexpr bool counts_their_messages = true;
+template <typename F> bool goes_on_with_rest(const carried&, long long&, long long&, F) { return true; }  // has no more
 inline const char* check_rest(carried& p) {
     p.connection[cl::command_text - 1 - cl::userinfo] = p.connection[cl::command_text + command_room - 1 - cl::userinfo] = 0;
     const auto next = *reinterpret_cast<const std::uint32_t*>(p.connection + (cl::command_text + command_room - cl::userinfo));  // where the next one goes
-    if (next > command_room || !ring::are_places(p.connection + (cl::commands - cl::userinfo))) return "the copy's commands are wrong";
+    const auto number = [&p](std::uint32_t at) { return *reinterpret_cast<const std::int32_t*>(p.connection + (at - cl::userinfo)); };
+    if (next > command_room || !ring::are_places(p.connection + (cl::commands - cl::userinfo), number(cl::reliable_sequence), number(cl::reliable_acknowledge))) return "the copy's commands are wrong";
     p.identity[31] = p.identity[cl::clan + 7 - cl::name] = 0;
     // Up to where it has told them what has changed in their statistics. And what it was about to tell them, with how much there is.
-    if (*reinterpret_cast<const std::int32_t*>(p.stats + (cl::told_until - cl::stats)) < 0) return "the copy's statistics are wrong";
+    if (const auto told = *reinterpret_cast<const std::int32_t*>(p.stats + (cl::told_until - cl::stats)); told < 0 || told > 8 * static_cast<std::int32_t>(cl::told_until - cl::stats)) return "the copy's statistics are wrong";
     std::memset(p.stats + (cl::waiting - cl::stats), 0, cl::waiting_end - cl::waiting);
     if (p.remote.type != 4 || !is_qport(p.qport)) return "the copy's address is wrong";
     return nullptr;

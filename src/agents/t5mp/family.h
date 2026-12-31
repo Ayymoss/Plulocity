@@ -155,11 +155,12 @@ inline std::string player_id(const carried& p) { return std::to_string(p.guid); 
 constexpr std::uint32_t copied_from = cl::userinfo, last_text = cl::entity - 0x400;
 constexpr int command_count = 128, command_size = cl::command_bytes;
 constexpr bool counts_their_messages = true;
+template <typename F> bool goes_on_with_rest(const carried&, long long&, long long&, F) { return true; }  // has no more
 inline const char* check_rest(carried& p) {
     if (!are_commands_right(p.connection)) return "the copy's commands are wrong";
     for (const auto at : cl::texts) p.stats[at + 32 - cl::stats] = 0;
     // Up to where it has told them what has changed in their statistics.
-    if (*reinterpret_cast<const std::int32_t*>(p.stats + (cl::told_until - cl::stats)) < 0) return "the copy's statistics are wrong";
+    if (const auto told = *reinterpret_cast<const std::int32_t*>(p.stats + (cl::told_until - cl::stats)); told < 0 || told > 8 * static_cast<std::int32_t>(cl::told_until - cl::stats)) return "the copy's statistics are wrong";
     if (std::int32_t type; std::memcpy(&type, p.remote.bytes, sizeof type), type != 4 || !is_qport(p.qport)) return "the copy's address is wrong";
     return nullptr;
 }

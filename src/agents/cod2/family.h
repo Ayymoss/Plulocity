@@ -184,6 +184,7 @@ inline std::string player_id(const carried& p) { return std::to_string(p.guid); 
 constexpr std::uint32_t copied_from = cl::userinfo, last_text = cl::entity - 0x400;
 constexpr int command_count = 128, command_size = 0x408;
 constexpr bool counts_their_messages = true;
+template <typename F> bool goes_on_with_rest(const carried&, long long&, long long&, F) { return true; }  // has no more
 inline const char* check_rest(carried& p) {
     p.name[sizeof p.name - 1] = p.identity[32] = p.identity[65] = 0;
     if (p.remote.type != 4 || !is_qport(p.qport)) return "the copy's address is wrong";
@@ -235,6 +236,7 @@ inline const char* restore(int slot, const carried& p, const char* progress) {
         std::memset(extra + libcod::real_address, 0, sizeof(netadr));  // it takes this from the connection, unless there is one
         field<int>(extra, libcod::protocol) = p.protocol ? p.protocol : 118;
         std::memcpy(extra + libcod::cod2x, p.cod2x, sizeof p.cod2x);
+        extra[libcod::cod2x_end] = 0;  // nothing is there, so whatever text is last ends
     }
 
     const auto script_id = static_cast<std::uint16_t>(function<unsigned()>(address::new_script_id)());

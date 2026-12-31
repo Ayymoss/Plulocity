@@ -23,8 +23,10 @@ template <typename Pointer> struct command_ring {
     static void to_pointers(std::uint8_t* commands, const std::uint8_t* text) {
         for (int i = 0; i < 128; ++i) if (auto& p = at(commands, i)) p += reinterpret_cast<Pointer>(text) - 1;
     }
-    static bool are_places(std::uint8_t* commands) {
+    // Whether each is one, and there is a text for all that the player has yet to confirm.
+    static bool are_places(std::uint8_t* commands, std::int32_t said, std::int32_t confirmed) {
         for (int i = 0; i < 128; ++i) if (at(commands, i) > command_room) return false;
+        for (int i = confirmed + 1; i <= said; ++i) if (!at(commands, i & 127)) return false;
         return true;
     }
 };

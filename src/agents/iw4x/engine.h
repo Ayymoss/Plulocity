@@ -179,6 +179,7 @@ inline std::string player_id(const carried& p) {
 constexpr std::uint32_t copied_from = cl::userinfo, last_text = 0x20EB4;
 constexpr int command_count = 128, command_size = 0x408;
 constexpr bool counts_their_messages = true;
+template <typename F> bool goes_on_with_rest(const carried&, long long&, long long&, F) { return true; }  // has no more
 inline const char* check_rest(carried& p) {
     p.identity[15] = p.login[16] = 0;
     if (p.remote.type != 4 || !is_qport(p.qport)) return "the copy's address is wrong";

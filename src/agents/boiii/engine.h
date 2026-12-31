@@ -262,10 +262,13 @@ using ring = command_ring<std::uint64_t>;
 constexpr std::uint32_t copied_from = cl::command_text, last_text = cl::entity - 0x400;
 constexpr int command_count = 128, command_size = 0;  // of any length, see command_ring.h
 constexpr bool counts_their_messages = false;  // the layer below does, from any number
+// The last session that they had.
+template <typename F> bool goes_on_with_rest(const carried&, long long& session, long long&, F) { return session >= 0 && session <= 0xFFFF; }
 inline const char* check_rest(carried& p) {
     p.connection[command_room - 1] = 0;
     const auto next = *reinterpret_cast<const std::uint32_t*>(p.connection + command_room);  // where the next one goes
-    if (next > command_room || !ring::are_places(p.connection + (cl::commands - cl::command_text))) return "the copy's commands are wrong";
+    const auto number = [&p](std::uint32_t at) { return *reinterpret_cast<const std::int32_t*>(p.connection + (at - cl::command_text)); };
+    if (next > command_room || !ring::are_places(p.connection + (cl::commands - cl::command_text), number(cl::reliable_sequence), number(cl::reliable_acknowledge))) return "the copy's commands are wrong";
     p.identity[31] = p.identity[39] = 0;  // name and clan
     if (!connection_id(p) || p.remote.type != 3) return "the copy's address is wrong";
     p.rate = std::max(p.rate, 1000);  // the least that the game takes

@@ -8,9 +8,6 @@
 
 namespace {
 
-constexpr std::int32_t most_messages = 1 << 28;  // the bits above say something else in some games
-bool is_count(std::int32_t n) { return n >= 0 && n < most_messages; }
-
 // Returns why the copy cannot be used, or null. Mends the rest in place.
 const char* wrong_with(engine::carried& p) {
     using namespace engine;
@@ -33,6 +30,27 @@ const char* wrong_with(engine::carried& p) {
     end_text(last_text + 0x400);
     std::memset(&number(challenge + 4), 0, last_text - 4 - (challenge + 4));
     return check_rest(p);
+}
+
+// How far someone rescued had got: "<next message number>,<last command received>" and what else a game has, see its restore. The proxy
+// has seen it go by, much of it in what the player sent, who can write anything there. So it has to go on from where the copy is, but
+// not farther than a copy can be old. Returns why it cannot be used, or null. A proxy that has only just started gives zeros.
+const char* wrong_with_progress(std::string& progress, engine::carried& p) {
+    using namespace engine;
+    if (progress == "-") return nullptr;
+    constexpr std::int64_t most_messages_since = 1 << 20, most_commands_since = 1 << 16;
+    long long next = 0, command = 0, third = 0, fourth = 0;
+    const int found = std::sscanf(progress.c_str(), "%lld,%lld,%lld,%lld", &next, &command, &third, &fourth);
+    if (found < 2) return "how far they had got cannot be read";
+    const auto goes_on = [](long long& now, std::int64_t then, std::int64_t since) { now = std::max<long long>(now, then); return is_count(now) && now - then <= since; };
+    const auto confirmed = *reinterpret_cast<const std::int32_t*>(p.connection + (cl::reliable_acknowledge - copied_from));
+    if (!goes_on(next, p.outgoing_sequence, most_messages_since) || !goes_on(command, confirmed, most_commands_since)) return "how far they had got does not go with their copy";
+    progress = std::to_string(next) + "," + std::to_string(command);
+    if (found > 2) {
+        if (!goes_on_with_rest(p, third, fourth, goes_on)) return "how far they had got does not go with their copy";
+        progress += "," + std::to_string(third) + (found > 3 ? "," + std::to_string(fourth) : "");
+    }
+    return nullptr;
 }
 
 }  // namespace

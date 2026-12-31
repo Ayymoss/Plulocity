@@ -252,10 +252,12 @@ inline std::string player_id(const carried&) { return ""; }  // which one it goe
 constexpr std::uint32_t copied_from = cl::userinfo, last_text = cl::entity - 0x400;
 constexpr int command_count = 128, command_size = 0x408;
 constexpr bool counts_their_messages = true;
+// The next piece that they expect, and the next that the old server expected.
+template <typename F> bool goes_on_with_rest(const carried& p, long long& out, long long& in, F goes_on) { return goes_on(out, p.out_confirmed, 1 << 16) && goes_on(in, p.in_next, 1 << 16); }
 inline const char* check_rest(carried& p) {
     p.version[7] = p.name[35] = p.name[sizeof p.name - 1] = p.legacy_guid[sizeof p.legacy_guid - 1] = 0;
     if (p.remote.type != 4 || !is_qport(p.qport)) return "the copy's address is wrong";
-    if (p.out_confirmed < 0 || p.out_next < p.out_confirmed || p.in_next < 0 || p.out_next - p.out_confirmed > max_pieces) return "the copy's second channel is wrong";
+    if (!is_count(p.out_confirmed) || !is_count(p.out_next) || !is_count(p.in_next) || p.out_next < p.out_confirmed || p.out_next - p.out_confirmed > max_pieces) return "the copy's second channel is wrong";
     for (const auto& piece : p.pieces) if (piece.length < 0 || piece.length > static_cast<int>(sizeof piece.data)) return "the copy's second channel is wrong";
     return nullptr;
 }
