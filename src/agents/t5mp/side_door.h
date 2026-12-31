@@ -3,9 +3,10 @@
 // Such a server only takes packets from clients that have greeted it, wrapped as they agreed, and that is how players'
 // games reach it at all. The proxy has unwrapped them by then. So it sends them here, to the same number as the agent's
 // port but over UDP, and the engine is given them as if they had come from its own network. What it sends to those
-// players leaves this way, too. A server with -lan needs none of this: it takes them at its own port.
+// players leaves this way, too. A server with -lan needs none of this: it takes them at its own port. Nobody else is let in.
 #pragma once
 #include "common.h"
+#include "proxy_link.h"
 
 namespace side_door {
 
@@ -26,8 +27,13 @@ inline send_t send_original;
 
 inline int __cdecl receive(address* from, message* m) {
     sockaddr_in sender{};
-    socklen_t size = sizeof sender;
-    const int length = recvfrom(door, reinterpret_cast<char*>(m->data), m->room, 0, reinterpret_cast<sockaddr*>(&sender), &size);
+    int length = 0;
+    for (int tries = 0; tries < 256; ++tries) {
+        socklen_t size = sizeof sender;
+        length = recvfrom(door, reinterpret_cast<char*>(m->data), m->room, 0, reinterpret_cast<sockaddr*>(&sender), &size);
+        if (length <= 0 || is_proxy_address(reinterpret_cast<const std::uint8_t*>(&sender.sin_addr))) break;
+        length = 0;  // the proxy is the only one with something to say here
+    }
     // Too long for the engine is one as long as its room, as it cannot tell.
     if (length <= 0 || length >= m->room) return receive_original(from, m);
     *from = {by_ip, sender.sin_addr.s_addr, ntohs(sender.sin_port), 0, mark};
