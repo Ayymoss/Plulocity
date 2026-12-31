@@ -13,6 +13,7 @@ def check(ok, what): print("PASS" if ok else "FAIL", what, flush=True); ok or fa
 
 
 class T4:
+    is_vague = False
     def __init__(self):
         import stack; from bot_player import Bot, Crowd, ask, blob, slots
         self.first, self.view, self.agent = stack.FIRST, (stack.GATEWAY, stack.O + 28952), stack.AGENT[stack.FIRST]; self.crowd = Crowd(); q = random.randrange(1000, 30000)
@@ -23,6 +24,7 @@ class T4:
 
 
 class T5:
+    is_vague = False
     def __init__(self):
         import place, test_proxy as p
         self.p, self.first, self.view, self.server = p, place.FIRST, place.VIEW, p.ALPHA; self.online = p.OnlineServer(); time.sleep(2.5); self.crowd = p.join([], p.ALPHA, ["Tool0"], random.randrange(1000, 30000))
@@ -36,6 +38,7 @@ class T6:
     first = "alpha"
     def __init__(self):
         import test_proxy as p
+        self.is_vague = "cod4" in p.STACK or os.environ.get("GAME") in ("cod1", "coduo")  # their engines take what they do not have for empty
         self.p, self.view = p, p.VIEW; self.crowd = p.Crowd(); self.player = self.crowd.join("Tool0")
     def run(self, seconds, until=lambda: False): self.crowd.run(seconds, until)
     def settle(self): return self.crowd.settle(self.p.ALPHA)
@@ -63,7 +66,7 @@ def play(game):
     said = probe(f"run {first} set plulocity_console 5"); check(re.fullmatch(r"run=ran False\s*", said), f"and one that prints nothing with nothing {said!r}")
     said = probe(f"dvar {first} plulocity_console"); check(said == "dvar=5", f"but it did what it should {said!r}")
     said = probe(f"set {first} plulocity_console 6"); check(said == "set=True" and probe(f"dvar {first} plulocity_console") == "dvar=6", f"a setting can be changed {said!r}")
-    said = probe(f"dvar {first} plulocity_nobody_has_this"); check(said == "dvar=", f"one that is not there is told of as that {said!r}")
+    said = probe(f"dvar {first} plulocity_nobody_has_this"); check(said == ("dvar=" if game.is_vague else "dvar=none"), f"one that is not there is told of as that {said!r}")
 
     said = probe("asks", who="Tool0"); check(said == "asks=True server=all nobody=none", f"scripts answer 20 questions at once about a player, and one about the server {said!r}")
     said = probe("echo", who="Tool0"); check(said == "same=True long=True", f"odd and long text comes back as it was {said!r}")
@@ -71,10 +74,12 @@ def play(game):
     said = probe("slow", who="Tool0"); check(said == "slow=none two three", f"an answer that comes too late, twice or from the wrong one is no other question's {said!r}")
     game.run(1); told = [one(m.fields, 3, b"").decode() for m in tool.of("script", first) if words(m.fields, 2) == "slow"]; check(told == ["one 0 0 0", "two 0 1 0", "three 0 1 0"], f"and the script is told so {told}")
 
+    probe(f"leave-open {first}"); game.run(1); said = probe(f"ask-open {first}"); check(said == "open=none", f"while a question is open, the next one there waits {said!r}")
     before = tool.states[first]["map"]; started = time.time(); said = probe(f"change {first} {change}", 100); took = time.time() - started
     check(said.startswith("change=ran started=True"), f"{change!r}: a new match started after {took:.1f} s, {said!r}, before {before!r}")
     if change.startswith("map "): check(said.endswith(f"map={change.split()[1]}"), "on the map that was asked for")
     game.run(5); said = probe(f"ask-server {first}"); check(said == "server=all of it", f"the scripts of the new match answer {said!r}")
+    said = probe(f"ask-open {first}"); check(said == "open=answer", f"and nothing is left open from the one before {said!r}")
     said = probe(f"run {first} status"); check(said.startswith("run=ran ") and len(said) > 30, f"and so does its console {said[:120]!r}")
     tool.leave()
 

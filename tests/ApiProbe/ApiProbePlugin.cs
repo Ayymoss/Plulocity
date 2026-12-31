@@ -114,18 +114,20 @@ public sealed partial class ApiProbePlugin : Plugin
                 CommandNotRun no => $"not {no.Reason}",
                 CommandUnknown unknown => $"unknown {unknown.Reason}",
             });
+            case ["leave-open", var name]: _ = network.FindServer(name)!.AskScriptsAsync("ask_open", "leave it", TimeSpan.FromMinutes(5), ct); return "opened";
+            case ["ask-open", var name]: return $"open={await network.FindServer(name)!.AskScriptsAsync("ask_open", "answer", Patience, ct) ?? "none"}";
             case ["change", var name, .. var command]:
                 var changing = network.FindServer(name)!;
                 var next = network.WaitForAsync<MatchStarted>(m => m.Server == changing, TimeSpan.FromSeconds(80), ct);
                 var outcome = await changing.RunCommandAsync(string.Join(' ', command), cancellationToken: ct);
                 return $"change={(outcome is CommandRan ? "ran" : "not")} started={await next is not null} map={changing.Map}";
             case ["ask-server", var name]: return $"server={await network.FindServer(name)!.AskScriptsAsync("ask", "all of it", Patience, ct)}";
-            case ["dvar", var name, var dvar]: return $"dvar={await network.FindServer(name)!.GetDvarAsync(dvar, ct)}";
+            case ["dvar", var name, var dvar]: return $"dvar={await network.FindServer(name)!.GetDvarAsync(dvar, ct) ?? "none"}";
             case ["set", var name, var dvar, var value]: return $"set={await network.FindServer(name)!.SetDvarAsync(dvar, value, ct)}";
             case ["facts", var name]: return $"{network.FindServer(name)!.Address} {network.FindServer(name)!.AgentAddress} mod={network.FindServer(name)!.Mod} without={network.FindServer(name)!.IsWithoutAgent}";
             case ["say", .. var text]: return $"said={await player.SendMessageAsync(string.Join(' ', text), ct)}";
             case ["hear", var on]: _hears?.Dispose(); _hears = on == "on" ? network.Subscribe<GameLogged>(line => LogEvent("GameLogged", $"{line.Server.Name} {line.Line}")) : null; return $"hears {on}";
-            case ["mute", var who, var on]: return $"muted={await network.Players.First(p => p.Name == who).SetMutedAsync(on == "on", ct)}";
+            case ["mute", var who, var on]: return $"muted={await network.Players.First(p => p.Name == who).SetMutedAsync(on == "on", ct) is MuteSet}";
             case ["kick", var who]: return $"kicked={await network.Players.First(p => p.Name == who).DisconnectAsync("test", ct)}";
             case ["server", var name, var channel]: return $"delivered={await network.FindServer(name)!.SendToScriptsAsync(channel, "to the server", ct)}";
             case ["points"]: return $"points={await player.AskScriptsAsync("points_get", "", Patience, ct)}";

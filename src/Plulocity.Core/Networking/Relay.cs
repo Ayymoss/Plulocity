@@ -154,7 +154,7 @@ internal sealed partial class Relay(
         return true;
     }
 
-    private async ValueTask HandleAsync(Memory<byte> packet, SocketAddress from, Socket door, Opened? known, CancellationToken ct)
+    private async ValueTask HandleAsync(Memory<byte> packet, SocketAddress from, Socket door, Opened? known, CancellationToken ct, IEnvelope? knownEnvelope = null, bool isOfNext = false)
     {
         _sessions.TryGetValue(from, out var session);
         // Browsers may ask more, but what a game asks to join is this.
@@ -163,7 +163,7 @@ internal sealed partial class Relay(
         if (asksToJoin && turnedBack.ForQuestion(from, session, game.ClientsFetchMods) is { } theirs)
         {
             if (!_ownAnswerLimit.Allows(from) || !MayPass(session, from)) return;
-            session ??= await OpenAsync(from, door, isNew: true, ct);
+            session ??= await OpenAsync(from, door, isNew: true, ct, at: theirs);
             if (!session.IsPlayer && session.Server != theirs) session.Route(theirs);
             session.FromClient(ClientPacketKind.Query, packet.Span);
             SendToServer(session, packet);
@@ -190,17 +190,22 @@ internal sealed partial class Relay(
             return;
         }
         IEnvelope? envelope = null;
-        var isOfNext = false;
+        var whole = packet;
         if (online.IsUsed)
         {
-            envelope = session?.Envelope ?? remembered.Find(from) ?? game.NewEnvelope()!;
+            envelope = knownEnvelope ?? session?.Envelope ?? remembered.Find(from) ?? game.NewEnvelope()!;
             var opened = known ?? envelope.FromClient(packet.Span, online.Sessions);
             if (opened.Kind == EnvelopeKind.Refused && session?.Next?.Envelope is { } ofNext)
             {
                 opened = ofNext.FromClient(packet.Span, online.Sessions);
                 isOfNext = true;
             }
-            if (opened.Kind is EnvelopeKind.Start or EnvelopeKind.Greeting or EnvelopeKind.UnknownSession && MayPass(session, from)) await GreetAsync(from, door, session, envelope, opened.Kind, packet, ct);
+            known = opened;
+            if (opened.Kind is EnvelopeKind.Start or EnvelopeKind.Greeting or EnvelopeKind.UnknownSession && (_choice.IsMade || MayPass(session, from)))
+            {
+                if (!await IsHeldAsync(session, opened.Kind == EnvelopeKind.Start ? ClientPacketKind.LoginStart : ClientPacketKind.Query, whole, from, door, known, envelope, isOfNext, ct))
+                    await GreetAsync(from, door, session, envelope, opened.Kind, packet, ct);
+            }
             if (opened.Kind != EnvelopeKind.Packet) return;
             packet = packet[opened.Content];
         }
@@ -209,7 +214,8 @@ internal sealed partial class Relay(
         // Admin tools reach the servers, or the admin view, privately.
         if (kind is ClientPacketKind.Refused or ClientPacketKind.RemoteControl) return;
         if (session is { IsRejoining: true } && kind is ClientPacketKind.BeforeLogin or ClientPacketKind.LoginStart) session.HasBegunToJoin = true;
-        if (!MayPass(session, from)) return;
+        if (!_choice.IsMade && !MayPass(session, from)) return;
+        if (await IsHeldAsync(session, kind, whole, from, door, known, envelope, isOfNext, ct)) return;
         if (session is { IsRejoining: true } && kind is ClientPacketKind.Play or ClientPacketKind.PlayerData) return;
         var isInGame = kind is ClientPacketKind.Play or ClientPacketKind.PlayerData;
         if (isInGame && session?.Next is { } next)
@@ -265,6 +271,68 @@ internal sealed partial class Relay(
         if (command is not null) LogFromClient(session.Id, session.Server, command, packet.Length);
         if (connection is { } claimed && !await IdentifyAsync(session, claimed, ct)) return;
         PassOn(session, kind, packet, command, ct);
+    }
+
+    // ---- those that plugins choose a server for ----
+
+    /// <summary>What someone has sent while plugins choose, with what has been found out about it, as an envelope counts what it has seen.</summary>
+    private sealed record Held(byte[] Packet, Opened? Known, IEnvelope? Envelope, bool IsOfNext);
+    private const int MostChoosing = 256, MostHeld = 8, LongestHeld = 8192;
+    private readonly Dictionary<ulong, Queue<Held>> _choosing = []; // by address and port, so there is one at a time for each
+    private (bool IsMade, GameServer? Server) _choice; // for the packet that is being handled
+
+    /// <summary>
+    /// True for a packet that may begin a session, if plugins have a say in where. It is handled once they have chosen. Meanwhile
+    /// everybody else goes on, as anyone can bring this about.
+    /// </summary>
+    private async ValueTask<bool> IsHeldAsync(Session? session, ClientPacketKind kind, ReadOnlyMemory<byte> packet, SocketAddress from, Socket door, Opened? known, IEnvelope? envelope, bool isOfNext, CancellationToken ct)
+    {
+        if (_choice.IsMade) return false;
+        if (_choosing.TryGetValue(from.HostAndPort, out var others))
+        {
+            // Anyone can send a login in the name of somebody who plays, which must not hold up their game.
+            if (kind is ClientPacketKind.Play or ClientPacketKind.PlayerData && session is { Identified: true }) return false;
+            if (others.Count < MostHeld && packet.Length <= LongestHeld) others.Enqueue(new(packet.ToArray(), known, envelope, isOfNext));
+            return true;
+        }
+        if (!choosers.IsUsed || !MayOpen(session, kind) || turnedBack.ForLogin(from) is not null) return false;
+        var held = new Held(packet.ToArray(), known, envelope, isOfNext);
+        var client = new SocketAddress(from.Family, from.Size);
+        from.Buffer.Span[..from.Size].CopyTo(client.Buffer.Span);
+        if (_choosing.Count >= MostChoosing) await GoOnAsync(held, client, door, (true, null), ct);
+        else _ = ChooseAsync(_choosing[client.HostAndPort] = new([held]), client, door, ct);
+        return true;
+    }
+
+    /// <summary>Whether handling this may open a session for someone new. Rather once too often than not.</summary>
+    private bool MayOpen(Session? session, ClientPacketKind kind) => session is null ? kind != ClientPacketKind.Play
+        : kind is ClientPacketKind.LoginStart or ClientPacketKind.BeforeLogin
+            && (session.IsPlayer || session.HasClaimed || session.Next is not null || IsMisplaced(session) || IsStranded(session) || IsStartedAnew(session));
+
+    private async Task ChooseAsync(Queue<Held> held, SocketAddress client, Socket door, CancellationToken ct)
+    {
+        GameServer? server;
+        try { server = await choosers.ChooseAsync(client.ToEndPoint().Address, ct).ConfigureAwait(ConfigureAwaitOptions.ForceYielding); }
+        catch (OperationCanceledException) { return; }
+        lock (_newcomers)
+        {
+            _choosing.Remove(client.HostAndPort);
+            var choice = (true, server is { TakesPlayers: true, FreeSlots: > 0 } ? server : null);
+            while (held.TryDequeue(out var next))
+            {
+                // Only for the first. If another needs a choice too, the rest wait for that.
+                try { GoOnAsync(next, client, door, choice, ct).AsTask().GetAwaiter().GetResult(); }
+                catch (Exception e) when (!ct.IsCancellationRequested) { LogHandlingFailed(e, next.Packet.Length); }
+                choice = default;
+            }
+        }
+    }
+
+    private async ValueTask GoOnAsync(Held held, SocketAddress client, Socket door, (bool, GameServer?) choice, CancellationToken ct)
+    {
+        _choice = choice;
+        try { await HandleAsync(held.Packet, client, door, held.Known, ct, held.Envelope, held.IsOfNext); }
+        finally { _choice = default; }
     }
 
     private void PassOn(Session session, ClientPacketKind kind, ReadOnlyMemory<byte> packet, string? command, CancellationToken ct)
@@ -750,14 +818,14 @@ internal sealed partial class Relay(
         return session.InGameIdle > Quiet && (isKnown || !session.Server.Has(own));
     }
 
-    private async ValueTask<Session> OpenAsync(SocketAddress from, Socket door, bool isNew, CancellationToken ct, IEnvelope? envelope = null, bool isBeside = false)
+    private async ValueTask<Session> OpenAsync(SocketAddress from, Socket door, bool isNew, CancellationToken ct, IEnvelope? envelope = null, bool isBeside = false, GameServer? at = null)
     {
         var client = new SocketAddress(from.Family, from.Size);
         from.Buffer.Span[..from.Size].CopyTo(client.Buffer.Span);
         var back = isNew ? turnedBack.ForLogin(client) : null;
         // Someone on their way back has been told which map to load, so there is nothing to choose. Nor if that server has filled
         // up since: it says so itself, while their game would fail on another.
-        var server = back?.Server ?? (isNew ? choosers.Choose(((IPEndPoint)new IPEndPoint(IPAddress.Any, 0).Create(client)).Address) : null) ?? servers.Entry;
+        var server = back?.Server ?? at ?? (isNew ? _choice.Server : null) ?? servers.Entry;
         var session = new Session(++_nextId, client, door, CreateSocket(new IPEndPoint(IPAddress.Any, 0)), server, game.FollowProgress(), game.NewLoginReader(), envelope, Known.Update);
         if (server == back?.Server) session.Before = back?.Connection;
         if (!isBeside)

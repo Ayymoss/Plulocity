@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Microsoft.Extensions.Logging;
 using Plulocity.Api;
@@ -35,27 +36,46 @@ internal sealed partial class PluginContext(string name, string settings, string
 
     private string StatePath => services.Config.StatePath(Path.Combine("plugins", $"{name}.json"));
     private bool _isStateUnread;
+    private readonly HashSet<Type> _fits = []; // what the file can be read as
+
+    // Stricter than for settings: whatever a plugin does not know there, it would drop with the next save.
+    private readonly JsonSerializerOptions _stateJson = new(JsonSerializerDefaults.Web)
+    {
+        TypeInfoResolver = new DefaultJsonTypeInfoResolver(), UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, RespectNullableAnnotations = true, RespectRequiredConstructorParameters = true,
+    };
 
     public T? LoadState<T>() where T : class
     {
-        try
+        lock (_stateLock)
         {
-            var state = StateFile.Load<T>(StatePath, _json);
-            _isStateUnread = false;
-            return state;
+            try
+            {
+                var state = StateFile.Load<T>(StatePath, _stateJson);
+                _isStateUnread = false;
+                _fits.Add(typeof(T));
+                return state;
+            }
+            catch (InvalidDataException) { _isStateUnread = true; throw; }
         }
-        catch (InvalidDataException) { _isStateUnread = true; throw; }
     }
 
     public void SaveState<T>(T state) where T : class
     {
         lock (_stateLock)
         {
-            // The plugin knows, and goes on without it. Its owner may still want it.
-            if (_isStateUnread && File.Exists(StatePath)) LogSetAside(logger, StateFile.SetAside(StatePath));
+            // The plugin may know, and go on without it, or has not looked. Its owner may still want it.
+            if ((_isStateUnread || !_fits.Contains(typeof(T)) && !Fits<T>()) && File.Exists(StatePath)) LogSetAside(logger, StateFile.SetAside(StatePath));
             _isStateUnread = false;
-            StateFile.Save(StatePath, state, options: _json);
+            StateFile.Save(StatePath, state, options: _stateJson);
+            _fits.Clear();
+            _fits.Add(typeof(T));
         }
+    }
+
+    private bool Fits<T>() where T : class
+    {
+        try { _ = StateFile.Load<T>(StatePath, _stateJson); return true; }
+        catch (InvalidDataException) { return false; }
     }
 
     private readonly Lock _stateLock = new();
@@ -72,12 +92,12 @@ internal sealed partial class PluginContext(string name, string settings, string
     public IReadOnlyCollection<CommandInfo> Commands => services.Commands.All;
     public IGameServer? FindServer(string name) => services.Servers.TryGet(name, out var server) ? server : null;
 
-    public async Task<IGameServer> AddServerAsync(string name, IPEndPoint game, IPEndPoint agent, bool permanent, CancellationToken cancellationToken)
+    public Task<IGameServer> AddServerAsync(string name, IPEndPoint game, IPEndPoint agent, bool permanent, CancellationToken cancellationToken)
     {
         var server = services.Servers.Add(name, game, agent, permanent);
+        services.Events.Post(server, new ServerAdded(server), CancellationToken.None); // first, as whatever comes of it waits for that
         LogAdded(logger, server, game, permanent ? "for good" : "until it is removed");
-        await services.Events.PublishAsync(new ServerAdded(server), cancellationToken);
-        return server;
+        return Task.FromResult<IGameServer>(server);
     }
 
     public async Task<bool> RemoveServerAsync(IGameServer server, bool permanent, CancellationToken cancellationToken)
@@ -93,7 +113,7 @@ internal sealed partial class PluginContext(string name, string settings, string
         if (await services.Switcher.EmptyAsync(target, services.Servers.All, cancellationToken) > 0) return false;
         services.Servers.Remove(target, permanent);
         LogRemoved(logger, target);
-        await services.Events.PublishAsync(new ServerRemoved(target), cancellationToken);
+        services.Events.Post(target, new ServerRemoved(target), CancellationToken.None);
         return true;
     }
 
@@ -112,12 +132,13 @@ internal sealed partial class PluginContext(string name, string settings, string
     public async Task<TEvent?> WaitForAsync<TEvent>(Func<TEvent, bool> isIt, TimeSpan patience, CancellationToken cancellationToken) where TEvent : NetworkEvent
     {
         var found = new TaskCompletionSource<TEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var waiting = Subscribe<TEvent>(e => { if (isIt(e)) found.TrySetResult(e); }, HandlerOrder.First); // it only looks
+        using var waiting = Keep(() => services.Events.Wait<TEvent>(name, e => { if (Run(() => isIt(e))) found.TrySetResult(e); }));
         try { return await found.Task.WaitAsync(patience, cancellationToken); }
         catch (TimeoutException) { return null; }
     }
 
-    public IDisposable AddServerChooser(Func<Newcomer, IGameServer?> choose, HandlerOrder order) => Keep(() => services.Choosers.Add(name, who => Run(() => choose(who)), order));
+    public IDisposable AddServerChooser(Func<Newcomer, IGameServer?> choose, HandlerOrder order) => AddServerChooser((who, _) => ValueTask.FromResult(choose(who)), order);
+    public IDisposable AddServerChooser(Func<Newcomer, CancellationToken, ValueTask<IGameServer?>> choose, HandlerOrder order) => Keep(() => services.Choosers.Add(name, (who, ct) => Run(() => choose(who, ct)), order));
     public IDisposable AddPermissionSource(Func<IPlayer, string, bool?> source, HandlerOrder order) => Keep(() => services.Permissions.Add(name, (player, what) => Run(() => source(player, what)), order));
     public IDisposable AddFunction(string function, Func<ReadOnlyMemory<byte>, CancellationToken, ValueTask<byte[]>> handler, bool forTools) =>
         Keep(() => services.Functions.Add(name, function, (sent, ct) => Run(() => handler(sent, ct)), forTools));
@@ -157,7 +178,7 @@ internal sealed partial class PluginContext(string name, string settings, string
 
     [LoggerMessage(LogLevel.Warning, "{File} has '{Setting}', which is not a setting of this plugin")]
     private static partial void LogUnknown(ILogger logger, string file, string setting);
-    [LoggerMessage(LogLevel.Warning, "what was saved before could not be read, and is kept as {File}")]
+    [LoggerMessage(LogLevel.Warning, "what was saved before does not fit what the plugin saves now, and is kept as {File}")]
     private static partial void LogSetAside(ILogger logger, string file);
     [LoggerMessage(LogLevel.Information, "added {Server} at {Address}, {HowLong}")]
     private static partial void LogAdded(ILogger logger, GameServer server, IPEndPoint address, string howLong);

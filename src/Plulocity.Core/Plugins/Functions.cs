@@ -13,7 +13,7 @@ internal sealed partial class Functions(ILogger<Functions> log)
     private sealed record Function(string Plugin, Func<ReadOnlyMemory<byte>, CancellationToken, ValueTask<byte[]>> Run, bool IsForTools);
     private readonly ConcurrentDictionary<string, Function> _functions = new();
 
-    [GeneratedRegex(@"^[a-z0-9_]+(\.[a-z0-9_]+)*$")]
+    [GeneratedRegex(@"^[a-z0-9_]+(\.[a-z0-9_]+)*\z")]
     private static partial Regex ValidName { get; }
 
     public IDisposable Add(string plugin, string name, Func<ReadOnlyMemory<byte>, CancellationToken, ValueTask<byte[]>> run, bool isForTools)
@@ -29,13 +29,22 @@ internal sealed partial class Functions(ILogger<Functions> log)
     public async Task<byte[]?> CallAsync(string name, ReadOnlyMemory<byte> sent, CancellationToken ct)
     {
         if (!_functions.TryGetValue(name, out var function)) return null;
-        try { return await function.Run(sent, ct); }
+        try { return await RunAsync(function, sent, ct); }
         catch (Exception e) when (!ct.IsCancellationRequested)
         {
             LogFailed(e, function.Plugin, name);
             // Without the exception itself, which can be of a type that only the other plugin has.
             throw new InvalidOperationException($"{name} of the plugin {function.Plugin} failed: {e.Message}");
         }
+    }
+
+    /// <summary>Ends when it is cancelled, also if the plugin takes no notice.</summary>
+    private static async Task<byte[]> RunAsync(Function function, ReadOnlyMemory<byte> sent, CancellationToken ct)
+    {
+        var running = function.Run(sent, ct).AsTask();
+        try { return await running.WaitAsync(ct); }
+        // Whatever becomes of it now, nobody else looks.
+        finally { if (!running.IsCompleted) _ = running.ContinueWith(t => _ = t.Exception, TaskScheduler.Default); }
     }
 
     /// <summary>For a tool.</summary>
@@ -45,7 +54,7 @@ internal sealed partial class Functions(ILogger<Functions> log)
     public async Task<Result> RunForToolAsync(string type, ReadOnlyMemory<byte> body, CancellationToken ct)
     {
         if (!_functions.TryGetValue(type[ToolPrefix.Length..], out var function) || !function.IsForTools) return new() { Outcome = Outcome.Failed, Reason = "no plugin of this network knows that command" };
-        try { return new() { Output = Google.Protobuf.ByteString.CopyFrom(await function.Run(body, ct)) }; }
+        try { return new() { Output = Google.Protobuf.ByteString.CopyFrom(await RunAsync(function, body, ct)) }; }
         catch (Exception e) when (!ct.IsCancellationRequested)
         {
             LogFailed(e, function.Plugin, type);

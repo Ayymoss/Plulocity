@@ -33,8 +33,9 @@ public interface IPluginContext
     /// not be lost. Each network has its own.
     /// </summary>
     /// <exception cref="InvalidDataException">
-    /// There is something, but it cannot be read as a <typeparamref name="T"/>. Let it through, and the plugin does not start, or
-    /// its version from before goes on. If you catch it and save, the unreadable file is kept under another name.
+    /// There is something, but it cannot be read as a <typeparamref name="T"/>, or has more in it, or lacks something that has no default
+    /// value there. Let it through, and the plugin does not start, or
+    /// its version from before goes on. If you catch it and save, the file is kept under another name.
     /// </exception>
     T? LoadState<T>() where T : class;
 

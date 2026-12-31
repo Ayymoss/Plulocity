@@ -22,7 +22,7 @@ internal sealed partial class ServerConsole(GameServer server, ILogger log)
     {
         var text = GameText.Exactly(command, nameof(command));
         if (string.IsNullOrWhiteSpace(command) || text.Length > LongestCommand || command.Any(char.IsControl)) throw new ArgumentException($"use one line of at most {LongestCommand} characters", nameof(command));
-        LogRuns(RunningPlugin.Log ?? log, server, command.Contains("password", StringComparison.OrdinalIgnoreCase) ? "something about a password" : command.Length > LongestInLog ? command[..LongestInLog] + "..." : command);
+        LogRuns(RunningPlugin.Log ?? log, server, ForLog(command));
         var result = await AskAsync("exec", new Exec { Text = ByteString.CopyFrom(text), WantsOutput = wantsOutput }, ct);
         return result.Outcome switch
         {
@@ -33,10 +33,40 @@ internal sealed partial class ServerConsole(GameServer server, ILogger log)
         };
     }
 
+    /// <summary>
+    /// A command without what must not be in a log. Of what is set, only the name. Of anything that looks like a secret, only the
+    /// first word. There can be several in a line.
+    /// </summary>
+    internal static string ForLog(string command)
+    {
+        var parts = new List<string>();
+        foreach (var part in command.Split(';'))
+        {
+            var words = part.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
+            if (words.Length == 0) continue;
+            var sets = Sets.IsMatch(words[0]);
+            var isShort = sets ? words.Length <= 2 : words.Length == 1;
+            var hides = !isShort && (sets || Secrets.IsMatch(part));
+            parts.Add(hides ? string.Join(' ', words[..(sets ? 2 : 1)]) + " ..." : part.Trim());
+            // A semicolon in quotes does not end a command, so the rest may still be part of what is hidden.
+            if (hides && command.Contains('"', StringComparison.Ordinal)) break;
+        }
+        var text = string.Join("; ", parts);
+        return text.Length > LongestInLog ? text[..LongestInLog] + "..." : text;
+    }
+
+    [GeneratedRegex("^\"?set[a-z]*\"?\\z", RegexOptions.IgnoreCase)]
+    private static partial Regex Sets { get; }
+    [GeneratedRegex("pass|pwd|rcon|key|token|secret|auth|login|ticket|licen[sc]e", RegexOptions.IgnoreCase)]
+    private static partial Regex Secrets { get; }
+
+    // As the agents say it. They answer all the same, as tools take no setting for an empty one.
+    private const string NoSuchSetting = "no such setting";
+
     public async Task<string?> GetDvarAsync(string name, CancellationToken ct)
     {
         CheckName(name);
-        return await server.Link.RunAsync("dvar.get", new GetDvar { Name = name }.ToByteString(), Limit, ct) is { Outcome: Outcome.Done } result ? GameText.From(result.Output) : null;
+        return await server.Link.RunAsync("dvar.get", new GetDvar { Name = name }.ToByteString(), Limit, ct) is { Outcome: Outcome.Done, Reason: not NoSuchSetting } result ? GameText.From(result.Output) : null;
     }
 
     public async Task<bool> SetDvarAsync(string name, string value, CancellationToken ct)
@@ -59,7 +89,7 @@ internal sealed partial class ServerConsole(GameServer server, ILogger log)
         if (!ValidName.IsMatch(name)) throw new ArgumentException("use 1 to 127 letters, digits and underscores", nameof(name));
     }
 
-    [GeneratedRegex("^[A-Za-z0-9_]{1,127}$")]
+    [GeneratedRegex("^[A-Za-z0-9_]{1,127}\\z")]
     private static partial Regex ValidName { get; }
 
     [LoggerMessage(LogLevel.Information, "runs on {Server}: {Command}")]

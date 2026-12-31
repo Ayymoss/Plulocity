@@ -76,14 +76,14 @@ And:
 | `server.Round` | The round of a zombies game, and `RoundStarted` when the next one begins |
 | `server.FreeSlots`, `server.Reserve(slots, time)` | See how much room there is, and keep some for a while |
 | `player.SendMessageAsync(text)`, `player.DisconnectAsync(reason)` | Talk to or remove someone. Whoever is still loading sees it as soon as they are in |
-| `player.SetMutedAsync(true)` | Have nobody see what they write, on any server, until they leave or you take it back. The log keeps it, so IW4MAdmin still gets it, and their commands work. Voice is not muted |
+| `player.SetMutedAsync(true)`, `server.CanMute` | Have nobody see what they write, on any server, until they leave or you take it back: [see below](#muting) |
 | `Network.AddServerAsync(name, game, agent, permanent)`, `Network.RemoveServerAsync(server, permanent)` | Add and remove servers while the network runs, for good or not: [see below](#adding-and-removing-servers). Removing moves the players first |
 | `server.IsOpen` | Set to false to stop new players going there, such as before an update |
 | `player.AskScriptsAsync(channel, text, patience)`, `player.SendToScriptsAsync(channel, text)` | [Talk to game scripts](#talking-to-game-scripts). `server` has the same |
 | `server.RunCommandAsync(command)`, `server.GetDvarAsync(name)`, `server.SetDvarAsync(name, value)` | Use [the server's console](#the-servers-console) |
 | `server.Address`, `server.AgentAddress`, `server.Mod`, `server.IsWithoutAgent` | Know more about a server |
 | `Network.AddCommand(name, description, handler, permission)` | Add a command on every server, for the chat (`/hello`) and the console. `/commands` lists those a player may use |
-| `Network.AddServerChooser(choose)` | Have a say in where someone new starts |
+| `Network.AddServerChooser(choose)` | Have a say in where someone new starts: [see below](#events) |
 | `player.HasPermission(name)`, `Network.AddPermissionSource(...)` | Ask what a player may do, or help decide it |
 | `Network.AddFunction(name, handler)`, `Network.CallAsync(name, sent)` | [Work with other plugins](#working-with-other-plugins-and-admin-tools), and admin tools |
 | `Network.Listing.Map`, `.Mode`, `.Round`, `.Description` | Set the text of the server list entry. [Not every game shows it](networks.md#a-map-and-mode-of-your-own). Counts are always real |
@@ -111,13 +111,19 @@ And:
 - **Handlers run one after the other, and each has 5 seconds.** Then its token is cancelled, and the others go on. If one fails or takes too long at `LoggingIn` or `PlayerMoving`, the answer is no, as it may be the one that would have refused.
 - What happens to one player comes in order, and so does what happens on one server.
 - **Which plugin comes first** goes by the plugins' names, unless you say: `Subscribe<T>(handler, HandlerOrder.Late)`. `First`, `Early`, `Normal`, `Late` and `Last` are there. The last one to change an event has its way.
+- A handler can wait for the next event about the same server or player, with `WaitForAsync`. Its 5 seconds go on meanwhile, and so does the wait of whatever comes after it. For longer, start it on its own: `_ = DoItAsync()`.
+- A command has its name on every server until that starts anew, also once it is disposed. So one that the game has itself, such as `kill`, does nothing until then. Better use a name of your own.
 - Commands, choosers, permission sources and subscriptions end with the plugin. To end one sooner, dispose what you got when you added it.
 
-**Where someone new starts** is asked before they have logged in, so all there is to go by is their address. It is no event, as everyone who joins waits for it: the answer has to be there at once. The first plugin's answer counts, so here `Early` is for the one that knows best. The bundled `QuickJoin` is `Late`:
+**Where someone new starts** is asked before they have logged in, so all there is to go by is their address. The first plugin's answer counts, so here `Early` is for the one that knows best. The bundled `QuickJoin` is `Late`:
 
 ```csharp
 network.AddServerChooser(newcomer => network.FindServer("lobby"));
+network.AddServerChooser(async (newcomer, ct) => network.FindServer(await RegionOfAsync(newcomer.Address, ct)), HandlerOrder.Early);
 ```
+
+- All choosers together have one second. After that, whoever is new starts on the default server. Others notice nothing of a slow one.
+- Anyone can have them asked, also somebody who only looks at the server list. So keep answers that cost something, and do not call others for every one. At most 32 are asked at once.
 
 `MatchEnded` comes when the final scoreboard appears, some seconds before the next map. It is the best time to move people, because they are about to see a loading screen anyway:
 
@@ -194,7 +200,7 @@ if (answer is null) return; // that plugin is not in use here
 ```
 
 - Plugins start in the order of their names, so call others when you need them, and not in `StartAsync`.
-- If the other plugin fails, you get an `InvalidOperationException` with what it said.
+- If the other plugin fails, you get an `InvalidOperationException` with what it said. If you cancel, you get your thread back at once, but the other may go on.
 
 **For admin tools as well**, add `forTools: true`. IW4MAdmin, or a tool of your own, is connected to the network at its [`tools` address](networks.md#iw4madmin). It sends the command `x.points.top` as [the link](iw4madmin.md#for-other-tools) describes, without naming a server. Only tools that may run commands can.
 
@@ -208,7 +214,7 @@ switch (await server.RunCommandAsync("map mp_makin"))
     case CommandUnknown unknown: break;       // the server did not say in time. It may have run, so do not repeat it
 }
 await server.SetDvarAsync("scr_dm_timelimit", "10");
-var limit = await server.GetDvarAsync("scr_dm_timelimit");
+var limit = await server.GetDvarAsync("scr_dm_timelimit");   // null if there is none, or no answer
 ```
 
 - That a command ran does not mean that it did what you wanted. After a map change, wait for the match. `ran.IsBrokenOff` is usual for one.
@@ -218,7 +224,8 @@ var limit = await server.GetDvarAsync("scr_dm_timelimit");
   if (await server.RunCommandAsync("map mp_makin", cancellationToken: ct) is CommandNotRun || await started is null) return;
   ```
 - How a map is named depends on the game, and some never come back from one that they do not have.
-- Commands from plugins run one at a time on each server, and the proxy's log has them with the plugin's name.
+- Commands from plugins run one at a time on each server, and the proxy's log has them with the plugin's name. Of what is `set` it only has the name, and of what looks like a password or key, only the first word.
+- Call of Duty, United Offensive and Call of Duty 4 do not tell a setting that they do not have from an empty one, so `GetDvarAsync` returns an empty text for both there.
 - Never put in what a player wrote: a semicolon in it begins another command.
 
 `GameLogged` brings you each line that a server writes to its log, such as kills. Subscribe to just that, as `Subscribe<NetworkEvent>` leaves it out. The lines have names, ids and all that was said in them, so do not make them public.
@@ -227,9 +234,31 @@ var limit = await server.GetDvarAsync("scr_dm_timelimit");
 
 | | |
 |---|---|
-| `context.SaveState(state)`, `context.LoadState<T>()` | One JSON file, written as a whole |
+| `context.SaveState(state)`, `context.LoadState<T>()` | One JSON file, written as a whole. It has to fit `T`: see below |
 | `context.DataDirectory` | A folder for everything else, such as a database. Each network has its own |
 | `context.Directory` | Where the plugin itself is, for files that come with it. The same for all networks |
+
+If you change what is saved in a new version, the old file has to fit still, or `LoadState` throws an `InvalidDataException`:
+
+- **Something new** needs a default value: `record State(List<string> Banned, int Warnings = 0)`.
+- **Something you rename or take out** is still in the file. Keep it, or read the old form with a type of its own and save the new one.
+- What does not fit is never dropped without a word. If a plugin saves all the same, the file from before is kept beside it, and the log says where.
+
+## Muting
+
+```csharp
+if (await player.SetMutedAsync(true) is MuteNotSet no) logger.LogWarning("{Player}: {Reason}", player.Name, no.Reason);
+
+network.Subscribe<PlayerJoined>(async (joined, ct) =>       // to have it last for longer than they stay
+{
+    if (IsMuted(joined.Player.Id)) await joined.Player.SetMutedAsync(true, ct);
+});
+```
+
+- **It goes with them** to other servers, and stays when the proxy restarts. It ends when they leave, also if they only leave to join again, as for another mod. So set it again when they join.
+- The server's log keeps what they write, so IW4MAdmin still gets it, and their commands work. Voice is not muted.
+- `MuteNotSet` with `Later` needs nothing more: their server is told again until it does it.
+- `server.CanMute` is false where the agent cannot do it, which no unchanged game is known for. `player.IsMuted` stays true for whoever comes to such a server, everyone sees what they write there, and the log says so.
 
 ## Talking to game scripts
 
@@ -266,7 +295,7 @@ network.Subscribe<ScriptMessage>(message => { /* message.Player, .Channel, .Text
 ```
 
 - `server.AskScriptsAsync` and `server.SendToScriptsAsync` do the same for the whole server.
-- An answer belongs to the question that was last received on that channel, for that player. The next question there is held back until it is answered, or until 10 seconds after nobody waits for it any more. So answer each one, if only with an empty text, and best before the script waits for something else.
+- An answer belongs to the question that was last received on that channel, for that player. The next question there is held back until it is answered, its scripts start anew, or 10 seconds have gone by since nobody waits for it any more. So answer each one, if only with an empty text, and best before the script waits for something else. A script that answers even later than that answers the next question.
 - Messages wait until a script asks, so you can send to a player who is still loading. Up to 64 wait per channel.
 - To carry something between servers, ask for it on `PlayerMoving` and set it on `PlayerMoved`. `tests/ApiProbe` does this.
 - Text is one line of at most 1000 characters. JSON is fine.

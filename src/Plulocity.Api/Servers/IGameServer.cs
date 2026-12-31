@@ -85,6 +85,12 @@ public interface IGameServer
     IReadOnlyCollection<IPlayer> Players { get; }
 
     /// <summary>
+    /// Whether it can keep what somebody writes from the others: see <see cref="IPlayer.SetMutedAsync"/>. True in all games, unless
+    /// its game was changed in a way that the agent does not know. False while the server is down.
+    /// </summary>
+    bool CanMute { get; }
+
+    /// <summary>
     /// Sends text to the game scripts on this server. A script collects it with
     /// <c>plulocity_receive(channel)</c>. Returns false if it could not be delivered,
     /// such as when no script has collected the last 64 messages on the channel.
@@ -98,7 +104,8 @@ public interface IGameServer
     /// <summary>
     /// Asks the game scripts on this server, and waits for the answer. A script collects it with
     /// <c>plulocity_receive(channel)</c> and answers with <c>plulocity_answer(channel, text)</c>. Returns null if there is no
-    /// answer in time, or it could not be delivered. One that comes later is never taken for that to another question. Answers raise no <see cref="Events.ScriptMessage"/>.
+    /// answer in time, or it could not be delivered. One that comes later is dropped, but see the documentation for scripts that take
+    /// more than 10 seconds longer. Answers raise no <see cref="Events.ScriptMessage"/>.
     /// </summary>
     /// <param name="channel">Lower case letters, digits and underscores, so scripts can tell questions apart.</param>
     /// <param name="text">One line of at most 1000 characters, of those in Latin-1. Empty if the channel says it all.</param>
@@ -117,7 +124,10 @@ public interface IGameServer
     /// <exception cref="ArgumentException">The command is not valid.</exception>
     Task<ConsoleResult> RunCommandAsync(string command, bool wantsOutput = false, CancellationToken cancellationToken = default);
 
-    /// <summary>Reads one of the server's settings. Empty if it has none of that name, and null if the server did not answer.</summary>
+    /// <summary>
+    /// Reads one of the server's settings. Null if it has none of that name, or did not answer. Call of Duty, United Offensive and
+    /// Call of Duty 4 do not tell one that they do not have from an empty one, so that is empty as well there.
+    /// </summary>
     /// <param name="name">Such as <c>g_gametype</c>.</param>
     /// <param name="cancellationToken">Gives up.</param>
     /// <exception cref="ArgumentException">The name is not valid.</exception>

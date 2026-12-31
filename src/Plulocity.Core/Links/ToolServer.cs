@@ -66,13 +66,7 @@ internal sealed partial class ToolServer(NetworkConfig config, ServerRegistry se
         keys.Changed += DropAll;
         using var forget = stoppingToken.UnsafeRegister(_ => keys.Changed -= DropAll, null);
 
-        using var listener = new TcpListener(address);
-        try { listener.Start(); }
-        catch (SocketException e)
-        {
-            LogCannotListen(address, e.SocketErrorCode); // players can do without it
-            return;
-        }
+        using var listener = await ListenAsync(address, stoppingToken);
         LogListening(address, config.Id);
         while (true)
         {
@@ -82,6 +76,26 @@ internal sealed partial class ToolServer(NetworkConfig config, ServerRegistry se
             _ = ServeAsync(client, stoppingToken);
         }
     }
+
+    /// <summary>Tries until it can. A network that containers share, and its address, may be there a moment later than the proxy.</summary>
+    private async Task<TcpListener> ListenAsync(IPEndPoint address, CancellationToken ct)
+    {
+        SocketError? said = null;
+        while (true)
+        {
+            var listener = new TcpListener(address);
+            try { listener.Start(); return listener; }
+            catch (SocketException e)
+            {
+                listener.Dispose();
+                if (e.SocketErrorCode != said) LogCannotListen(address, e.SocketErrorCode, ListenAgain.TotalSeconds); // players can do without it
+                said = e.SocketErrorCode;
+            }
+            await Task.Delay(ListenAgain, ct);
+        }
+    }
+
+    private static readonly TimeSpan ListenAgain = TimeSpan.FromSeconds(5);
 
     private ValueTask Tell(string type, string server)
     {
@@ -362,8 +376,8 @@ internal sealed partial class ToolServer(NetworkConfig config, ServerRegistry se
 
     [LoggerMessage(LogLevel.Information, "admin tools can connect to {Address}. The command \"{Network} tools\" shows what to paste into theirs")]
     private partial void LogListening(IPEndPoint address, string network);
-    [LoggerMessage(LogLevel.Error, "no admin tool can connect, because {Address} cannot be used: {Error}")]
-    private partial void LogCannotListen(IPEndPoint address, SocketError error);
+    [LoggerMessage(LogLevel.Error, "no admin tool can connect, because {Address} cannot be used: {Error}. It is tried again every {Seconds} seconds")]
+    private partial void LogCannotListen(IPEndPoint address, SocketError error, double seconds);
     [LoggerMessage(LogLevel.Information, "{Software} connected from {Address}, to {Role}")]
     private partial void LogCame(string software, IPAddress? address, string role);
     [LoggerMessage(LogLevel.Information, "{Software} at {Address} is gone")]

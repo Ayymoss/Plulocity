@@ -37,6 +37,12 @@ def keeping(proxy, P):
     proxy.listen(); proxy.write("plugins/Bans.cs", plugin("Bans", 'var state = context.LoadState<State>(); context.SaveState(new State([]));' + say('"other"'), more="public sealed record State(Dictionary<string, int> Banned);")); check(proxy.wait("goes on as it was") and re.search(r"mended: \d banned", proxy.news) and "x" in open(state).read(), "a new version that cannot read it does not take over")
     proxy.listen(); proxy.write("networks/main/state/plugins/Bans.json", broken); proxy.write("plugins/Bans.cs", plugin("Bans", 'State state; try { state = context.LoadState<State>() ?? new([]); } catch (InvalidDataException) { state = new([]); } context.SaveState(state);' + say('"afresh"'), more=more)); proxy.wait("afresh"); kept = [f for f in os.listdir(os.path.dirname(state)) if ".damaged-" in f]
     check(len(kept) == 1 and open(os.path.join(os.path.dirname(state), kept[0])).read() == broken and kept[0] in proxy.news, f"one that goes on without it leaves a copy {kept}")
+    # A version that calls something by another name would read it as empty, and save that.
+    old = '{ "banned": ["1", "2"], "note": "mine" }'; body = 'var state = context.LoadState<State>(); context.Logger.LogInformation("has {N}", state?.Names?.Count); '
+    for name, text, more_ in (("Renamed", old, "public sealed record State(List<string> Names);"), ("Lacks", '{ "other": 1 }', "public sealed record State(List<string> Names, int Other = 0);"), ("Nulls", '{ "names": null }', "public sealed record State(List<string> Names);")):
+        proxy.listen(); proxy.write(f"networks/main/state/plugins/{name}.json", text); install(proxy, name, body, more=more_); proxy.wait(f"plugin {name}"); time.sleep(.3); check(f"{name}.json: " in proxy.news and "has " not in proxy.news and open(proxy.path(f"networks/main/state/plugins/{name}.json")).read() == text, f"what does not fit is not taken for nothing: {name}")
+    proxy.listen(); proxy.write("networks/main/state/plugins/Blind.json", old); install(proxy, "Blind", 'context.SaveState(new State(["x"])); context.SaveState(new State(["y"])); ' + say('"saved"'), more="public sealed record State(List<string> Names);"); proxy.wait("saved"); kept = [f for f in os.listdir(os.path.dirname(state)) if f.startswith("Blind.json.")]
+    check(len(kept) == 1 and open(os.path.join(os.path.dirname(state), kept[0])).read() == old and "y" in open(proxy.path("networks/main/state/plugins/Blind.json")).read(), f"one that saves without a look leaves a copy, once {kept}")
     install(proxy, "Many", '''await Task.WhenAll(Enumerable.Range(0, 16).Select(i => Task.Run(() => { for (var n = 0; n < 40; n++) context.SaveState(new State([.. Enumerable.Repeat(i.ToString(), 200)])); }))); ''' + say('"saved " + context.LoadState<State>()!.Banned.Count'), more="public sealed record State(List<string> Banned);")
     source = open(proxy.path("plugins/Many.cs")).read().replace("override ValueTask StartAsync", "override async ValueTask StartAsync").replace("return ValueTask.CompletedTask;", ""); proxy.listen(); proxy.write("plugins/Many.cs", source); check(proxy.wait("saved 200", 15) and "could not load" not in proxy.news, "many saves at once" + proxy.news[-300:] * ("saved 200" not in proxy.news))
 
@@ -52,6 +58,20 @@ def choosing(proxy, P):
     c.players.update({900 + i: {"id": str(i), "name": f"P{i}", "address": "-"} for i in range(4)}); time.sleep(.8); check(where() == "b", "the next one is asked if there is no room"); c.players.clear(); time.sleep(.8); check(where() == "c", "and not once there is")
     now("Ccc", choose("c", "Early", 'if (who.Address.ToString() == "127.0.0.1") throw new InvalidOperationException("on purpose");'), "reloaded"); check(where() == "b" and "plugin Ccc failed to choose" in proxy.news, "or if it fails")
     now("Bbb", "context.Network.AddServerChooser(_ => null); " + choose("c") + "context.Network.AddServerChooser(_ => context.Network.FindServer(\"b\")).Dispose();", "reloaded"); check(where() == "c", "null leaves it to others, and what is disposed is not asked")
+    # One that looks something up, and one that blocks. Anyone can have them asked without having logged in.
+    looks = lambda how: f'context.Network.AddServerChooser(async (who, ct) => {{ await Task.Delay({how}, ct); return context.Network.FindServer("b"); }}, Plulocity.Api.HandlerOrder.First);'
+    now("Ddd", looks(300)); before = b.logins; arrives(P + 3); check(b.logins == before + 1, "one can look something up first")
+    proxy.listen(); install(proxy, "Ddd", 'context.Network.AddServerChooser(who => { context.Logger.LogInformation("asked"); Thread.Sleep(4000); return context.Network.FindServer("b"); }, Plulocity.Api.HandlerOrder.First);'); proxy.wait("reloaded plugin Ddd"); ann = Player("Ann", 5, a, P + 3); proxy.wait("Ann.* on a"); time.sleep(.5); ann.longest = 0; proxy.listen(); counts = [s.logins for s in servers]; began = time.time()
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.bind(("127.0.0.1", 0)); [s.sendto(OOB + b"getchallenge 1", ("127.0.0.1", P + 3)) for _ in range(3)]; until(lambda: a.logins > counts[0], 3); took = time.time() - began; time.sleep(.3)
+        check(.8 < took < 1.8 and a.logins == counts[0] + 3 and [b.logins, c.logins] == counts[1:], f"one that blocks costs a newcomer a second, and then they start on the default server ({took:.1f} s, {a.logins - counts[0]})")
+    check(proxy.news.count("asked") == 1, f"and it is asked once at a time for each of them ({proxy.news.count('asked')})"); check("plugin Ddd did not choose a server within 1 second" in proxy.news, "the log names it")
+    # Somebody sends logins in the name of Ann, who plays.
+    ann.longest = 0; end = time.time() + 4
+    while time.time() < end: ann.sock.sendto(OOB + b"getchallenge 1", ann.to); time.sleep(.2)
+    check(ann.longest < .6 and ann.gone is None and 5 in a.players, f"nor does a login in the name of somebody who plays hold them up ({ann.longest:.2f} s)")
+    many = [socket.socket(socket.AF_INET, socket.SOCK_DGRAM) for _ in range(120)]; [(s.bind(("127.0.0.1", 0)), s.sendto(OOB + b"getchallenge 1", ("127.0.0.1", P + 3))) for s in many]; time.sleep(3); [s.close() for s in many]
+    check(proxy.news.count("asked") <= 40, f"however many come, it is only asked so often at once ({proxy.news.count('asked')})"); check(ann.longest < .6, f"and whoever plays notices nothing ({ann.longest:.2f} s)")
 
 
 def handlers(proxy, P):
@@ -78,6 +98,11 @@ def handlers(proxy, P):
     a.map = "mp_other"; check(proxy.wait("began mp_other", 6) and proxy.news.index("done mp_next") < proxy.news.index("began mp_other"), "but the next match waits for its turn")
     check("plainly got hello" in proxy.said and "still there" not in proxy.said, "a handler with nothing to wait for is simpler, and one that is disposed hears nothing")
     proxy.listen(); a.typed.append("! 5 all wait"); proxy.wait("waits"); a.map = "mp_later"; check(proxy.wait("came: mp_later", 8), "a plugin can wait for the next match"); proxy.listen(); a.typed.append("! 5 all wait"); check(proxy.wait("came: nothing", 8), "but not for ever")
+    install(proxy, "Next", """context.Network.Subscribe<MatchStarted>(async (e, ct) => { if (e.Server.Map != "mp_one") return; var next = await context.Network.WaitForAsync<MatchStarted>(m => m.Server == e.Server, TimeSpan.FromSeconds(4), ct); context.Logger.LogInformation("then {M}", next?.Server.Map ?? "nothing"); });
+        context.Network.Subscribe<ServerAdded>(async (e, ct) => { await Task.Delay(1500, ct); context.Logger.LogInformation("added {S}", e.Server.Name); }); context.Network.Subscribe<ServerUp>(e => context.Logger.LogInformation("up {S}", e.Server.Name));
+        context.Network.AddCommand("add", "test", async (call, ct) => { await context.Network.AddServerAsync("c", System.Net.IPEndPoint.Parse(call.Arguments[0]), System.Net.IPEndPoint.Parse(call.Arguments[1])); await call.ReplyAsync("adds"); });"""); proxy.wait("loaded plugin Next"); time.sleep(4)
+    proxy.listen(); b.map = "mp_one"; time.sleep(1); b.map = "mp_two"; check(proxy.wait("then mp_two", 6), "a handler can wait for the next event about the same server")
+    c = Server(P + 14, 3); types(a, 5, f"add 127.0.0.1:{P + 14} 127.0.0.1:{P + 15}"); check(proxy.wait("up c") and "added c" in proxy.news and proxy.news.index("added c") < proxy.news.index("up c"), "a server is added before it is up, also for a slow plugin")
     proxy.listen(); install(proxy, "Forgot", 'context.Network.Subscribe<PlayerChat>(async e => await Task.Delay(1));'); check(proxy.wait("has to take a CancellationToken too"), "one that forgets the token is told so")
     types(a, 5, "how crash"); r = types(a, 5, "go b"); check(r.startswith("Refused: it could not be checked") and 5 in a.players and "Slow failed to handle PlayerMoving" in proxy.news, f"a plugin that fails to say whether someone may go refuses it ({r})")
     types(a, 5, "how hang"); r = types(a, 5, "go b"); check(r.startswith("Refused: ") and 5 in a.players, f"and so does one that does not answer ({r})"); types(a, 5, "how fine"); check(types(a, 5, "once") == "once" and types(a, 5, "end") == "ended" and "no such command" in types(a, 5, "once"), "a command can be taken back")
@@ -121,13 +146,16 @@ def consoles(proxy, P):
         net.AddCommand("set", "test", async (call, ct) => { string said; try { said = $"{await call.Player.Server.SetDvarAsync(call.Arguments[0], call.Text[(call.Text.IndexOf(' ') + 1)..])}"; } catch (ArgumentException e) { said = e.Message; } await call.ReplyAsync(said); });
         net.AddCommand("two", "test", async (call, ct) => { var s = net.FindServer("b")!; await Task.WhenAll(s.RunCommandAsync("slow 1"), s.RunCommandAsync("slow 2")); await call.ReplyAsync("both"); });
         net.AddCommand("facts", "test", async (call, ct) => { var s = net.FindServer("b")!; await call.ReplyAsync($"{s.Address} {s.AgentAddress} {s.Mod} {s.IsWithoutAgent}"); });
+        net.AddCommand("lines", "test", async (call, ct) => { var said = new List<string>(); foreach (var what in new Func<Task>[] { () => net.FindServer("b")!.GetDvarAsync("g_x\\n"), () => call.Player.SendToScriptsAsync("x\\n", "y"), () => { net.AddFunction("x\\n", (s, c) => default).Dispose(); return Task.CompletedTask; }, () => { net.AddCommand("x\\n", "x", (c, t) => default).Dispose(); return Task.CompletedTask; } }) try { await what(); said.Add("taken"); } catch (ArgumentException) { said.Add("refused"); } await call.ReplyAsync(string.Join(' ', said)); });
         net.AddCommand("text", "test", async (call, ct) => await call.ReplyAsync($"{call.Arguments.Count} [{call.Text}]"));""", head=USES)
     proxy.start(); proxy.wait("Ann.* on a"); time.sleep(.5); ask = lambda line: types(a, 5, line)
     r = ask("run b status"); check(r == "ran False done é status", f"a command runs, and its output comes back ({r})"); check("Plugin.Runs[0] runs on b: status" in re.sub(r"\[\d+\]", "[0]", proxy.said), "the log says which plugin it was"); r = ask("run b quiet"); check(r == "ran False -", r)
-    ask("run b set rcon_password abc"); check("abc" not in [l for l in proxy.said.split("\n") if "runs on" in l][-1], "but not a password"); r = ask("run b map mp_x"); check(r.startswith("ran True"), f"a map change breaks it off, and it ran all the same ({r})"); r = ask("run b busy"); check(r == "not: the game was busy", r)
+    ask("run b set rcon_password abc"); check("abc" not in [l for l in proxy.said.split("\n") if "runs on" in l][-1], "but not a password"); line = lambda: [l for l in proxy.said.split("\n") if "runs on" in l][-1].split("runs on b: ")[1]
+    for typed, logged in (("seta sv_x abc", "seta sv_x ..."), ("say hi; g_privatekey abc; status", "say hi; g_privatekey ...; status"), ('sets a "x; y" z', "sets a ..."), ("login me abc", "login ..."), ("set sv_x", "set sv_x"), ("map mp_x", "map mp_x")): ask("run b " + typed); check(line() == logged, f"{typed!r} is {line()!r} in the log")
+    r = ask("run b map mp_x"); check(r.startswith("ran True"), f"a map change breaks it off, and it ran all the same ({r})"); r = ask("run b busy"); check(r == "not: the game was busy", r)
     r = ask("run b never"); check(r.startswith("unknown: "), f"a connection that is lost meanwhile leaves it open whether it ran ({r})"); check(len([c for c, _ in running if c == b"never"]) == 1, "and it is not repeated"); r = ask("run b " + "x" * 1001); check(r.startswith("use one line of at most 1000"), r)
     until(lambda: len(b.lanes) > 1); time.sleep(1); ask("two"); at = [t for c, t in running if c.startswith(b"slow")]; check(len(at) == 2 and at[1] - at[0] > .5, "one at a time for each server")
-    check(ask("dvar mapname") == "[mp_castle]" and ask("dvar nothing") == "[]", "settings are read"); r = ask("set g_gametype war now"); sent = link.unpack([m for m in a.asked_for if m.type == "dvar.set"][-1].body); check(r == "True" and (link.text(sent, 1), link.text(sent, 2)) == ("g_gametype", "war now"), f"and set ({r})"); r = ask("set bad;name 1"); check(r.startswith("use 1 to 127"), r)
+    check(ask("dvar mapname") == "[mp_castle]" and ask("dvar nothing") == "[null]" and ask("dvar g_empty") == "[]", "settings are read, and one that is not there is told from an empty one"); r = ask("set g_gametype war now"); sent = link.unpack([m for m in a.asked_for if m.type == "dvar.set"][-1].body); check(r == "True" and (link.text(sent, 1), link.text(sent, 2)) == ("g_gametype", "war now"), f"and set ({r})"); r = ask("set bad;name 1"); check(r.startswith("use 1 to 127"), r); r = ask("lines"); check(r == "refused refused refused refused", f"a line that ends within a name is refused everywhere ({r})")
     r = ask("facts"); check(r == f"127.0.0.1:{P + 12} 127.0.0.1:{P + 13} mods/own False", f"what is known about a server ({r})")
     r = ask("text  hello   there \"you\" "); check(r == '3 [hello   there "you"]', f"what was typed, as it was typed ({r})"); check(ask("text") == "0 []", "or nothing")
     b.stop(); proxy.wait("b is down"); r = ask("run b status"); check(r == "not: the server is down", r)
@@ -147,10 +175,12 @@ def scripts(proxy, P):
         net.AddCommand("all", "test", async (call, ct) => await call.ReplyAsync(await call.Player.Server.AskScriptsAsync("points", "all", second, ct) ?? "none"));
         net.AddCommand("two", "test", async (call, ct) => await call.ReplyAsync(string.Join(" ", await Task.WhenAll(call.Player.AskScriptsAsync("points", "slow", second, ct), call.Player.AskScriptsAsync("points", "quick", second, ct)))));
         net.AddCommand("long", "test", async (call, ct) => { try { await call.Player.AskScriptsAsync("points", new string('x', 1001), second, ct); } catch (ArgumentException e) { await call.ReplyAsync(e.Message); } });
-        net.AddCommand("nobody", "test", async (call, ct) => await call.ReplyAsync(await call.Player.AskScriptsAsync("nobody", "", second, ct) ?? "none"));""", head=USES)
+        net.AddCommand("nobody", "test", async (call, ct) => await call.ReplyAsync(await call.Player.AskScriptsAsync("nobody", "", second, ct) ?? "none"));
+        net.AddCommand("cancel", "test", async (call, ct) => { using var stop = new CancellationTokenSource(200); try { await call.Player.AskScriptsAsync("points", "late cancelled", TimeSpan.FromSeconds(9), stop.Token); } catch (OperationCanceledException) { await call.ReplyAsync("cancelled"); } });""", head=USES)
     proxy.start(); proxy.wait("Ann.* on a"); time.sleep(.5); ask = lambda line: types(a, 5, line)
     check(ask("ask how many") == "5:how many", "a script is asked, and answers"); check(ask("all") == "None:all", "also for the whole server"); check(ask("two") == "5:slow 5:quick", "each answer is for its own question")
     check(ask("ask late one") == "none", "nobody waits for ever"); before = ask("ask next"); time.sleep(1); check(before == "5:next" and ask("ask again") == "5:again", "and one that comes late is not taken for the next"); check(ask("ask twice") == "5:twice" and ask("ask after") == "5:after", "nor is one that comes twice, or to no question"); check(ask("nobody") == "none", "nor if no script listens"); r = ask("long"); check(r.startswith("use one line of at most 1000"), r)
+    a.forgotten = []; check(ask("cancel") == "cancelled" and until(lambda: len(a.forgotten) == 1, 2), f"a server is told of a question that is taken back {a.forgotten}")
     a.script_says(5, "points", "by itself"); check(proxy.wait("message on points") and proxy.said.count("message on") == 1, "answers are no messages, and others still are")
 
 
@@ -168,15 +198,17 @@ def leaving(proxy, P):
 
 
 def calling(proxy, P):
-    """Plugins that work together, and files of their own."""
-    proxy.network("main", P + 3, {"a": Server(P + 10, 1)}); proxy.network("other", P + 4, {"a": Server(P + 14, 2)})
-    install(proxy, "Party", """context.Network.AddFunction("party.of", (sent, ct) => ValueTask.FromResult(Encoding.UTF8.GetBytes("party of " + Encoding.UTF8.GetString(sent.Span)))); context.Network.AddFunction("party.bad", (sent, ct) => throw new InvalidOperationException("no parties"));
+    """Plugins that work together, files of their own, and an address for tools that is there later than the proxy."""
+    taken = socket.create_server(("127.0.0.1", P + 6)); proxy.network("main", P + 3, {"a": Server(P + 10, 1)}, tools=f"127.0.0.1:{P + 6}"); proxy.network("other", P + 4, {"a": Server(P + 14, 2)})
+    install(proxy, "Party", """context.Network.AddFunction("party.of", (sent, ct) => ValueTask.FromResult(Encoding.UTF8.GetBytes("party of " + Encoding.UTF8.GetString(sent.Span)))); context.Network.AddFunction("party.bad", (sent, ct) => throw new InvalidOperationException("no parties")); context.Network.AddFunction("party.stuck", async (sent, ct) => { await Task.Delay(-1, CancellationToken.None); return []; });
         File.AppendAllText(Path.Combine(context.DataDirectory, "party.txt"), context.Network.Name);""", head=USES)
     install(proxy, "Zz", """_ = Task.Run(async () => { await Task.Delay(500); context.Logger.LogInformation("{A}", Encoding.UTF8.GetString(await context.Network.CallAsync("party.of", Encoding.UTF8.GetBytes("Ann")) ?? []));
         context.Logger.LogInformation("nobody: {A}", await context.Network.CallAsync("nobody.there", default) is null); try { await context.Network.CallAsync("party.bad", default); } catch (InvalidOperationException e) { context.Logger.LogInformation("{A}", e.Message); }
-        try { context.Network.AddFunction("party.of", (s, c) => default); } catch (InvalidOperationException e) { context.Logger.LogInformation("{A}", e.Message); } });""", head=USES)
-    proxy.start(); check(proxy.wait("party of Ann"), "one plugin calls another"); check(proxy.wait("nobody: True"), "one that is not there is no mistake"); check(proxy.wait("party.bad of the plugin Party failed: no parties"), "one that fails says why"); check(proxy.wait("party.of is taken by Party"), "a name is taken once")
+        try { context.Network.AddFunction("party.of", (s, c) => default); } catch (InvalidOperationException e) { context.Logger.LogInformation("{A}", e.Message); }
+        var began = Environment.TickCount64; using var stop = new CancellationTokenSource(300); try { await context.Network.CallAsync("party.stuck", default, stop.Token); } catch (OperationCanceledException) { context.Logger.LogInformation("gave up {T}", Environment.TickCount64 - began < 1500); } });""", head=USES)
+    proxy.start(); check(proxy.wait("party of Ann"), "one plugin calls another"); check(proxy.wait("nobody: True"), "one that is not there is no mistake"); check(proxy.wait("party.bad of the plugin Party failed: no parties"), "one that fails says why"); check(proxy.wait("party.of is taken by Party"), "a name is taken once"); check(proxy.wait("gave up True"), "whoever calls can give up, also if the other takes no notice")
     said = [open(proxy.path(f"networks/{n}/state/plugins/Party/party.txt")).read() for n in ("main", "other")]; check(said == ["main", "other"], f"each network has a folder of its own for files {said}")
+    time.sleep(5.5); check(proxy.news.count("no admin tool can connect") == 1 and "admin tools can connect to" not in proxy.news, "an address for tools that cannot be used is said once"); taken.close(); check(proxy.wait("admin tools can connect to", 8), "and is used as soon as it can be"); link.Tool(("127.0.0.1", P + 6), "main", key=proxy.key).leave()
 
 
 def logs(proxy, P):
@@ -193,13 +225,16 @@ def muting(proxy, P):
     """Whoever is muted stays so on other servers, and when the proxy starts over. Whether games go along with it is in test_muting.py."""
     a, b, c = (Server(P + 10 + 2 * i, i + 1, 9) for i in range(3)); c.mutes = False; proxy.network("main", P + 3, {"a": a, "b": b, "c": c}, default="a"); ann, bob, eve = (Player(n, 5 + i, a, P + 3) for i, n in enumerate(("Ann", "Bob", "Eve")))
     install(proxy, "Mutes", """context.Network.Subscribe<PlayerChat>((e, ct) => { context.Logger.LogInformation("{P} said {T}, muted {M}", e.Player.Name, e.Text, e.WasMuted); return ValueTask.CompletedTask; });
-        context.Network.AddCommand("mute", "test", async (call, ct) => await call.ReplyAsync($"{await context.Network.Players.First(p => p.Name == call.Arguments[0]).SetMutedAsync(call.Arguments[1] == "on", ct)}"));
+        context.Network.AddCommand("mute", "test", async (call, ct) => await call.ReplyAsync($"{await context.Network.Players.First(p => p.Name == call.Arguments[0]).SetMutedAsync(call.Arguments[1] == "on", ct) switch { Plulocity.Api.Players.MuteNotSet no => no.Kind.ToString(), _ => "True" }}"));
+        context.Network.AddCommand("can", "test", async (call, ct) => await call.ReplyAsync(string.Join(" ", context.Network.Servers.OrderBy(s => s.Name).Select(s => s.CanMute))));
         context.Network.AddCommand("who", "test", async (call, ct) => await call.ReplyAsync("muted: " + string.Join(" ", context.Network.Players.Where(p => p.IsMuted).Select(p => p.Name))));
         context.Network.AddCommand("go", "test", async (call, ct) => await context.Network.Players.First(p => p.Name == call.Arguments[0]).MoveToAsync(new(context.Network.FindServer(call.Arguments[1])!), null, ct));""")
     on = lambda: proxy.wait("Eve.* on a") and until(lambda: proxy.news.count(" (100") >= 3) and time.sleep(.5); proxy.start(); on(); ask = lambda line: types(a, 7, line)
     check(ask("mute Ann on") == "True" and a.players[5].get("muted") and ask("who") == "muted: Ann", "a server is told to mute somebody"); a.typed += ["! 5 all quiet", "! 6 all loud"]; check(proxy.wait("Ann said quiet, muted True") and proxy.wait("Bob said loud, muted False"), "plugins still hear them, and that nobody else did")
     a.typed.append("7 go Ann b"); check(until(lambda: b.players.get(5, {}).get("muted")), "it goes with them to another server"); proxy.stop(); proxy.start(); on(); check(ask("who") == "muted: Ann" and b.players[5].get("muted"), "and stays when the proxy starts over")
-    check(ask("mute Ann off") == "True" and not b.players[5].get("muted") and ask("who") == "muted: ", "until it is taken back"); a.typed.append("7 go Bob c"); until(lambda: 6 in c.players); time.sleep(.3); check(ask("mute Bob on") == "False", "a server that cannot says so")
+    check(ask("mute Ann off") == "True" and not b.players[5].get("muted") and ask("who") == "muted: ", "until it is taken back"); a.typed.append("7 go Bob c"); until(lambda: 6 in c.players); time.sleep(.3); check(ask("mute Bob on") == "CannotMute" and ask("can") == "True True False", "a server that cannot says so")
+    proxy.listen(); ask("mute Eve on"); a.typed.append("7 go Eve c"); check(proxy.wait("Eve .* is muted, but c cannot do that") and until(lambda: 7 in c.players), "somebody who is muted comes to a server that cannot do it, and the log says so"); time.sleep(4); check(proxy.news.count("is muted, but c") == 1, "once")
+    c.mutes = True; c.says_again(); check(until(lambda: c.players.get(7, {}).get("muted"), 5), "a server that finds out later that it can says so, and does it")
 
 
 for part in PARTS:

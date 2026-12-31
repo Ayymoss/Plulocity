@@ -90,7 +90,9 @@ internal sealed partial class Roster(IGame game, Relay relay, TurnedBack turnedB
         var player = session.Player ??= new Player(occupant.Id, occupant.Name, session, switcher, permissions) { IsEmulated = occupant.IsEmulated, IsConfirmed = Occupant.IsCertain(game, occupant.Id, occupant.IsConfirmed) };
         if (arrived && session.Restored) player.IsMuted = occupant.IsMuted; // the last proxy saw to it
         // Such as on the server they were moved to.
-        else if (occupant.IsMuted != player.IsMuted && server.Mutes) _ = player.TellMutedAsync(server, ct);
+        else if (occupant.IsMuted != player.IsMuted && server.CanMute) _ = player.TellMutedAsync(server, ct);
+        else if (player.IsMuted && !occupant.IsMuted && player.HeardOn != server) { player.HeardOn = server; LogNotMuted(player, server); }
+        if (player.HeardOn is not null && player.HeardOn != server) player.HeardOn = null;
         (player.Ping, player.Score, player.Seen) = (occupant.Ping, occupant.Score, (server, occupant.Visit));
         if (!arrived)
         {
@@ -166,6 +168,8 @@ internal sealed partial class Roster(IGame game, Relay relay, TurnedBack turnedB
         && session.Server is { IsOnline: true, CurrentStart: { } start, Occupants: { } on }
         && (session.LastCopy is null || session.LastCopy.Server == start) && !on.Any(o => o.ConnectionId == session.ConnectionId);
 
+    [LoggerMessage(LogLevel.Warning, "{Player} is muted, but {Server} cannot do that, so everyone there sees what they write")]
+    private partial void LogNotMuted(Player player, GameServer server);
     [LoggerMessage(LogLevel.Information, "{Player} joined on {Server}")]
     private partial void LogJoined(Player player, GameServer server);
     [LoggerMessage(LogLevel.Information, "#{Session} {Client} has to join {Server} again: nobody has checked who they are")]

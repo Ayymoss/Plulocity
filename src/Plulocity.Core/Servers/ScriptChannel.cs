@@ -21,6 +21,6 @@ internal static partial class ScriptChannel
         _ = GameText.Exactly(text, nameof(text));
     }
 
-    [GeneratedRegex("^[a-z0-9_]{1,32}$")]
+    [GeneratedRegex("^[a-z0-9_]{1,32}\\z")]
     private static partial Regex ValidName { get; }
 }

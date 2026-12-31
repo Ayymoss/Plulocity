@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using Microsoft.Extensions.Logging;
 using Plulocity.Api;
@@ -7,29 +8,71 @@ using Plulocity.Api.Servers;
 
 namespace Plulocity.Core.Plugins;
 
-/// <summary>Asks plugins where someone new starts. Not as an event, since all newcomers wait for the answer.</summary>
+/// <summary>
+/// Asks plugins where someone new starts. Not as an event, since the first answer counts. Anyone can bring this about, as often as
+/// they like and without having logged in, so it has limits of its own.
+/// </summary>
 internal sealed partial class ServerChoosers(ILogger<ServerChoosers> log)
 {
-    private sealed record Chooser(string Plugin, Func<Newcomer, IGameServer?> Choose);
+    // Games ask again after 2 or 3 seconds, and give up after a few times.
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(1);
+
+    // Also counts those that nobody waits for any more, as a plugin may never come back from what it does.
+    private const int MostAtOnce = 32;
+
+    private sealed record Chooser(string Plugin, Func<Newcomer, CancellationToken, ValueTask<IGameServer?>> Choose);
     private readonly Ordered<Chooser> _choosers = new();
-    private long _logged = long.MinValue / 2;
+    private readonly ConcurrentDictionary<string, long> _logged = []; // when, by plugin
+    private int _running;
 
-    public IDisposable Add(string plugin, Func<Newcomer, IGameServer?> choose, HandlerOrder order) => _choosers.Add(plugin, order, new Chooser(plugin, choose));
+    public IDisposable Add(string plugin, Func<Newcomer, CancellationToken, ValueTask<IGameServer?>> choose, HandlerOrder order) => _choosers.Add(plugin, order, new Chooser(plugin, choose));
 
-    /// <summary>Null if none of them says, or only servers that cannot take anyone.</summary>
-    public GameServer? Choose(IPAddress address)
+    public bool IsUsed => _choosers.Any();
+
+    /// <summary>Null if none of them says in time, or only servers that cannot take anyone. Returns at once, whatever a plugin does.</summary>
+    public async Task<GameServer?> ChooseAsync(IPAddress address, CancellationToken ct)
     {
-        Newcomer? newcomer = null;
+        var newcomer = new Newcomer(address);
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(Patience);
         foreach (var chooser in _choosers)
         {
-            try { if (chooser.Choose(newcomer ??= new(address)) is GameServer { TakesPlayers: true, FreeSlots: > 0 } server) return server; }
-            // Anyone can bring this about, as often as they like.
-            catch (Exception e) when (Environment.TickCount64 - _logged > 10_000) { _logged = Environment.TickCount64; LogFailed(e, chooser.Plugin); }
-            catch (Exception) { }
+            if (Interlocked.Increment(ref _running) > MostAtOnce)
+            {
+                Interlocked.Decrement(ref _running);
+                if (MayLog(chooser.Plugin)) LogCrowded(MostAtOnce, chooser.Plugin);
+                return null;
+            }
+            // On a thread of its own, as one that blocks would take it from everything else that the proxy does.
+            var token = limit.Token;
+            var choosing = Task.Factory.StartNew(() => chooser.Choose(newcomer, token).AsTask(), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default).Unwrap();
+            _ = choosing.ContinueWith(t => { _ = t.Exception; Interlocked.Decrement(ref _running); }, TaskScheduler.Default);
+            try
+            {
+                if (await choosing.WaitAsync(token) is GameServer { TakesPlayers: true, FreeSlots: > 0 } server) return server;
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch (Exception) when (limit.IsCancellationRequested)
+            {
+                if (MayLog(chooser.Plugin)) LogLate(chooser.Plugin, Patience.TotalSeconds);
+                return null;
+            }
+            catch (Exception e) { if (MayLog(chooser.Plugin)) LogFailed(e, chooser.Plugin); }
         }
         return null;
     }
 
+    private bool MayLog(string plugin)
+    {
+        var now = Environment.TickCount64;
+        if (_logged.TryGetValue(plugin, out var last)) return now - last > 10_000 && _logged.TryUpdate(plugin, now, last);
+        return _logged.TryAdd(plugin, now);
+    }
+
     [LoggerMessage(LogLevel.Error, "plugin {Plugin} failed to choose a server")]
     private partial void LogFailed(Exception exception, string plugin);
+    [LoggerMessage(LogLevel.Error, "plugin {Plugin} did not choose a server within {Seconds} second, so whoever is new starts on the default one")]
+    private partial void LogLate(string plugin, double seconds);
+    [LoggerMessage(LogLevel.Warning, "{Count} choices of a server are still open, now at plugin {Plugin}, so whoever else is new starts on the default one")]
+    private partial void LogCrowded(int count, string plugin);
 }

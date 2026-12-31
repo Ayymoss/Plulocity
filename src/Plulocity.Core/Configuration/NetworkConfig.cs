@@ -171,8 +171,8 @@ internal sealed partial record NetworkConfig
     private IEnumerable<string> Backends => Servers.Values.SelectMany(s => new[] { $"{s.Game}", $"{s.Agent} (agent)" });
     private static bool IsAny(IPEndPoint address) => address.Address.Equals(IPAddress.Any) || address.Address.Equals(IPAddress.IPv6Any);
 
-    [GeneratedRegex("^[A-Za-z0-9.-]{1,253}:[0-9]{1,5}$")]
+    [GeneratedRegex("^[A-Za-z0-9.-]{1,253}:[0-9]{1,5}\\z")]
     private static partial Regex Address { get; }
-    [GeneratedRegex("^[a-z0-9-]{1,32}$")]
+    [GeneratedRegex("^[a-z0-9-]{1,32}\\z")]
     private static partial Regex ValidId { get; }
 }

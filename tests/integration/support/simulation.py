@@ -46,7 +46,16 @@ class Server:
     checks = True  # whether it can ask who has a ticket
     online_too = False  # whether it runs without -lan
     mutes = True  # whether it can keep what someone says from others
+    def hello(self, secret, now=0): return link.pack((1, 1), (2, secret), (3, self.version), (4, "simulated"), *((5, c) for c in ("say", "tell", "kick", "exec", "dvar.get", "dvar.set", "script.send", "player.settings", *(["login.expect"] if self.announced else []), *(["mute"] if self.mutes else []))), (7, link.pack((2, self.stamp), (3, now)), True), (9, self.platform), (14, self.now()), (15, self.online_too))
+    def says_again(self):
+        """What it can do, once that has changed."""
+        self.to_all(link.message(link.HELLO, self.hello(""), start=self.stamp))
+    def to_all(self, message):
+        for lane in list(self.lanes):
+            try: lane.send(message)
+            except OSError: pass  # of a proxy that is gone
     announced = True  # whether it wants to be told of logins
+    forgotten = ()  # questions that nobody wants an answer to any more
     def __init__(self, port, number, slots=4, map="mp_castle", mode="dm"):
         self.port, self.agent, self.number, self.slots, self.map, self.mode = port, port + 1, number, slots, map, mode
         self.stamp = int(time.time()); self.kicked = []; self.players, self.typed, self.told, self.asked, self.reported, self.up = {}, [], [], [], None, False; self.why = {}; self.first, self.addressed, self.tickets, self.expected = {}, {}, [], {}; self.bots = 0; self.cuts = 0; self.late = 0; self.slow = 0; self.asked_for = []; self.clock = 0; self.mod = self.more = ""; self.version = "dev"; self.platform = b"5417"; self.log = b"  0:01 J;1;0;Before\n"; self.start()
@@ -75,7 +84,7 @@ class Server:
     def ran(self, command): """What the game prints for a console command. For servers with an answer of their own."""; return b"ran " + command
     def asked_script(self, number, channel, text, question): """For servers whose scripts listen. The number is None for the whole server. The question is 0 if it is none."""
     def script_answers(self, question, text):
-        for lane in list(self.lanes): lane.send(link.message(link.EVENT, link.pack((1, question), (2, text.encode("latin-1"), True)), "proxy.answer", start=self.stamp))
+        self.to_all(link.message(link.EVENT, link.pack((1, question), (2, text.encode("latin-1"), True)), "proxy.answer", start=self.stamp))
     def script_says(self, number, channel, text):
         with self.lock: self.notice(); self.tell("script", link.pack((1, self.visits[number][0] if number else 0), (2, channel), (3, text.encode("latin-1"), True), (4, link.zigzag(number or 0))))
     def answer_query(self, p): """For servers that say something of their own."""
@@ -154,7 +163,7 @@ class Server:
             self.lanes.append(lane)
             if self.door.fileno() < 0: return self.hang_up()
             with self.lock: now = self.count
-            lane.send(link.message(link.HELLO, link.pack((1, 1), (2, secret), (3, self.version), (4, "simulated"), *((5, c) for c in ("say", "tell", "kick", "exec", "dvar.get", "dvar.set", "script.send", "player.settings", *(["login.expect"] if self.announced else []), *(["mute"] if self.mutes else []))), (7, link.pack((2, stamp), (3, now)), True), (9, self.platform), (14, self.now()), (15, self.online_too)), start=stamp)); hello = lane.read().fields
+            lane.send(link.message(link.HELLO, self.hello(secret, now), start=stamp)); hello = lane.read().fields
             if not link.one(hello, 11):
                 place = link.unpack(link.one(hello, 6, b"")) if 6 in hello else None; sent = now if place is None else min(link.one(place, 3), now) if link.one(place, 2) == stamp else 0
                 threading.Thread(target=self.write, args=(lane, stamp, sent), daemon=True).start()
@@ -207,7 +216,7 @@ class Server:
             elif command == "kick": self.players.pop(visitor())
             elif command == "player.settings": visitor(); return "", link.pack((1, link.one(f, 1)), (2, link.pack((1, "rate"), (2, "25000"))))
             elif command == "exec": return "", self.ran(link.one(f, 1, b""))
-            elif command == "dvar.get": return "", {"mapname": self.map}.get(link.text(f, 1), "").encode()
+            elif command == "dvar.get": found = {"mapname": self.map, "g_empty": ""}.get(link.text(f, 1)); return "" if found is not None else "no such setting", (found or "").encode()
             return "", b""
         if command == "login.expect": e = link.unpack(body); self.expected[link.text(e, 1)] = link.one(e, 2), link.text(e, 3), link.text(e, 4), time.time() + link.one(e, 5); return "", b""
         if command == "login.check":  # "good.ACCOUNT.NAME" is genuine
@@ -229,6 +238,7 @@ class Server:
             if getattr(self, "changes_map", False): raise LookupError("client is still loading")
             return f"{self.map} {self.mode}", b""
         if command == "mute": self.players[client(arg)]["muted"] = body == b"1"
+        if command == "script.forget": self.forgotten.append(int(body))
         if command == "script": to, channel, *question = arg.split(","); self.asked_script(None if to == "-" else client(to), channel, body.decode("latin-1"), int(question[0]) if question else 0)
         if command == "tell": self.told.append((client(arg), body.decode("latin-1")))
         if command == "kick": self.kicked.append(body.decode("latin-1")); self.why[client(arg)] = 0; self.players.pop(client(arg))

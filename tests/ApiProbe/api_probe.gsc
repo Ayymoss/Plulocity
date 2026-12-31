@@ -8,6 +8,8 @@ init()
 		if (isDefined(text)) plulocity_send("echo", text);
 		question = plulocity_receive("ask");
 		if (isDefined(question)) plulocity_answer("ask", question);
+		question = plulocity_receive("ask_open"); // which it leaves open, unless it is told not to
+		if (isDefined(question) && question == "answer") plulocity_answer("ask_open", question);
 		line = plulocity_receive("probe_log");
 		if (isDefined(line)) logPrint(line + "\n");
 		if (isDefined(plulocity_receive("misuse"))) level thread misuse();

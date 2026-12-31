@@ -33,7 +33,10 @@ public interface IPlayer
     /// <summary>False once they have left the network.</summary>
     bool IsConnected { get; }
 
-    /// <summary>Whether they are muted: see <see cref="SetMutedAsync"/>.</summary>
+    /// <summary>
+    /// Whether they are to be muted: see <see cref="SetMutedAsync"/>. It stays true on a server that cannot do it, where everyone sees
+    /// what they write: see <see cref="IGameServer.CanMute"/>.
+    /// </summary>
     bool IsMuted { get; }
 
     /// <summary>
@@ -73,7 +76,8 @@ public interface IPlayer
     /// <summary>
     /// Asks the game scripts about this player, on the server they are on, and waits for the answer. A script collects it with
     /// <c>player plulocity_receive(channel)</c> and answers with <c>player plulocity_answer(channel, text)</c>. Returns null if there is no
-    /// answer in time, or it could not be delivered. One that comes later is never taken for that to another question. Answers raise no <see cref="Events.ScriptMessage"/>.
+    /// answer in time, or it could not be delivered. One that comes later is dropped, but see the documentation for scripts that take
+    /// more than 10 seconds longer. Answers raise no <see cref="Events.ScriptMessage"/>.
     /// </summary>
     /// <param name="channel">Lower case letters, digits and underscores, so scripts can tell questions apart.</param>
     /// <param name="text">One line of at most 1000 characters, of those in Latin-1. Empty if the channel says it all.</param>
@@ -84,11 +88,11 @@ public interface IPlayer
 
     /// <summary>
     /// Has nobody see what they write in chat, themselves included, or ends that. It goes with them to other servers and
-    /// lasts until they leave, also if the proxy restarts. To have it for longer, do it again on <see cref="Events.PlayerJoined"/>.
-    /// The server's log still has what they write, so admin tools do too, and commands still work. Voice is not muted. Returns
-    /// false if their server did not do it. If it is only busy, it will as soon as it can.
+    /// lasts until they leave, also if the proxy restarts. Those who leave to join again, as for another mod, have left. To have it
+    /// for longer, do it again on <see cref="Events.PlayerJoined"/>.
+    /// The server's log still has what they write, so admin tools do too, and commands still work. Voice is not muted.
     /// </summary>
-    Task<bool> SetMutedAsync(bool isMuted, CancellationToken cancellationToken = default);
+    Task<MuteResult> SetMutedAsync(bool isMuted, CancellationToken cancellationToken = default);
 
     /// <summary>Removes them from the network with a message, which has the same characters as others.</summary>
     Task<bool> DisconnectAsync(string reason, CancellationToken cancellationToken = default);

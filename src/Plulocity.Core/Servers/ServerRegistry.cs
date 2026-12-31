@@ -173,6 +173,6 @@ internal sealed partial class ServerRegistry
 
     public static bool IsValidName(string name) => ValidName.IsMatch(name);
 
-    [GeneratedRegex("^[A-Za-z0-9_-]{1,32}$")]
+    [GeneratedRegex("^[A-Za-z0-9_-]{1,32}\\z")]
     private static partial Regex ValidName { get; }
 }

@@ -18,15 +18,29 @@ internal sealed partial class EventBus(ILogger<EventBus> log)
     public IDisposable Subscribe<T>(string plugin, Func<T, CancellationToken, ValueTask> run, HandlerOrder order = HandlerOrder.Normal) where T : NetworkEvent =>
         _handlers.Add(plugin, order, new Handler(plugin, typeof(T), (e, ct) => run((T)e, ct)));
 
+    // Those that only wait for something to happen, which is quick. They hear of it at once: the handler that waits may be the
+    // very one that the next event about the same server or player has to wait for.
+    private readonly Ordered<Handler> _waiting = new();
+
+    /// <summary>Has a look at what happens from now on.</summary>
+    public IDisposable Wait<T>(string plugin, Action<T> look) where T : NetworkEvent =>
+        _waiting.Add(plugin, HandlerOrder.Normal, new Handler(plugin, typeof(T), (e, _) => { look((T)e); return ValueTask.CompletedTask; }));
+
     /// <summary>Whether a plugin has asked for just these.</summary>
-    public bool IsHeard<T>() where T : NetworkEvent => _handlers.Any(h => h.Type == typeof(T));
+    public bool IsHeard<T>() where T : NetworkEvent => _handlers.Any(h => h.Type == typeof(T)) || _waiting.Any(h => h.Type == typeof(T));
 
     /// <summary>Tells every plugin that wants to know, one after the other, and waits for them. For what they can answer.</summary>
     /// <returns>The first plugin that failed or took too long, for what must not go on without its answer. Null if all went well.</returns>
-    public async ValueTask<string?> PublishAsync(NetworkEvent networkEvent, CancellationToken ct)
+    public ValueTask<string?> PublishAsync(NetworkEvent networkEvent, CancellationToken ct)
+    {
+        Look(networkEvent, networkEvent, ct);
+        return RunAsync(_handlers, networkEvent, ct);
+    }
+
+    private async ValueTask<string?> RunAsync(Ordered<Handler> handlers, NetworkEvent networkEvent, CancellationToken ct)
     {
         string? failed = null;
-        foreach (var handler in _handlers)
+        foreach (var handler in handlers)
         {
             if (!handler.Type.IsInstanceOfType(networkEvent) || networkEvent is GameLogged && handler.Type != typeof(GameLogged)) continue;
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -69,17 +83,28 @@ internal sealed partial class EventBus(ILogger<EventBus> log)
     /// <param name="ct">The network stops.</param>
     public void Post(object about, NetworkEvent networkEvent, CancellationToken ct)
     {
+        Look(about, networkEvent, ct);
+        Queue(about, _handlers, networkEvent, ct);
+    }
+
+    private void Look(object about, NetworkEvent networkEvent, CancellationToken ct)
+    {
+        if (_waiting.Any()) Queue((_waiting, about), _waiting, networkEvent, ct);
+    }
+
+    private void Queue(object about, Ordered<Handler> handlers, NetworkEvent networkEvent, CancellationToken ct)
+    {
         lock (_last)
         {
-            var turn = _last[about] = AfterAsync(_last.GetValueOrDefault(about, Task.CompletedTask), networkEvent, ct);
+            var turn = _last[about] = AfterAsync(_last.GetValueOrDefault(about, Task.CompletedTask), handlers, networkEvent, ct);
             _ = turn.ContinueWith(done => { lock (_last) if (_last.GetValueOrDefault(about) == done) _last.Remove(about); }, TaskScheduler.Default);
         }
     }
 
-    private async Task AfterAsync(Task before, NetworkEvent networkEvent, CancellationToken ct)
+    private async Task AfterAsync(Task before, Ordered<Handler> handlers, NetworkEvent networkEvent, CancellationToken ct)
     {
         await before.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ForceYielding);
-        try { await PublishAsync(networkEvent, ct); }
+        try { await RunAsync(handlers, networkEvent, ct); }
         catch (OperationCanceledException) { }
     }
 

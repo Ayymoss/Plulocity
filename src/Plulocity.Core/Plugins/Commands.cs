@@ -25,7 +25,7 @@ internal sealed partial class Commands(Relay relay, ServerRegistry servers, Swit
         var command = new Command(plugin, description, permission, run);
         if (!_commands.TryAdd(name, command)) throw new InvalidOperationException($"the command {name} is taken by {_commands.GetValueOrDefault(name)?.Plugin}");
         Interlocked.Increment(ref _version);
-        return new Subscription(() => _commands.TryRemove(new(name, command)));
+        return new Subscription(() => _commands.TryRemove(new(name, command))); // servers go on passing it to the proxy until they restart
     }
 
     protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
@@ -158,7 +158,7 @@ internal sealed partial class Commands(Relay relay, ServerRegistry servers, Swit
         catch (Exception e) { LogFailed(e, command.Plugin, name); }
     }
 
-    [GeneratedRegex("^[a-z0-9_]{1,32}$")]
+    [GeneratedRegex("^[a-z0-9_]{1,32}\\z")]
     private static partial Regex ValidName { get; }
 
     [LoggerMessage(LogLevel.Information, "{Player} typed /{Command} {Arguments}")]

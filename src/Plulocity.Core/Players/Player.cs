@@ -80,12 +80,18 @@ internal sealed class Player(string id, string name, Session session, Switcher s
     private volatile bool _isMuted;
     public bool IsMuted { get => _isMuted; set => _isMuted = value; }
 
-    public async Task<bool> SetMutedAsync(bool isMuted, CancellationToken cancellationToken = default)
+    public async Task<MuteResult> SetMutedAsync(bool isMuted, CancellationToken cancellationToken = default)
     {
-        if (!IsConnected || _session.Server is not { Mutes: true } server) return false;
+        if (!IsConnected) return new MuteNotSet(MuteNotSetKind.Left, "no longer connected");
+        var server = _session.Server;
+        if (server.Health.IsDown) return new MuteNotSet(MuteNotSetKind.Offline, $"{server} is offline");
+        if (!server.CanMute) return new MuteNotSet(MuteNotSetKind.CannotMute, $"{server} cannot mute anyone");
         _isMuted = isMuted;
-        return await TellMutedAsync(server, cancellationToken);
+        return await TellMutedAsync(server, cancellationToken) ? new MuteSet() : new MuteNotSet(MuteNotSetKind.Later, $"{server} did not answer, and is told again until it does");
     }
+
+    /// <summary>The server that was last said to be unable to mute them, so that it is said once.</summary>
+    public GameServer? HeardOn { get; set; }
 
     /// <summary>Has a server do what is wanted now.</summary>
     public async Task<bool> TellMutedAsync(GameServer server, CancellationToken ct) => await server.Link.SendAsync("mute", ct, Connection, IsMuted ? "1"u8.ToArray() : "0"u8.ToArray()) is AgentOk;

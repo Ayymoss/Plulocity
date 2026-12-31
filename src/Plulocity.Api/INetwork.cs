@@ -122,9 +122,17 @@ public interface INetwork
     /// <see cref="DefaultServer"/>. Not asked for someone who comes back for a map or mod, as their game has prepared for a
     /// server already. Dispose the result to stop.
     /// </summary>
-    /// <param name="choose">Answers with a server, or null if it does not mind. All newcomers wait for it, so it has to know at once.</param>
+    /// <param name="choose">
+    /// Answers with a server, or null if it does not mind. Whoever is new waits for it, and after a second in all starts on the default
+    /// server instead. It is called for whoever asks, before they have logged in, and several times at once.
+    /// </param>
     /// <param name="order">When it is asked. Whoever knows best is to be <see cref="HandlerOrder.Early"/>, as the first answer counts.</param>
     IDisposable AddServerChooser(Func<Newcomer, IGameServer?> choose, HandlerOrder order = HandlerOrder.Normal);
+
+    /// <summary>The same, for one that has to look something up. It is cancelled when nobody waits for it any more.</summary>
+    /// <param name="choose">See the other one.</param>
+    /// <param name="order">See the other one.</param>
+    IDisposable AddServerChooser(Func<Newcomer, CancellationToken, ValueTask<IGameServer?>> choose, HandlerOrder order = HandlerOrder.Normal);
 
     /// <summary>
     /// Adds a command players can type in their console, on every server. Names are lower case
@@ -168,7 +176,7 @@ public interface INetwork
     /// </summary>
     /// <param name="name">Its name.</param>
     /// <param name="sent">What it is given.</param>
-    /// <param name="cancellationToken">Gives up, if the other plugin heeds it.</param>
+    /// <param name="cancellationToken">Gives up. The other plugin may still go on with it.</param>
     /// <exception cref="InvalidOperationException">The other plugin failed. The message says how.</exception>
     Task<byte[]?> CallAsync(string name, ReadOnlyMemory<byte> sent, CancellationToken cancellationToken = default);
 }

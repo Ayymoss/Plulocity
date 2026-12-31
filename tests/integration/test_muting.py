@@ -67,6 +67,7 @@ try:
     has = lambda p, word: any(word.encode() in (c if isinstance(c, bytes) else str(c).encode("latin-1", "replace")) for c in getattr(p, "commands", {}).values())
     reads = bool(getattr(b, "commands", None)); reads and check(has(b, "early word"), "and they see it once they are in")
     if not reads: run(8)  # until the game has said what it says to everyone who arrives
+    counted = {}
     def phase(word, muted, command="say", team=0):
         """What somebody says, and who gets it."""
         # Where these players cannot read, by how many commands they are sent. The game has some of its own to send, so it is said three times.
@@ -76,7 +77,8 @@ try:
         lines = [x for x in logged[l:] if word in x]; chat = [h for h in heard[n:] if word in h[1]]; seen = has(b, word) if reads else db >= 2
         got = [c for p in (a, b) for c in getattr(p, "commands", {}).values() if word.encode() in (c if isinstance(c, bytes) else str(c).encode("latin-1", "replace"))]
         print(f"     {command} {word}: {got} sent {da} more to the one who said it and {db} more to the other than usual ({usual}), log {lines}, proxy told {chat}")
-        if not muted: check(seen and lines and chat and not chat[0][3], f"{word}: the other gets it, and the log")
+        counted[word] = db; seen = seen or not reads and not muted  # those are compared in the end
+        if not muted: check(seen and lines and chat and not chat[0][3], f"{word}: the other gets it, and the log" if reads else f"{word}: the log has it, and the proxy")
         else: check(not seen and not has(a, word) and (reads or da < 2), f"{word}: nobody gets it"); check(len(lines) == times, f"{word}: the log has it once"); check(len(chat) == times and chat[0][3] == 1, f"{word}: the proxy is told, and that nobody saw it")
         return lines
     check("mute" in [str(c, "ascii") for c in lane.hello.get(5, [])], "the server says that it can mute"); first = phase("openly", False); check(ask("mute", str(number(base)), b"1")[0], "muted"); second = phase("silently", True); os.environ.get("STACK_GAME") in ("t4sp", "t5sp") or phase("teamwise", True, "say_team")  # those have no team chat
@@ -84,6 +86,8 @@ try:
     check(same(first, "openly") == same(second, "silently"), f"both lines look the same in the log: {same(first, 'openly')!r}, {same(second, 'silently')!r}")
     run(.5); check(any(one(unpack(p), 13) and text(unpack(p), 3) == "Talker" for p in states[0].get(5, [])), "the state says who is muted"); n = len(heard); ask("register", "probe"); say(a, "say /probe x"); run(1); check(("typed", "probe x") in heard[n:], "commands in the chat still work")
     w = me(base + 1); say(b, "say other"); run(1.5); check(any(h[1].endswith("other") and not h[3] for h in heard) and (not reads or has(a, "other")), "and others are not muted"); ask("mute", str(number(base)), b"0"); phase("again", False)
+    # A game can hold some of them back, so how many it is does not matter, but that there are more.
+    reads or check(min(counted["openly"], counted["again"]) > max(n for w, n in counted.items() if w not in ("openly", "again")), f"the other is only sent what is not muted {counted}")
 finally:
     for q in (base, base + 1): ask("release", str(number(q)))
 sys.exit(bool(failed))
