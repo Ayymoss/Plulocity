@@ -115,11 +115,12 @@ internal sealed partial class AgentLink(string server, IPEndPoint address, Proxy
     /// <param name="timeout">How long to wait. After that, the agent does not do it any more.</param>
     /// <param name="from">The server a player comes from.</param>
     /// <param name="since">The last copy of a player that arrived.</param>
-    public async Task<AgentReply> SendAsync(string command, CancellationToken ct, string arg = "-", ReadOnlyMemory<byte> payload = default, TimeSpan? timeout = null, string from = "", ulong since = 0)
+    /// <param name="who">Who a player is, by what the proxy knows.</param>
+    public async Task<AgentReply> SendAsync(string command, CancellationToken ct, string arg = "-", ReadOnlyMemory<byte> payload = default, TimeSpan? timeout = null, string from = "", ulong since = 0, KnownAs? who = null)
     {
         if ((Handovers.Contains(command) ? _moves : _admin) is not { } lane) return new AgentError(AgentFailure.Gone, "agent unreachable");
         var limit = Within(timeout ?? DefaultLimit);
-        var ask = new Ask { Argument = arg, Payload = UnsafeByteOperations.UnsafeWrap(payload), Patience = (uint)limit.TotalMilliseconds, From = from, Base = since };
+        var ask = new Ask { Argument = arg, Payload = UnsafeByteOperations.UnsafeWrap(payload), Patience = (uint)limit.TotalMilliseconds, From = from, Base = since, Who = who?.Id ?? "", Confirmed = who?.IsCertain == true };
         return await AskAsync(lane, "agent." + command, ask.ToByteString(), limit, ct) is not { } result ? new AgentError(AgentFailure.Silent, "agent timed out")
             : result.Outcome switch
             {

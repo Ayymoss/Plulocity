@@ -246,6 +246,7 @@ inline const char* busy(std::uint8_t* c) {
 }
 
 inline std::int64_t connection_id(const carried& p) { return p.qport; }
+inline std::string player_id(const carried&) { return ""; }  // which one it goes by is a setting
 
 // For copied.h: how many commands are kept, of what size, and where the last one that the player typed is.
 constexpr std::uint32_t copied_from = cl::userinfo, last_text = cl::entity - 0x400;

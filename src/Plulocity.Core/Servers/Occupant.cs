@@ -19,7 +19,10 @@ internal sealed record Occupant(string Id, string Name, long ConnectionId, int P
     /// <param name="id">Theirs.</param>
     /// <param name="isChecked">See <see cref="IsConfirmed"/>.</param>
     public static bool IsCertain(IGame game, string id, bool isChecked) =>
-        game.Logins is { } rules ? isChecked && rules.AccountOf(id) is not null : id.AsSpan().Trim("0-").Length > 0 && (game.Ids == IdsAre.Checked || game.Ids == IdsAre.CheckedForSome && isChecked);
+        game.Logins is { } rules ? isChecked && rules.AccountOf(id) is not null : IsId(id) && (game.Ids == IdsAre.Checked || game.Ids == IdsAre.CheckedForSome && isChecked);
+
+    /// <summary>Whether that is an id at all. Some games have 0 for those that they do not know, or not yet.</summary>
+    public static bool IsId(string id) => id.AsSpan().Trim("0-").Length > 0;
 
     // Test players skip the login, so nobody has vouched for their address.
     public bool Matches(IPEndPoint client, long connection) =>

@@ -61,6 +61,7 @@ internal sealed partial class Roster(IGame game, Relay relay, TurnedBack turnedB
 
             Occupant[] occupants = [.. state.Players.Where(p => !p.Bot).Select(p => new Occupant(p.Id.Length > 0 ? p.Id : Occupant.NotKnownYet, p.Name, p.Client, (int)p.Ping, p.Score, p.Emulated, p.Arriving,
                 IPEndPoint.TryParse(p.Address, out var real) ? real : null, p.Confirmed, p.Connection, p.Muted))];
+            if (first) server.FoundCertain = occupants.Where(o => o.IsConfirmed).DistinctBy(o => o.ConnectionId).ToDictionary(o => o.ConnectionId, o => o.Id);
             server.Occupants = occupants;
             foreach (var occupant in occupants) await SeenAsync(server, occupant, ct);
         }
@@ -77,8 +78,19 @@ internal sealed partial class Roster(IGame game, Relay relay, TurnedBack turnedB
         var arrived = session.Player is null;
         if (arrived && session.Idle >= GoneAfter) return; // left, and the server has not noticed yet
         if (arrived && occupant.Id == Occupant.NotKnownYet) return; // plugins must not take them for someone else
+        var known = KnownAs.Of(session, game);
+        if (arrived && known is not null && !Occupant.IsId(occupant.Id)) return; // it will be
+        var isSame = known is null || !Occupant.IsId(occupant.Id) || known.Is(occupant.Id);
+        if (!isSame && session.WrongAbout != server)
+        {
+            session.WrongAbout = server;
+            LogOther(server, session.Id, session.Client, occupant.Id, known!.Id);
+        }
+        if (arrived && !isSame) return; // nobody gets the rights of either
+        // A server's own word only counts where its game finds out who people are, and for those who were on before this proxy started.
+        var isConfirmed = game.Logins is null ? occupant.IsConfirmed : known?.IsCertain ?? (server.FoundCertain.GetValueOrDefault(occupant.ConnectionId) == occupant.Id);
         // From before the network checked who people are. They have to log in once more.
-        if (arrived && config.OnlineMode && game.Logins is not null && server.ExpectsLogins && occupant is { IsConfirmed: false, IsEmulated: false })
+        if (arrived && config.OnlineMode && game.Logins is not null && server.ExpectsLogins && !isConfirmed && !occupant.IsEmulated)
         {
             await server.Link.SendAsync("kick", ct, occupant.ConnectionId.ToString(CultureInfo.InvariantCulture), Encoding.Latin1.GetBytes(Logins.Numbered("Join again. This network now checks who its players are.", session.Id)));
             if (!session.IsThrownOut) LogThrownOut(session.Id, session.Client, server);
@@ -87,7 +99,7 @@ internal sealed partial class Roster(IGame game, Relay relay, TurnedBack turnedB
         }
         // Before they are announced as someone who has come.
         if (arrived) foreach (var other in relay.Known.All) if (other.Player is { } gone && IsBack(other, gone, session, occupant.Id)) await LeaveAsync(other, gone, ct);
-        var player = session.Player ??= new Player(occupant.Id, occupant.Name, session, switcher, permissions) { IsEmulated = occupant.IsEmulated, IsConfirmed = Occupant.IsCertain(game, occupant.Id, occupant.IsConfirmed) };
+        var player = session.Player ??= new Player(occupant.Id, occupant.Name, session, switcher, permissions) { IsEmulated = occupant.IsEmulated, IsConfirmed = Occupant.IsCertain(game, occupant.Id, isConfirmed) };
         if (arrived && session.Restored) player.IsMuted = occupant.IsMuted; // the last proxy saw to it
         // Such as on the server they were moved to.
         else if (occupant.IsMuted != player.IsMuted && server.CanMute) _ = player.TellMutedAsync(server, ct);
@@ -96,7 +108,7 @@ internal sealed partial class Roster(IGame game, Relay relay, TurnedBack turnedB
         (player.Ping, player.Score, player.Seen) = (occupant.Ping, occupant.Score, (server, occupant.Visit));
         if (!arrived)
         {
-            if (player.Name == occupant.Name) return;
+            if (player.Name == occupant.Name || !isSame) return;
             var before = player.Name;
             player.Name = occupant.Name;
             LogRenamed(player, before);
@@ -170,6 +182,8 @@ internal sealed partial class Roster(IGame game, Relay relay, TurnedBack turnedB
 
     [LoggerMessage(LogLevel.Warning, "{Player} is muted, but {Server} cannot do that, so everyone there sees what they write")]
     private partial void LogNotMuted(Player player, GameServer server);
+    [LoggerMessage(LogLevel.Warning, "{Server} says that #{Session} {Client} is {Other}, but they came as {Id}. That is not believed. If it happens again, look at what runs on that server")]
+    private partial void LogOther(GameServer server, int session, IPEndPoint client, string other, string id);
     [LoggerMessage(LogLevel.Information, "{Player} joined on {Server}")]
     private partial void LogJoined(Player player, GameServer server);
     [LoggerMessage(LogLevel.Information, "#{Session} {Client} has to join {Server} again: nobody has checked who they are")]

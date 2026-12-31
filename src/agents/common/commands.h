@@ -183,12 +183,14 @@ bool answer_job(const job& j) {
     else if (engine::running()) {
         if (j.type == "agent.restart") out = restart_game(j.to.get());
         else if (j.type.starts_with("agent.")) {
-            request r{j.type.substr(6), "-", {}, j.to->from, {}, 0};
+            request r{j.type.substr(6), "-", {}, j.to->from, {}, 0, {}, false};
             for (wire::reader a(j.body); a.next();) switch (a.field) {
                 case 1: r.arg = a.text; break;
                 case 2: r.payload.assign(a.text.begin(), a.text.end()); break;
                 case 4: r.origin = a.text; break;
                 case 5: r.base = a.value; break;
+                case 6: r.who = a.text; break;
+                case 7: r.is_certain = a.value; break;
             }
             const auto found = requests.find(r.command);
             out = found == requests.end() ? fail("unknown command") : found->second(r);

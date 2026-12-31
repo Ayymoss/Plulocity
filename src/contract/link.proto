@@ -229,6 +229,8 @@ message Ask {              // the body of "agent." commands
   uint32 patience = 3;     // milliseconds after which the answer is of no use. It must not be carried out later
   string from = 4;         // of a handover: the server they come from
   uint64 base = 5;         // of a copy: the number of the last one that arrived. 0 for none
+  string who = 6;          // of an import: the id that the proxy knows them by. One with another is refused. Empty if it does not know yet
+  bool confirmed = 7;      // of an import: the proxy is certain of that. What the server they come from says does not count
 }
 
 message Copy {             // the output of "agent.copy"

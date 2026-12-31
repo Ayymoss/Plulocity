@@ -65,7 +65,7 @@ class Server:
     restarts = False  # whether something starts it again
     def __init__(self, port, number, slots=4, map="mp_castle", mode="dm"):
         self.port, self.agent, self.number, self.slots, self.map, self.mode = port, port + 1, number, slots, map, mode
-        self.stamp = int(time.time()); self.kicked = []; self.players, self.typed, self.told, self.asked, self.reported, self.up = {}, [], [], [], None, False; self.why = {}; self.first, self.addressed, self.tickets, self.expected = {}, {}, [], {}; self.bots = 0; self.cuts = 0; self.late = 0; self.slow = 0; self.asked_for = []; self.clock = 0; self.mod = self.more = ""; self.version = "dev"; self.platform = b"5417"; self.log = b"  0:01 J;1;0;Before\n"; self.start()
+        self.stamp = int(time.time()); self.kicked = []; self.players, self.typed, self.told, self.asked, self.reported, self.up = {}, [], [], [], None, False; self.why = {}; self.first, self.addressed, self.tickets, self.expected = {}, {}, [], {}; self.bots = 0; self.cuts = 0; self.late = 0; self.slow = 0; self.asked_for = []; self.imported = []; self.clock = 0; self.mod = self.more = ""; self.version = "dev"; self.platform = b"5417"; self.log = b"  0:01 J;1;0;Before\n"; self.start()
 
     @property
     def config(self): return {"game": f"127.0.0.1:{self.port}", "agent": f"127.0.0.1:{self.agent}"}
@@ -234,10 +234,11 @@ class Server:
             return "", link.pack((2, "expired" if kind == "expired" else "invalid signature"))
         if command == "copy": return "", link.pack((1, 1), (2, json.dumps([client(arg), self.players[int(arg)]]).encode()))
         if command == "import":
-            time.sleep(self.slow); n, p = json.loads(body)
+            time.sleep(self.slow); n, p = json.loads(body); self.imported.append((link.text(f, 6), link.one(f, 7)))
+            if link.text(f, 6) not in ("", p["id"]): raise LookupError("the copy is of somebody else")
             if n in self.players and self.players[n].get("address") != p.get("address"): raise LookupError("client is already here")
             if len(self.players) >= self.slots: raise LookupError("server is full")
-            self.players[n] = {**p, "from": link.text(f, 4), "muted": 0}; return f"{self.map} {self.mode} {self.more}".strip(), b""
+            self.players[n] = {**p, "from": link.text(f, 4), "muted": 0, "confirmed": link.one(f, 7)}; return f"{self.map} {self.mode} {self.more}".strip(), b""
         if command == "release":
             if getattr(self, "loading", False): raise LookupError("loading a map")
             self.players.pop(client(arg))

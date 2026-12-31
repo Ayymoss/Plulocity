@@ -9,7 +9,7 @@ from simulation import *
 from real import Person, Real, signed
 import packing
 
-PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain", "logs", "agents", "keys", "maps", "mods", "hours", "downloads", "waits", "asks", "crowds", "stays", "leaves", "forged", "again", "returns", "claims", "beside", "wrapped", "between", "comeback", "counted", "greeted", "rescued", "crowded", "many", "tickets", "swaps", "flooded", "borrowed", "certain", "patient", "emptied", "pauses", "updates", "blamed", "shared", "unheard", "meanwhile"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
+PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain", "logs", "agents", "keys", "maps", "mods", "hours", "downloads", "waits", "asks", "crowds", "stays", "leaves", "forged", "again", "returns", "claims", "beside", "wrapped", "between", "comeback", "counted", "greeted", "rescued", "crowded", "many", "tickets", "swaps", "flooded", "borrowed", "certain", "patient", "emptied", "pauses", "updates", "blamed", "shared", "unheard", "meanwhile", "believed"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
 if PART not in (None, *PARTS): sys.exit(f"there is no part {PART}")
 SOURCE = sys.argv[1] if len(sys.argv) > 1 else "artifacts/proxy"
 # Below 32768, from where on Linux gives ports to connections, which may then have the one a server wants.
@@ -1304,6 +1304,20 @@ def pauses(proxy, P):
     check(until(lambda: 61 not in c.players or flee.maps, 12) and 8 < time.time() - began < 11, f"a game that hangs while its agent talks loses its players after a while ({time.time() - began:.1f} s)")
     time.sleep(max(0, began + 12 - time.time())); check(60 in b.players and not stay.maps and stay.gone is None, "one that paused for 9 seconds and is back keeps them"); check("b is down" not in proxy.news, "and never counted as down")
     d.paused = time.time() + 6; a.typed.append("62 server d"); back = d.paused; check(until(lambda: 62 in d.players and ask.maps, 12) and time.time() - back < 1.5, f"whoever waits for a server goes as soon as it is back (after {time.time() - back:.1f} s)"); check(ask.longest < .6, f"and played on until then ({ask.longest:.2f} s)")
+
+
+def believed(proxy, P):
+    """A server that is wrong about who somebody is, as one in other hands could be. With TICKETS=1 the proxy knows it from the login."""
+    a, b = real_network(proxy, P, "waw", 4, "t4mp", 2); ann, bob = (Person(n, P + 4, "t4mp") for n in ("Ann", "Bob")); was = Player("Was", 50, a, P + 4); proxy.start(); time.sleep(4)
+    ann.join(); all_on(ann); me = str(ann.account); told_to(proxy, "waw", ann, "b"); until(lambda: b.imported); check(b.imported == [(me, int(TICKETS))] and until(lambda: ann.maps), f"the next server is told who comes, and whether that is certain {b.imported}")
+    time.sleep(1); n = next(iter(b.players)); b.players[n]["id"] = "9999"; check(proxy.wait(r"b says that #\d+ \S+ is 9999, but they came as " + me), "a server that then says otherwise is named in the log"); time.sleep(2.5); check(proxy.said.count("is 9999, but") == 1 and seen(proxy, ann) == "+", "once, and they are who they were")
+    ann.maps.clear(); before = len(a.imported); told_to(proxy, "waw", ann, "a"); until(lambda: len(a.imported) > before); time.sleep(.5); check(a.imported[-1][0] == me and n not in a.players and n in b.players and ann.plays and not ann.maps, "its copy of them as somebody else is refused, and they play on where they are")
+    told_to(proxy, "waw", was, "b"); until(lambda: 50 in b.players); check(b.imported[-1] == ("1050", 1), f"those who were on before are who their server said {b.imported[-1:]}")
+    if TICKETS:
+        a.calls = "7777"; bob.join(); time.sleep(4); check(proxy.wait(r"a says that #\d+ \S+ is 7777, but they came as " + str(bob.account)) and not seen(proxy, bob), "someone new whom their server calls another gets no rights at all"); a.calls = None
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); sock.bind(("127.0.0.1", 0)); a.players[60] = {"id": "1060", "name": "Made", "address": "127.0.0.1:%d" % sock.getsockname()[1]}
+        for _ in range(60): sock.sendto(struct.pack("<IhBii", 9, 60, 7, 0, 0) + b"\1", ("127.0.0.1", P + 4)); time.sleep(.1)
+        check("saw Made join" not in proxy.said and any("Join again" in k for k in a.kicked), "nor does someone it says it had let in, who never logged in here")
 
 
 for name in PARTS:

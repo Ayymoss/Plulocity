@@ -25,6 +25,17 @@ Everyone reaches a network through one address, so that is what gets attacked. W
 
 `tests/integration/test_malformed.py` tries these on a test stack, and `dotnet run -c Release --project tests/Fuzz` feeds damaged packets to what reads each game's.
 
+## A game server in somebody else's hands
+
+A network passes players from server to server, so each server has to be careful with what it gets from the others.
+
+- **A copy of a player is checked before the game gets it.** What does not fit is refused, and the player stays where they are.
+- **Who somebody is does not change with the server.** In Plutonium's games that comes from their login, and in others from the first server they are on. The next server is told, and refuses a copy of anybody else. A server that says something else later is not believed, and the log says so.
+- **What such a server can still do:** see and change everything for the players who are on it, for as long as they are, and say something in their name. In games where the servers themselves find out who players are, it can also make up who joins on it. Rights that matter are safest if you do not use them on a server that others can get into.
+- **Right after the proxy has started,** it knows of those who are already playing only what the servers say.
+
+`tests/integration/test_copies.py` sends a server copies that are wrong in many ways.
+
 ## What it cannot do
 
 - **A flood that fills the internet connection** never gets as far as the proxy. Only the hosting company can filter it, so choose one that does so for games. It has to know UDP.

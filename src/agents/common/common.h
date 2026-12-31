@@ -21,7 +21,7 @@
 namespace {
 
 // From the proxy, whose address is `from`. The rest is in Ask, in src/contract/link.proto.
-struct request { std::string command, arg; std::vector<std::uint8_t> payload; std::string from, origin; std::uint64_t base; };
+struct request { std::string command, arg; std::vector<std::uint8_t> payload; std::string from, origin; std::uint64_t base; std::string who; bool is_certain; };  // see Ask in src/contract/link.proto
 // What the proxy goes by if something was not done. The words are for people. See Cause in src/contract/link.proto.
 enum class cause : std::uint64_t { other = 0, not_here = 1, still_loading = 2, not_yet = 3, loading_map = 4, server_full = 5, no_such_setting = 6 };
 // is_later: it stays in the queue until the next frame, with all that came after it.

@@ -136,7 +136,7 @@ def ask(port, command, arg="-", payload=b"", host="127.0.0.1", patience=20):
         head = f"{s['slots']} {m.start} {s['map']} {s['mode']} {s['match']} {s['over']} {s['free']} {len(s['players']) - len(people)} {s['proxy_address']}" + (" " + s["more"] if s["more"] else "")
         return True, head, "".join(f"{p['id'] or '-'} {p['ping']} {p['client']} {p['emulated']} {p['score']} {p['arriving']} {p['address'] or '-'} {p['name']}\n" for p in people).encode("latin-1", "replace")
     lane = AsProxy(port, host)
-    try: outcome, said, output, _ = lane.ask("agent." + {"export": "copy"}.get(command, command), pack((1, arg), (2, payload), (3, 5000)))
+    try: outcome, said, output, _ = lane.ask("agent." + {"export": "copy"}.get(command, command), pack((1, arg), (2, payload), (3, 5000), (7, command == "import" and payload[8] >> 1 & 1)))  # the last: the proxy is certain who they are. For test players, their copy has that
     finally: lane.close()
     if command == "export" and not outcome: output = one(unpack(output), 2, b"")
     if said == "loading a map" and command in ("import", "release") and patience > 0: time.sleep(.5); return ask(port, command, arg, payload, host, patience - 1)

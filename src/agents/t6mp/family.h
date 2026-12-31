@@ -174,6 +174,11 @@ struct carried {
 using ring = command_ring<std::uint32_t>;
 
 inline std::int64_t connection_id(const carried& p) { return p.qport; }
+inline std::string player_id(const carried& p) {
+    std::int32_t id;
+    std::memcpy(&id, p.identity + (cl::guid - cl::name), sizeof id);
+    return std::to_string(id);
+}
 
 // For copied.h: how many commands are kept, of what size, and where the last one that the player typed is.
 constexpr std::uint32_t copied_from = cl::userinfo, last_text = cl::entity - 0x400;

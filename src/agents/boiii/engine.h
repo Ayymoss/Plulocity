@@ -101,11 +101,12 @@ inline bool in_intermission(int n) { return field<std::int32_t>(game_client(n), 
 // Someone who came through a login. Not bots.
 inline bool is_bot(std::uint8_t* c) { return field<int>(c, cl::is_bot) != 0; }
 inline bool is_person(std::uint8_t* c) { return !is_bot(c) && chan(c).remote.type == 3; }
-inline std::string player_id(std::uint8_t* c) {
+inline std::string id_of(std::uint64_t account) {
     char text[24];
-    std::snprintf(text, sizeof text, "%llx", static_cast<unsigned long long>(field<std::uint64_t>(c, cl::xuid)));
+    std::snprintf(text, sizeof text, "%llx", static_cast<unsigned long long>(account));
     return text;
 }
+inline std::string player_id(std::uint8_t* c) { return id_of(field<std::uint64_t>(c, cl::xuid)); }
 
 
 inline typed_words& typed_line() { return at<typed_words>(where::commands); }
@@ -252,6 +253,8 @@ inline std::int64_t connection_id(const carried& p) {
     std::memcpy(&account, p.identity + (cl::xuid - cl::name), sizeof account);
     return account;
 }
+
+inline std::string player_id(const carried& p) { return id_of(static_cast<std::uint64_t>(connection_id(p))); }
 
 using ring = command_ring<std::uint64_t>;
 

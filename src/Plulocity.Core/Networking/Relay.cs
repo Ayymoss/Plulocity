@@ -770,6 +770,7 @@ internal sealed partial class Relay(
             session.Route(earlier.Server);
             session.LastCopy = earlier.LastCopy;
             session.Restored = earlier.Restored;
+            session.Confirmed = earlier.Confirmed;
             if (earlier.Player is { } player)
             {
                 (earlier.Player, session.Player) = (null, player);

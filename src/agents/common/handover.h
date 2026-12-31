@@ -5,7 +5,7 @@
 
 namespace {
 
-constexpr std::int32_t flag_emulated = 1, flag_confirmed = 2;  // by the test tools, and who they are was checked when they logged in
+constexpr std::int32_t flag_emulated = 1;  // by the test tools
 
 struct blob {
     std::uint32_t magic, size;
@@ -175,7 +175,7 @@ reply copy_client(const request& r) {
     auto& b = *reinterpret_cast<blob*>(bytes.data());
     b.magic = engine::carried_magic;
     b.size = sizeof(blob);
-    b.flags = (synthetic[engine::slot_of(c)] ? flag_emulated : 0) | (confirmed[engine::slot_of(c)] ? flag_confirmed : 0);
+    b.flags = synthetic[engine::slot_of(c)] ? flag_emulated : 0;
     std::memcpy(b.real_address, real_address[engine::slot_of(c)], sizeof b.real_address);
     engine::save(c, b.player);
     // A message still going out in pieces counts as lost, like any other packet can be. Waiting
@@ -214,6 +214,9 @@ reply import_client(const request& r) {
     auto& b = *reinterpret_cast<blob*>(copy.data());
     if (b.magic != engine::carried_magic || b.size != sizeof(blob)) return fail("wrong payload version");
     if (const char* const wrong = wrong_with(b.player)) return fail(wrong);
+    const auto is_somebody_else = [&r](const std::string& id) { return !r.who.empty() && !id.empty() && !std::equal(id.begin(), id.end(), r.who.begin(), r.who.end(), [](char x, char y) { return std::tolower(static_cast<unsigned char>(x)) == std::tolower(static_cast<unsigned char>(y)); }); };
+    constexpr char somebody_else[] = "the copy is of somebody else";
+    if (is_somebody_else(engine::player_id(b.player))) return fail(somebody_else);
     b.real_address[sizeof b.real_address - 1] = 0;
 
     int slot = -1, vacated = -1;
@@ -244,13 +247,19 @@ reply import_client(const request& r) {
     field<int>(c, cl::gamestate_message) = -1;
     field<int>(c, cl::state) = cs_connected;
     userinfo_changed(c);
+    // The game may have it from another place of the copy.
+    if (is_somebody_else(engine::player_id(c))) {
+        drop_client(c, "EXE_DISCONNECTED");
+        moved_on[slot] = true;
+        return fail(somebody_else);
+    }
     // A text that both sides have: messages are scrambled with the last one, and what a server said just before it died is
     // not in the copy of someone being rescued.
     if (field<int>(c, cl::reliable_sequence) == restored_reliable) print(c, "");
     moved_on[slot] = false;
     arrivals[slot] = {true, 0, time(), time(), time(), b.player.server_id, server_id(), false, 0, r.arg != "-", 0, 0, false};
     synthetic[slot] = b.flags & flag_emulated;
-    confirmed[slot] = b.flags & flag_confirmed ? account_of(engine::player_id(c)) : 0;
+    confirmed[slot] = r.is_certain ? account_of(engine::player_id(c)) : 0;
     std::memcpy(real_address[slot], b.real_address, sizeof b.real_address);
     real_address[slot][sizeof b.real_address - 1] = 0;
 

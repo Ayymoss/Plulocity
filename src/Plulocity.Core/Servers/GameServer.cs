@@ -25,6 +25,12 @@ internal sealed class GameServer(string name, ServerConfig config, IPEndPoint? d
 
     public LeftBehind LeftBehind { get; } = new();
 
+    /// <summary>
+    /// Whose ids this server called certain when it was first heard from, by connection. Those who were on before this proxy
+    /// started did not log in through it, so there is only the server's word for them.
+    /// </summary>
+    public IReadOnlyDictionary<long, string> FoundCertain { get; set; } = new Dictionary<long, string>();
+
     /// <summary>Differs each time the server process starts. Null until it is first heard from.</summary>
     public string? StartStamp { get; private set; }
 

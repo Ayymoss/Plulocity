@@ -136,6 +136,9 @@ internal sealed class Session(int id, SocketAddress client, Socket door, Socket 
     /// <summary>A recent copy of the connection, for when the server dies without handing it over.</summary>
     public PlayerCopy? LastCopy { get; set; }
 
+    /// <summary>The last server that was wrong about who they are, so that it is said once.</summary>
+    public GameServer? WrongAbout { get; set; }
+
     /// <summary>Who this is, once a server has said.</summary>
     public Player? Player { get; set { field = value; changed(this); } }
 

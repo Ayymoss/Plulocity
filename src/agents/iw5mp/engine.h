@@ -106,14 +106,15 @@ inline bool in_intermission(int n) { return field<std::int32_t>(game_client(n), 
 // Someone who came through a login. Not bots, nor whatever else has no address.
 inline bool is_bot(std::uint8_t* c) { return field<int>(c, cl::is_bot) != 0; }
 inline bool is_person(std::uint8_t* c) { return !is_bot(c) && chan(c).remote.type == 4; }
-inline std::string player_id(std::uint8_t* c) {
-    const auto* text = reinterpret_cast<const char*>(c + cl::login);
+inline std::string id_from(const std::uint8_t* login) {
+    const auto* text = reinterpret_cast<const char*>(login);
     std::string id(text, strnlen(text, 16));
     if (id.empty()) return "0";
     // Games may leave out zeros at the front. Everyone has to have one id, not two.
     if (is_hexadecimal(id) && id.find_first_not_of("0123456789abcdefABCDEF") == std::string::npos) id.insert(0, 16 - id.size(), '0');
     return id;
 }
+inline std::string player_id(std::uint8_t* c) { return id_from(c + cl::login); }
 
 
 inline int argc() { return at<std::int32_t>(where::command_argc + at<std::int32_t>(where::command_nesting) * 4); }
@@ -200,6 +201,7 @@ struct carried {
 };
 
 inline std::int64_t connection_id(const carried& p) { return p.qport; }
+inline std::string player_id(const carried& p) { return id_from(p.login); }
 
 // For copied.h: how many commands are kept, of what size, and where the last one that the player typed is.
 constexpr std::uint32_t copied_from = cl::userinfo, last_text = cl::entity - 0x400;
