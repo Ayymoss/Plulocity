@@ -144,14 +144,15 @@ def ask(port, command, arg="-", payload=b"", host="127.0.0.1", patience=20):
 
 class Tool(Lane):
     """An admin tool, as IW4MAdmin is one. Reads in the background: see states, events and results."""
-    def __init__(self, at, network, role="run", since={}, key=None, secret=None, comes_back=False):
+    def __init__(self, at, network, role="run", since={}, key=None, secret=None, comes_back=False, speaks=1):
+        self.speaks = speaks
         self.at, self.network, self.role, self.since, self.key, self.given, self.comes_back = at, network, role, dict(since), key or own_key(), secret, comes_back
         self.states, self.events, self.results, self.asked, self.gaps, self.repeats, self.problem, self.leaving, self.news = {}, [], {}, 0, 0, 0, None, False, threading.Condition(); self.times = []; self.clocks, self.ages = {}, []
         self.connect(); threading.Thread(target=self.run, daemon=True).start()
     def connect(self):
         s = socket.create_connection(self.at, 5); s.settimeout(20); s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1); super().__init__(client_context().wrap_socket(s))
         if url64(hashlib.sha256(self.stream.getpeercert(True)).digest()) != self.key.fingerprint: raise PermissionError("not that proxy")
-        self.send(message(HELLO, pack((1, 1), (2, self.given or self.key.tool(self.network, self.role)), (3, "test"), *((6, pack((1, name), (2, start), (3, number)), True) for name, (start, number) in self.since.items()))))
+        self.send(message(HELLO, pack((1, self.speaks), (2, self.given or self.key.tool(self.network, self.role)), (3, "test"), *((6, pack((1, name), (2, start), (3, number)), True) for name, (start, number) in self.since.items()))))
         self.hello = self.read().fields; self.last_sign = time.time()
     def run(self):
         while not self.leaving:

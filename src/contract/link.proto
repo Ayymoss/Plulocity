@@ -40,7 +40,7 @@ message Envelope {
 // ---- HELLO ----
 
 message Hello {
-  uint32 version = 1;            // of this contract
+  uint32 version = 1;            // of this contract: 1. Another means that one side does not know what the other counts on. The proxy then goes on, and says so in its log
   string secret = 2;             // from whoever the proxy lets in
   string software = 3;           // name and version, for people to read
   string game = 4;               // which one an agent is for, such as "t6mp"

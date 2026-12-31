@@ -14,7 +14,12 @@ namespace Plulocity.Core.Links;
 /// <summary>One lasting, encrypted connection, on which either side sends messages. See src/contract/link.proto.</summary>
 internal sealed class Lane : IAsyncDisposable
 {
-    public const int ContractVersion = 1;
+    /// <summary>Raised when something changes in link.proto that older ones cannot cope with. What is only new does not count.</summary>
+    public const uint ContractVersion = 1;
+
+    /// <summary>What to say about someone who speaks another version of link.proto. Null if it is this one.</summary>
+    public static string? OtherVersion(Hello hello) => hello.Version == ContractVersion ? null
+        : $"it speaks version {hello.Version} of the link and this proxy version {ContractVersion}, so some things may not work. Update {(hello.Version < ContractVersion ? "it" : "the proxy")}";
 
     /// <summary>How long either side may be silent before the other hangs up, and how long a message may be. In link.proto too, and in the agents.</summary>
     public static readonly TimeSpan Silence = TimeSpan.FromSeconds(15);

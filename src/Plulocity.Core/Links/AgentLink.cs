@@ -45,7 +45,7 @@ internal sealed partial class AgentLink(string server, IPEndPoint address, Proxy
     private static readonly HashSet<string> Handovers = ["copy", "import", "release", "arrival", "announced", "address", "login.check", "login.expect"];
 
     private volatile Lane? _admin, _moves;
-    private string? _said;
+    private string? _said, _saidOfVersion;
     private int _refusals; // in a row, as a server that stops can hang up like that once
 
     public IPEndPoint Address => address;
@@ -187,7 +187,7 @@ internal sealed partial class AgentLink(string server, IPEndPoint address, Proxy
         while (true)
         {
             string? problem = null;
-            try { await ConnectAsync(which, ct); }
+            try { await ConnectAsync(which, log, ct); }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested) { } // only silence, which may be the network
             catch (SocketException e) when (e.SocketErrorCode is SocketError.TimedOut or SocketError.HostUnreachable or SocketError.NetworkUnreachable or SocketError.HostDown) { }
             catch (KeyRefusedException) when (which == Contract.Lane.Admin)
@@ -202,7 +202,7 @@ internal sealed partial class AgentLink(string server, IPEndPoint address, Proxy
         }
     }
 
-    private async Task ConnectAsync(Contract.Lane which, CancellationToken ct)
+    private async Task ConnectAsync(Contract.Lane which, ILogger log, CancellationToken ct)
     {
         using var tcp = new TcpClient();
         using (var limit = CancellationTokenSource.CreateLinkedTokenSource(ct))
@@ -230,6 +230,7 @@ internal sealed partial class AgentLink(string server, IPEndPoint address, Proxy
             else await Task.Delay(1000, ct);
             throw new IOException("it has no agent yet");
         }
+        if (which == Contract.Lane.Admin && Lane.OtherVersion(hello) is var other && other != _saidOfVersion && (_saidOfVersion = other) is not null) LogOtherVersion(log, server, other!);
 
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var last = Events.Last;
@@ -317,6 +318,8 @@ internal sealed partial class AgentLink(string server, IPEndPoint address, Proxy
         }
     }
 
+    [LoggerMessage(LogLevel.Warning, "the agent of {Server} may not fit this proxy: {Problem}")]
+    private static partial void LogOtherVersion(ILogger logger, string server, string problem);
     [LoggerMessage(LogLevel.Error, "{Server} is there but does not know this proxy: {Problem}. Put the line that the command \"agents\" shows into its PLULOCITY_PROXY and start it again")]
     private static partial void LogNotLetIn(ILogger logger, string server, string problem);
 }

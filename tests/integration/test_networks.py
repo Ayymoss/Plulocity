@@ -256,7 +256,7 @@ def agents(proxy, P):
     for name, content in {"VERSION": b"v2\n", "BUILDS": b"need t4mp x\n", "t4mp/agent.dll": code, "t6mp/agent.dll": b"other"}.items():
         path = os.path.join(folder, name); os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "wb") as f: f.write(content)
-    a.version, b.version = "v2", "v1"; a.build, b.build = "2" * 64, "1" * 64; c.stop(); proxy.network("main", P + 3, {"a": a, "b": b, "c": c}, default="a"); proxy.start()
+    a.version, b.version = "v2", "v1"; a.build, b.build = "2" * 64, "1" * 64; b.speaks = 2; c.stop(); proxy.network("main", P + 3, {"a": a, "b": b, "c": c}, default="a"); proxy.start()
     def waiting(game, asked, seconds=8):
         """What Plutainer has at the agent's port before the game starts."""
         files = {}; door = soon(lambda: socket.create_server(("127.0.0.1", c.agent))); door.settimeout(1); end = time.time() + seconds
@@ -277,6 +277,7 @@ def agents(proxy, P):
             if command == "done": door.close(); return files, link.text(f, 1)
         door.close(); return files, None
     check(proxy.wait(r"b has another agent \(v1, build 11111111\) than this proxy \(v2, build 22222222\)\. It gets this one when it is restarted, unless") and "a has another" not in proxy.news, "a server with another agent is named, and only that")
+    check(proxy.wait("the agent of b may not fit this proxy: it speaks version 2 of the link and this proxy version 1") and "agent of a may" not in proxy.news and proxy.news.count("may not fit") == 1, "one that speaks another version of the link as well, once"); check(until(lambda: "2 of 3 servers up" in proxy.control("networks")), "but it counts as up")
     asked = []; files, version = waiting("t4mp", asked); check(files == {"agent.dll": code, "BUILDS": b"need t4mp x\n"} and version == "v2", f"one that waits gets its agent, and what builds it works with ({sorted(files)}, {version})")
     check(until(lambda: "2 of 3 servers up" in proxy.control("networks"), 3), "it does not count as up meanwhile"); check(proxy.wait("gave c its agent, version v2"), "which is said")
     c.version, c.build = "v2", "2" * 64; c.start(); check(until(lambda: "3 of 3 servers up" in proxy.control("networks")), "then it comes up"); c.stop(); proxy.listen()

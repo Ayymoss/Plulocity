@@ -142,6 +142,7 @@ internal sealed partial class ToolServer(NetworkConfig config, ServerRegistry se
         _tools[tool] = true;
         if (key != keys.Current) { _tools.TryRemove(tool, out bool _); return; }
         LogCame(hello.Software, from, role);
+        if (Lane.OtherVersion(hello) is { } other) LogOtherVersion(hello.Software, from, other);
         try { await tool.RunAsync(hello, stopping); }
         catch (Exception e) when (e is IOException or SocketException or OperationCanceledException or ObjectDisposedException or InvalidProtocolBufferException) { }
         finally
@@ -380,6 +381,8 @@ internal sealed partial class ToolServer(NetworkConfig config, ServerRegistry se
     private partial void LogCannotListen(IPEndPoint address, SocketError error, double seconds);
     [LoggerMessage(LogLevel.Information, "{Software} connected from {Address}, to {Role}")]
     private partial void LogCame(string software, IPAddress? address, string role);
+    [LoggerMessage(LogLevel.Warning, "{Software} at {Address} may not fit this proxy: {Problem}")]
+    private partial void LogOtherVersion(string software, IPAddress? address, string problem);
     [LoggerMessage(LogLevel.Information, "{Software} at {Address} is gone")]
     private partial void LogLeft(string software, IPAddress? address);
     [LoggerMessage(LogLevel.Warning, "refused an admin tool from {Address}, whose line is not one of this network")]
