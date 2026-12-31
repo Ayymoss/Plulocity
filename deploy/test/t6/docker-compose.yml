@@ -35,7 +35,7 @@ services:
 
   # IW4MAdmin, which watches both servers through the proxy. Run iw4madmin-config first.
   iw4madmin:
-    image: ${IW4MADMIN_IMAGE:-ghcr.io/raidmax/iw4madmin:feature-zombie-stats}
+    image: ${IW4MADMIN_IMAGE:-ghcr.io/raidmax/iw4madmin:develop}
     profiles: [admin]
     container_name: plut6-iw4m
     restart: "no"
