@@ -1,7 +1,7 @@
 #!/bin/bash
 # Builds the agent and updates the game servers one at a time. Players are moved to another
 # server first, so they see a loading screen instead of being dropped.
-# Not possible when the new agent cannot read the old one's handovers (blob_magic changed):
+# Not possible when the new agent cannot read the old one's handovers (carried_magic changed):
 # then use --all-at-once, with nobody on.
 set -euo pipefail
 cd "$(dirname "$0")"

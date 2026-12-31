@@ -117,7 +117,7 @@ def person(data):
     return dict(connection=one(p, 1), id=text(p, 2), name=text(p, 3), slot=one(p, 4), bot=one(p, 5), ping=one(p, 6), score=score - (1 << 64) if score >> 63 else score, address=text(p, 8), arriving=one(p, 9), emulated=one(p, 10), client=unzigzag(one(p, 11)), confirmed=one(p, 12))
 def state(body):
     s = unpack(body)
-    return dict(map=text(s, 1), mode=text(s, 2), slots=one(s, 3), hostname=text(s, 4), players=[person(p) for p in s.get(5, [])], match=one(s, 6), over=one(s, 7), free=one(s, 8), number=one(s, 9), more=text(s, 10), proxy_address=text(s, 11),
+    return dict(map=text(s, 1), mode=text(s, 2), slots=one(s, 3), hostname=text(s, 4), players=[person(p) for p in s.get(5, [])], match=one(s, 6), over=one(s, 7), free=one(s, 8), more=text(s, 10), proxy_address=text(s, 11),
                 dvars={text(d, 1): text(d, 2) for d in map(unpack, s.get(12, []))}, online=one(s, 13), open=one(s, 14), first=one(s, 15), address=text(s, 16), unmanaged=one(s, 17), game=text(s, 18))
 
 def only_for(*stacks):

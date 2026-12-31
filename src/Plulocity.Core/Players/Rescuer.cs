@@ -73,21 +73,12 @@ internal sealed partial class Rescuer(Relay relay, ServerRegistry servers, Netwo
             using var place = target.KeepOne(); // so that the next one sees it is taken, and they spread out
             if (await switcher.RescueAsync(session, target, ct) is not Switched) continue;
             var player = session.ConnectionId!.Value.ToString(CultureInfo.InvariantCulture);
-            _ = TellAsync(target, player, target == from ? $"{from} restarted, and you are back on it" : $"{from} went down, so you were moved to {target}", ct);
+            // They read it once they have loaded the map.
+            _ = target.Link.SendAsync("tell", ct, player, GameText.ToRead(target == from ? $"{from} restarted, and you are back on it" : $"{from} went down, so you were moved to {target}"));
             if (target != from) from.LeftBehind.Add(player);
             return;
         }
         LogNowhere(session.Id, from);
-    }
-
-    // Chat only works once the player has finished loading.
-    private static async Task TellAsync(GameServer server, string player, string text, CancellationToken ct)
-    {
-        for (var attempt = 0; attempt < 60; attempt++)
-        {
-            await Task.Delay(TimeSpan.FromSeconds(1), ct);
-            if (await server.Link.SendAsync("tell", ct, player, GameText.ToRead(text)) is AgentOk) return;
-        }
     }
 
     [LoggerMessage(LogLevel.Debug, "#{Session} is stuck on {Server}: no other server can take them")]

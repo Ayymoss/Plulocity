@@ -120,8 +120,7 @@ internal sealed partial record NetworkConfig
 
     // The two most likely ones are said in terms of .NET's types otherwise.
     private static string Explain(string problem) =>
-        Unknown.Match(problem) is { Success: true, Groups: [_, { Value: "adminView" }, ..] } ? "'adminView' is gone. Admin tools now connect to the address in 'tools', and the command \"tools\" shows what to paste into theirs"
-        : Unknown.Match(problem) is { Success: true } unknown ? $"there is no setting '{unknown.Groups[1].Value}'"
+        Unknown.Match(problem) is { Success: true } unknown ? $"there is no setting '{unknown.Groups[1].Value}'"
         : Missing.Match(problem) is { Success: true } missing ? $"it has to have {missing.Groups[1].Value}" : problem;
 
     [GeneratedRegex("JSON property '([^']*)' could not be mapped")]

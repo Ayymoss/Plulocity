@@ -136,7 +136,7 @@ def listing(proxy, P):
     everyone = [Player(f"P{i}", 100 + i, s[i % 2], P + 3) for i in range(72)]
     check(until(lambda: len(query(P + 3)[1]) == 63, 6), f"72 on 80 slots: {len(query(P + 3)[1])} shown, so that people can still join")
     everyone += [Player(f"P{i}", 100 + i, s[i % 2], P + 3) for i in range(72, 80)]; check(until(lambda: len(query(P + 3)[1]) == 64, 6), "80 on: full")
-    check(query(P + 5)[0]["sv_maxclients"] == "12" and "takes no players" not in proxy.said, "servers of which some have the same number, as older ones still say, all count")
+    check(query(P + 5)[0]["sv_maxclients"] == "12" and "takes no players" not in proxy.said, "all servers count")
     for p in everyone: p.leave()
 
 
