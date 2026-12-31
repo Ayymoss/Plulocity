@@ -14,7 +14,7 @@ def blob(qport, server_id, name, out=500, inc=900, emulated=True, stats_in=True,
     body += bytes(-(len(body)) % 4); return struct.pack("<3i24s", MAGIC, len(body) + 36, 1 if emulated else 2 * checked, b"" if emulated else (address or PROXY[0] + ":1").encode()) + body
 class Player:
     def __init__(s, qport, port, server_id, out=500, inc=900):
-        s.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.go(port); s.qport, s.server_id, s.sequence, s.ack, s.reliable = qport, server_id, inc + 1, out - 1, 0; s.parts, s.states, s.log, s.packets = {}, 0, [], 0
+        s.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.go(port); s.qport, s.server_id, s.sequence, s.ack, s.reliable = qport, server_id, inc + 1, out - 1, 0; s.parts, s.states, s.log, s.packets = {}, 0, [], 0; s.expects_map = False
     def go(s, port): s.sock.connect(("127.0.0.1", port)); s.sock.setblocking(False)
     def tick(s): s.sock.send(struct.pack("<IHBii", s.sequence, s.qport & 0xFFFF, s.server_id & 255, s.ack, s.confirmed()) + b"\0\3"); s.sequence += 1  # raw, and nothing to say
     def confirmed(s): return struct.unpack("<i", struct.pack("<I", s.reliable | (10 if s.states else 7) << 28))[0] if ZOMBIES else s.reliable  # zombies also say how far they have loaded
@@ -22,7 +22,7 @@ class Player:
         while True:
             try: p = s.sock.recv(65535)
             except (BlockingIOError, ConnectionRefusedError): return
-            if p[:4] == b"\xff" * 4: s.log.append(p[4:60]); continue
+            if p[:4] == b"\xff" * 4: s.log.append(p[4:60]); s.expects_map |= p[4:].startswith(b"loadingnewmap"); continue
             raw, = struct.unpack_from("<I", p); seq = raw & 0x1FFFFFFF; s.packets += 1
             if raw >> 31:
                 index, last, size, length = struct.unpack_from("<BBHH", p, 4); parts = s.parts.setdefault(seq, set()); parts.add(index)
@@ -30,7 +30,8 @@ class Player:
                     bits = [sum(1 << b for b in range(32) if w * 32 + b in parts) for w in range(4)]
                     s.sock.send(struct.pack("<IHBBHH4I", seq | 0xA0000000, s.qport & 0xFFFF, index, last, size, length, *bits))
                 if len(parts) == last + 1 and seq > s.ack:
-                    s.ack = seq; s.states += last > 3; s.log.append(f"map state of {last * size + length} bytes".encode())
+                    # Its messages cannot be read here. The first large one after being told to load a map is the map, which can be small if nobody else is on. Without that, only one that no other can be as large as.
+                    s.ack = seq; s.states += s.expects_map or last > 3; s.expects_map = False; s.log.append(f"map state of {last * size + length} bytes".encode())
             elif seq > s.ack: s.ack = seq
     def run(s, seconds, until=lambda: False):
         end = time.time() + seconds
