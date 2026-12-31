@@ -260,7 +260,7 @@ def restarted(proxy, P):
     while time.time() < end: n += 1; s.sendto(struct.pack("<IhBii", n, 1234, 7, 0, 0) + b"\1", ("127.0.0.1", P + 3)); time.sleep(.05); got += len([r for r in heard(s) if r[:4] != OOB])
     check(not got, "the number alone is not enough"); ann.heard = began = time.time(); ann.quiet = False; check(until(lambda: ann.heard > began, 3), "the player goes on"); time.sleep(1); check(ann.gone is None and time.time() - ann.heard < .5, "and stays")
     # The router has given them another port meanwhile. That takes longer, and they do get back.
-    ann.quiet = True; proxy.stop(); old = ann.sock; ann.sock = open_at("127.0.0.1"); old.close(); proxy.start(); ann.heard = began = time.time(); ann.quiet = False; check(until(lambda: ann.heard > began, 38), f"somebody with another port since then does as well, after {ann.heard - began:.0f} s")
+    ann.quiet = True; proxy.stop(); old = ann.sock; ann.sock = open_at("127.0.0.1"); old.close(); proxy.start(); ann.heard = began = time.time(); ann.quiet = False; check(until(lambda: ann.heard > began, 20) and ann.heard - began < 14, f"somebody with another port since then does as well, after {ann.heard - began:.0f} s")
 
 
 def unreadable(proxy, P):

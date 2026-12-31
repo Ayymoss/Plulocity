@@ -20,8 +20,9 @@ internal sealed partial class Relay(
     IGame game, OnlineServer online, PublicAnswers answers, RememberedEnvelopes remembered, TurnedBack turnedBack, Logins logins, NetworkConfig config, ServerRegistry servers, NetworkStatus status, PacketCapture capture, ServerChoosers choosers, EventBus events, ILogger<Relay> log) : BackgroundService
 {
     private const int MaxDatagram = 65535, MostDoors = 4;
-    // Games give up after about 40 seconds without an answer, and whoever is still in the game is heard from well before that.
-    private static readonly TimeSpan ExactlyFor = TimeSpan.FromSeconds(30);
+    // Whoever plays is heard from within a second. It is kept short, as the game of somebody whose router has given them another port
+    // since stands still for as long.
+    private static readonly TimeSpan ExactlyFor = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan QueryTimeout = TimeSpan.FromSeconds(15), PlayerTimeout = TimeSpan.FromSeconds(90);
 
     // With thousands of players, one thread cannot pass on what they all send. So several sockets share the port, each

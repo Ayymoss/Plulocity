@@ -149,7 +149,7 @@ def listing(online):
     """Many people at once. The server that would report them is the stand-in, so none of this goes anywhere."""
     crowd = []; SLOTS = slots_of_both()
     # They never logged in through the proxy, which it only takes from a server about those who were on before it started.
-    # Each at the address where the server knows them, as only that counts in the first half minute.
+    # Each at the address where the server knows them, as only that counts in the first 10 seconds.
     def seat(): c = Wrapped(); c.s.bind(("127.0.0.1", 0)); return c, "127.0.0.1:%d" % c.s.getsockname()[1]
     seats = [seat() for _ in range(sum(CROWD))]
     for i in range(sum(CROWD)): ask((ALPHA if i < CROWD[0] else BRAVO)[1], "import", payload=t.blob(31000 + i, 7, f"Person{i}", emulated=False, address=seats[i][1]))
