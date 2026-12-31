@@ -1,4 +1,5 @@
 using System.Net;
+using System.Runtime.InteropServices;
 
 namespace Plulocity.Core.Networking;
 
@@ -30,7 +31,9 @@ internal sealed class Strangers(Action<Session> close)
     private readonly AddressLimit _limit = new(perSecond: 500);
     private HashSet<ulong> _waiting = [], _waitingLonger = [];
     private long _second, _turned;
-    private int _arrivals;
+    private int _arrivals, _fromSessions;
+    private const int MostFromSessions = 2000, FewFromEach = 3;
+    private readonly Dictionary<ulong, int> _ofEach = []; // in this second, by address and port
 
     /// <summary>True while newcomers have to ask twice.</summary>
     public bool IsCrowded => _arrivals > Calm;
@@ -39,9 +42,18 @@ internal sealed class Strangers(Action<Session> close)
     public bool MayPass(SocketAddress from, bool hasSession)
     {
         if (!_limit.Allows(from)) return false;
-        if (hasSession) return true;
         var now = Environment.TickCount64;
-        if (now / 1000 != _second) (_second, _arrivals) = (now / 1000, 0);
+        if (now / 1000 != _second)
+        {
+            (_second, _arrivals, _fromSessions) = (now / 1000, 0, 0);
+            _ofEach.Clear();
+        }
+        if (hasSession)
+        {
+            // A login is a few packets, and repeated after seconds. So nobody who logs in notices this, but a server does not get it all.
+            var times = ++CollectionsMarshal.GetValueRefOrAddDefault(_ofEach, from.HostAndPort, out _);
+            return ++_fromSessions <= MostFromSessions || times <= FewFromEach;
+        }
         if (now - _turned > Retry.TotalMilliseconds || _waiting.Count >= MostWaiting)
             (_waiting, _waitingLonger, _turned) = ([], _waiting, now);
         if (_arrivals < Calm)

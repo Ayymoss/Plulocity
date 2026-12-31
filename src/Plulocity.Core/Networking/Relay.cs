@@ -380,7 +380,7 @@ internal sealed partial class Relay(
         // To a server everyone comes from the proxy, so it takes a second one with a number for the first, who is back, and drops the first.
         // Not at the same address and port: that is their own game, and somebody else may be sending in the name of who they were.
         // The same for one who has been let in, and has not played yet.
-        if (number is { } wanted && _sessions.Values.Any(s => (s.Identified ? s.ConnectionId : s.LoggedIn ? s.LoginNumber?.Value : null) == wanted && s.Server == session.Server && !s.ClientAddress.Equals(session.ClientAddress)
+        if (number is { } wanted && Known.On(session.Server).Any(s => (s.Identified ? s.ConnectionId : s.LoggedIn ? s.LoginNumber?.Value : null) == wanted && !s.ClientAddress.Equals(session.ClientAddress)
             && (s.InGameIdle < Quiet || !s.Client.Address.Equals(session.Client.Address) && s.IsThere(TimeSpan.FromSeconds(5)))))
         {
             if (Stopwatch.GetElapsedTime(_taken) > TimeSpan.FromMinutes(1))
