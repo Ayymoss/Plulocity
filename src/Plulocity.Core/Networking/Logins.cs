@@ -40,6 +40,9 @@ internal sealed partial class Logins(NetworkConfig config, IGame game, ServerReg
     private readonly Dictionary<uint, long> _known = []; // addresses that had a genuine ticket in the last day
     private readonly Dictionary<uint, long> _real = []; // addresses that got an answer of ours, and so are not forged
     private readonly AddressLimit _limit = new(PerAddress);
+    private readonly Dictionary<uint, (long Second, int InARow)> _over = []; // addresses from which more came than may ask
+    private readonly Dictionary<ulong, (long Since, long Second, int Times)> _proven = []; // by address and port: those who got an answer of ours there
+    private static readonly TimeSpan ProofCounts = TimeSpan.FromMinutes(10);
     private const int PerAddress = 5; // enough for a household, as games ask again after two or three
 
     // How many tickets may be asked about in a second. Each group has its own share, so that nobody can use up another's.
@@ -98,6 +101,8 @@ internal sealed partial class Logins(NetworkConfig config, IGame game, ServerReg
             if (claim.Challenge is not { } back || back != ChallengeFor(session.ClientAddress, 0) && back != ChallengeFor(session.ClientAddress, 1)) return Refuse(session, Again, "a login that did not begin here, or a while ago");
             if (_real.Count >= MostKnown) _real.Clear();
             _real[session.ClientAddress.Host] = Environment.TickCount64;
+            if (_proven.Count >= MostKnown) _proven.Clear();
+            _proven[session.ClientAddress.HostAndPort] = (Environment.TickCount64, 0, 0);
             return Refuse(session, Crowded, "many people are joining, and they are let through first when they come again");
         }
         if (!claim.IsMalformed && (!claim.IsReadable || game.Logins.Mark(packet, session.LoginKey) is null)) return Refuse(session, NotChecked, UnknownForm, game.Logins.Describe(packet, who.Account));
@@ -193,8 +198,14 @@ internal sealed partial class Logins(NetworkConfig config, IGame game, ServerReg
     private Verdict? MayAsk(SocketAddress from)
     {
         var times = _limit.Count(from);
-        if (times > PerAddress) return new(null, null);
         var now = Environment.TickCount64;
+        if (_proven.TryGetValue(from.HostAndPort, out var proof) && now - proof.Since < ProofCounts.TotalMilliseconds)
+        {
+            // What comes from the same address and another port may be forged, and is not theirs.
+            times = proof.Second == now / 1000 ? proof.Times + 1 : 1;
+            _proven[from.HostAndPort] = (proof.Since, now / 1000, times);
+        }
+        if (times > PerAddress) return new(null, null, IsOverForLong(from.Host, now / 1000) ? ChallengeFor(from, 0) : null);
         if (_second != now / 1000)
         {
             _crowdedFor = _fromStrangers >= ForStrangers && _second == now / 1000 - 1 ? _crowdedFor + 1 : 0;
@@ -208,6 +219,15 @@ internal sealed partial class Logins(NetworkConfig config, IGame game, ServerReg
         if (Fits(ref _fromStrangers, ForStrangers)) return null;
         // For a moment it may just be many people, whose games ask again. If it goes on, those who can hear us get in before those who cannot.
         return new(null, null, _crowdedFor >= CrowdedAfter ? ChallengeFor(from, 0) : null);
+    }
+
+    /// <summary>True if too much has come from an address for some seconds. For a moment it may just be a household, whose games ask again.</summary>
+    private bool IsOverForLong(uint host, long second)
+    {
+        if (_over.Count >= MostKnown) _over.Clear();
+        ref var over = ref CollectionsMarshal.GetValueRefOrAddDefault(_over, host, out _);
+        if (over.Second != second) over = (second, second - over.Second <= 2 ? over.InARow + 1 : 1);
+        return over.InARow >= CrowdedAfter;
     }
 
     /// <summary>What only someone who hears us there can know. Nothing has to be kept for that.</summary>
