@@ -160,6 +160,9 @@ internal sealed partial class ServerRegistry
         .OrderBy(s => s.Occupant!.Arriving)
         .FirstOrDefault().Server;
 
+    /// <summary>True if a server has them at exactly that address and port, or does not know a port.</summary>
+    public bool HasExactly(IPEndPoint client, long connection) => All.Any(s => s.Occupants?.Any(o => o.ConnectionId == connection && (o.Address is not { Port: not 0 } || client.Equals(o.Address))) == true);
+
     /// <summary>True if a server has someone who plays from exactly there.</summary>
     public bool HasSomeoneAt(IPEndPoint client) => All.Any(s => s.Occupants?.Any(o => client.Equals(o.Address)) == true);
 

@@ -33,13 +33,22 @@ internal sealed class Strangers(Action<Session> close)
     private long _second, _turned;
     private int _arrivals, _fromSessions;
     private const int MostFromSessions = 2000, FewFromEach = 3;
+
+    // For logins that come in pieces: so many more in so long.
+    private const int MostOfLogin = 32;
+    private static readonly TimeSpan LoginTime = TimeSpan.FromSeconds(10);
+    private readonly Dictionary<ulong, int> _logins = [];
+    private long _loginsSince;
     private readonly Dictionary<ulong, int> _ofEach = []; // in this second, by address and port
 
     /// <summary>True while newcomers have to ask twice.</summary>
     public bool IsCrowded => _arrivals > Calm;
 
     /// <summary>Whether to pass on a packet from someone unknown, who may not have a session yet. For one thread.</summary>
-    public bool MayPass(SocketAddress from, bool hasSession)
+    /// <param name="from">Who.</param>
+    /// <param name="hasSession">Whether they have one.</param>
+    /// <param name="isAnswered">Whether a server has answered them that they may log in. That can take many packets at once.</param>
+    public bool MayPass(SocketAddress from, bool hasSession, bool isAnswered)
     {
         if (!_limit.Allows(from)) return false;
         var now = Environment.TickCount64;
@@ -52,7 +61,10 @@ internal sealed class Strangers(Action<Session> close)
         {
             // A login is a few packets, and repeated after seconds. So nobody who logs in notices this, but a server does not get it all.
             var times = ++CollectionsMarshal.GetValueRefOrAddDefault(_ofEach, from.HostAndPort, out _);
-            return ++_fromSessions <= MostFromSessions || times <= FewFromEach;
+            if (++_fromSessions <= MostFromSessions || times <= FewFromEach) return true;
+            if (!isAnswered) return false;
+            if (now - _loginsSince > LoginTime.TotalMilliseconds) { _loginsSince = now; _logins.Clear(); }
+            return ++CollectionsMarshal.GetValueRefOrAddDefault(_logins, from.HostAndPort, out _) <= MostOfLogin;
         }
         if (now - _turned > Retry.TotalMilliseconds || _waiting.Count >= MostWaiting)
             (_waiting, _waitingLonger, _turned) = ([], _waiting, now);

@@ -20,6 +20,8 @@ internal sealed partial class Relay(
     IGame game, OnlineServer online, PublicAnswers answers, RememberedEnvelopes remembered, TurnedBack turnedBack, Logins logins, NetworkConfig config, ServerRegistry servers, NetworkStatus status, PacketCapture capture, ServerChoosers choosers, EventBus events, ILogger<Relay> log) : BackgroundService
 {
     private const int MaxDatagram = 65535, MostDoors = 4;
+    // Games give up after about 40 seconds without an answer, and whoever is still in the game is heard from well before that.
+    private static readonly TimeSpan ExactlyFor = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan QueryTimeout = TimeSpan.FromSeconds(15), PlayerTimeout = TimeSpan.FromSeconds(90);
 
     // With thousands of players, one thread cannot pass on what they all send. So several sockets share the port, each
@@ -605,7 +607,7 @@ internal sealed partial class Relay(
     private bool MayPass(Session? session, SocketAddress from)
     {
         if (session is { IsKnown: true }) return session.IsWithinReason();
-        if (_strangers.MayPass(from, session is not null)) return true;
+        if (_strangers.MayPass(from, session is not null, session is { Challenge: not null } || session?.Next is { Challenge: not null })) return true;
         if (_strangers.IsCrowded && Stopwatch.GetElapsedTime(_warned) > TimeSpan.FromMinutes(1))
         {
             _warned = Stopwatch.GetTimestamp();
@@ -760,7 +762,7 @@ internal sealed partial class Relay(
 
         // Anyone who can log in could otherwise send as somebody who is on another server, and be taken for them once they come here.
         if (session.LoggedIn && !IsOwnNumber(session, connection)) return false;
-        if (!session.LoggedIn && _guesses.HasToWait(session.ClientAddress)) return false;
+        if (!session.LoggedIn && _guesses.HasToWait(session.ClientAddress, connection)) return false;
 
         // Their router gave them a new port mid-game. Same person, same id.
         var earlier = Known.With(connection).FirstOrDefault(s =>
@@ -807,6 +809,8 @@ internal sealed partial class Relay(
             // Right after a login, a server does not know the address yet, so it cannot tell a stranger from them.
             if (Known.With(connection).Any(s => s != session && s.Server == server && s.InGameIdle < Quiet)) return false;
             var starting = Stopwatch.GetElapsedTime(_started);
+            // There is only the number to go by, and it is easily guessed. So first whoever is where the server knows them to be.
+            if (!session.LoggedIn && !servers.HasExactly(session.Client, connection) && (starting < ExactlyFor || _guesses.HasTriedTooMany(session.ClientAddress))) return false;
             // They may be on another server too, one that has not answered yet.
             if (servers.StillAsking && starting < TimeSpan.FromSeconds(1)) return false;
             session.Route(server);
@@ -822,7 +826,7 @@ internal sealed partial class Relay(
         else
         {
             // Not while a server may have yet to say who is on, as after a restart: several who play behind one address would seem to guess.
-            if (Stopwatch.GetElapsedTime(_started) > TimeSpan.FromMinutes(1) && !servers.All.Any(s => s.Health.IsDown || s.Occupants is null)) _guesses.Note(session.ClientAddress, connection, null);
+            if (Stopwatch.GetElapsedTime(_started) > TimeSpan.FromMinutes(1) && !servers.All.Any(s => s.Health.IsDown || s.Occupants is null)) _guesses.NoteUnknown(session.ClientAddress, connection);
             // What the servers say is up to a second old, and just after starting some may not
             // have answered at all. A real player will wait.
             if (session.Age < Patience || servers.StillAsking && Stopwatch.GetElapsedTime(_started) < StartupTime) return false;

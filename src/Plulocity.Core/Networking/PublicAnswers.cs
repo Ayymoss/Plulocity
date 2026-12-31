@@ -75,7 +75,8 @@ internal sealed class PublicAnswers(IGame game, OnlineServer online, ServerRegis
     {
         answer = [];
         if (!game.Status.TryReadPublic(packet, out var query, out var text) || !_answers.TryGetValue(query, out var known) || IsOld(known)) return false;
-        if (!_limit.Allows(from)) return true;
+        // Behind a private one there can be everybody. What they are sent is limited all the same.
+        if (!from.IsPrivate && !_limit.Allows(from)) return true;
         answer = known.After is null ? known.Before : [.. known.Before, .. text, .. known.After];
         return true;
     }
