@@ -39,7 +39,7 @@ def main():
     proxy = Proxy(sys.argv[1] if len(sys.argv) > 1 else "artifacts/proxy", P + 2); proxy.environment = {"PLULOCITY_TEST_PLUTONIUM": f"http://127.0.0.1:{P}", "PLULOCITY_TEST_COD4X": f"127.0.0.1:{P + 1}", "PLULOCITY_LISTING_KEY_WAW": "made-up", "PLULOCITY_LISTING_KEY_COD_4": TOKEN, "PLULOCITY_LISTING_KEY_BIG": "another"}
     s = [Server(P + 10 + 2 * i, i, slots=n) for i, n in enumerate((30, 40, 8))]; c = [CoD4x(P + 20 + 2 * i, i, slots=16, map="mp_crash", mode="war") for i in range(2)]
     proxy.network("waw", P + 3, {"one": s[0], "two": s[1]}, default="one", announce=True); proxy.network("keyless", P + 4, {"it": s[2]}, announce=True); proxy.network("cod-4", P + 5, {"one": c[0], "two": c[1]}, game="cod4x", default="one", announce=True, name="Two of them")
-    b = [Server(P + 40 + 2 * i, i, slots=40) for i in range(2)]; proxy.network("big", P + 6, {"one": b[0], "two": b[1]}, default="two", announce=True); crowd = [Player(f"P{i}", 100 + i, b[i % 2], P + 6) for i in range(72)]; beats = lambda: [len(g[3]["players"]) for g in got if g[2]["Authorization"].endswith("another")]
+    b = [Server(P + 40 + 2 * i, i, slots=40) for i in range(2)]; proxy.network("big", P + 6, {"one": b[0], "two": b[1]}, default="two", announce=True); crowd = [Player(f"P{i}", 100 + i, b[i % 2], P + 6) for i in range(80)]; beats = lambda: [len(g[3]["players"]) for g in got if g[2]["Authorization"].endswith("another")]
     proxy.write("plugins/Seventh.cs", plugin("Seventh", "context.Network.Listing.Round = 7;")); proxy.write("networks/big/plugins/Seventh.json", "{}")
     ann, bob = Player("Ann", 5, s[0], P + 3), Player("Bob^1", 6, s[1], P + 3); s[1].players[9] = {"id": "77", "name": "Emulated", "address": "-", "emulated": 1}
     try:
@@ -54,9 +54,11 @@ def main():
         tail = first[-8 - 71:-8]; check(first == message(0, b"", tail) and tail[4:8] == struct.pack("<i", 1154) and len(tail) == 71 and tail[-1] == 0, f"exactly as a server does it {first}")
         proof = hashlib.sha256(f"{TOKEN}.{CHALLENGE}".encode()).hexdigest().upper().encode(); check(second == message(1, struct.pack("<ii", 77, 2) + b"01234567" + proof + b"\0", tail) and TOKEN.encode() not in second, "then with proof of the token, but not the token"); check(proxy.wait("cod-4 .*the network is in the game's server list"), "and says so")
         check(until(lambda: any("another" in g[2]["Authorization"] and g[3]["codInfo"] == "\\rounds\\7\\aimassist\\1" for g in got), 5), "the round is what a plugin says")
-        crowd += [Player(f"P{i}", 100 + i, b[i % 2], P + 6) for i in range(72, 80)]; check(until(lambda: 63 in beats(), 34), f"72 on 80 slots are told as 63 of 64, so that people can still join {beats()}")
+        # All were on before the proxy, as whoever comes later has to log in.
+        check(until(lambda: 64 in beats(), 34), f"80 on 80 slots are told as full {beats()}")
+        for i, x in enumerate(crowd[72:]): x.leave(); b[i % 2].players.pop(x.number)
         for x in s: x.stop()
-        seen = len(mine()); check(until(lambda: "0 of 2" in proxy.control("networks"), 12) and proxy.wait("waw .*none of its servers is up", 32), "with no server up it is not listed"); check(len(mine()) <= seen + 1, "nor told"); check(until(lambda: beats() and beats()[-1] == 64, 34), f"and 80 as full {beats()}")
+        seen = len(mine()); check(until(lambda: "0 of 2" in proxy.control("networks"), 12) and proxy.wait("waw .*none of its servers is up", 32), "with no server up it is not listed"); check(len(mine()) <= seen + 1, "nor told"); check(until(lambda: beats() and beats()[-1] == 63, 34), f"and 72 as 63 of 64, so that people can still join {beats()}")
     finally: [x.leave() for x in crowd]; ann.leave(); bob.leave(); proxy.close()
 
 
