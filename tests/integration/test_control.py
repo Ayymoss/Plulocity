@@ -4,7 +4,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.jo
 import control_port
 from simulation import *
 
-P = 28140; proxy = Proxy(sys.argv[1] if len(sys.argv) > 1 else "artifacts/proxy", P); path = proxy.path("state/control-token"); tokens = []
+P = 33160; proxy = Proxy(sys.argv[1] if len(sys.argv) > 1 else "artifacts/proxy", P); path = proxy.path("state/control-token"); tokens = []
 def say(text): return control_port.say(P, text)
 def refused(said): return said.startswith("not let in") and said.count("\n") == 1 and "demo" not in said and "plulocity://" not in said
 def connect(): return socket.create_connection(("127.0.0.1", P), 10)

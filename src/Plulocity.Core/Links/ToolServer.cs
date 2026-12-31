@@ -74,7 +74,7 @@ internal sealed partial class ToolServer(NetworkConfig config, ServerRegistry se
         {
             TcpClient client;
             try { client = await listener.AcceptTcpClientAsync(stoppingToken); }
-            catch (SocketException) { continue; }
+            catch (SocketException) { await Task.Delay(100, stoppingToken); continue; } // gone before it was let in, or there are no more to be had
             _ = ServeAsync(client, stoppingToken);
         }
     }

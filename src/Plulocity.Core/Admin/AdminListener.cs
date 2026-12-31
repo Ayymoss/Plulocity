@@ -22,7 +22,13 @@ internal sealed partial class AdminListener(ProxyConfig config, NetworkSuperviso
         listener.Start();
         // Not before, as another proxy with the same files may have the port, and its token has to stay.
         _token = await CreateTokenAsync(stoppingToken);
-        while (true) _ = ServeAsync(await listener.AcceptTcpClientAsync(stoppingToken), stoppingToken);
+        while (true)
+        {
+            TcpClient client;
+            try { client = await listener.AcceptTcpClientAsync(stoppingToken); }
+            catch (SocketException) { await Task.Delay(100, stoppingToken); continue; } // gone before it was let in, or there are no more to be had
+            _ = ServeAsync(client, stoppingToken);
+        }
     }
 
     /// <summary>Tries until it can. Networks do without the control port.</summary>
