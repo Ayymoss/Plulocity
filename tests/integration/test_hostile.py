@@ -189,7 +189,7 @@ def scarce(proxy, P):
     proxy.start(); time.sleep(2.5); the_list = open_at("127.88.0.9"); to = ("127.0.0.1", P + 3)
     def ask(s): s.sendto(OOB + b"getstatus", to); time.sleep(.1); return heard(s)
     full = lambda got: [r for r in got if r.count(b"Some player") == 60]
-    check(full(ask(the_list)), "a list asks while all is quiet"); stop = threading.Event(); many = [open_at(f"127.{100 + i // 250}.{i % 250}.7") for i in range(1000)]
+    check(full(ask(the_list)), "a list asks while all is quiet"); time.sleep(6); stop = threading.Event(); many = [open_at(f"127.{100 + i // 250}.{i % 250}.7") for i in range(1000)]
     def floods():
         began = time.time(); n = 0
         while not stop.is_set():

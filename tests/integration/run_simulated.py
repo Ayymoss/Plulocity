@@ -8,6 +8,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 FILES = ["test_networks.py", "test_plugin_api.py", "test_plugins.py", "test_registration.py", "test_hostile.py", "test_limits.py", "test_control.py"]
 # They take minutes, and would otherwise be left at the end, alone.
 FIRST = ["borrowed", "counted", "beside", "patient", "downloads"]
+# They send as much as this computer can, and measure what still gets through. So they come last, one after the other.
+ALONE = [("test_hostile.py", part) for part in ("answers", "browsers", "many", "scarce", "pieces")]
 # Most parts wait for most of their time, but some count tenths of a second, and must not wait for a processor.
 JOBS = int(os.environ.get("JOBS") or min(16, 2 * (os.cpu_count() or 2)))
 LONGEST = 600  # seconds for one part
@@ -47,11 +49,11 @@ def run(file, part):
 PROXY = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else "artifacts/proxy"); wanted = sys.argv[2:]
 if not os.path.exists(os.path.join(PROXY, "Plulocity.Proxy.dll")): sys.exit(f"no proxy in {PROXY}: run scripts/build.sh first")
 everything = [(file, part) for file in FILES for part in parts(file)]; tests = [t for t in everything if not wanted or any(w in f"{t[0]} {t[1] or ''}" for w in wanted)]
-tests.sort(key=lambda t: t[1] not in FIRST)
+tests.sort(key=lambda t: (t in ALONE, t[1] not in FIRST))
 if not tests: sys.exit("no part has such a name")
 print(f"{len(tests)} of {len(everything)} parts, {JOBS} at a time", flush=True); began = time.time()
 with concurrent.futures.ThreadPoolExecutor(JOBS) as pool:
-    try: results = list(pool.map(lambda t: run(*t), tests))
+    try: results = list(pool.map(lambda t: run(*t), [t for t in tests if t not in ALONE])); results += [run(*t) for t in tests if t in ALONE]
     except KeyboardInterrupt: pool.shutdown(cancel_futures=True); sys.exit("stopped")
 failed = [" ".join(filter(None, t)) for t, (good, _) in zip(tests, results, strict=True) if not good]
 print(f"{len(tests) - len(failed)} of {len(tests)} parts passed, {sum(c for _, c in results)} checks, in {time.time() - began:.0f}s", *(f"\nFAIL {f}" for f in failed)); sys.exit(bool(failed))
