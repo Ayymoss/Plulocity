@@ -29,7 +29,7 @@ Servers that do not run on Plutonium need something else to load the agent, and 
 
 The work is in `engine.h`: where the game keeps things, and how to copy a player out of one server and into another. `src/agents/common/engine-interface.md` lists what it must define, and the parts an agent can add once that works. A game that cannot use the shared code at all can still speak the same protocol.
 
-That is [`src/contract/link.proto`](../src/contract/link.proto): messages on a TCP connection with TLS, which the proxy opens and keeps open. It opens two, one for what happens and for commands, and one for handing players over, so that nothing can hold those up. What tools can ask of a server is described there. The proxy alone asks for more, in commands that begin with `agent.` and have an `Ask` in them. `<id>` is the number the adapter reads from packets:
+That is [`src/contract/link.proto`](../src/contract/link.proto): messages on a TCP connection with TLS, which the proxy opens and keeps open. It opens two, one for what happens and for commands, and one for handing players over, so that nothing can hold those up. What tools can ask of a server is described there. The proxy alone asks for more, in commands that begin with `agent.` and have an `Ask` in them. `<id>` is the number the adapter reads from packets. A refusal says why in words for people, and in a `Cause` if the proxy has to act on it:
 
 | Command | Argument | Answer |
 |---|---|---|
@@ -37,7 +37,7 @@ That is [`src/contract/link.proto`](../src/contract/link.proto): messages on a T
 | `agent.import` | `-`, or for a rescue what `IProgress.Describe` gave | Takes the payload in. Reason: passed to `IGame.ChangeMap` |
 | `agent.release` | `<id>` | Forgets a player who has moved on |
 | `agent.arrival` | `<id>` | Reason: what `agent.import` answered, for someone still on their way in. Refused for anyone else |
-| `agent.rejoin` | `<id>` | Only for games with `HasToRejoin`: has a player leave and log in again after the next map. Refuses with `not yet` until their game knows, and is asked again. They only get the map once `announced` follows: without it, they play on. Reason: that map, passed to `IGame.ChangeMap` |
+| `agent.rejoin` | `<id>` | Only for games with `HasToRejoin`: has a player leave and log in again after the next map. Refuses with `NOT_YET` until their game knows, and is asked again. They only get the map once `announced` follows: without it, they play on. Reason: that map, passed to `IGame.ChangeMap` |
 | `agent.announced` | `<id>` | They have been told to expect the map in `proxy.level`. The agent holds it back until then, or for 1.5 seconds |
 | `agent.kick` | `<id>` | Removes a player. Payload: the reason |
 | `agent.tell` | `<id>` | Shows a player the payload. Up to 16 wait for someone who is still loading |

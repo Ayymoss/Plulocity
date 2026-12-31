@@ -40,6 +40,8 @@ python tests/integration/simulated_network.py  # keeps one running, to try admin
 scripts/push-live           # what is committed, without dropping players
 ```
 
+`tests/integration/test_limits.py` compares what the proxy, the agents and `link.proto` each have to say for themselves. It takes no time and needs nothing.
+
 `tests/integration/test_muting.py` goes straight to one running server of any game, without a proxy: it says how. `tests/integration/test_console.py` has a plugin run commands, change the map and ask the scripts on a test stack of any game.
 
 **Building and the simulated tests** need the .NET 11 SDK and Python. Nothing else, and no game.
