@@ -361,7 +361,7 @@ After an update of the proxy, servers still run the agents of the last one. Play
 
 - **Only empty ones.** Nobody has been on for a minute, nobody is on the way, and no plugin [keeps slots](plugins.md) there. Bots do not count. Until then people can join as always. The server itself looks once more before it stops.
 - **One after the other**, the default server only if no other one is empty that has to restart as well. Each has to run with its new agent for two and a half minutes before the next one follows. With several servers, one only restarts while another takes players.
-- **Once for each agent.** If a server comes back with its last agent, or not within 5 minutes, the proxy's log says so, and no other server of the network is restarted for that agent.
+- **Once for each agent.** If a server comes back with its last agent, or not within 10 minutes, the proxy's log says so, and no other server of the network is restarted for that agent.
 - **Only where the server is sure to start again.** Plutainer does that by itself, whatever the container's restart policy is. If the game does not run with the new agent, it goes back to the last one. It leaves out servers with an agent that you put there yourself.
 - **The game stays the version it is**, except that Plutonium is updated as at any start, if the new agent works with that.
 

@@ -18,9 +18,10 @@ namespace Plulocity.Core.Servers;
 internal sealed partial class AgentUpdates(ServerRegistry servers, NetworkConfig config, Relay relay, TurnedBack turnedBack, ILogger<AgentUpdates> log) : BackgroundService
 {
     // How long nobody is on before a restart. How long a server runs with its new agent until that counts as one that works: a
-    // little longer than Plutainer takes to go back to the last one. How long a server may take to come back. And how long to stop, for
+    // little longer than Plutainer takes to go back to the last one. How long a server may take to come back: it may
+    // have to go back to its last agent, or try several times. And how long to stop, for
     // which its agent gives the game 10 seconds. Tests shorten them.
-    private static readonly TimeSpan[] Times = [.. (AppContext.GetData("Plulocity.AgentUpdateSeconds") as string ?? "60,150,300,30").Split(',').Select(s => TimeSpan.FromSeconds(double.Parse(s, CultureInfo.InvariantCulture)))];
+    private static readonly TimeSpan[] Times = [.. (AppContext.GetData("Plulocity.AgentUpdateSeconds") as string ?? "60,150,600,30").Split(',').Select(s => TimeSpan.FromSeconds(double.Parse(s, CultureInfo.InvariantCulture)))];
     private static TimeSpan IsEmptyAfter => Times[0];
     private static TimeSpan WorksAfter => Times[1];
     private static TimeSpan IsLostAfter => Times[2];
