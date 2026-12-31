@@ -2,6 +2,10 @@
 # Installs what the agents are built with, in a fresh Debian: compilers, and Mbed TLS for each of them in /mbedtls.
 set -e
 version=3.6.8 sum=bc54b818e87f49c0b3281dd85d24adaede0e63b4e822e3fbd49c005a38b9595b
+# Debian's packages as they were when its image was made, which the image names, so that the same source gives the same files later on, too.
+sed -i '/^# http:\/\/snapshot\./{s/^# /URIs: /;n;d}' /etc/apt/sources.list.d/debian.sources
+grep -q '^URIs: http://snapshot\.' /etc/apt/sources.list.d/debian.sources
+echo 'Acquire { Check-Valid-Until "false"; Retries "5"; };' > /etc/apt/apt.conf.d/snapshot
 apt-get update
 apt-get install -y --no-install-recommends g++-multilib libc6-dev-i386 g++-mingw-w64-i686-posix g++-mingw-w64-x86-64-posix ca-certificates curl bzip2
 rm -rf /var/lib/apt/lists/*

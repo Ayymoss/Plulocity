@@ -8,8 +8,8 @@
     <ServerGarbageCollection>false</ServerGarbageCollection>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Google.Protobuf" Version="3.*" />
-    <PackageReference Include="Grpc.Tools" Version="2.*" PrivateAssets="all" />
+    <PackageReference Include="Google.Protobuf" Version="3.37.1" />
+    <PackageReference Include="Grpc.Tools" Version="2.86.0" PrivateAssets="all" />
     <Protobuf Include="../../src/contract/link.proto" GrpcServices="None" Access="Internal" />
   </ItemGroup>
 </Project>

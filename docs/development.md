@@ -50,6 +50,19 @@ scripts/push-live           # what is committed, without dropping players
 
 To build just the images: `docker build -t plulocity .` and `docker build --target agents -t plulocity-agents .`. A proxy from `scripts/build.sh` has no agents to hand out, unless they are built first: `docker build --target agents --output artifacts/agents .`
 
+## Updating what it is built with
+
+Nothing does this by itself.
+
+| | Fixed in | To update |
+|---|---|---|
+| NuGet packages | The project files, and `packages.lock.json` beside each, with hashes. GitHub and the image refuse anything else | Change the version, then `dotnet restore Plulocity.slnx`, and commit the lock files too. `dotnet list Plulocity.slnx package --outdated` shows what is new |
+| Debian and the compilers of the agents | The digest in `Dockerfile` and `tools/agent-builder/Dockerfile`. The packages come from Debian's archive of the day that image was made | Put the digest that `docker buildx imagetools inspect debian:12-slim` shows in both |
+| Mbed TLS | `version` and `sum` in `tools/agent-builder/install` | Change both |
+| .NET | Only `11.0`, so that every build of the image has the latest fixes | |
+
+The last commit that changed the agents, `tools/agent-builder` or `Dockerfile` is the agents' version: `scripts/agent-version`. A server gets the new ones when it is restarted.
+
 ## What GitHub does
 
 | | When | What |

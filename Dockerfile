@@ -4,7 +4,8 @@
 # It holds the agents of all games, as it gives servers theirs. Just those, as an image or as files:
 #   docker build --target agents -t plulocity-agents .
 #   docker build --target agents --output out .
-FROM debian:12-slim AS agent-build
+# With its digest, as it also decides on the compilers: see tools/agent-builder/install. The same is in the Dockerfile there.
+FROM debian:12-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c AS agent-build
 COPY tools/agent-builder /builder
 RUN sh /builder/install
 ARG AGENT_VERSION=dev
@@ -21,7 +22,7 @@ COPY --from=agent-build /out /
 FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 COPY . .
-RUN bash scripts/build.sh
+RUN CI=true bash scripts/build.sh
 
 FROM mcr.microsoft.com/dotnet/runtime:11.0
 LABEL org.opencontainers.image.title="Plulocity" org.opencontainers.image.licenses="AGPL-3.0-or-later AND MIT"
