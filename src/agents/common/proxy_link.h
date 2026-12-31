@@ -137,6 +137,7 @@ struct connection {
     std::atomic<bool> closed{false};
     bool is_admin = false, told_of_mute = false;
     std::uint64_t sent = 0;        // the last event
+    std::string hands_out;         // which agent, if it is a proxy that has them. Under news_lock
     std::deque<std::string> answers;  // under news_lock
 
     void close() { closed = true; stream.hang_up(); std::lock_guard guard(news_lock); news.notify_all(); }
@@ -188,7 +189,7 @@ bool is_too_late(const job& j) { return j.to->closed || milliseconds() - j.came 
 void queue_job(const std::shared_ptr<connection>& to, wire::envelope e) {
     job j{to, e.request, std::move(e.type), std::move(e.body), milliseconds(), 30000};
     if (j.type.starts_with("agent.")) for (wire::reader r(j.body); r.next();) if (r.field == 3 && r.value) j.patience = static_cast<std::uint32_t>(std::min<std::uint64_t>(r.value, 60000));
-    const bool console = j.type == "exec" || j.type == "dvar.set";
+    const bool console = j.type == "exec" || j.type == "dvar.set" || j.type == "agent.restart";
     std::lock_guard guard(job_lock);
     (console ? console_jobs : j.type == "agent.login.check" ? ticket_jobs : to->is_admin ? admin_jobs : handovers).push_back(std::move(j));
 }
@@ -284,6 +285,7 @@ void write_all(const std::shared_ptr<connection>& c) {
 std::vector<proxy_key> proxy_keys;
 std::string can;  // types of commands, one after the other with spaces
 std::string revision;  // of Plutonium
+std::string build_of_agent();
 // To the proxy again if what it says there has changed, as some find out what they can do when they load the game's library.
 std::string hello_message(const std::string& key, bool mutes) {
     wire::writer body, now, w;
@@ -295,7 +297,7 @@ std::string hello_message(const std::string& key, bool mutes) {
         at = end + 1;
     }
     if (mutes) body.text(5, "mute");
-    body.message(7, now.out).text(9, revision).number(14, clock_milliseconds());
+    body.message(7, now.out).text(9, revision).number(14, clock_milliseconds()).text(16, build_of_agent());
 #ifndef NOT_PLUTONIUM
     body.number(15, std::string_view(GetCommandLineA()).find("-lan") == std::string_view::npos);
 #endif
@@ -351,6 +353,7 @@ void serve(std::shared_ptr<connection> c) {
         bool goes_on = false;
         for (wire::reader r(e.body); r.next();) {
             if (r.field == 11) lane = r.value;
+            if (r.field == 16) { std::lock_guard guard(news_lock); c->hands_out = r.text; }
             if (r.field != 6) continue;
             goes_on = true;
             for (wire::reader p(r.text); p.next();) (p.field == 2 ? start : p.field == 3 ? sequence : p.value) = p.value;

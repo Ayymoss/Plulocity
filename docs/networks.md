@@ -146,7 +146,7 @@ networks/
 - Keys for server lists are never in these files, but in the proxy's environment.
 - A setting that does not exist is an error, not ignored, so that a typing mistake shows.
 - **A plugin can add and remove servers here**, if it says that it is for good. Your other settings stay, but the file is written anew, so do not keep comments in it. Those that come and go are in `state/servers.json` instead.
-- `rescue`, `tools` and `announce` are explained below, `onlineMode` [above](#who-players-are), `withoutAgent` in [Setting up each game](games.md#after-an-update-of-the-game), and `copySeconds` with [servers on other machines](#servers-on-other-machines). `capture` names a file to record raw packets to when looking for a fault. It contains login material.
+- `rescue`, `tools` and `announce` are explained below, `onlineMode` [above](#who-players-are), `withoutAgent` in [Setting up each game](games.md#after-an-update-of-the-game), `updateAgents` in [Newer agents](#newer-agents), and `copySeconds` with [servers on other machines](#servers-on-other-machines). `capture` names a file to record raw packets to when looking for a fault. It contains login material.
 
 ### What may be a setting
 
@@ -351,9 +351,25 @@ Every network is a program within the program, with its own sockets, players, pl
 **In Docker.** The proxy comes as an image, `ghcr.io/ayymoss/plulocity`, built from the `Dockerfile` here. It holds the program and its plugins, so all there is to mount is `/config`, with `proxy.json` and `networks/`. Use the machine's own network (`network_mode: host`), as otherwise every player can seem to come from Docker's address. `deploy/demo` is a complete example.
 
 - `docker compose pull` and `docker compose up -d` update it. Players stay on, as with any restart: with four on, they heard nothing for 0.55 seconds.
-- Newer agents come with it, and each server gets its own the next time it starts. See [Setting up each game](games.md).
+- Newer agents come with it, and servers [restart by themselves](#newer-agents) to get theirs.
 - `/config` has to belong to user 1000. An empty one gets a `proxy.json` and the shared plugins, but no network.
 - It is healthy while the proxy answers and all networks run. Their game servers do not count, as restarting the proxy would not help them. `docker inspect` shows which network does not run.
+
+### Newer agents
+
+After an update of the proxy, servers still run the agents of the last one. Players notice nothing of that, but what is new may not work yet. So the proxy has those servers restart, and they get the new agent as they start:
+
+- **Only empty ones.** Nobody has been on for a minute, nobody is on the way, and no plugin [keeps slots](plugins.md) there. Bots do not count. Until then people can join as always. The server itself looks once more before it stops.
+- **One after the other**, the default server after the others. Each has to run with its new agent for two and a half minutes before the next one follows. With several servers, one only restarts while another takes players.
+- **Once for each agent.** If a server comes back with its last agent, or not within 5 minutes, the proxy's log says so, and no other server of the network is restarted for that agent.
+- **Only where the server is sure to start again.** Plutainer does that by itself, whatever the container's restart policy is. If the game does not run with the new agent, it goes back to the last one. It leaves out servers with an agent that you put there yourself.
+- **The game stays the version it is**, except that Plutonium is updated as at any start, if the new agent works with that.
+
+`"updateAgents": false` in `network.json` turns it off. The log then only names the servers with another agent.
+
+**Without Plutainer**, set `PLULOCITY_RESTART` for the game to the name of a file that does not exist yet, if whatever runs it starts it again when it ends, with the agent that the proxy hands out. The agent makes that file just before it stops the game, so a stop like this can be told from a crash. Remove it before each start.
+
+**With several proxies in front of a server**, it keeps its agent for as long as a proxy that hands out the same one is connected.
 
 **How many players.** One proxy passed on everything for 2000 simulated players in four networks, with their copies, logs and all encryption. That took 3.3 processor cores. At 4000, it lost 0.7% of what they sent on a machine that had other things to do. Use Linux for large networks: there, several threads share the public port, and Windows has only one for it. How many that one manages has not been measured. Copies of players for rescues come on top: see [servers on other machines](#servers-on-other-machines).
 

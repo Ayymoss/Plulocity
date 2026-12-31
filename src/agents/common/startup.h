@@ -4,6 +4,7 @@
 #include "handover.h"
 #include "proxy_link.h"
 #include "players.h"
+#include "restart.h"
 #include "visits.h"
 #ifndef NOT_PLUTONIUM
 #include "logins.h"
@@ -74,12 +75,14 @@ bool start(pluto::iinterface* i) {
 #ifndef NOT_PLUTONIUM
     requests["login.check"] = ticket::check;
     if (!offer_logins()) stop_server("could not hook the logins");
+    is_someone_expected = [] { return std::any_of(expected_logins.begin(), expected_logins.end(), [](const auto& e) { return !e.used && milliseconds() - e.since <= e.lifetime; }); };
 #endif
     revision = plutonium_revision();
     if (can.empty()) can = "say tell kick exec dvar.get dvar.set script.send player.settings";
 #ifndef NOT_PLUTONIUM
     can += " login.expect";
 #endif
+    offer_restart();
     started_at = static_cast<std::uint32_t>(clock_milliseconds() / 1000);
     i->schedule()->on_frame(on_frame, 0);
     in_background(listen_for_proxy, port);

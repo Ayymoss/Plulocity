@@ -42,6 +42,9 @@ internal sealed class GameServer(string name, ServerConfig config, IPEndPoint? d
     public bool IsOpen { get; set; } = true;
     public bool IsOnline => !Health.IsDown;
 
+    /// <summary>True from when it is about to be told to restart for a new agent, until it is back. Unlike <see cref="IsOpen"/>, nobody else sets it.</summary>
+    public bool IsRestarting { get; set; }
+
     /// <summary>
     /// Whether the game runs, but not its agent, as after an update of the game that the agent does not know. People can
     /// play here, but nobody can be moved here or away.
@@ -69,7 +72,7 @@ internal sealed class GameServer(string name, ServerConfig config, IPEndPoint? d
     public bool TakesPlain => IsPlain && door is null && !_isFull && IsOpen && !Removed.IsCancellationRequested;
 
     /// <summary>Whether anyone new may be sent here.</summary>
-    public bool TakesPlayers => IsOnline && IsOpen && !Removed.IsCancellationRequested;
+    public bool TakesPlayers => IsOnline && IsOpen && !IsRestarting && !Removed.IsCancellationRequested;
 
     /// <summary>
     /// The address this proxy has as the server sees it, and so that of every player it has not been told better about.
@@ -141,6 +144,9 @@ internal sealed class GameServer(string name, ServerConfig config, IPEndPoint? d
         Reservation reservation => (reservation.Target, reservation),
         _ => throw new ArgumentException("not a server of this network, or slots on one", nameof(target)),
     };
+
+    /// <summary>Whether slots are kept for anyone, or a move here is under way.</summary>
+    public bool HasReservations { get { lock (_slotLock) return _reservations.Any(r => r.Left > 0); } }
 
     IReservation? IGameServer.Reserve(int slots, TimeSpan time) => Reserve(slots, time);
 

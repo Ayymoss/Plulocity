@@ -55,6 +55,7 @@ message Hello {
   string address = 13;           // from the proxy to a tool: where players join
   int64 clock = 14;              // from an agent, see Alive
   bool online = 15;              // from an agent of Plutonium's: the game runs without -lan, so it checks players itself, and lists itself if it has a key
+  string build = 16;             // from an agent: which one it is. From the proxy to an agent: which one it hands out to this server
 }
 
 enum Lane {
@@ -237,6 +238,9 @@ message CheckedTicket {
   bytes name = 4;
 }
 
+// "agent.restart", with no body: the game stops, to start again with the agent that this proxy hands out. Refused while anyone is on
+// or on their way, or another proxy that is connected hands out the agent that is there. Only for those with it in `can`.
+//
 // "agent.login.expect": someone is about to log in. The agent refuses everyone who was not announced.
 message ExpectLogin {
   string key = 1;                // the proxy puts it into the login. Empty if it cannot in this one

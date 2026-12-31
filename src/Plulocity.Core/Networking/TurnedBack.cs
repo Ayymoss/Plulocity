@@ -194,6 +194,9 @@ internal sealed class TurnedBack(IGame game, ServerRegistry servers)
     /// <param name="alsoAfterTries">True to count those too who have had their tries.</param>
     public GameServer? ForDownload(IPAddress from, bool alsoAfterTries = false) => Downloading(from, alsoAfterTries)?.Server;
 
+    /// <summary>True if someone is to come to this server, once they have what it takes or have asked again.</summary>
+    public bool IsAwaited(GameServer server) => _entries.Values.Any(e => e.Server == server && e is { IsOld: false, HasIt: false } && (e.IsDownloading || !e.IsLate));
+
     /// <summary>They are still at it.</summary>
     public void StillDownloads(IPAddress from) => Downloading(from)?.Downloaded = Environment.TickCount64;
 

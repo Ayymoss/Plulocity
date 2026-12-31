@@ -46,7 +46,7 @@ class Server:
     checks = True  # whether it can ask who has a ticket
     online_too = False  # whether it runs without -lan
     mutes = True  # whether it can keep what someone says from others
-    def hello(self, secret, now=0): return link.pack((1, 1), (2, secret), (3, self.version), (4, "simulated"), *((5, c) for c in ("say", "tell", "kick", "exec", "dvar.get", "dvar.set", "script.send", "player.settings", *(["login.expect"] if self.announced else []), *(["mute"] if self.mutes else []))), (7, link.pack((2, self.stamp), (3, now)), True), (9, self.platform), (14, self.now()), (15, self.online_too))
+    def hello(self, secret, now=0): return link.pack((1, 1), (2, secret), (3, self.version), (4, "simulated"), *((5, c) for c in ("say", "tell", "kick", "exec", "dvar.get", "dvar.set", "script.send", "player.settings", *(["login.expect"] if self.announced else []), *(["mute"] if self.mutes else []), *(["agent.restart"] if self.restarts else []))), (7, link.pack((2, self.stamp), (3, now)), True), (9, self.platform), (14, self.now()), (15, self.online_too), (16, self.build))
     def says_again(self):
         """What it can do, once that has changed."""
         self.to_all(link.message(link.HELLO, self.hello(""), start=self.stamp))
@@ -56,6 +56,8 @@ class Server:
             except OSError: pass  # of a proxy that is gone
     announced = True  # whether it wants to be told of logins
     forgotten = ()  # questions that nobody wants an answer to any more
+    build = ""  # which agent it has
+    restarts = False  # whether something starts it again
     def __init__(self, port, number, slots=4, map="mp_castle", mode="dm"):
         self.port, self.agent, self.number, self.slots, self.map, self.mode = port, port + 1, number, slots, map, mode
         self.stamp = int(time.time()); self.kicked = []; self.players, self.typed, self.told, self.asked, self.reported, self.up = {}, [], [], [], None, False; self.why = {}; self.first, self.addressed, self.tickets, self.expected = {}, {}, [], {}; self.bots = 0; self.cuts = 0; self.late = 0; self.slow = 0; self.asked_for = []; self.clock = 0; self.mod = self.more = ""; self.version = "dev"; self.platform = b"5417"; self.log = b"  0:01 J;1;0;Before\n"; self.start()
@@ -163,7 +165,7 @@ class Server:
             self.lanes.append(lane)
             if self.door.fileno() < 0: return self.hang_up()
             with self.lock: now = self.count
-            lane.send(link.message(link.HELLO, self.hello(secret, now), start=stamp)); hello = lane.read().fields
+            lane.send(link.message(link.HELLO, self.hello(secret, now), start=stamp)); hello = lane.read().fields; lane.hands_out = link.text(hello, 16)
             if not link.one(hello, 11):
                 place = link.unpack(link.one(hello, 6, b"")) if 6 in hello else None; sent = now if place is None else min(link.one(place, 3), now) if link.one(place, 2) == stamp else 0
                 threading.Thread(target=self.write, args=(lane, stamp, sent), daemon=True).start()
@@ -182,7 +184,9 @@ class Server:
                 if payload is None: continue  # it never says
                 lane.send(link.message(link.RESULT, link.pack((1, outcome), (2, text), (3, payload)), request=m.request))
         except (OSError, ValueError, IndexError, struct.error): pass
-        finally: s.close()
+        finally:
+            s.close()
+            if "lane" in locals() and lane in self.lanes: self.lanes.remove(lane)
 
     def write(self, lane, stamp, sent):
         state, stated, alive = None, 0, 0
@@ -316,9 +320,12 @@ class Proxy:
         threading.Thread(target=self.read, args=(self.process,), daemon=True).start(); self.wait(text, seconds); return time.time() - began
     def read(self, process):
         for line in process.stdout: self.said += line
+    def configure(self, name, value):
+        """What only tests change, as it would take too long."""
+        path = os.path.join(self.folder, "Plulocity.Proxy.runtimeconfig.json"); d = json.load(open(path)); d["runtimeOptions"].setdefault("configProperties", {})["Plulocity." + name] = str(value); json.dump(d, open(path, "w"))
     def shorten_downloads(self, seconds):
         """How long someone who has to download something may take. An hour otherwise."""
-        path = os.path.join(self.folder, "Plulocity.Proxy.runtimeconfig.json"); d = json.load(open(path)); d["runtimeOptions"].setdefault("configProperties", {})["Plulocity.LongestDownloadSeconds"] = str(seconds); json.dump(d, open(path, "w"))
+        self.configure("LongestDownloadSeconds", seconds)
     def stop(self):
         if self.process: self.process.kill(); self.process.wait(); self.process = None; time.sleep(.1)
     @property

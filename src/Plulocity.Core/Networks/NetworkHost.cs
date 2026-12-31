@@ -46,6 +46,7 @@ internal static class NetworkHost
             .AddHostedService(s => s.GetRequiredService<Roster>())
             .AddHostedService<Rescuer>()
             .AddHostedService<AgentSupply>()
+            .AddHostedService<AgentUpdates>()
             .AddHostedService<Downloads>()
             .AddHostedService<ToolServer>()
             .AddHostedService(s => s.GetRequiredService<Listing>())

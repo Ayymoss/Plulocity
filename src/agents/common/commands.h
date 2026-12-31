@@ -23,6 +23,8 @@ namespace {
 // Set by a game whose commands belong on another thread than its server's, which then calls run_commands itself.
 bool runs_commands_elsewhere;
 
+void (*restart_game)(const job& j);  // see restart.h
+
 job running;            // the console command, while there is one
 bool is_running;
 void (*ask_own_server)(job j, std::string command);  // for a game whose output cannot be read otherwise
@@ -70,6 +72,7 @@ void run_commands() {
     if (!engine::running()) return;
     job j;
     if (!next_job(console_jobs, j)) return;
+    if (j.type == "agent.restart") return restart_game(j);
     std::string text, value;
     bool wants_output = false;
     for (wire::reader r(j.body); r.next();) {

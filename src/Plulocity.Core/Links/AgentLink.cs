@@ -93,6 +93,9 @@ internal sealed partial class AgentLink(string server, IPEndPoint address, Proxy
         }
     }
 
+    /// <summary>Which agent this proxy has for it, or empty. Another proxy then leaves a server alone that has it.</summary>
+    public string HandsOut { get; set; } = "";
+
     /// <summary>Called when something is there that has no agent and waits to be given one. Returns when it is done.</summary>
     public Func<Hello, AgentFiles, CancellationToken, Task>? GiveAgent { get; set; }
 
@@ -233,7 +236,7 @@ internal sealed partial class AgentLink(string server, IPEndPoint address, Proxy
         await lane.SendAsync(new Envelope
         {
             Kind = Kind.Hello,
-            Body = new Hello { Version = Lane.ContractVersion, Lane = which, From = { new Position { Start = last.Start, Sequence = last.Number } } }.ToByteString(),
+            Body = new Hello { Version = Lane.ContractVersion, Lane = which, Build = HandsOut, From = { new Position { Start = last.Start, Sequence = last.Number } } }.ToByteString(),
         }, stop.Token);
         var signs = lane.SaySignsOfLifeAsync(stop.Token);
         try

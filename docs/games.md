@@ -9,7 +9,7 @@ Every server behind the proxy runs the **agent**, a library that the game loads.
 
 `game` in a network's `network.json` says which game it is.
 
-**With Plutainer** there is nothing else to install. The proxy has the agents of all games, and hands each server its own whenever that starts. So **to get newer agents, update the proxy and restart the servers.** The proxy's log names those that still run another one.
+**With Plutainer** there is nothing else to install. The proxy has the agents of all games, and hands each server its own whenever that starts. So **to get newer agents, update the proxy.** Its log names the servers that still run another one, and they [restart by themselves](networks.md#newer-agents) once they are empty.
 
 - A server's first start waits for the proxy. After that it has the last agent it was given, and goes on with that if the proxy does not come within 15 seconds.
 - Your own file in the agent's place is left alone. Delete it to get the proxy's.

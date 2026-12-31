@@ -66,6 +66,12 @@ internal sealed partial record NetworkConfig
     public bool WithoutAgent { get; init; } = true;
 
     /// <summary>
+    /// Whether a server with another agent than this proxy hands out is restarted once it is empty, to get that. Only where whatever
+    /// runs it starts it again, as Plutainer does.
+    /// </summary>
+    public bool UpdateAgents { get; init; } = true;
+
+    /// <summary>
     /// Where admin tools such as IW4MAdmin connect. What to paste into theirs is shown by the command "tools". Leave out
     /// if there are none.
     /// </summary>
