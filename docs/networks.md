@@ -274,7 +274,7 @@ If there is nowhere else to go, players wait for as long as their games do. A se
 "tools": "172.31.0.1:28952"
 ```
 
-- The [command](#running-it) `<network> tools` shows the line to paste into IW4MAdmin. It is for this network alone, so whoever helps run one has no say in the others. A second line is for tools that may only watch.
+- The [command](#running-it) `<network> tools` shows the line to paste into IW4MAdmin. It is for this network alone, so whoever helps run one has no say in the others. A second line is for tools that may only watch. They see the addresses of players as well, so give it only to those who may know them.
 - The connection is encrypted, and both sides know each other by the line. So the address may be a public one, if IW4MAdmin runs somewhere else. Name it as it is seen from there: `"toolsAddress": "eu.example.com:28952"`.
 - Leaving `tools` out means that no tool can connect.
 

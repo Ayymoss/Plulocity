@@ -48,7 +48,7 @@ internal sealed partial class ToolServer(NetworkConfig config, ServerRegistry se
         if (config.Tools is not { } at) return $"{config.Id} takes no tools. Give \"tools\" an address and port in its network.json, and restart it";
         var address = config.ToolsAddress ?? (at.Address.Equals(IPAddress.Any) ? $"ADDRESS-OF-THIS-PROXY:{at.Port}" : at.ToString());
         var text = new StringBuilder();
-        foreach (var (role, what) in new[] { (Run, "to run commands and move players too"), (Read, "only to watch") })
+        foreach (var (role, what) in new[] { (Run, "to run commands and move players too"), (Read, "only to watch, which includes the addresses of players") })
             text.Append(CultureInfo.InvariantCulture, $"{what}:\n{string.Join(',', new[] { keys.Current, keys.Next }.OfType<ProxyKey>().Select(k => $"plulocity://{address}/{k.Fingerprint}.{k.ToolSecret(config.Id, role)}"))}\n");
         return text.ToString().TrimEnd('\n');
     }
