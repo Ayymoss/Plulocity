@@ -10,7 +10,7 @@ STACKS = sorted(d for d in glob.glob(os.path.join(os.path.dirname(HERE), "test[0
 # Longest first, so that no stack is left with a long one at the end.
 TESTS = [["test_api.py"], ["test_restart.py", "restart", "crash"], ["test_restart.py", "switching", "killed"], ["test_groups.py"], ["test_restart.py", "rolling", "impostor"],
          ["test_rejoin.py", "{GATEWAY}"], ["test_tools.py", "{GATEWAY}"], ["test_failures.py", "freeze", "{GATEWAY}"], ["test_people.py"], ["test_log.py"], ["test_scripts.py"], ["test_admin.py", "{GATEWAY}"],
-         ["test_switching.py", "{GATEWAY}", "30", "3"], ["test_arrival.py", "{AGENT}", "{GAME}", "{GATEWAY}"], ["test_failures.py", "hang", "{GATEWAY}"],
+         ["test_switching.py", "{GATEWAY}", "30", "3"], ["test_arrival.py", "{AGENT}", "{GAME}", "{GATEWAY}"], ["test_failures.py", "hang", "{GATEWAY}"], ["test_failures.py", "pause", "{GATEWAY}"],
          ["test_failures.py", "crash", "{GATEWAY}"], ["test_identity.py"], ["test_failures.py", "kill", "{GATEWAY}"], ["test_failures.py", "full", "{GATEWAY}"],
          *(["test_flood.py", "{GATEWAY}", case] for case in ("queries", "logins", "address", "repeated")),
          *(["test_malformed.py", "{GATEWAY}", case] for case in ("claims", "packets", "names", "player", "admin"))]

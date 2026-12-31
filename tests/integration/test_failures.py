@@ -1,4 +1,4 @@
-"""Switching when things go wrong: test_failures.py full|hang|kill|crash|freeze SOURCE_IP. Acts on the plulocity-bravo container."""
+"""Switching when things go wrong: test_failures.py full|hang|pause|kill|crash|freeze SOURCE_IP. Acts on the plulocity-bravo container."""
 from stack import GATEWAY, O, PREFIX
 import random, subprocess, sys, time
 from bot_player import Bot, Crowd, ask, blob, slots
@@ -30,13 +30,16 @@ try:
         good = report(len(moved) == 1 and len(stayed) == 5 and all(said(x, b"server is full") for x in stayed) and not any(x.dead for x in crowd.bots),
                       moved=len(moved), stayed=len(stayed), told=sum(said(x, b"server is full") for x in stayed), silence=round(max(x.longest_gap for x in crowd.bots), 2))
     elif case == "hang":
-        join(8); docker("pause"); move(crowd.bots, "bravo"); crowd.run(7); docker("unpause")
-        a = slots(A); stayed = [x for x in crowd.bots if a.get(x.qport) == 4 and not x.dead]
-        gap = max(x.longest_gap for x in crowd.bots); crowd.run(4)
-        ghosts = {q: s for q, s in slots(B).items() if base <= q < base + 8 and s > 1}
-        move(crowd.bots, "bravo"); crowd.run(6); b = slots(B)
-        later = [x for x in crowd.bots if b.get(x.qport) == 4 and x.map == "mp_airfield"]
-        good = report(len(stayed) == 8 and gap < 2.5 and not ghosts and len(later) == 8, stayed=len(stayed), silence=round(gap, 2), ghosts=ghosts, moved_after_recovery=len(later))
+        # They play on until the server is back, and go there then.
+        join(8); docker("pause"); move(crowd.bots, "bravo"); crowd.run(7)
+        a = slots(A); stayed = [x for x in crowd.bots if a.get(x.qport) == 4 and not x.dead]; gap = max(x.longest_gap for x in crowd.bots); told = sum(said(x, b"is restarting") for x in crowd.bots)
+        docker("unpause"); left = crowd.run(4, lambda: all(x.feed is None or x.map == "mp_airfield" for x in crowd.bots)); crowd.run(9, lambda: all(x.feed is not None and x.map == "mp_airfield" for x in crowd.bots)); crowd.run(2)
+        a, b = slots(A), slots(B); there = [x for x in crowd.bots if b.get(x.qport) == 4 and x.map == "mp_airfield"]; ghosts = {x.qport: a[x.qport] for x in crowd.bots if a.get(x.qport, 0) > 1}
+        good = report(len(stayed) == 8 and gap < 1 and told == 8 and left and left < 2 and len(there) == 8 and not ghosts, stayed=len(stayed), silence=round(gap, 2), told=told, left_after=left and round(left, 1), there=len(there), ghosts=ghosts)
+    elif case == "pause":
+        # Everyone is playing on bravo when it stands still for a while, and goes on just before it would count as gone.
+        join(8); move(crowd.bots, "bravo"); crowd.run(7); maps = [x.maps for x in crowd.bots]; docker("pause"); crowd.run(9); docker("unpause"); crowd.run(4)
+        b = slots(B); good = report(all(b.get(x.qport) == 4 and not x.dead for x in crowd.bots) and [x.maps for x in crowd.bots] == maps, still_there=sum(b.get(x.qport) == 4 for x in crowd.bots), loading_screens=sum(x.maps for x in crowd.bots) - sum(maps))
     elif case == "kill":
         join(12); move(crowd.bots, "bravo"); crowd.run(0.18); docker("kill"); crowd.run(10)
         a = slots(A) | slots(C); stayed = [x for x in crowd.bots if a.get(x.qport) == 4 and not x.dead and time.time() - x.last_packet < 1]
@@ -61,7 +64,7 @@ try:
         good = report(before == 12 and len(ok) == 12 and told == 12 and not ghosts, playing_before=before, rescued=len(ok), told=told,
                       back_in_game_after=took and round(took, 1), silence=round(max(x.longest_gap for x in crowd.bots), 1), ghosts=ghosts, errors=errors)
 finally:
-    if case in ("hang", "freeze"): subprocess.run(["docker", "unpause", f"{PREFIX}-bravo"], capture_output=True)
+    if case in ("hang", "pause", "freeze"): subprocess.run(["docker", "unpause", f"{PREFIX}-bravo"], capture_output=True)
     for q in [b.qport for b in crowd.bots] + filler:
         for p in (A, B, C):
             try: ask(p, "release", str(q))
