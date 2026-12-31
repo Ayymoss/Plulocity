@@ -7,6 +7,8 @@ import collections, json, os, subprocess, sys, urllib.request
 BUILDS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "agents", "BUILDS")
 WHAT = {"need": "The agent does not work with this build. Its servers run, but people can only be let onto them, not moved. Plutainer holds Plutonium's updates back for servers behind a proxy.",
         "try": "The agent may well work with it, but that has to be tried."}
+# Not a game of its own: servers take an update of it at once, and the agent looks for what it needs in it.
+WHAT_PLUTONIUM = "All of Plutonium's games use this file, and servers behind a proxy have the update already. The agent may well work with it, but that has to be tried. What it does not find is in the server's log."
 
 
 def fetch(url):
@@ -38,7 +40,7 @@ def main():
             for file, (game, word, values) in files.items():
                 value = now.get(file) or "gone"; same = value.lower() in values
                 print("same   " if same else "CHANGED", game, file, value, revision)
-                if not same: changed.append((f"New build of {game}: {file}", f"`{file}` is now `{value}` {revision}\n\n{WHAT[word]}\n\nOnce the agent is known to work with it, add it to `src/agents/BUILDS`."))
+                if not same: changed.append((f"New build of {game}: {file}", f"`{file}` is now `{value}` {revision}\n\n{WHAT_PLUTONIUM if game == 'plutonium' else WHAT[word]}\n\nOnce the agent is known to work with it, add it to `src/agents/BUILDS`."))
         # One source that is away must not hide what the others say.
         except (OSError, ValueError, KeyError, TypeError) as e: print("FAILED ", source, repr(e)); failed = True
     if "--report" in sys.argv and changed:
