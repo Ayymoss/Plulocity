@@ -148,7 +148,7 @@ class Tool(Lane):
         self.speaks = speaks
         self.at, self.network, self.role, self.since, self.key, self.given, self.comes_back = at, network, role, dict(since), key or own_key(), secret, comes_back
         self.states, self.events, self.results, self.asked, self.gaps, self.repeats, self.problem, self.leaving, self.news = {}, [], {}, 0, 0, 0, None, False, threading.Condition(); self.times = []; self.clocks, self.ages = {}, []
-        self.connect(); threading.Thread(target=self.run, daemon=True).start()
+        self.connect(); self.reading = threading.Thread(target=self.run, daemon=True); self.reading.start()
     def connect(self):
         s = socket.create_connection(self.at, 5); s.settimeout(20); s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1); super().__init__(client_context().wrap_socket(s))
         if url64(hashlib.sha256(self.stream.getpeercert(True)).digest()) != self.key.fingerprint: raise PermissionError("not that proxy")
@@ -190,4 +190,10 @@ class Tool(Lane):
         with self.news: return next(((server, p) for server, s in self.states.items() for p in s["players"] if p["name"] == name), None)
     def of(self, type, server=None): return [m for m in list(self.events) if m.type == type and server in (None, m.server)]
     def lines(self, server=None): return [one(m.fields, 1, b"").decode("latin-1") for m in self.of("log", server)]
-    def leave(self): self.leaving = True; self.close()
+    def leave(self):
+        """Not while it is still read from: the next connection can have the same handle, and would lose what the old one takes."""
+        self.leaving = True
+        try: socket.socket.shutdown(self.stream, socket.SHUT_RDWR)
+        except OSError: pass
+        if threading.current_thread() is not self.reading: self.reading.join(5)
+        self.close()

@@ -1214,7 +1214,7 @@ def certain(proxy, P):
     proxy.start(); time.sleep(4); [p.join() for p in people]; all_on(*people)
     for i, (g, says, sure) in enumerate(kinds):
         may = sure or g == "boiii"; line = re.findall(rf"certain Sam{i}: (\w+), may (\w+)", proxy.said); check(line == [(str(sure), str(may))], f"{g}, whose server says {says}: certain {sure}, rights {may} ({line})")
-        see = Tool(("127.0.0.1", P + 5 + 11 * i), f"n{i}", key=proxy.key); see.wait(lambda: see.states and see.states["a"]["players"]); told = [p["confirmed"] for p in see.states["a"]["players"]]; see.leave(); check(told == [int(sure)], f"{g}: tools are told the same ({told})")
+        see = Tool(("127.0.0.1", P + 5 + 11 * i), f"n{i}", key=proxy.key); see.wait(lambda: see.states.get("a", {}).get("players")); told = [p["confirmed"] for p in see.states.get("a", {}).get("players", [])]; check(told == [int(sure)], f"{g}: tools are told the same ({told}, {see.problem!r})"); see.leave()
         check((f"Sam{i} has the id" in proxy.said) == (not may), f"{g}: the log says it to whoever has given them rights, if they have none")
 
 
