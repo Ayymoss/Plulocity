@@ -44,6 +44,9 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
         {
             await Task.WhenAll(relay.Known.On(server).Where(IsOn).Select(async s =>
             {
+                // Asked before they are held, which loses what the server sends just then. Each time a piece of the map they are
+                // loading would be missing, which can take longer than until the next try, and so they would never have it all.
+                if (await Copies.FetchAsync(s, server, ct, StepTimeout) is not AgentOk) return;
                 foreach (var target in others.Where(o => o != server && o.TakesPlayers).OrderByDescending(o => o.FreeSlots))
                     if (await SwitchAsync(s, target, ct) is Switched) return;
             }));

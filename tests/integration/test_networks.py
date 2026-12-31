@@ -2,14 +2,14 @@
 
 Each part can run at the same time as the others.
 """
-import base64, hashlib, http.server, json, os, re, shutil, socket, sys, threading, time, urllib.error, urllib.parse, urllib.request
+import base64, hashlib, http.server, json, os, re, shutil, socket, struct, sys, threading, time, urllib.error, urllib.parse, urllib.request
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "support"))
 from link import Tool, one, pack
 from simulation import *
 from real import Person, Real, signed
 import packing
 
-PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain", "logs", "agents", "keys", "maps", "mods", "hours", "downloads", "waits", "asks", "crowds", "stays", "leaves", "forged", "again", "returns", "claims", "beside", "wrapped", "between", "comeback", "counted", "greeted", "rescued", "crowded", "many", "tickets", "swaps", "flooded", "borrowed", "certain", "patient"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
+PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain", "logs", "agents", "keys", "maps", "mods", "hours", "downloads", "waits", "asks", "crowds", "stays", "leaves", "forged", "again", "returns", "claims", "beside", "wrapped", "between", "comeback", "counted", "greeted", "rescued", "crowded", "many", "tickets", "swaps", "flooded", "borrowed", "certain", "patient", "emptied"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
 if PART not in (None, *PARTS): sys.exit(f"there is no part {PART}")
 SOURCE = sys.argv[1] if len(sys.argv) > 1 else "artifacts/proxy"
 # Below 32768, from where on Linux gives ports to connections, which may then have the one a server wants.
@@ -1170,7 +1170,32 @@ def returns(proxy, P):
     check((told, lobby.logins - before[0], custom.logins - before[1]) == ("zm_zod", 1, 0), f"having played there, they start where everyone does when they come back ({told}, {lobby.logins - before[0]}, {custom.logins - before[1]})")
 
 
-for part in (files, isolation, logs, listing, rescue, alone, permanent, plain, agents, keys, maps, mods, hours, downloads, waits, asks, crowds, stays, leaves, forged, again, returns, claims, beside, wrapped, between, comeback, counted, greeted, rescued, crowded, many, tickets, swaps, flooded, borrowed, certain, patient):
+def emptied(proxy, P):
+    """A server is emptied while someone loads its map. That is asked for again and again, and must not cost them a piece of it, or they never have it all."""
+    class Loading(Server):
+        loads, to = True, None
+        def reply(self, game, p, sender):
+            if p[:4] != OOB: self.to = game, sender
+            super().reply(game, p, sender)
+        def answer(self, command, m):
+            if command == "copy" and self.loads: self.asked.append("copy"); raise LookupError("client is still loading")
+            return super().answer(command, m)
+    class Ears:
+        def __init__(self, sock): self.sock, self.pieces = sock, []
+        def __getattr__(self, name): return getattr(self.sock, name)
+        def recv(self, size):
+            data = self.sock.recv(size)
+            if data[4:9] == b"piece": self.pieces.append(int(data[9:]))
+            return data
+    a, b = Loading(P + 10, 1), Server(P + 12, 2); proxy.network("main", P + 3, {"a": a, "b": b}, default="a"); ann = Player("Ann", 5, a, P + 3); ears = ann.sock = Ears(ann.sock)
+    proxy.start(); check(until(lambda: "1 players" in proxy.control("networks") and a.to), "someone is on"); a.asked.clear(); said = []
+    draining = threading.Thread(target=lambda: said.append(proxy.control("main drain a"))); draining.start(); end, sent = time.time() + 5, 0
+    while time.time() < end: a.send(a.to[0], struct.pack("<I", 7) + b"piece%d" % sent, a.to[1]); sent += 1; time.sleep(.01)
+    time.sleep(.3); missing = sorted(set(range(sent)) - set(ears.pieces)); check(a.asked.count("copy") >= 3 and not missing and not said, f"while they load, everything reaches them ({len(missing)} of {sent} missing, asked {a.asked.count('copy')} times)")
+    a.loads = False; draining.join(10); check(said and "ok" in said[0] and 5 in b.players and 5 not in a.players, f"once they have loaded, they are moved: {said}")
+
+
+for part in (files, isolation, logs, listing, rescue, alone, permanent, plain, agents, keys, maps, mods, hours, downloads, waits, asks, crowds, stays, leaves, forged, again, returns, claims, beside, wrapped, between, comeback, counted, greeted, rescued, crowded, many, tickets, swaps, flooded, borrowed, certain, patient, emptied):
     if PART not in (None, part.__name__): continue
     print("==", part.__name__); base = port(part.__name__); proxy = Proxy(SOURCE, base + 2)
     try: part(proxy, base)
