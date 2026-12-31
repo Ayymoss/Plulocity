@@ -40,7 +40,9 @@ def soon(work):
 
 class Server:
     """A game server with its agent. Without `queries`, as a game that does not say who is on."""
-    frozen = 0  # until when the game stands still
+    frozen = 0  # until when the game stands still, while its agent goes on
+    paused = 0  # until when all of it does, as when its machine stops for a moment
+    still = 0  # since when
     checks = True  # whether it can ask who has a ticket
     online_too = False  # whether it runs without -lan
     mutes = True  # whether it can keep what someone says from others
@@ -89,6 +91,7 @@ class Server:
             else: self.reply(game, p, sender)
 
     def reply(self, game, p, sender):
+        if self.stands_still(): return
         if own := self.answer_query(p): self.send(game, own, sender)
         elif p.startswith(OOB + b"getstatus") or p.startswith(OOB + b"getinfo"):
             word = p[4:].split()[0]; text = b" ".join(p[4:].split()[1:]).decode()
@@ -99,6 +102,13 @@ class Server:
         elif p[:4] != OOB and (n := struct.unpack_from("<h", p, 4)[0]) in self.players: self.first.setdefault(n, time.time()); self.send(game, struct.pack("<I", 5) + b"play", sender)
 
     # ---- the agent ----
+
+    def stands_still(self): return max(self.frozen, self.paused) > time.time()
+    def frame_age(self):
+        """After a pause, the agent speaks before the game has had its next frame."""
+        now = time.time()
+        if self.stands_still(): self.still = self.still or now; return int((now - self.still) * 1000)
+        since, self.still = self.still, 0; return int((now - since) * 1000) if since and self.paused else 5
 
     def now(self): return int((time.time() + self.clock) * 1000)  # by its machine's clock
     def tell(self, type, body): self.count += 1; self.events.append((self.count, type, body, self.now()))
@@ -151,9 +161,10 @@ class Server:
             s = lane.stream; s.settimeout(None)
             while self.up and self.stamp == stamp:
                 m = lane.read()
+                while self.paused > time.time(): time.sleep(.02)
                 if m.kind == link.ALIVE and m.request: lane.send(link.message(link.ALIVE, link.pack((1, 5)), request=m.request))
                 if m.kind != link.COMMAND: continue
-                if m.type.startswith("agent.") and self.frozen > time.time():  # the game stands still, and later finds that nobody waits any more
+                if m.type.startswith("agent.") and self.stands_still():  # the game stands still, and later finds that nobody waits any more
                     end = time.time() + link.one(m.fields, 3) / 1000
                     while time.time() < min(end, self.frozen): time.sleep(.02)
                     if time.time() >= end: continue
@@ -168,6 +179,7 @@ class Server:
         state, stated, alive = None, 0, 0
         try:
             while self.up and self.stamp == stamp and lane in self.lanes:
+                if self.paused > time.time(): self.frame_age(); time.sleep(.01); continue
                 with self.lock:
                     self.notice(); new = self.events[sent:]; sent += len(new); typed, self.typed = self.typed, []; now = self.state(); count = self.count
                 for number, type, body, at in new: lane.send(link.message(link.EVENT, body, type, start=stamp, sequence=number, at=at))
@@ -175,7 +187,7 @@ class Server:
                     chat = line.startswith("! "); n, text = line.removeprefix("! ").split(" ", 1); team, text = text.split(" ", 1) if chat else ("", text)
                     lane.send(link.message(link.EVENT, link.pack((1, link.zigzag(int(n))), (2, text), (3, team == "team"), (4, self.players.get(int(n), {}).get("muted", 0))), "proxy.chat" if chat else "proxy.typed", start=stamp))
                 if now != state or time.time() - stated > 2: state, stated = now, time.time(); lane.send(link.message(link.STATE, now, start=stamp, sequence=count))
-                if time.time() - alive > .25: alive = time.time(); lane.send(link.message(link.ALIVE, link.pack((1, 5), (4, self.now()))))
+                if time.time() - alive > .25: alive = time.time(); lane.send(link.message(link.ALIVE, link.pack((1, self.frame_age()), (4, self.now()))))
                 time.sleep(.01)
         except OSError: pass
         lane.close()

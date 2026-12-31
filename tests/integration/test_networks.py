@@ -9,11 +9,11 @@ from simulation import *
 from real import Person, Real, signed
 import packing
 
-PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain", "logs", "agents", "keys", "maps", "mods", "hours", "downloads", "waits", "asks", "crowds", "stays", "leaves", "forged", "again", "returns", "claims", "beside", "wrapped", "between", "comeback", "counted", "greeted", "rescued", "crowded", "many", "tickets", "swaps", "flooded", "borrowed", "certain", "patient", "emptied"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
+PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain", "logs", "agents", "keys", "maps", "mods", "hours", "downloads", "waits", "asks", "crowds", "stays", "leaves", "forged", "again", "returns", "claims", "beside", "wrapped", "between", "comeback", "counted", "greeted", "rescued", "crowded", "many", "tickets", "swaps", "flooded", "borrowed", "certain", "patient", "emptied", "pauses"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
 if PART not in (None, *PARTS): sys.exit(f"there is no part {PART}")
 SOURCE = sys.argv[1] if len(sys.argv) > 1 else "artifacts/proxy"
 # Below 32768, from where on Linux gives ports to connections, which may then have the one a server wants.
-def port(part): return 27100 + 100 * PARTS.index(part)
+def port(part): return 27100 + 95 * PARTS.index(part)
 
 
 def files(proxy, P):
@@ -575,6 +575,7 @@ def waits(proxy, P):
     b.frozen = time.time() + 30; a.typed.append("52 server b"); a.typed.append("! 53 all go b"); a.typed.append("54 server b"); time.sleep(1.5); a.typed.append("52 server c"); check(until(lambda: on(cat, c), 3), "another command takes the place of one that waits")
     eve.leave(); a.players.pop(54); began = time.time(); check(until(lambda: "Dan by plugin: b did not come back" in proxy.news, 14), f"it gives up in the end, and says so in plain words ({time.time() - began:.1f} s)"); check(53 in a.players and told(dan) == [] and dan.longest < .6, "the player has noticed nothing")
     check(told(cat) == ["b is restarting, moving you in a moment"] and 52 in c.players and 52 not in b.players, f"the first command is forgotten {told(cat)}"); check(len(told(eve)) == 1 and 54 not in b.players, f"and so is that of someone who left {told(eve)}")
+    b.frozen = 0; time.sleep(.6); b.frozen = time.time() + 30  # by now it counts as down
     a.typed.append("53 server b"); check(until(lambda: len(told(dan)) == 2, 14) and told(dan)[1] == "b did not come back, try again in a moment", f"with a command they are told {told(dan)}")
     b.frozen = 0; c.slots = 1; time.sleep(1); a.told.clear(); began = time.time(); a.typed.append("53 server c"); check(until(lambda: told(dan), 3) and "full" in told(dan)[0] and time.time() - began < 1, f"a full server is said to be so at once {told(dan)}")
 
@@ -1199,7 +1200,16 @@ def emptied(proxy, P):
     a.loads = False; draining.join(10); check(said and "ok" in said[0] and 5 in b.players and 5 not in a.players, f"once they have loaded, they are moved: {said}")
 
 
-for part in (files, isolation, logs, listing, rescue, alone, permanent, plain, agents, keys, maps, mods, hours, downloads, waits, asks, crowds, stays, leaves, forged, again, returns, claims, beside, wrapped, between, comeback, counted, greeted, rescued, crowded, many, tickets, swaps, flooded, borrowed, certain, patient, emptied):
+def pauses(proxy, P):
+    """A server that stands still for a while as a whole, and one whose game does while its agent goes on."""
+    a, b, c, d = (Server(P + 10 + 2 * i, i + 1, 8) for i in range(4)); proxy.network("p", P + 3, {"a": a, "b": b, "c": c, "d": d}, default="a", game="t4mp"); proxy.write("shared/plugins/ServerCommand.json", "{}")
+    stay, flee, ask = Player("Stay", 60, b, P + 3), Player("Flee", 61, c, P + 3), Player("Ask", 62, a, P + 3); proxy.start(); check(until(lambda: "3 players" in proxy.control("networks")), "everyone is on"); time.sleep(4.5)
+    began = time.time(); b.paused = began + 9; c.frozen = began + 14; ask.longest = 0
+    check(until(lambda: 61 not in c.players or flee.maps, 12) and 8 < time.time() - began < 11, f"a game that hangs while its agent talks loses its players after a while ({time.time() - began:.1f} s)")
+    time.sleep(max(0, began + 12 - time.time())); check(60 in b.players and not stay.maps and stay.gone is None, "one that paused for 9 seconds and is back keeps them"); check("b is down" not in proxy.news, "and never counted as down")
+
+
+for part in (files, isolation, logs, listing, rescue, alone, permanent, plain, agents, keys, maps, mods, hours, downloads, waits, asks, crowds, stays, leaves, forged, again, returns, claims, beside, wrapped, between, comeback, counted, greeted, rescued, crowded, many, tickets, swaps, flooded, borrowed, certain, patient, emptied, pauses):
     if PART not in (None, part.__name__): continue
     print("==", part.__name__); base = port(part.__name__); proxy = Proxy(SOURCE, base + 2)
     try: part(proxy, base)

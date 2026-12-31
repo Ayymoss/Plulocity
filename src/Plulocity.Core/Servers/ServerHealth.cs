@@ -13,7 +13,11 @@ internal sealed class ServerHealth(bool starting)
     private static readonly TimeSpan GameIsHeard = TimeSpan.FromSeconds(2);
 
     private readonly Lock _lock = new();
-    private long _heard = Stopwatch.GetTimestamp(), _gone, _packet;
+    // A machine or process that stood still as a whole goes on with an agent that is a moment ahead of its game: that one's last
+    // frame is as old as the pause was long, and the next is about to come. So an old frame only counts if the agent kept talking.
+    private static readonly TimeSpan Pause = TimeSpan.FromSeconds(1);
+
+    private long _heard = Stopwatch.GetTimestamp(), _talking = Stopwatch.GetTimestamp(), _gone, _packet;
     private TimeSpan _frameAge;
     private bool _down = starting, _starting = starting, _connected, _mayStandStill;
 
@@ -30,6 +34,7 @@ internal sealed class ServerHealth(bool starting)
     {
         lock (_lock)
         {
+            if (Stopwatch.GetElapsedTime(_heard) > Pause) _talking = Stopwatch.GetTimestamp();
             (_heard, _gone, _connected, _frameAge, _mayStandStill) = (Stopwatch.GetTimestamp(), 0, true, frameAge, loading || busy);
             IsLoading = loading;
         }
@@ -53,9 +58,8 @@ internal sealed class ServerHealth(bool starting)
             else if (_connected)
             {
                 // Nothing has been heard for a moment, so it may have gone on since. It says how it is four times a second.
-                var frozen = _frameAge > FrozenLimit && !_mayStandStill;
-                _down = frozen;
-                if (!frozen) _starting = false;
+                if (_frameAge <= FrozenLimit || _mayStandStill) _down = _starting = false;
+                else if (Stopwatch.GetElapsedTime(_talking) > Pause) _down = true;
             }
             return _down != before && !_starting;
         }
