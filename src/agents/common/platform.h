@@ -1,5 +1,6 @@
 // What differs between Windows, where most of these servers run, and Linux.
 #pragma once
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
@@ -51,6 +52,26 @@ std::uint32_t milliseconds() {
 std::string env(const char* name) {
     const char* value = std::getenv(name);
     return value ? value : "";
+}
+
+// Makes a file of that alone.
+bool leave_word(const std::string& path, const std::string& text = "") {
+#ifdef _WIN32
+    // Under Wine, a path as Linux has it.
+    std::string name = path;
+    if (name.starts_with('/')) { std::replace(name.begin(), name.end(), '/', '\\'); name = "\\\\?\\unix" + name; }
+    const HANDLE file = CreateFileA(name.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return false;
+    DWORD written;
+    const bool done = text.empty() || WriteFile(file, text.data(), static_cast<DWORD>(text.size()), &written, nullptr);
+    CloseHandle(file);
+#else
+    const int file = open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+    if (file < 0) return false;
+    const bool done = text.empty() || write(file, text.data(), text.size()) > 0;
+    close(file);
+#endif
+    return done;
 }
 
 // For as long as the program runs. A signal to stop the server is for the game's own thread, which would otherwise go on

@@ -162,11 +162,15 @@ void first_frame(int now) {
 
 // Called once the game has unpacked itself, but maybe before BOIII has changed it.
 extern "C" __declspec(dllexport) void post_unpack() {
-    if (env("PLULOCITY_AGENT_PORT").empty() || !engine::is_supported()) return;
     host = &server;
+    if (const auto* const why = what_is_wrong()) stop_if_behind_proxy(why);
+    if (env("PLULOCITY_AGENT_PORT").empty() || !engine::is_supported()) return;
     offer_scripts();
     std::thread(wait_for_scripts).detach();
-    if (!step_in(engine::where::frame_call, frame_before, &first_frame)) server.logging.error("plulocity: could not hook the server's frames");
+    if (!step_in(engine::where::frame_call, frame_before, &first_frame)) {
+        stop_if_behind_proxy(unsupported);  // it is there that the agent starts
+        server.logging.error("plulocity: could not hook the server's frames");
+    }
 }
 
 BOOL APIENTRY DllMain(HMODULE, DWORD, LPVOID) { return TRUE; }

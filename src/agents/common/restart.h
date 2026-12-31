@@ -1,7 +1,9 @@
 // Stops the game for the proxy, so that it starts again with a newer agent. Only on a server that is started again whenever that
 // happens: whatever does that says so with PLULOCITY_RESTART. It is the name of a file that the agent leaves behind before it
 // stops the game, by which a stop like this can be told from a crash. Plutainer does that. The same name with ".runs" is touched every
-// few seconds while the game runs its frames, so that a new agent with which it hangs can be told from one that works.
+// few seconds while the game runs its frames, so that a new agent with which it hangs can be told from one that works. And with
+// ".refused", by stop_server, if the agent cannot work in this game: it will not the next time either. Its text is the reason,
+// which not every game shows that early.
 #pragma once
 #include "commands.h"
 
@@ -36,22 +38,6 @@ bool is_from_another_proxy(const connection* asks) {
     const auto ours = build_of_agent();
     std::lock_guard guard(news_lock);
     return std::any_of(own_proxies.begin(), own_proxies.end(), [&](const auto* c) { return c != asks && c->hands_out == ours; });
-}
-
-bool leave_word(const std::string& path) {
-#ifdef _WIN32
-    // Under Wine, a path as Linux has it.
-    std::string name = path;
-    if (name.starts_with('/')) { std::replace(name.begin(), name.end(), '/', '\\'); name = "\\\\?\\unix" + name; }
-    const HANDLE file = CreateFileA(name.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (file == INVALID_HANDLE_VALUE) return false;
-    CloseHandle(file);
-#else
-    const int file = open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
-    if (file < 0) return false;
-    close(file);
-#endif
-    return true;
 }
 
 // Some engines hang while they shut down. Nobody is on, so nothing is lost.

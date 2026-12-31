@@ -24,7 +24,7 @@ A network is a house with one front door. You come in by its door, and to be som
 - They take slots from players who come through the proxy.
 - Plutonium's servers with `-lan` do not check who joins.
 
-Most servers turn them away by themselves, with "Join through the network's own address.". One that is without its agent does not. Behind some port mappings everyone seems to come from the same address, and then those of the older games cannot tell either. So close the ports all the same.
+Most servers turn them away by themselves, with "Join through the network's own address.". One that is without its agent does not, so a server with `PLULOCITY_PROXY` stops if its agent cannot work, and says why. Behind some port mappings everyone seems to come from the same address, and then those of the older games cannot tell either. So close the ports all the same.
 
 [What to open in the firewalls](#servers-on-other-machines) has the ports. If people should join a server directly, leave the proxy out for that server. If it is only that a server should stand alone, it can still be behind the proxy, which lists it and relays it: see [Standalone servers](#standalone-servers).
 
@@ -367,7 +367,7 @@ After an update of the proxy, servers still run the agents of the last one. Play
 
 `"updateAgents": false` in `network.json` turns it off. The log then only names the servers with another agent.
 
-**Without Plutainer**, set `PLULOCITY_RESTART` for the game to the name of a file that does not exist yet, if whatever runs it starts it again when it ends, with the agent that the proxy hands out. The agent makes that file just before it stops the game, so a stop like this can be told from a crash. Remove it before each start. While the game runs, the agent touches a second file every 5 seconds, with `.runs` after that name, so that you can tell whether the game hangs.
+**Without Plutainer**, set `PLULOCITY_RESTART` for the game to the name of a file that does not exist yet, if whatever runs it starts it again when it ends, with the agent that the proxy hands out. The agent makes that file just before it stops the game, so a stop like this can be told from a crash. Remove it before each start. If the agent cannot work in this game, it stops it too, and writes the reason to a file with `.refused` after that name: wait a while before you start it again. While the game runs, the agent touches a second file every 5 seconds, with `.runs` after that name, so that you can tell whether the game hangs.
 
 **With several proxies in front of a server**, it keeps its agent for as long as a proxy that hands out the same one is connected.
 

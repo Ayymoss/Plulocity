@@ -61,14 +61,30 @@ void __cdecl on_frame() {
     if (!runs_commands_elsewhere) run_commands();
 }
 
-// Returns false, having said why, if the agent cannot work here.
+int agent_port() { return std::atoi(env("PLULOCITY_AGENT_PORT").c_str()); }
+
+constexpr char unsupported[] = "unsupported game binary. Update the proxy, as newer agents come with it";
+
+// Why the agent cannot work here, or null.
+const char* what_is_wrong() {
+    if (!agent_port()) return "PLULOCITY_AGENT_PORT is required";
+    if (read_keys(env("PLULOCITY_PROXY")).empty()) return "PLULOCITY_PROXY is missing or cut short. Put the line in there that the proxy's command \"agents\" shows";
+    return engine::is_supported() ? nullptr : unsupported;
+}
+
+// Only ends a server that belongs behind a proxy. One without PLULOCITY_PROXY is a server like any other, and goes on.
+void stop_if_behind_proxy(const char* why) {
+    if (!env("PLULOCITY_PROXY").empty()) stop_server((std::string(why) + ", or remove PLULOCITY_PROXY to run this server alone").c_str());
+}
+
+// Returns false, having said why, if the agent cannot work here and the server goes on without.
 bool start(pluto::iinterface* i) {
     host = i;
+    if (const auto* const why = what_is_wrong()) {
+        stop_if_behind_proxy(why);
+        return i->log()->error((std::string("plulocity: ") + why).c_str()), false;
+    }
     proxy_keys = read_keys(env("PLULOCITY_PROXY"));
-    const int port = std::atoi(env("PLULOCITY_AGENT_PORT").c_str());
-    if (!port) return i->log()->error("plulocity: PLULOCITY_AGENT_PORT is required"), false;
-    if (proxy_keys.empty()) return i->log()->error("plulocity: PLULOCITY_PROXY is missing or cut short. Put the line in there that the proxy's command \"agents\" shows"), false;
-    if (!engine::is_supported()) return i->log()->error("plulocity: unsupported game binary"), false;
 
     if (!offer_handover()) stop_server("could not hook client messages");
     offer_players();
@@ -86,7 +102,7 @@ bool start(pluto::iinterface* i) {
     offer_restart();
     started_at = static_cast<std::uint32_t>(clock_milliseconds() / 1000);
     i->schedule()->on_frame(on_frame, 0);
-    in_background(listen_for_proxy, port);
+    in_background(listen_for_proxy, agent_port());
     i->log()->info((std::string("plulocity: agent ready for ") + engine::game_name).c_str());
     return true;
 }

@@ -149,7 +149,7 @@ extern "C" long WINAPI agent_power_information(int, void*, unsigned long, void*,
 
 BOOL APIENTRY DllMain(HMODULE, DWORD reason, LPVOID) {
     // Only in a server with settings for this, so not in a player's own game.
-    if (reason != DLL_PROCESS_ATTACH || env("PLULOCITY_AGENT_PORT").empty() || reinterpret_cast<std::uintptr_t>(GetModuleHandleA(nullptr)) != 0x140000000) return TRUE;
+    if (reason != DLL_PROCESS_ATTACH || (env("PLULOCITY_AGENT_PORT").empty() && env("PLULOCITY_PROXY").empty()) || reinterpret_cast<std::uintptr_t>(GetModuleHandleA(nullptr)) != 0x140000000) return TRUE;
     for (std::size_t i = 0; i < std::size(shared_calls); ++i) unchanged[i] = engine::called_at(shared_calls[i]);  // IW4x comes after this
     std::thread(wait_and_start).detach();
     return TRUE;

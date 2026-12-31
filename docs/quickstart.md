@@ -50,7 +50,7 @@ networks:
   default: { ipam: { config: [{ subnet: 10.77.0.0/24 }] } }
 ```
 
-`-lan` has a Plutonium server leave it to the proxy to [check who players are](networks.md#who-players-are). Nobody else can join such a server.
+`-lan` has a Plutonium server leave it to the proxy to [check who players are](networks.md#who-players-are). The server's agent turns away everyone who does not come through the proxy. A server with `PLULOCITY_PROXY` does not run without a working agent: it stops, and its log says why.
 
 `config/networks/main/network.json`:
 
