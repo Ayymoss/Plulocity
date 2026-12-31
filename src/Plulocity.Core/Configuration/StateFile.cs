@@ -1,10 +1,11 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
+using Microsoft.Extensions.Logging;
 
 namespace Plulocity.Core.Configuration;
 
 /// <summary>Small files that outlive a restart.</summary>
-internal static class StateFile
+internal static partial class StateFile
 {
     private static readonly ConcurrentDictionary<string, Lock> Locks = new(); // for each file there is
 
@@ -26,6 +27,25 @@ internal static class StateFile
         try { return Load<T>(path); }
         catch (InvalidDataException) { SetAside(path); return null; }
     }
+
+    /// <summary>
+    /// The same for what is only there to spare people something, so that nothing stops for it. If it cannot be opened, as when it is
+    /// somebody else's, that is logged, and it counts as if there were none.
+    /// </summary>
+    public static T? LoadIfPossible<T>(string path, ILogger log) where T : class
+    {
+        try { return LoadOrSetAside<T>(path); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            LogUnreadable(log, path, e.Message);
+            try { SetAside(path); } // for whoever wants to know what was in it, as the next save would replace it
+            catch (Exception again) when (again is IOException or UnauthorizedAccessException) { }
+            return null;
+        }
+    }
+
+    [LoggerMessage(LogLevel.Error, "{File} cannot be read, so the network goes on without what it had saved there: {Problem}")]
+    private static partial void LogUnreadable(ILogger log, string file, string problem);
 
     private static string Aside(string path) => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{path}.damaged-{DateTime.UtcNow:yyyyMMdd-HHmmss-fff}");
 

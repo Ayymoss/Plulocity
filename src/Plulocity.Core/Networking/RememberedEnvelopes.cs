@@ -24,7 +24,7 @@ internal sealed partial class RememberedEnvelopes(IGame game, NetworkConfig conf
 
     public void Load()
     {
-        if (StateFile.LoadOrSetAside<Saved>(_file) is not { Clients: { } clients } saved) return;
+        if (StateFile.LoadIfPossible<Saved>(_file, log) is not { Clients: { } clients } saved) return;
         _isEmpty = clients.Count == 0;
         if (DateTimeOffset.UtcNow - saved.At > Lifetime) return;
         foreach (var (address, state) in clients)
