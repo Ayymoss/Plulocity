@@ -96,7 +96,7 @@ Until there is a newer agent, you can remove `PLULOCITY_PROXY` and `PLULOCITY_AG
 
 ## Black Ops III
 
-- For Ezz BOIII 3.1.0 on Windows or Wine, multiplayer and zombies. Both are the game `boiii` to the proxy. Keep them in separate networks: moving between the two has not been tried.
+- For Ezz BOIII 3.1.0 and 3.2.2 on Windows or Wine, multiplayer and zombies. Both are the game `boiii` to the proxy. Keep them in separate networks: moving between the two has not been tried.
 - Players need the DLC of every map in the network. Their game checks that before they join, but not when they are moved. Shadows of Evil is the only zombies map that comes with the game.
 - Start each server with `-noratelimit`. BOIII otherwise turns away the sixth player to join within ten seconds, because they all come from the proxy.
 - Players keep the login of the first server they join, and all servers get the same name towards clients, which is what lets them move. It is not the name in the server list.
