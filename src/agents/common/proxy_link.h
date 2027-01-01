@@ -182,6 +182,7 @@ struct job {
     std::uint64_t request;
     std::string type, body;
     std::uint32_t came, patience;
+    std::uint64_t number;  // in the order in which they came
 };
 
 std::mutex job_lock;
@@ -194,7 +195,9 @@ void queue_job(const std::shared_ptr<connection>& to, wire::envelope e) {
     job j{to, e.request, std::move(e.type), std::move(e.body), milliseconds(), 30000};
     if (j.type.starts_with("agent.")) for (wire::reader r(j.body); r.next();) if (r.field == 3 && r.value) j.patience = static_cast<std::uint32_t>(std::min<std::uint64_t>(r.value, 60000));
     const bool console = j.type == "exec" || j.type == "dvar.set";
+    static std::uint64_t jobs_so_far;
     std::lock_guard guard(job_lock);
+    j.number = ++jobs_so_far;
     (console ? console_jobs : j.type == "agent.login.check" ? ticket_jobs : to->is_admin ? admin_jobs : handovers).push_back(std::move(j));
 }
 
@@ -207,6 +210,19 @@ bool next_job(std::deque<job>& from, job& to) {
         if (!to.to->closed && !to.type.starts_with("agent.")) answer(to.to, to.request, failed, "the game was busy for too long, so this was not done", {});
     }
     return false;
+}
+
+std::atomic<bool> is_doing_jobs;  // all but console commands
+
+// In a game that runs its commands on another thread: whether something that came before the next one is still to be done. Otherwise a
+// command could overtake it, and what was asked of scripts just before a map change would only reach those of the new map after they
+// have started. It does not wait for long, as a command may be what gets the server going again.
+bool has_to_wait() {
+    constexpr std::uint32_t longest = 1000;
+    std::lock_guard guard(job_lock);
+    if (console_jobs.empty() || milliseconds() - console_jobs.front().came > longest) return false;
+    const auto is_before = [](const std::deque<job>& jobs) { return !jobs.empty() && jobs.front().number < console_jobs.front().number; };
+    return is_before(admin_jobs) || is_before(handovers) || is_doing_jobs;
 }
 
 // Nobody waits for a handover while a map loads: the players stay on, and there may be another server for them.

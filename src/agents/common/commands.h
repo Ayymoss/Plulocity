@@ -77,6 +77,7 @@ void run_commands() {
         return;
     }
     if (!engine::running()) return;
+    if (runs_commands_elsewhere && has_to_wait()) return;
     job j;
     if (!next_job(console_jobs, j)) return;
     std::string text, value;
@@ -206,6 +207,7 @@ bool answer_job(const job& j) {
 
 
 void do_jobs() {
+    is_doing_jobs = true;
     if (engine::running()) show_held_texts();
     constexpr int most_admin = 16;  // for each frame, so that a tool in a hurry does not hold up the game
     for (job j; next_job(ticket_jobs, j);) {
@@ -217,6 +219,7 @@ void do_jobs() {
     for (job j; next_job(handovers, j);) answer_job(j);
     job j;
     for (int i = 0; i < most_admin && next_job(admin_jobs, j); ++i) answer_job(j);
+    is_doing_jobs = false;
 }
 
 }  // namespace

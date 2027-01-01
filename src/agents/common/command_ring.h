@@ -20,8 +20,14 @@ template <typename Pointer> struct command_ring {
             at(commands, i) = at(commands, i) && place < command_room ? place + 1 : 0;
         }
     }
+    // Somebody rescued has more commands behind them than their copy has texts. The game reads whichever the player says they have
+    // not got, and crashes on none at all. So those are empty. This one is in no room, so it is no text again in a copy of them.
     static void to_pointers(std::uint8_t* commands, const std::uint8_t* text) {
-        for (int i = 0; i < 128; ++i) if (auto& p = at(commands, i)) p += reinterpret_cast<Pointer>(text) - 1;
+        static const char empty[4] = {};
+        for (int i = 0; i < 128; ++i) {
+            auto& p = at(commands, i);
+            p = p ? p + reinterpret_cast<Pointer>(text) - 1 : reinterpret_cast<Pointer>(empty);
+        }
     }
     // Whether each is one, and there is a text for all that the player has yet to confirm.
     static bool are_places(std::uint8_t* commands, std::int32_t said, std::int32_t confirmed) {
