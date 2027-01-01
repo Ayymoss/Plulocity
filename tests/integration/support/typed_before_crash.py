@@ -3,9 +3,9 @@
 Straight to a running server, without a proxy. The same line comes with the first message after a move, where it has to
 run, and after a rescue, where it must not. Run it as typed_in_chat.py, or for World at War with STACK_GAME and STACK_OFFSET.
 """
-import os, random, struct, sys, time
+import os, random, struct, sys, threading, time
 from fake_player import ask
-from link import ADMIN, AsProxy, one
+from link import ADMIN, ALIVE, AsProxy, message, one, pack
 OLD_GAME = os.environ.get("STACK_GAME", "").startswith("t4")
 if OLD_GAME:
     from bot_player import Bot, Crowd, blob, slots
@@ -13,20 +13,23 @@ if OLD_GAME:
     agent = AGENT[FIRST]
 else:
     from player import *
-    try:  # Black Ops, whose stacks have moved since its player was written
-        import place, player
-        ALPHA = player.ALPHA = place.ALPHA; player.GATEWAY = place.GATEWAY
-    except ImportError: pass
+    import player
+    if os.path.basename(os.path.dirname(player.__file__)) == "t5": import place; ALPHA = player.ALPHA = place.ALPHA; player.GATEWAY = place.GATEWAY  # its stacks have moved since its player was written
     agent = ALPHA[1]
 failed = 0
 def check(ok, what): global failed; failed += not ok; print("PASS" if ok else "FAIL", what, flush=True)
-lane = AsProxy(agent, lane=ADMIN, since=(0, 0))
-def events():  # what players typed that the proxy has yet to hear of, or nothing after a while
-    out = b""; end = time.time() + .6; lane.stream.settimeout(1)
-    while time.time() < end:
+hosts = {**globals().get("AGENTS", {}), **globals().get("SERVERS", {})}; lane = AsProxy(28970, hosts[agent], ADMIN, (0, 0)) if agent in hosts else AsProxy(agent, lane=ADMIN, since=(0, 0))  # some have addresses of their own
+typed = []
+def listen():
+    lane.stream.settimeout(None)
+    while True:
         m = lane.read()
-        if m.type.startswith("proxy."): out += one(m.fields, 2, b"") + b"\n"
-    return out
+        if m.type.startswith("proxy."): typed.append(one(m.fields, 2, b"") + b"\n")
+def stay():  # an agent hangs up on a proxy that says nothing
+    while True: lane.send(message(ALIVE, pack((1, 5)))); time.sleep(3)
+for work in listen, stay: threading.Thread(target=work, daemon=True).start()
+def events():  # what players typed that the proxy has yet to hear of, or nothing after a while
+    time.sleep(.6); out = b"".join(typed); typed.clear(); return out
 
 
 class Old:

@@ -5,7 +5,7 @@ import player as t
 from link import ADMIN, AsProxy, one, unpack
 
 TIMES, failed, port = 10, [], t.ALPHA[1]; host = {**getattr(t, "AGENTS", {}), **getattr(t, "SERVERS", {})}.get(port); at = (28970, host) if host else (port, "127.0.0.1")
-known = getattr(t, "account", lambda n: n)  # what a server calls them
+known = t.account if "boiii" in t.__file__ else lambda n: n  # what a server calls them
 def check(ok, what): print("PASS" if ok else "FAIL", what, flush=True); ok or failed.append(what)
 def lane():
     end = time.time() + 90
