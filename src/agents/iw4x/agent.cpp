@@ -6,6 +6,7 @@
 #include "console.h"
 #include "own_host.h"
 #include "past_proxy.h"
+#include "quit.h"
 #include "scripts.h"
 #include "startup.h"
 
@@ -137,6 +138,7 @@ void wait_and_start() {
     if (!console::hook()) server.logging.warn("plulocity: what console commands answer cannot be read");
     offer_log();
     offer_scripts();
+    offer_quiet_quit(engine::where::quit_call, engine::where::goodbye_jump, "\x90\xE9");  // always taken
     if (!step_in(engine::where::typed_call, typed_before, &on_typed)) server.logging.warn("plulocity: players cannot type proxy commands, and plugins will not see chat");
     if (!step_in(engine::where::function_call, function_before, &find_function) || !step_in(engine::where::method_call, method_before, &find_method)) server.logging.warn("plulocity: scripts cannot reach plugins");
     if (!step_in(engine::where::frame_call, frame_before, &on_server_frame)) server.logging.error("plulocity: could not hook the server's frames");

@@ -63,6 +63,8 @@ constexpr std::uint32_t say_call = 0x80FFB54;                             // the
 constexpr std::uint32_t typed_call = 0x8090BA0;                           // ClientCommand, in SV_ExecuteClientCommand
 constexpr std::uint32_t init_call = 0x80D50BA, frame_call = 0x806281A;    // Com_Init in main, and Com_Frame where errors can be caught
 constexpr std::uint32_t script_function_call = 0x8070BE7, script_method_call = 0x8070E0B;
+// Where "quit" shuts the server down, and where that tells everyone. See common/quit.h.
+constexpr std::uint32_t quit_call = 0x8061271, goodbye_call = 0x8094343;
 }  // namespace address
 
 struct netadr { std::int32_t type; std::uint8_t ip[4]; std::uint16_t port; std::uint8_t ipx[10]; };  // type 0 is a bot, 2 this machine, 4 IPv4

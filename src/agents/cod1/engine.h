@@ -41,6 +41,8 @@ constexpr std::uint32_t settings_text = 0x8074228, settings_calls[] = {0x80912BB
 constexpr std::uint32_t lan_calls[] = {0x8088B4C, 0x808CF1A}, authorize_calls[] = {0x8088E2F, 0x808CF68};
 // What starts a login, and what asks to be let in. The game itself also calls the second, once it knows who someone is.
 constexpr std::uint32_t challenge_call = 0x8093651, connect_call = 0x809370B, print_out_of_band = 0x808428E;
+// Where "quit" shuts the server down, and where that tells everyone. See common/quit.h.
+constexpr std::uint32_t quit_call = 0x8070054, goodbye_call = 0x8091A60;
 }  // namespace address
 
 constexpr std::uint32_t carried_magic = 0x31444F43;  // "COD1";

@@ -266,6 +266,8 @@ Those without room come last. Everyone is told what happened and where they are.
 
 If there is nowhere else to go, players wait for as long as their games do. A server that is back by then takes them in again.
 
+**A server that is told to `quit`** is the same to its players, however it was told. They do not see its goodbye, which would send them to the main menu. Whoever is kicked still reads why, and a map that is ended with `killserver` throws everyone out as it always has. In Black Ops III, `quit` still does too.
+
 ## IW4MAdmin
 
 **Give each network an address for admin tools**, where IW4MAdmin connects:

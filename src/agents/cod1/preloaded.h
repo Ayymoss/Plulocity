@@ -6,6 +6,7 @@
 #include "downloads.h"
 #include "own_host.h"
 #include "past_proxy.h"
+#include "quit.h"
 #include "scripts.h"
 #include "startup.h"
 
@@ -111,6 +112,7 @@ void* on_load(const char* name, char* path, void** entry, void* calls) {
             offer_console();
             offer_log();
             offer_scripts();
+            offer_quiet_quit(engine::address::quit_call, engine::address::goodbye_call);
         }
     }
     void* const loaded = engine::call<void*>(engine::address::load, name, path, entry, calls);

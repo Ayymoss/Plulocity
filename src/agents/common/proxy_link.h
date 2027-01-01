@@ -143,6 +143,9 @@ struct connection {
     void close() { closed = true; stream.hang_up(); std::lock_guard guard(news_lock); news.notify_all(); }
 };
 
+// The game has quit, and is not coming back before it is started again. See quit.h.
+std::atomic<bool> is_leaving;
+
 enum outcome { done = 0, failed = 1, broken_off = 2 };
 
 void answer(const std::shared_ptr<connection>& to, std::uint64_t request, outcome how, std::string_view reason, std::string_view output, bool unreadable = false, cause what = cause::other) {
@@ -279,6 +282,7 @@ void write_all(const std::shared_ptr<connection>& c) {
             out.push_back(alive_message(0));
         }
         for (const auto& message : out) if (!send_message(*c, message)) return c->close();
+        if (is_leaving) return c->close();
     }
 }
 
@@ -398,6 +402,7 @@ void listen_for_proxy(int port) {
     if (listen(listener, 128)) return;
     do_not_wait(listener);
     for (;;) {
+        if (is_leaving) return close_socket(listener);
         refuse_while_loading();
         if (!wait_until_ready(listener, false, 100)) continue;
         sockaddr_in peer{};

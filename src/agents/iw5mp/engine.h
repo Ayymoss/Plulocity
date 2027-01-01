@@ -59,6 +59,8 @@ constexpr std::uint32_t text_new_map = 0x80B94C, text_connected = 0x80AC50;
 // The game has no G_LogPrintf of its own any more. Plutonium has one, which the game calls here.
 constexpr std::uint32_t log_print_call = 0x50ACCE, level_time = 0x1C6D980;
 constexpr std::uint8_t log_print_start[] = {0x55, 0x8B, 0xEC, 0x6A, 0xFF};
+// Where "quit" shuts the server down, and where that tells everyone. See common/quit.h.
+constexpr std::uint32_t quit_call = 0x555724, goodbye_call = 0x574AE1;
 }  // namespace where
 
 struct netadr { std::int32_t type; std::uint8_t ip[4]; std::uint16_t port; std::uint8_t rest[14]; };  // type 4 is a real address

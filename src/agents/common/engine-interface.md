@@ -18,7 +18,7 @@ All in `namespace engine`, for one exact game binary. T4 passes some arguments i
 
 Two builds of one engine, such as multiplayer and zombies, can share most of this: `t4mp/family.h` and `t5mp/family.h` have everything but the addresses, offsets and a few steps.
 
-Then an `agent.cpp` derived from `agent_base` calls `start` and adds what the game has: `offer_console` (needs `hook_chat`, `argc`, `argv`, `dvar_text`; to mute players, `hook_chat` also uses `chat_hook.h`), `offer_log` (needs `hook_log`, `log_time`, `log_has_real_time`), `offer_scripts` (needs `script_argument`, `script_return`).
+Then an `agent.cpp` derived from `agent_base` calls `start` and adds what the game has: `offer_console` (needs `hook_chat`, `argc`, `argv`, `dvar_text`; to mute players, `hook_chat` also uses `chat_hook.h`), `offer_log` (needs `hook_log`, `log_time`, `log_has_real_time`), `offer_scripts` (needs `script_argument`, `script_return`), `offer_quiet_quit` (takes where `quit` shuts the server down, and where that tells everyone: `EXE_SERVERQUIT` leads to both).
 
 Some games run their server, with its scripts, on a thread of its own: see on which one `on_client_message` is called. Then the agent has to set `runs_commands_elsewhere` before `start`, so that it works there as well and only runs console commands on the main thread. From another thread, letting go of a player crashes the server now and then.
 

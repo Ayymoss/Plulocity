@@ -63,4 +63,8 @@ __attribute__((regparm(2))) void SV_ConnectionlessPacket(netadr* from, void* mes
 void NET_OutOfBandPrint(int side, netadr* to, const char* format, ...);
 __attribute__((regparm(2))) void SV_PacketEvent(netadr* from, void* message);
 __attribute__((regparm(2))) void SV_ExecuteClientMessage(void* client, void* message);
+// Only for a quiet end, which is no reason not to load. Null if one is not there.
+__attribute__((weak)) void SV_FinalMessage(const char* why, int is_translated);
+__attribute__((weak)) void SV_Shutdown(const char* why);
+__attribute__((weak)) void Com_Quit_f();
 }

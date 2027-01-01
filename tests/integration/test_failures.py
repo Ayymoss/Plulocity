@@ -1,12 +1,18 @@
-"""Switching when things go wrong: test_failures.py full|hang|pause|kill|crash|freeze SOURCE_IP. Acts on the plulocity-bravo container."""
+"""Switching when things go wrong: test_failures.py full|hang|pause|kill|crash|quit|freeze SOURCE_IP. Acts on the plulocity-bravo container."""
 from stack import GATEWAY, O, PREFIX
 import random, subprocess, sys, time
 from bot_player import Bot, Crowd, ask, blob, slots
+from link import ADMIN, AsProxy, pack
 
 case, source = sys.argv[1], sys.argv[2]
 A, B, C = (O + 28971), (O + 28972), (O + 28975)
 base = random.randrange(1000, 30000); crowd = Crowd(); filler = []
 docker = lambda *a: subprocess.run(["docker", *a, f"{PREFIX}-bravo"], check=True, capture_output=True)
+def quit():
+    lane = AsProxy(B, lane=ADMIN)
+    try: lane.ask("exec", pack((1, "quit")))
+    except (OSError, ValueError): pass  # it may be gone before it answers
+    finally: lane.close()
 def said(b, text): return any(text in c for c in b.commands.values())
 def join(n):
     for i in range(n):
@@ -46,12 +52,12 @@ try:
         lost = [x for x in crowd.bots if x not in stayed]
         stranded = [x for x in lost if a.get(x.qport, 0) > 1]
         good = report(len(stayed) == 12, saved=len(stayed), lost=len(lost), stranded=len(stranded), map=sorted({x.map for x in crowd.bots}))
-    elif case in ("crash", "freeze"):
-        # Everyone is playing on bravo when it dies, or stops responding for a while.
+    elif case in ("crash", "quit", "freeze"):
+        # Everyone is playing on bravo when it dies, is told to quit, or stops responding for a while.
         join(12); move(crowd.bots, "bravo"); crowd.run(7)
         before = sum(s == 4 for q, s in slots(B).items() if base <= q < base + 12)
         for x in crowd.bots: x.longest_gap = 0
-        docker("kill" if case == "crash" else "pause"); start = time.time()
+        quit() if case == "quit" else docker("kill" if case == "crash" else "pause"); start = time.time()
         took = crowd.run(18, lambda: all(x.map in ("mp_castle", "mp_makin") and x.feed is not None or x.dead for x in crowd.bots))
         crowd.run(3); saved = lambda: slots(A) | slots(C)  # all have the same game mode, so they spread out
         a = saved(); ok = [x for x in crowd.bots if a.get(x.qport) == 4 and not x.dead and time.time() - x.last_packet < 1]

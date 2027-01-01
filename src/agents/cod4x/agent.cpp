@@ -4,6 +4,7 @@
 #include "downloads.h"
 #include "own_host.h"
 #include "past_proxy.h"
+#include "quit.h"
 #include "rejoin.h"  // they hang if their mod changes while they stay connected, or if they join from inside a game
 #include "scripts.h"
 #include "startup.h"
@@ -52,6 +53,10 @@ FROM_SERVER int OnInit() {
     offer_rejoin();
     has_same_map = engine::has_map;
     offer_scripts();
+    shut_down = engine::address_of(SV_Shutdown);
+    goodbye = engine::address_of(SV_FinalMessage);
+    without_goodbye = only_return;
+    if (!engine::redirect_calls(Com_Quit_f, SV_Shutdown, on_quit)) server.logging.warn(thrown_out);
     if (!engine::hook_commands(on_typed)) server.logging.warn("plulocity: players cannot type proxy commands");
     if (!engine::hook_logins(is_past_proxy, past_proxy_text)) stop_server("could not hook the logins");
     return 0;

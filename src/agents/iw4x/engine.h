@@ -53,6 +53,8 @@ constexpr std::uintptr_t script_string = 0x1402289A0, script_add_string = 0x1402
 constexpr std::uintptr_t new_map_call = 0x140239910, text_new_map = 0x14039D188, text_transmit_error = 0x14039CF50;
 // G_LogPrintf, where the client has a jump of its own, and what it reads the time from.
 constexpr std::uintptr_t log_print = 0x14019D7C0, level_time = 0x141865268;
+// Where "quit" shuts the server down, and the jump in there that leaves out telling everyone if there is no slot. See common/quit.h.
+constexpr std::uintptr_t quit_call = 0x1401F586A, goodbye_jump = 0x140239557;
 }  // namespace where
 
 struct netadr { std::int32_t type; std::uint8_t ip[4]; std::uint16_t port; std::uint8_t rest[10]; };  // type 4 is a real address

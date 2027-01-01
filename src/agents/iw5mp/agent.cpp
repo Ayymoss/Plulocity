@@ -1,5 +1,6 @@
 // Plulocity agent for Modern Warfare 3 multiplayer servers.
 #include "console.h"
+#include "quit.h"
 #include "scripts.h"
 #include "own_rcon.h"
 #include "startup.h"
@@ -21,6 +22,7 @@ struct agent final : agent_base {
         offer_log();
         if (!engine::hook_typed([](int slot) { return is_repeated(slot) || take_command_from_say(slot); })) i->log()->warn("plulocity: players cannot type proxy commands in the chat");
         offer_scripts();
+        offer_quiet_quit(engine::where::quit_call, engine::where::goodbye_call);
     }
 } instance;
 

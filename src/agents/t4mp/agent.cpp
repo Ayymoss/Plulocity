@@ -1,5 +1,6 @@
 // Plulocity agent for World at War multiplayer servers.
 #include "console.h"
+#include "quit.h"
 #include "scripts.h"
 #include "startup.h"
 
@@ -26,6 +27,7 @@ struct agent final : agent_base {
         offer_log();
         if (!engine::hook_typed(is_repeated)) i->log()->warn("plulocity: what someone typed just before a crash may run again");
         offer_scripts();
+        offer_quiet_quit(engine::address::quit_call, engine::address::goodbye_call);
     }
 } instance;
 

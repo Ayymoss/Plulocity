@@ -9,7 +9,7 @@ from simulation import *
 from real import Person, Real, signed
 import packing
 
-PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain", "logs", "agents", "keys", "maps", "mods", "hours", "downloads", "waits", "asks", "crowds", "stays", "leaves", "forged", "again", "returns", "claims", "beside", "wrapped", "between", "comeback", "counted", "greeted", "rescued", "crowded", "many", "tickets", "swaps", "flooded", "borrowed", "certain", "patient", "emptied", "pauses", "updates", "blamed", "shared", "unheard", "meanwhile", "believed", "rights", "mute"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
+PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain", "logs", "agents", "keys", "maps", "mods", "hours", "downloads", "waits", "asks", "crowds", "stays", "leaves", "forged", "again", "returns", "claims", "beside", "wrapped", "between", "comeback", "counted", "greeted", "rescued", "crowded", "many", "tickets", "swaps", "flooded", "borrowed", "certain", "patient", "emptied", "pauses", "updates", "blamed", "shared", "unheard", "meanwhile", "believed", "rights", "mute", "quits"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
 if PART not in (None, *PARTS): sys.exit(f"there is no part {PART}")
 SOURCE = sys.argv[1] if len(sys.argv) > 1 else "artifacts/proxy"
 # Below 32768, from where on Linux gives ports to connections, which may then have the one a server wants.
@@ -1354,6 +1354,32 @@ def mute(proxy, P):
     check(proxy.said.count(line) == 1, "once, and not of one that answers, or that players hear from"); check("3 of 3" in proxy.control("networks"), "and it is left alone")
     a.stop(); a.silent = False; a.start(); time.sleep(36); check(proxy.said.count(line) == 1, "after a restart it answers, and nothing is said")
     a.stop(); a.silent = True; a.start(); check(until(lambda: proxy.said.count(line) == 2, 45), "if it does it again at a later start, that is said too")
+
+
+def quits(proxy, P):
+    """Servers that are told to quit. Their agents keep them from saying so to the players, and hang up."""
+    class Quits(Server):
+        """Its program hangs then, as Black Ops' does now and then."""
+        quit = False; at = {}
+        def reply(self, game, p, sender):
+            if self.quit: return
+            if p[:4] != OOB: self.at = {**self.at, struct.unpack_from("<h", p, 4)[0]: sender}
+            super().reply(game, p, sender)
+        def ran(self, command):
+            def hangs_up(): time.sleep(.2); self.stop()
+            if command == b"quit": self.quit = True; threading.Thread(target=hangs_up, daemon=True).start()
+            return b""
+        def start(self): self.quit = False; super().start()
+    a, b, lone = Quits(P + 10, 1), Server(P + 12, 2), Quits(P + 14, 3); proxy.network("main", P + 3, {"a": a, "b": b}, default="a", tools=f"127.0.0.1:{P + 5}"); proxy.network("lone", P + 4, {"a": lone}, default="a", tools=f"127.0.0.1:{P + 6}")
+    ann, bob, cat, dan = Player("Ann", 5, a, P + 3), Player("Bob", 6, a, P + 3), Player("Cat", 7, a, P + 3), Player("Dan", 8, lone, P + 4); proxy.start(); check(until(lambda: "3 players" in proxy.control("networks") and "1 players" in proxy.control("networks")), "everyone is on"); time.sleep(4)
+    see, other = (Tool(("127.0.0.1", P + 5 + i), n, key=proxy.key) for i, n in enumerate(("main", "lone"))); see.wait(lambda: len(see.states) == 2); other.wait(lambda: other.states)
+    a.send(a.game, OOB + b"disconnect", a.at[7]); check(until(lambda: cat.gone), "what a server that runs says to somebody reaches them"); cat.leave(); a.players.pop(7); time.sleep(6)
+    see.events.clear(); began = time.time(); see.command("a", "exec", pack((1, "quit"))); check(until(lambda: ann.maps and bob.maps, 10) and time.time() - began < 3, f"a server is told to quit, and its players are on the next after {time.time() - began:.1f} s")
+    check({5, 6} <= b.players.keys() and ann.gone is None and bob.gone is None, "both of them, and nobody was told to leave"); see.wait(lambda: len(see.of("player.joined", "b")) == 2)
+    check(len(see.of("server.down")) == 1 and not see.of("player.left") and [one(m.fields, 6) for m in see.of("player.joined", "b")] == [1, 1], f"tools hear of it as of a crash {[(m.server, m.type) for m in see.events]}")
+    a.start(); check(until(lambda: see.of("server.up")), "it is back"); time.sleep(2); check({5, 6} <= b.players.keys() and not a.players and len(ann.maps) == 1, "and they stay where they are")
+    other.command("a", "exec", pack((1, "quit"))); check(proxy.wait("lone .* a is down"), "a server that is alone quits"); time.sleep(4); check(not dan.maps and dan.gone is None, "its player waits"); lone.start(); check(until(lambda: dan.maps and 8 in lone.players) and dan.gone is None, "and is taken back in")
+    for p in (ann, bob, dan): p.leave()
 
 
 for name in PARTS:

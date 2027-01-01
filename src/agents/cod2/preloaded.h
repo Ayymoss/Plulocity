@@ -7,6 +7,7 @@
 #include "own_host.h"
 #include "past_proxy.h"
 #include "rejoin.h"  // see allowed_files
+#include "quit.h"
 #include "scripts.h"
 #include "startup.h"
 
@@ -88,6 +89,7 @@ void begin() {
     allowed_files = files_of_pure_server;
     engine::explain_impure();
     offer_scripts();
+    offer_quiet_quit(engine::address::quit_call, engine::address::goodbye_call);
     function_before = engine::take_script_call(engine::address::script_function_call, &find_function);
     method_before = engine::take_script_call(engine::address::script_method_call, &find_method);
     if (!function_before || !method_before) server.logging.warn("plulocity: scripts cannot reach plugins");

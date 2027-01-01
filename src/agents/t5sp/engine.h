@@ -52,6 +52,8 @@ constexpr std::uint32_t typed_call = 0x4FB3BD;
 constexpr std::uint32_t log_print = 0x69EA30, level_time = 0x1C04890;
 constexpr std::uint8_t log_print_start[] = {0x81, 0xEC, 0, 0x08, 0, 0};
 constexpr std::uint32_t session_id = 0x1112A9C;
+// Where "quit" shuts the server down, and where that tells everyone. See common/quit.h.
+constexpr std::uint32_t quit_call = 0x5DF323, goodbye_call = 0x5142DD;
 }  // namespace address
 
 constexpr int login_base = 10;  // of the number that says who logs in

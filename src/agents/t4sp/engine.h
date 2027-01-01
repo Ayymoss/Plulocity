@@ -51,6 +51,8 @@ constexpr std::uint8_t give_chat_start[] = {0x81, 0xEC, 0xC8, 0, 0, 0};
 constexpr std::uint32_t typed_call = 0x63099D;
 constexpr std::uint32_t log_print = 0x67D3D0, level_time = 0x18F6DC8;
 constexpr std::uint8_t log_print_start[] = {0x81, 0xEC, 0, 0x08, 0, 0};
+// Where "quit" shuts the server down, and where that tells everyone. See common/quit.h.
+constexpr std::uint32_t quit_call = 0x59AE7F, goodbye_call = 0x6339F2;
 }  // namespace address
 
 }  // namespace engine
