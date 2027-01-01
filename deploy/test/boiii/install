@@ -15,6 +15,7 @@ for s in alpha bravo; do
   # Their scripts cannot add bots or read settings this way, and have to say what starts by itself.
   [ ! -f "$from/api_probe.gsc" ] || { sed -E '/"bot_(add|kick)"|probe_teams/d' "$from/api_probe.gsc"; echo 'autoexec function start() { level thread init(); }'; } | sudo install -D -o 1000 -g 1000 /dev/stdin $s/runtime/gamefiles/boiii/custom_scripts/$([ $config = server_zm.cfg ] && echo zm || echo mp)/api_probe.gsc
   # Plutainer would write the settings itself, but only once its proxy has answered.
+  sudo install -d -o 1000 -g 1000 $s/configs
   sudo test -f $s/configs/$config || docker run --rm --entrypoint cat $image /home/plutainer/.plutainer/seed-configs/boiii/zone/$config | sudo install -D -o 1000 -g 1000 /dev/stdin $s/configs/$config
   change $s live_steam_server_name "\"Plulocity test $s\""
   change $s scr_kick_time 100000; change $s scr_kick_mintime 100000  # emulated players never pick a class
