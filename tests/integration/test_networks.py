@@ -643,7 +643,8 @@ def crowds(proxy, P):
         try: return s is not None and s.recv(1) != b""
         except BlockingIOError: return True
         except OSError: return False
-    held = [hold("127.0.0.9") for _ in range(5)] + [hold(f"127.0.0.{20 + i // 4}") for i in range(16)]; time.sleep(3); left = [alive(h) for h in held]; check(sum(left[:5]) == 4, f"each address has only so many at once {left[:5]}"); check(sum(left) == 16, f"all strangers together too, and the rest wait a little for a place ({sum(left)})")
+    held = [hold("127.0.0.9") for _ in range(5)] + [hold(f"127.0.0.{20 + i // 4}") for i in range(16)]; time.sleep(3.5); left = [alive(h) for h in held]  # they wait 3 s, and nobody may say nothing for 5
+    check(sum(left[:5]) == 4, f"each address has only so many at once {left[:5]}"); check(sum(left) == 16, f"all strangers together too, and the rest wait a little for a place ({sum(left)})")
     check(dan.fetch("/map") is not None, "which leaves room for those who were moved"); time.sleep(3); check(alive(hold("127.0.0.9")) and not any(map(alive, held)), "and nobody keeps it for long without asking for something")
     # Those who take their time have to make room.
     lobby.files = yard; slow = []
