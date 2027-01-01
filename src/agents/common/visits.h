@@ -118,6 +118,14 @@ bool look_who_is_on(bool logging) {
     return changed;
 }
 
+// Whoever is gone after a console command, and not told of yet, was sent away by it.
+void blame_command() {
+    std::lock_guard guard(visits_lock);
+    if (!engine::running()) return;
+    for (int i = 0; i < std::min(engine::max_clients(), 64); ++i)
+        if (visits[i].number && engine::field<int>(engine::client(i), engine::cl::state) < engine::cs_connected) known_reasons.emplace(i, reason::kicked);
+}
+
 // ---- the game's log ----
 
 // As the engine puts it before what it is told to log.

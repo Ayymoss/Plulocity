@@ -6,6 +6,9 @@
 
 namespace pluto {
 
+// Where the scheduler calls back. The second is the main one too in games whose server has none of its own.
+constexpr unsigned main_thread = 0, server_thread = 1;
+
 struct scheduler {
     virtual void delay(void(__cdecl* callback)(), unsigned ms, unsigned thread) = 0;
     virtual void every(bool(__cdecl* callback)(), unsigned ms, unsigned thread) = 0;

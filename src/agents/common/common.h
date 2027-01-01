@@ -34,7 +34,7 @@ reply no_such_client() { return fail("no such client", cause::not_here); }
 pluto::iinterface* host;
 std::uint32_t started_at;  // tells the proxy when this is a new process
 
-// Everything below is only touched from the main thread.
+// Everything below is only touched from the thread that runs the server's frames, but for what says otherwise.
 
 // What the proxy can ask for. Each part of the agent adds its own.
 std::map<std::string, reply (*)(const request&)> requests;

@@ -23,6 +23,7 @@ std::string start_location() {
 
 struct agent final : agent_base {
     void on_startup(pluto::iinterface* i, pluto::game) override {
+        runs_commands_elsewhere = true;
         if (!start(i)) return;
         more_about_level = start_location;
         round_now = [] { return engine::at<int>(engine::where::rounds_played); };

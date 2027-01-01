@@ -20,6 +20,8 @@ Two builds of one engine, such as multiplayer and zombies, can share most of thi
 
 Then an `agent.cpp` derived from `agent_base` calls `start` and adds what the game has: `offer_console` (needs `hook_chat`, `argc`, `argv`, `dvar_text`; to mute players, `hook_chat` also uses `chat_hook.h`), `offer_log` (needs `hook_log`, `log_time`, `log_has_real_time`), `offer_scripts` (needs `script_argument`, `script_return`).
 
+Some games run their server, with its scripts, on a thread of its own: see on which one `on_client_message` is called. Then the agent has to set `runs_commands_elsewhere` before `start`, so that it works there as well and only runs console commands on the main thread. From another thread, letting go of a player crashes the server now and then.
+
 An agent can set `not_now` to say why a player cannot be handed over at the moment, if the game has reasons of its own.
 
 ## Finding things

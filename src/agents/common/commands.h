@@ -20,7 +20,7 @@ void end();
 
 namespace {
 
-// Set by a game whose commands belong on another thread than its server's, which then calls run_commands itself.
+// Set by a game whose commands belong on another thread than its server's, which then calls run_commands itself. Before start() in one of Plutonium's.
 bool runs_commands_elsewhere;
 
 // To start again with another agent, see restart.h.
@@ -35,7 +35,8 @@ void finish_command(outcome how, const char* why) {
     if (!is_running) return;
     is_running = false;
     console::end();
-    if (!runs_commands_elsewhere) look_who_is_on(false);  // whoever is gone was sent away by this
+    if (runs_commands_elsewhere) blame_command();  // the server's own thread tells of them, in its next frame
+    else look_who_is_on(false);  // whoever is gone was sent away by this
     in_command = false;
     answer(running.to, running.request, how, why, console::output, ask_own_server != nullptr);
     running = {};

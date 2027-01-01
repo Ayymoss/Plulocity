@@ -61,6 +61,15 @@ void __cdecl on_frame() {
     if (!runs_commands_elsewhere) run_commands();
 }
 
+// In a game whose server has a thread of its own. Scripts run there and what players send is read there, so whatever changes the game
+// has to happen there as well: letting go of someone from the main thread runs scripts on both at once, which crashes the server.
+// While no map runs, the main thread stands in, to say so. Only it starts and ends maps, and the server's thread waits meanwhile.
+void __cdecl on_server_thread() { if (engine::running()) on_frame(); }
+void __cdecl on_main_thread() {
+    if (!engine::running()) on_frame();
+    run_commands();
+}
+
 int agent_port() { return std::atoi(env("PLULOCITY_AGENT_PORT").c_str()); }
 
 constexpr char unsupported[] = "unsupported game binary. Update the proxy, as newer agents come with it";
@@ -102,7 +111,11 @@ bool start(pluto::iinterface* i) {
 #endif
     offer_restart();
     started_at = static_cast<std::uint32_t>(clock_milliseconds() / 1000);
-    i->schedule()->on_frame(on_frame, 0);
+    if (runs_commands_elsewhere) {
+        i->schedule()->on_frame(on_server_thread, pluto::server_thread);
+        i->schedule()->on_frame(on_main_thread, pluto::main_thread);
+    }
+    else i->schedule()->on_frame(on_frame, pluto::main_thread);
     in_background(listen_for_proxy, agent_port());
     i->log()->info((std::string("plulocity: agent ready for ") + engine::game_name).c_str());
     return true;
