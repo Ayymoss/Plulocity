@@ -5,7 +5,7 @@ Run in the stack's folder like test_proxy, but not at the same time.
 import threading, time
 import control_port
 import test_proxy as p
-from test_proxy import ALPHA, BRAVO, MAPS, STACK, check, docker
+from test_proxy import ALPHA, BRAVO, MAPS, STACK, check, docker, up
 
 
 def admin(command): return control_port.send(p.t.O + 29851, command, 60)
@@ -17,9 +17,7 @@ def leave_for_bravo(crowd, silent):
 
 
 def main():
-    end = time.time() + 60
-    while time.time() < end and not (up(ALPHA) and up(BRAVO)): time.sleep(1)  # the last test may have restarted one
-    crowd = p.Crowd(); crowd.join("Slow0"); crowd.run(.2); crowd.join("Slow1"); check(crowd.settle(ALPHA), "both in the game on alpha"); crowd.run(4)
+    p.wait_for_servers(); crowd = p.Crowd(); crowd.join("Slow0"); crowd.run(.2); crowd.join("Slow1"); check(crowd.settle(ALPHA), "both in the game on alpha"); crowd.run(4)
     leave_for_bravo(crowd, 6.5)
     for c in crowd: c.log.clear()
     docker("kill", f"{STACK}-bravo"); time.sleep(p.t.NOTICED_WITHIN)
@@ -47,11 +45,6 @@ def main():
     for c in crowd:
         for server in (ALPHA, BRAVO): p.ask(server[1], "release", str(c.qport))
     print("PASS" if not p.failures else f"FAIL {len(p.failures)}")
-
-
-def up(server):
-    try: return p.ask(server[1], "status")[0]
-    except (OSError, ValueError): return False
 
 
 main()

@@ -33,6 +33,18 @@ def query(data, address=PROXY, wait=1.0):
 def rcon(address, command, password=PASSWORD): return query(f"rcon {password} {command}".encode(), address).replace(OOB + b"print\n", b"").decode("latin-1")
 
 
+def up(server):
+    try: return ask(server[1], "status")[0]
+    except (OSError, ValueError): return False
+
+
+def wait_for_servers():
+    """The last test may have restarted one. In zombies, a server that people left starts its next game some 22 seconds later, and answers nobody while it loads."""
+    if getattr(t, "ZOMBIES", False): time.sleep(30)
+    end = time.time() + 60
+    while time.time() < end and not (up(ALPHA) and up(BRAVO)): time.sleep(1)
+
+
 class Crowd(list):
     def run(self, seconds, until=lambda: False):
         end = time.time() + seconds
@@ -138,7 +150,7 @@ def check_commands(crowd, tool, a, b, port):
 
 
 def main():
-    crowd = Crowd(); info = query(b"getinfo x"); check(b"infoResponse" in info and b"\0" not in info.rstrip(b"\0"), "server browsers get an answer they can read to the end"); check(not query(b"rcon x status"), "remote control is closed to the public")
+    wait_for_servers(); crowd = Crowd(); info = query(b"getinfo x"); check(b"infoResponse" in info and b"\0" not in info.rstrip(b"\0"), "server browsers get an answer they can read to the end"); check(not query(b"rcon x status"), "remote control is closed to the public")
     if getattr(t, "COUNTS", True): check(all(b"\\sv_maxclients\\" in query(b"getstatus\n", t.game_address(s)) for s in (ALPHA, BRAVO)), "the servers tell the proxy how many are on")
     if hasattr(t, "progress"): old_copy(crowd)
     tool = Tool(VIEW, "main", comes_back=True); check(tool.wait(lambda: {"alpha", "bravo"} <= set(tool.states)), "an admin tool gets the state of every server")
