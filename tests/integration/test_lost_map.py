@@ -27,7 +27,7 @@ class Lossy:
             s.others += 1; return p
 
 
-def arriving(q): m = re.search(rf"qport={q & 0xFFFF} [^|]*arriving=(\d)", ask(ALPHA[1], "status")[1]); return m and m[1] == "1"
+def arriving(q): m = re.search(rf"qport={account(q) if "boiii" in player.__file__ else q & 0xFFFF} [^|]*arriving=(\d)", ask(ALPHA[1], "status")[1]); return m and m[1] == "1"
 def come(lose):
     q = random.randrange(1000, 30000); now = ident(ALPHA); ok = ask(ALPHA[1], "import", payload=blob(q, now, "Same")); print("  import:", ok[:2])
     p = Player(q, ALPHA[0], now); p.sock = Lossy(p.sock); p.sock.losing = lose; return q, p
