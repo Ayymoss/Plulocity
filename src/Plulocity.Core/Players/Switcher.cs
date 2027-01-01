@@ -137,7 +137,7 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
             result = _finishing ? new Refused("the network is being updated, try again in a moment", NotMovedKind.Busy)
                 : HasToLeaveFor(session, target) ? await HaveRejoinAsync(session, target, ct)
                 : !session.TryPause() ? new Refused("already switching", NotMovedKind.Busy)
-                : await SwitchPausedAsync(session, id.ToString(CultureInfo.InvariantCulture), target, ct);
+                : await SwitchPausedAsync(session, id.ToString(CultureInfo.InvariantCulture), target, slot, ct);
         }
         finally
         {
@@ -221,7 +221,7 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
         }
     }
 
-    private async Task<SwitchResult> SwitchPausedAsync(Session session, string connection, GameServer target, CancellationToken ct)
+    private async Task<SwitchResult> SwitchPausedAsync(Session session, string connection, GameServer target, Reservation slot, CancellationToken ct)
     {
         var source = session.Server;
         var started = Stopwatch.GetTimestamp();
@@ -248,6 +248,7 @@ internal sealed partial class Switcher(IGame game, Relay relay, TurnedBack turne
             if (imported is AgentOk { Text: var level })
             {
                 session.LastCopy = new(exported.Payload, target.CurrentStart);
+                slot.Dispose(); // as they count as being there from here on. Counted twice, they would have whoever is next told that the server is full
                 Arrive(session, target, level);
             }
         }
