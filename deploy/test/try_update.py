@@ -84,7 +84,8 @@ class Network:
     def __init__(self, game, source, servers):
         self.game, self.source = game, source; self.files, self.config, self.scripts, first, self.port, folders, maps = GAMES[game]; self.maps = dict(list(maps.items())[:servers]); self.at, self.name = f"{TOP}/nets/{game}", f"{PREFIX}-{game}"; self.logs = f"{TOP}/{LOGS}/{game}"
         self.tools = self.port + 3 if game == "t5mp" else self.port + 2
-        self.ports = {s: (first + i, first + (10, 11, 14)[i]) for i, s in enumerate(self.maps)}
+        # Black Ops multiplayer takes the next port as well. In one network, a second server right there would have to go elsewhere, and looks mute.
+        self.ports = {s: (first + i * (3 if game == "t5mp" else 1), first + (10, 11, 14)[i]) for i, s in enumerate(self.maps)}
         self.environment = {**os.environ, "THROWAWAY": self.name, "PLULOCITY_KEYS": self.at + "/keys", "STACK_OFFSET": "0", "STACK_PREFIX": self.name, "STACK_GATEWAY": "127.0.0.1", "STACK_SERVERS": " ".join(self.maps), **({"STACK_GAME": game} if game[:2] in ("t4", "t5") else {}), "ZOMBIES": str(int(game == "t6zm")),
                             "IW4MADMIN": "http://127.0.0.1:9", "RCON_PASSWORD": secrets.token_hex(12), "PYTHONDONTWRITEBYTECODE": "1", "PYTHONPATH": ":".join([T + "/support", *(f"{T}/{f}" for f in folders.split())])}
 
