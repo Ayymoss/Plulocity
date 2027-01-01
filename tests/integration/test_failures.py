@@ -71,6 +71,8 @@ try:
                       back_in_game_after=took and round(took, 1), silence=round(max(x.longest_gap for x in crowd.bots), 1), ghosts=ghosts, errors=errors)
 finally:
     if case in ("hang", "pause", "freeze"): subprocess.run(["docker", "unpause", f"{PREFIX}-bravo"], capture_output=True)
+    # Plutainer waits for 30 seconds then, and the container looks as if it were up. Without it, the next test has it started.
+    if case == "quit": subprocess.run(["docker", "kill", f"{PREFIX}-bravo"], capture_output=True)
     for q in [b.qport for b in crowd.bots] + filler:
         for p in (A, B, C):
             try: ask(p, "release", str(q))
