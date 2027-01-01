@@ -45,7 +45,7 @@ crowd = Crowd()
 
 
 def main():
-    s = servers(); check(len(s) == 2 and all(x["map"] for x in s.values()) and s["alpha"]["map"] != s["bravo"]["map"], f"both servers are there with their maps { {n: x['map'] for n, x in s.items()} }")
+    s = servers(); check(len(s) == 2 and all(x["map"] for x in s.values()) and (s["alpha"]["map"] == s["bravo"]["map"]) == (MAPS["alpha"] == MAPS["bravo"]), f"both servers are there with their maps { {n: x['map'] for n, x in s.items()} }")
     a, b = crowd.join("Anna", emulated=False), crowd.join("Bert", emulated=False); check(crowd.settle(ALPHA), "two players on alpha"); check(until(crowd, 10, lambda: on() == [["Anna", "Bert"], []]), f"both are listed, once {on()}")
     crowd.type(a, "say hello everyone"); crowd.run(1); crowd.type(a, "say !ping"); crowd.run(3)
     who = {n: (i, level, ip) for i, n, level, ip in database("select c.ClientId, a.Name, c.Level, a.IPAddress from EFClients c join EFAlias a on a.AliasId = c.CurrentAliasId where a.Name in ('Anna', 'Bert')")}

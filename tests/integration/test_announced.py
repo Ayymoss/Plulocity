@@ -41,9 +41,11 @@ def wants():
     return said + rf"\statver\{version} {check}"
 def ids(account): return rf"\steamid\{account:0>8}01000000\bdOnlineUserID\{1 << 56 | int(account, 16):{"x" if GAME == "t5mp" else "d"}}" if GAME[:2] == "t5" else rf"\xuid\{account if GAME[:2] == "t4" else whole(account)}"
 numbers = {}  # by socket, as a game that asks again says the same
-MORE = ""
+MORE, revision = "", 5417
 def try_once(s, extra="", account="1a2b", name="Made", more=None):
-    global at; at += 1; number = numbers.setdefault(s, at); s.connect((HOST, GAME_PORT)); s.settimeout(1); m = re.search(rb"challengeResponse (-?\d+)", talk(s, (f'getchallenge 0 "{whole(account)}" {"0" * 32} "offline" 5417' if IW5 else f'getchallenge {account} "offline" 5417').encode()))
+    global at, revision; at += 1; number = numbers.setdefault(s, at); s.connect((HOST, GAME_PORT)); s.settimeout(1); ask = lambda: talk(s, (f'getchallenge 0 "{whole(account)}" {"0" * 32} "offline" {revision}' if IW5 else f'getchallenge {account} "offline" {revision}').encode()); r = ask()
+    if newer := re.search(rb"outdated \(r\d+ against r(\d+)", r): revision = int(newer[1]); time.sleep(1); r = ask()  # Modern Warfare 3 only takes Plutonium's own
+    m = re.search(rb"challengeResponse (-?\d+)", r)
     return talk(s, rf'connect {whole(account) + " " if IW5 else ""}"{extra}\challenge\{m[1].decode()}\qport\{number}\protocol\{PROTOCOL}\name\{name}\rate\25000\snaps\20\cl_voice\1\password\x\xnaddr\0a0a0a0a{ids(account)}{MORE if more is None else more}"'.encode()) if m else b"no challenge"
 def new(): return socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 
