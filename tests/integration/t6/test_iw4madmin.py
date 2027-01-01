@@ -6,6 +6,7 @@ settings from deploy/iw4madmin/iw4madmin-config and a new database, and run in a
 import glob, http.cookiejar, json, os, random, re, sqlite3, subprocess, time, urllib.error, urllib.request
 from test_proxy import *
 from link import Tool, one, pack
+from iw4madmin import make_owner
 
 WEB = f"http://{t.IW4MADMIN}"; PASSWORD_HERE = f"Test-{random.randrange(10**8)}"; browser = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
 
@@ -46,10 +47,10 @@ crowd = Crowd()
 def main():
     s = servers(); check(len(s) == 2 and all(x["map"] for x in s.values()) and s["alpha"]["map"] != s["bravo"]["map"], f"both servers are there with their maps { {n: x['map'] for n, x in s.items()} }")
     a, b = crowd.join("Anna", emulated=False), crowd.join("Bert", emulated=False); check(crowd.settle(ALPHA), "two players on alpha"); check(until(crowd, 10, lambda: on() == [["Anna", "Bert"], []]), f"both are listed, once {on()}")
-    crowd.type(a, "say hello everyone"); crowd.run(1); crowd.type(a, "say !owner"); crowd.run(2); crowd.type(a, f"say !setpassword {PASSWORD_HERE}"); crowd.run(3)
+    crowd.type(a, "say hello everyone"); crowd.run(1); crowd.type(a, "say !ping"); crowd.run(3)
     who = {n: (i, level, ip) for i, n, level, ip in database("select c.ClientId, a.Name, c.Level, a.IPAddress from EFClients c join EFAlias a on a.AliasId = c.CurrentAliasId where a.Name in ('Anna', 'Bert')")}
-    check(who.get("Anna", (0, 0))[1] >= 6, f"chat commands work: !owner {who}"); check(all(ip for _, _, ip in who.values()), "with everyone's address"); anna = who["Anna"][0]
-    api(f"/api/client/{anna}/login", {"password": PASSWORD_HERE}); ids = {n: x["id"] for n, x in servers().items()}
+    check(any("Executing command ping" in l for l in log()), "chat commands work"); check(len(who) == 2 and all(ip for _, _, ip in who.values()), f"with everyone's address {who}")
+    anna = make_owner(f"{STACK}-iw4m", "Anna", PASSWORD_HERE); check(until(crowd, 60, lambda: on() == [["Anna", "Bert"], []]), f"both are still there after its restart {on()}"); api(f"/api/client/{anna}/login", {"password": PASSWORD_HERE}); ids = {n: x["id"] for n, x in servers().items()}
     console = lambda command, server="alpha": json.dumps(api("/api/console/execute", {"serverId": str(ids[server]), "command": command}))
     check("Anna" in console("!list"), "the web console works"); r = console("!rcon status"); check("Anna" in r and "Bert" in r, f"and answers what the game prints {r[:160]}")
 

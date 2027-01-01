@@ -5,14 +5,15 @@ from test_iw4madmin import *
 
 def main():
     a, b = crowd.join("Anna", emulated=False), crowd.join("Bert", emulated=False); check(crowd.settle(ALPHA) and until(crowd, 10, lambda: on() == [["Anna", "Bert"], []]), f"two players on alpha {on()}")
-    crowd.type(a, "say !owner"); crowd.run(2); crowd.type(a, f"say !setpassword {PASSWORD_HERE}"); crowd.run(3); anna = next(i for i, in database("select c.ClientId from EFClients c join EFAlias a on a.AliasId = c.CurrentAliasId where a.Name = 'Anna'")); api(f"/api/client/{anna}/login", {"password": PASSWORD_HERE})
+    anna = make_owner(f"{STACK}-iw4m", "Anna", PASSWORD_HERE); until(crowd, 60, lambda: on() == [["Anna", "Bert"], []]); crowd.run(3); api(f"/api/client/{anna}/login", {"password": PASSWORD_HERE})
     ids = {n: x["id"] for n, x in servers().items()}; console = lambda command: json.dumps(api("/api/console/execute", {"serverId": str(ids["alpha"]), "command": command}))
-    rel = lambda p: int(t.me(ALPHA, p.qport)["rel"])
-    def hears(text):  # three times, as the game has things to say as well
-        crowd.run(1); before = rel(a)
-        for n in range(3): crowd.type(b, f"say {text} {n}"); crowd.run(1.2)
-        return rel(a) - before
-    check(hears("before") >= 3, "Anna hears Bert"); r = console("!mute Bert being a test"); crowd.run(2); n = hears("while muted"); check(n < 3, f"but not once he is muted {n} {r[:200]}"); r = console("!unmute Bert it was one"); crowd.run(2); n = hears("after that"); check(n >= 3, f"and again after that {n} {r[:200]}")
+    def hears(text):
+        """How many of three lines of Bert's reach Anna: by what she reads, or for players who cannot, by the last commands in a copy of her."""
+        def has(line): return any(line in (c if isinstance(c, bytes) else str(c).encode("latin-1", "replace")) for c in a.commands.values()) if getattr(a, "commands", None) else line in (ask(ALPHA[1], "export", str(a.qport))[2] or b"")
+        heard = 0
+        for n in range(3): crowd.type(b, f"say {text} {n}", 1); came = until(crowd, 2, lambda: has(f"{text} {n}".encode())); crowd.run(0 if not came else .8); heard += came
+        return heard
+    n = hears("before"); check(n == 3, f"Anna hears Bert {n}"); r = console("!mute Bert being a test"); crowd.run(2); n = hears("while muted"); check(n == 0, f"but not once he is muted {n} {r[:200]}"); r = console("!unmute Bert it was one"); crowd.run(2); n = hears("after that"); check(n == 3, f"and again after that {n} {r[:200]}")
 
     guid = tool.who("Bert")[1]["id"]
     hold = float(sys.argv[2]) if len(sys.argv) > 2 else 2  # seconds, to look at /radar
