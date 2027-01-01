@@ -8,7 +8,7 @@
 - Bans hold on every server that IW4MAdmin watches, in all networks of the same game.
 - It sees players' real addresses, not the proxy's.
 
-**Support for Plulocity in IW4MAdmin is not released yet.** It is being added in [IW4M-Admin#427](https://github.com/RaidMax/IW4M-Admin/pull/427). Until then, see [without support for Plulocity](#without-support-for-plulocity).
+**It takes an IW4MAdmin that is newer than 2026.11.23.2.** With an older one, see [without support for Plulocity](#without-support-for-plulocity).
 
 ## Setting it up
 
