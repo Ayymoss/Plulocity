@@ -6,7 +6,7 @@ name: Publish the agents
 on:
   push:
     branches: [main]
-    # The first three are what scripts/agent-version looks at.
+    # The first three are what scripts/agent-version looks at, and BUILDS, which is in the image too.
     paths: ['src/agents/**', 'tools/agent-builder/**', Dockerfile, scripts/agent-version, '.github/workflows/agents.yml']
   release:
     types: [published]

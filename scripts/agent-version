@@ -1,6 +1,7 @@
 #!/bin/bash
 # The version of the agents: the last commit that changed them or what they are built with, or the release's TAG.
-# Both images take it from here. A proxy tells by it whether a server has the agent that it would give it.
+# Both images take it from here. It is in every agent, so with another version they are other files, and servers restart to get them.
+# The list of builds is not: a new line there changes no agent. Servers get the list from the proxy whenever they start.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-echo "${TAG:-$(git log -1 --abbrev=7 --format=%h -- src/agents tools/agent-builder Dockerfile)}"
+echo "${TAG:-$(git log -1 --abbrev=7 --format=%h -- src/agents ':!src/agents/BUILDS' tools/agent-builder Dockerfile)}"
