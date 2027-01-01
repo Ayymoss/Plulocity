@@ -32,7 +32,7 @@ def main():
         print(ask(AGENT, "listing", "18", b"\n\n")[1])
         names = {101: ("Someone", 20), 102: ("A name longer than fifteen", 35), 103: ("^1Colour", 50)}
         listing = "A map of our own\nOur mode\n" + "".join(f"{i} {ping} {name}\n" for i, (name, ping) in names.items()); path = None; end = time.time() + 75; text = reports = ""
-        while time.time() < end and (not all(f"id = {i}" in text for i in names) or "reported 0 " in reports):
+        while time.time() < end and (not all(w in text for w in (*(f"id = {i}" for i in names), "map = ", "gametype = ")) or "reported 0 " in reports):
             ok, reports, _ = ask(AGENT, "listing", "18", listing.encode("latin-1")); time.sleep(3)
             path = path or sh("docker", "exec", NAME, "find", "/home/plutainer/app", "-name", "heartbeat.txt").stdout.strip().split("\n")[0]
             text = sh("docker", "exec", NAME, "cat", path).stdout if path else ""
