@@ -4,15 +4,17 @@
 // Plutonium keeps what it reports in one record and turns it into a request through a
 // virtual function, on a background thread. This wraps that function and, only while it
 // runs, has the record's accessor hand it a private copy holding the proxy's figures. The
-// real record is never written to. Offsets are for r5417. If anything differs, nothing is
-// touched and the server keeps reporting itself. Plutonium has one build for all its games, so
-// this is the same for each.
+// real record is never written to. Where they are comes from the code, which is found by its
+// form, as revisions move it: seen in r5417 and r5419. If anything differs, nothing is touched
+// and the server keeps reporting itself. Plutonium has one build for all its games, so this is
+// the same for each.
 #pragma once
 #include <windows.h>
 
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <mutex>
 #include <string>
@@ -124,27 +126,95 @@ inline void* __fastcall build(void* self, void* edx, void* result) {
     return out;
 }
 
+using code = const std::uint8_t*;
+inline code target(code call) { return call + 5 + *reinterpret_cast<const std::int32_t*>(call + 1); }
+
+// Every place with these bytes, in hex, where "?" is any.
+inline std::vector<code> find(const char* form, code from, code to) {
+    std::vector<int> bytes;
+    for (const char* c = form; *c;) {
+        if (*c == ' ') { ++c; continue; }
+        if (*c == '?') { bytes.push_back(-1); ++c; continue; }
+        char* end;
+        bytes.push_back(static_cast<int>(std::strtol(c, &end, 16)));
+        c = end;
+    }
+    std::vector<code> out;
+    for (; (from = std::search(from, to, bytes.begin(), bytes.end(), [](std::uint8_t is, int wanted) { return wanted < 0 || is == wanted; })) != to; ++from) out.push_back(from);
+    return out;
+}
+
+// The only such place, or null.
+inline code only(const std::vector<code>& places) { return places.size() == 1 ? places[0] : nullptr; }
+
+struct place { void** slot; code function, accessor, load; };  // load is the accessor's "mov eax, record"
+
+// Returns what did not match, or null.
+inline const char* find_place(place& p) {
+    // Plutonium is linked together with the game's fixed address range, so it cannot move.
+    const auto everywhere = [](auto search) {
+        std::vector<code> out;
+        MEMORY_BASIC_INFORMATION m;
+        for (std::uintptr_t at = 0x12400000; at < 0x13000000 && VirtualQuery(reinterpret_cast<void*>(at), &m, sizeof m); at = reinterpret_cast<std::uintptr_t>(m.BaseAddress) + m.RegionSize) {
+            if (m.State != MEM_COMMIT || m.Protect & (PAGE_NOACCESS | PAGE_GUARD)) continue;
+            const auto found = search(reinterpret_cast<code>(at), static_cast<code>(m.BaseAddress) + m.RegionSize);
+            out.insert(out.end(), found.begin(), found.end());
+        }
+        return only(out);
+    };
+    const auto form = [&](const char* bytes) { return everywhere([&](code from, code to) { return find(bytes, from, to); }); };
+
+    const code address = form("2F 61 70 69 2F 73 65 72 76 65 72 73 2F 00");  // "/api/servers/"
+    if (!address) return "address";
+
+    // Each field is read from the record right after the accessor is called. The players: call; xorps; mov; movq; push; two reads.
+    const code players_at = form("E8 ? ? ? ? 0F 57 C0 C6 85 ? ? ? ? 02 66 0F D6 85 ? ? ? ? 6A 0C 8B B0 E0 00 00 00 8B B8 DC 00 00 00");
+    constexpr std::size_t before = 0x400, size = 0x600;
+    if (!players_at || !is_there(players_at - before, before + size)) return "player list";
+    // push ebp; mov ebp, esp; push -1; push handler; mov eax, fs:[0]; push eax; sub esp, much
+    const auto starts = find("55 8B EC 6A FF 68 ? ? ? ? 64 A1 00 00 00 00 50 81 EC", players_at - before, players_at);
+    if (starts.empty()) return "function";
+    p.function = starts.back();
+
+    const auto within = [&](const char* bytes) { return only(find(bytes, p.function, p.function + size)); };
+    // call; add eax, where it is
+    const code map_at = within("E8 ? ? ? ? 05 AC 00 00 00"), mode_at = within("E8 ? ? ? ? 05 C4 00 00 00");
+    if (!map_at || !mode_at) return "map and mode";
+    const code slots_at = within("E8 ? ? ? ? 0F 57 C0 C6 85 ? ? ? ? 00 66 0F D6 85 ? ? ? ? 0F B7 80 E8 00 00 00");
+    if (!slots_at || slots_at < players_at) return "slot count";
+    const code name = only(find("F3 0F 7E 05", slots_at - 0x40, slots_at));  // movq xmm0, [name]
+    const char* const field = name ? *reinterpret_cast<const char* const*>(name + 4) : nullptr;
+    if (!field || !is_there(field, 11) || std::memcmp(field, "maxplayers", 11)) return "field name";
+
+    // mov eax, record; mov ecx, [ebp - 12]; mov fs:[0], ecx; pop ecx; mov esp, ebp; pop ebp; ret
+    p.accessor = target(players_at);
+    if (target(map_at) != p.accessor || target(mode_at) != p.accessor || target(slots_at) != p.accessor || !is_there(p.accessor, 0x80)) return "record";
+    p.load = only(find("B8 ? ? ? ? 8B 4D F4 64 89 0D 00 00 00 00 59 8B E5 5D C3", p.accessor, p.accessor + 0x80));
+    if (!p.load || !is_there(*reinterpret_cast<std::uint8_t* const*>(p.load + 1), record_size)) return "record";
+
+    // The one before it in the table makes the address that the request goes to.
+    const code slot = everywhere([&](code from, code to) {
+        std::vector<code> out;
+        for (; to - from >= 4; from += 4) if (*reinterpret_cast<const code*>(from) == p.function) out.push_back(from);
+        return out;
+    });
+    if (!slot || !is_there(slot - 4, 8)) return "function table";
+    const code other = *reinterpret_cast<const code*>(slot - 4);
+    std::uint8_t pushes_address[5] = {0x68};
+    std::memcpy(pushes_address + 1, &address, 4);
+    if (!is_there(other, 0x100) || std::search(other, other + 0x100, pushes_address, pushes_address + 5) == other + 0x100) return "function table";
+    p.slot = reinterpret_cast<void**>(const_cast<std::uint8_t*>(slot));
+    return nullptr;
+}
+
 // Returns what did not match, or null.
 inline const char* install() {
-    // Plutonium is linked together with the game's fixed address range, so it cannot move.
-    auto* const base = reinterpret_cast<std::uint8_t*>(0x12400000);
-    const auto matches = [&](std::uint32_t offset, const void* bytes, std::size_t size) { return is_there(base + offset, size) && !std::memcmp(base + offset, bytes, size); };
-
-    auto* const slot = reinterpret_cast<void**>(base + 0x531D10);
-    void* const expected = base + 0xAE0150;
-    const std::uint8_t reads_players[] = {0x8B, 0xB0, 0xE0, 0, 0, 0, 0x8B, 0xB8, 0xDC, 0, 0, 0};
-    const std::uint8_t reads_slots[] = {0x0F, 0xB7, 0x80, 0xE8, 0, 0, 0};
-    if (!matches(0x5321B4, "/api/servers/", 14)) return "address";
-    if (!matches(0x37D2AC, "maxplayers", 11)) return "field name";
-    if (!matches(0x531D10, &expected, 4)) return "function table";
-    if (!matches(0xAE0399, reads_players, sizeof reads_players)) return "player list";
-    if (!matches(0xAE0502, reads_slots, sizeof reads_slots)) return "slot count";
-    const std::uint8_t after_accessor[] = {0x8B, 0x4D, 0xF4, 0x64, 0x89, 0x0D};
-    if (!matches(0xACE73E, "\xB8", 1) || !matches(0xACE743, after_accessor, sizeof after_accessor)) return "record";
-
-    record = *reinterpret_cast<std::uint8_t**>(base + 0xACE73F);
-    original = reinterpret_cast<build_t>(expected);
-    accessor_resume = base + 0xACE743;
+    place p{};
+    if (const char* mismatch = find_place(p)) return mismatch;
+    auto* const load = const_cast<std::uint8_t*>(p.load);
+    record = *reinterpret_cast<std::uint8_t**>(load + 1);
+    original = reinterpret_cast<build_t>(const_cast<std::uint8_t*>(p.function));
+    accessor_resume = load + 5;
 
     std::uint8_t jump[5] = {0xE9};
     const auto distance = reinterpret_cast<std::uint32_t>(&accessor_hook) - reinterpret_cast<std::uint32_t>(accessor_resume);
@@ -159,7 +229,7 @@ inline const char* install() {
         return true;
     };
     // The accessor alone changes nothing, so it goes first.
-    if (!write(base + 0xACE73E, jump, sizeof jump) || !write(slot, &replacement, sizeof replacement)) { original = nullptr; return "memory is protected"; }
+    if (!write(load, jump, sizeof jump) || !write(p.slot, &replacement, sizeof replacement)) { original = nullptr; return "memory is protected"; }
     return nullptr;
 }
 

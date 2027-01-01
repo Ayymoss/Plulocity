@@ -22,7 +22,7 @@ need cod2 github ibuddieat/zk_libcod v16.0
 # Of Plutonium, all games depend on this file: without the check of who players are, nobody new gets in. Black Ops multiplayer's
 # entry in the server list and players' addresses in some statuses do too.
 # Plutainer holds back updates that change a game above, but not of this one. The agent looks whether what it needs is there, and the
-# server's log says what is not. The entry in the server list has not been tried with the second one yet.
+# server's log says what is not. Both were tried with the entry in the server list and a real client.
 need plutonium plutonium bin/plutonium-bootstrapper-win32.exe 25f325002ee49a993087691a26c198d305e87fe9
 need plutonium plutonium bin/plutonium-bootstrapper-win32.exe adac97789b8c9d1b663b38229e9eb0449fd4bac1
 try cod2x github callofduty2x/CoD2x v1.4.6.8

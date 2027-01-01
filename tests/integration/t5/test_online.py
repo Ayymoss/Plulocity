@@ -28,16 +28,19 @@ def main():
         check(ask_quietly("status"), "the server is up")
         sh(*inside, "ip", "route", "del", "default"); check("default" not in sh(*inside, "ip", "route").stdout and sh(*inside, "ping", "-c1", "-W1", "1.1.1.1").returncode != 0, "it has no way out")
         if failures: return
+        sh("docker", "exec", NAME, "find", "/home/plutainer/app", "-name", "heartbeat.txt", "-delete")  # the last run's
         print(ask(AGENT, "listing", "18", b"\n\n")[1])
         names = {101: ("Someone", 20), 102: ("A name longer than fifteen", 35), 103: ("^1Colour", 50)}
-        listing = "\n\n" + "".join(f"{i} {ping} {name}\n" for i, (name, ping) in names.items()); path = None; end = time.time() + 75; text = ""
-        while time.time() < end and not all(str(i) in text for i in names):
+        listing = "A map of our own\nOur mode\n" + "".join(f"{i} {ping} {name}\n" for i, (name, ping) in names.items()); path = None; end = time.time() + 75; text = reports = ""
+        while time.time() < end and (not all(f"id = {i}" in text for i in names) or "reported 0 " in reports):
             ok, reports, _ = ask(AGENT, "listing", "18", listing.encode("latin-1")); time.sleep(3)
             path = path or sh("docker", "exec", NAME, "find", "/home/plutainer/app", "-name", "heartbeat.txt").stdout.strip().split("\n")[0]
             text = sh("docker", "exec", NAME, "cat", path).stdout if path else ""
         print("  ", reports); print("  ", sorted(set(text.split("\n")))[:24])
-        check(ok and "maxplayers = 18" in text, "it reports the network's slots")
+        check(ok and "reported 0 " not in reports and "maxplayers = 18" in text, "it reports the network's slots")
         check(all(f"id = {i}" in text and f"ping = {p}" in text and f'username = "{n}"' in text for i, (n, p) in names.items()), "and the players it was given, long names included")
+        people = [l for l in text.split("\n") if l.startswith("username = ")]; check(set(people) == {f'username = "{n}"' for n, _ in names.values()}, f"nobody else {sorted(set(people))}")
+        check('map = "A map of our own"' in text and 'gametype = "Our mode"' in text, "and the map and mode")
         check("democlient" not in text, "and not the one that records matches"); play()
     finally: sh("docker", "rm", "-f", NAME)
 
