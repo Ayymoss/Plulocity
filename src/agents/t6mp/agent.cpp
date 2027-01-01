@@ -21,7 +21,7 @@ struct agent final : agent_base {
         if (!start(i)) return;
         offer_console();
         offer_log();
-        if (!engine::hook_typed(is_repeated)) i->log()->warn("plulocity: what someone typed just before a crash may run again");
+        needs(engine::hook_typed(is_repeated), "typed commands", "plulocity: what someone typed just before a crash may run again");
         offer_scripts();
         offer_quiet_quit(engine::where::quit_call, engine::where::goodbye_call);
     }

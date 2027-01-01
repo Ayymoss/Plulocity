@@ -48,6 +48,8 @@ Until there is a newer agent, you can remove `PLULOCITY_PROXY` and `PLULOCITY_AG
 
 [`src/agents/BUILDS`](../src/agents/BUILDS) lists the builds that work. The proxy hands that out too, and Plutainer holds back an update of Plutonium that changes a game to one that is not among them.
 
+A smaller change may leave only a part without effect. Each server's log has one line about that once its game runs, `plulocity: self-check: all found`, or `not found:` with what. The proxy's log names such servers. Newer agents, which come with the proxy, are the remedy here too.
+
 ## Plutonium: World at War, Black Ops, Black Ops II, Modern Warfare 3
 
 - **Servers run with `-lan`**, all but the default one of a Black Ops multiplayer network. They then take only players that the proxy has announced to them, and the proxy [checks who those are](networks.md#who-players-are). Ranks, classes and unlocks are as on any other server.

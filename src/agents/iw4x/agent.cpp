@@ -133,15 +133,16 @@ void wait_and_start() {
     for (int i = 0; i < 1200 && !ready(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(25));
     if (engine::at<std::uint8_t>(engine::where::new_map_call) == 0xE8) more_about_level = hash_of_files;
     if (!start(&server)) return;
-    if (!engine::hook_logins(why_not_let_in)) stop_server("could not hook the logins");
+    if (!needs(engine::hook_logins(why_not_let_in), "logins")) stop_server("could not hook the logins");
     offer_console();
-    if (!console::hook()) server.logging.warn("plulocity: what console commands answer cannot be read");
+    needs(console::hook(), "console output", "plulocity: what console commands answer cannot be read");
     offer_log();
     offer_scripts();
     offer_quiet_quit(engine::where::quit_call, engine::where::goodbye_jump, "\x90\xE9");  // always taken
-    if (!step_in(engine::where::typed_call, typed_before, &on_typed)) server.logging.warn("plulocity: players cannot type proxy commands, and plugins will not see chat");
-    if (!step_in(engine::where::function_call, function_before, &find_function) || !step_in(engine::where::method_call, method_before, &find_method)) server.logging.warn("plulocity: scripts cannot reach plugins");
-    if (!step_in(engine::where::frame_call, frame_before, &on_server_frame)) server.logging.error("plulocity: could not hook the server's frames");
+    needs(step_in(engine::where::typed_call, typed_before, &on_typed), "typed commands", "plulocity: players cannot type proxy commands, and plugins will not see chat");
+    needs(step_in(engine::where::function_call, function_before, &find_function) && step_in(engine::where::method_call, method_before, &find_method), "script functions", "plulocity: scripts cannot reach plugins");
+    // Without frames, nothing else says it.
+    if (!needs(step_in(engine::where::frame_call, frame_before, &on_server_frame), "the server's frames", "plulocity: could not hook the server's frames")) say_self_check();
 }
 
 }  // namespace

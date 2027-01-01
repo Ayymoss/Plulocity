@@ -51,10 +51,11 @@ internal sealed partial class AgentSupply(ServerRegistry servers, NetworkConfig 
         while (await timer.WaitForNextTickAsync(ct))
         {
             if (server.Link.Hello is not { } hello || hello == compared) continue;
-            var (before, wasOnline) = (compared?.Build, compared?.Online == true);
+            var (before, wasOnline, lacked) = (compared?.Build, compared?.Online == true, compared?.Lacks ?? []);
             compared = hello;
             if (hello.Platform.Length > 0) server.Platform = hello.Platform;
             if (hello.Online && !config.OnlineMode && !wasOnline) LogOnline(server);
+            if (hello.Lacks.Count > 0 && !hello.Lacks.SequenceEqual(lacked)) LogLacks(server, string.Join(", ", hello.Lacks));
             if (server.Link.HandsOut is { Length: > 0 } ours && hello.Build != ours && hello.Build != before)
                 LogOther(server, Name(hello.Software, hello.Build), Name(AgentFolder.Version(), ours), config.UpdateAgents && hello.Can.Contains("agent.restart")
                     ? "It is restarted to get this one once nobody has been on for a minute" : "It gets this one when it is restarted, unless you install agents yourself");
@@ -70,6 +71,8 @@ internal sealed partial class AgentSupply(ServerRegistry servers, NetworkConfig 
     private partial void LogNotGiven(GameServer server, string problem);
     [LoggerMessage(LogLevel.Error, "{Server} runs without -lan, so it turns away players in LAN mode, and is in the server list if it has a key. In offline mode, start it with -lan")]
     private partial void LogOnline(GameServer server);
+    [LoggerMessage(LogLevel.Error, "the agent of {Server} did not find all that it needs in the game: {Lacks}. The game or Plutonium was updated, and this agent does not know it. That server's log says what does not work. Update the proxy, as newer agents come with it")]
+    private partial void LogLacks(GameServer server, string lacks);
     [LoggerMessage(LogLevel.Information, "{Server} has another agent ({Theirs}) than this proxy ({Ours}). {Then}")]
     private partial void LogOther(GameServer server, string theirs, string ours, string then);
 }

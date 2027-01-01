@@ -31,13 +31,20 @@ struct agent final : agent_base {
         if (!start(i)) return;
         offer_console();
         offer_log();
-        if (!engine::hook_typed(is_repeated)) i->log()->warn("plulocity: what someone typed just before a crash may run again");
+        needs(engine::hook_typed(is_repeated), "typed commands", "plulocity: what someone typed just before a crash may run again");
         offer_scripts();
         offer_quiet_quit(engine::address::quit_call, engine::address::goodbye_call);
-        if (std::string(GetCommandLineA()).find("-lan") != std::string::npos) return;
+        if (std::string(GetCommandLineA()).find("-lan") != std::string::npos) {
+            // Only the one server of a network that is logged in needs these. Whoever tries a new build has others, so they look too.
+            listing::place unused{};
+            const char* const mismatch = listing::find_place(unused);
+            needs(!mismatch, std::string(listing_entry) + " (" + (mismatch ? mismatch : "") + ")");
+            needs(side_door::is_there(), side_door::what);
+            return;
+        }
         requests["session"] = session;
         offer_listing();
-        if (!side_door::open(std::atoi(env("PLULOCITY_AGENT_PORT").c_str()))) return i->log()->error("plulocity: players cannot come in through the proxy on this server");
+        if (!needs(side_door::is_there(), side_door::what) || !side_door::open(std::atoi(env("PLULOCITY_AGENT_PORT").c_str()))) return i->log()->error("plulocity: players cannot come in through the proxy on this server");
         engine::address_mark = side_door::mark;
         i->log()->info("plulocity: this server is online, and takes players from the proxy");
     }

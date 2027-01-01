@@ -135,7 +135,8 @@ struct connection {
     tls stream;
     const std::string from;
     std::atomic<bool> closed{false};
-    bool is_admin = false, told_of_mute = false;
+    bool is_admin = false;
+    int told = 0;                  // what has_news_for_hello() was when it got its hello
     std::uint64_t sent = 0;        // the last event
     std::string hands_out;         // which agent, if it is a proxy that has them. Under news_lock
     std::deque<std::string> answers;  // under news_lock
@@ -241,7 +242,8 @@ std::string alive_message(std::uint64_t request) {
     return w.out;
 }
 
-std::string hello_message(const std::string& key, bool mutes);
+std::string hello_message(const std::string& key);
+int has_news_for_hello() { return engine::can_withhold_chat + 2 * has_looked; }  // changes as more is known
 void write_all(const std::shared_ptr<connection>& c) {
     constexpr int sign_of_life = 250;
     std::uint64_t seen = 0;  // version of the state
@@ -276,7 +278,7 @@ void write_all(const std::shared_ptr<connection>& c) {
                 }
             }
         }
-        if (c->is_admin && !c->told_of_mute && engine::can_withhold_chat) out.push_back(hello_message(c->stream.used->secret, c->told_of_mute = true));
+        if (const int now = has_news_for_hello(); c->is_admin && c->told != now) { c->told = now; out.push_back(hello_message(c->stream.used->secret)); }
         if (milliseconds() - last_sign >= sign_of_life) {
             last_sign = milliseconds();
             out.push_back(alive_message(0));
@@ -291,7 +293,7 @@ std::string can;  // types of commands, one after the other with spaces
 std::string revision;  // of Plutonium
 std::string build_of_agent();
 // To the proxy again if what it says there has changed, as some find out what they can do when they load the game's library.
-std::string hello_message(const std::string& key, bool mutes) {
+std::string hello_message(const std::string& key) {
     wire::writer body, now, w;
     { std::lock_guard guard(news_lock); now.number(2, started_at).number(3, event_numbers.last()); }
     body.number(1, 1).text(2, key).text(3, AGENT_TEXT(AGENT_VERSION)).text(4, engine::game_name);
@@ -300,11 +302,12 @@ std::string hello_message(const std::string& key, bool mutes) {
         body.text(5, std::string_view(can).substr(at, end - at));
         at = end + 1;
     }
-    if (mutes) body.text(5, "mute");
+    if (engine::can_withhold_chat) body.text(5, "mute");
     body.message(7, now.out).text(9, revision).number(14, clock_milliseconds()).text(16, build_of_agent());
 #ifndef NOT_PLUTONIUM
     body.number(15, std::string_view(GetCommandLineA()).find("-lan") == std::string_view::npos);
 #endif
+    if (std::lock_guard guard(missing_lock); has_looked) for (const auto& what : missing) body.text(17, what);
     w.number(1, wire::hello).number(3, started_at).message(7, body.out);
     return w.out;
 }
@@ -351,8 +354,8 @@ void serve(std::shared_ptr<connection> c) {
     if (how != tls::outcome::trusted || friends >= most_friends) return;
     ++friends;
     wire::envelope e;
-    c->told_of_mute = engine::can_withhold_chat;
-    if (send_message(*c, hello_message(c->stream.used->secret, c->told_of_mute)) && read_message(*c, e, handshake_limit) && e.kind == wire::hello) {
+    c->told = has_news_for_hello();
+    if (send_message(*c, hello_message(c->stream.used->secret)) && read_message(*c, e, handshake_limit) && e.kind == wire::hello) {
         std::uint64_t lane = 0, start = 0, sequence = 0;
         bool goes_on = false;
         for (wire::reader r(e.body); r.next();) {

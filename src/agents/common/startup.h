@@ -34,11 +34,19 @@ std::string plutonium_revision() {
     return "";
 }
 
+// In the first frame, as all has been looked for by then. Also what is only used later, or only on other servers.
+void say_self_check() {
+    needs(engine::can_withhold_chat, "muting");
+    has_looked = true;
+    missing.empty() ? host->log()->info(self_check().c_str()) : host->log()->error(self_check().c_str());
+}
+
 void __cdecl on_frame() {
 #ifndef NOT_PLUTONIUM
-    if (!frame_number) ticket::try_out();
+    if (!frame_number) needs(ticket::try_out(), "login check");
     checks_tickets = ticket::usable;
 #endif
+    if (!frame_number) say_self_check();
     ++frame_number;
     engine::withholds_chat = false;  // a script can have the same player say something later
     if (engine::running()) {
@@ -84,6 +92,7 @@ const char* what_is_wrong() {
 // Only ends a server that belongs behind a proxy, as either setting says: the line can be empty by mistake. One without both is a
 // server like any other, and goes on.
 void stop_if_behind_proxy(const char* why) {
+    needs(why != unsupported, "the game as this agent knows it");
     if (!env("PLULOCITY_PROXY").empty() || !env("PLULOCITY_AGENT_PORT").empty()) stop_server((std::string(why) + ", or remove PLULOCITY_PROXY and PLULOCITY_AGENT_PORT to run this server alone").c_str());
 }
 
@@ -96,15 +105,18 @@ bool start(pluto::iinterface* i) {
     }
     proxy_keys = read_keys(env("PLULOCITY_PROXY"));
 
-    if (!offer_handover()) stop_server("could not hook client messages");
+    if (!needs(offer_handover(), "client messages")) stop_server("could not hook client messages");
     offer_players();
     offer_visits();
 #ifndef NOT_PLUTONIUM
     requests["login.check"] = ticket::check;
-    if (!offer_logins()) stop_server("could not hook the logins");
+    if (!needs(offer_logins(), "logins")) stop_server("could not hook the logins");
     is_someone_expected = [] { return std::any_of(expected_logins.begin(), expected_logins.end(), [](const auto& e) { return !e.used && milliseconds() - e.since <= e.lifetime; }); };
 #endif
     revision = plutonium_revision();
+#ifndef NOT_PLUTONIUM
+    needs(!revision.empty(), "Plutonium's revision");
+#endif
     if (can.empty()) can = "say tell kick exec dvar.get dvar.set script.send player.settings";
 #ifndef NOT_PLUTONIUM
     can += " login.expect";

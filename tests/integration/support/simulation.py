@@ -54,8 +54,9 @@ class Server:
     checks = True  # whether it can ask who has a ticket
     online_too = False  # whether it runs without -lan
     speaks = 1  # version of link.proto
+    lacks = ()  # what its agent did not find in the game
     mutes = True  # whether it can keep what someone says from others
-    def hello(self, secret, now=0): return link.pack((1, self.speaks), (2, secret), (3, self.version), (4, "simulated"), *((5, c) for c in ("say", "tell", "kick", "exec", "dvar.get", "dvar.set", "script.send", "player.settings", *(["login.expect"] if self.announced else []), *(["mute"] if self.mutes else []), *(["agent.restart"] if self.restarts else []))), (7, link.pack((2, self.stamp), (3, now)), True), (9, self.platform), (14, self.now()), (15, self.online_too), (16, self.build))
+    def hello(self, secret, now=0): return link.pack((1, self.speaks), (2, secret), (3, self.version), (4, "simulated"), *((5, c) for c in ("say", "tell", "kick", "exec", "dvar.get", "dvar.set", "script.send", "player.settings", *(["login.expect"] if self.announced else []), *(["mute"] if self.mutes else []), *(["agent.restart"] if self.restarts else []))), (7, link.pack((2, self.stamp), (3, now)), True), (9, self.platform), (14, self.now()), (15, self.online_too), (16, self.build), *((17, x) for x in self.lacks))
     def says_again(self):
         """What it can do, once that has changed."""
         self.to_all(link.message(link.HELLO, self.hello(""), start=self.stamp))

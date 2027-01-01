@@ -121,7 +121,7 @@ void offer_players() {
     requests["status"] = status;
     requests["tell"] = tell;
     requests["address"] = set_address;
-    if (!engine::hook_status_addresses(status_address)) host->log()->warn("plulocity: status will show the proxy's address");
+    needs(engine::hook_status_addresses(status_address), "addresses in status", "plulocity: status will show the proxy's address");
 }
 
 }  // namespace

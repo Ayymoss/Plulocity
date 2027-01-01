@@ -51,6 +51,13 @@ inline bool __cdecl send(int length, const void* data, address to) {
     return true;
 }
 
+// Whether the engine is as expected. Changes nothing.
+constexpr char what[] = "the way in for the proxy";
+inline bool is_there() {
+    namespace where = engine::address;
+    return goes_to(where::send_call, where::send_packet) && std::all_of(std::begin(where::receive_calls), std::end(where::receive_calls), [](auto call) { return goes_to(call, where::receive_packet); });
+}
+
 // Returns whether the engine is as expected, and has the door now.
 inline bool open(int port) {
     namespace where = engine::address;

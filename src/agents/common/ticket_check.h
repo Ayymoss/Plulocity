@@ -212,8 +212,8 @@ verdict ask(const std::string& ticket) {
     return *v;
 }
 
-// Once, in the first frame. Trying it on a build where it is not what it looks like may crash the server.
-void try_out() {
+// Once, in the first frame. Trying it on a build where it is not what it looks like may crash the server. True if it works.
+bool try_out() {
     trying.read();
     genuine.read();
     std::string why = "in a way this agent does not know. Update the proxy and restart the servers";
@@ -226,9 +226,10 @@ void try_out() {
         trying.begin();
         for (const auto& t : {std::string(), made_up}) { const auto v = ask(t); works &= v.answered && !v.valid && !v.reason.empty(); }
         trying.end();
-        if ((usable = works)) return;
+        if ((usable = works)) return true;
     }
     host->log()->error(("plulocity: without another server that can check who players are, nobody new gets in. This build of Plutonium does so " + why).c_str());
+    return false;
 }
 
 // The payload is a CheckTicket, and the answer a CheckedTicket.

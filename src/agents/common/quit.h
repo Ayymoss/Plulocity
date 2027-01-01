@@ -31,7 +31,7 @@ constexpr char thrown_out[] = "plulocity: players are thrown out if this server 
     shut_down = function_called_at(quit_call);
     goodbye = where;
     without_goodbye = put;
-    if (!redirect_call(quit_call, shut_down, reinterpret_cast<const void*>(&on_quit))) host->log()->warn(thrown_out);
+    needs(redirect_call(quit_call, shut_down, reinterpret_cast<const void*>(&on_quit)), "quit", thrown_out);
 }
 
 // The same where the goodbye is a function of its own, which then only returns.

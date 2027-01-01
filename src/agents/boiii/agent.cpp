@@ -56,7 +56,17 @@ static_assert(std::size(method_calls) == std::size(known_methods));
 std::map<std::uint32_t, void*> functions, methods;
 
 struct logging final : pluto::logging {
-    static void write(const char* message) { std::printf("%s\n", message); std::fflush(stdout); }
+    static void write(const char* message) {
+        const std::string line = std::string(message) + "\n";
+        std::printf("%s", line.c_str());
+        std::fflush(stdout);
+        // Under Wine that goes nowhere. This is where the container's log comes from, and on Windows there is no such thing.
+        const HANDLE log = CreateFileA("\\\\?\\unix\\proc\\self\\fd\\2", FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (log == INVALID_HANDLE_VALUE) return;
+        DWORD written;
+        WriteFile(log, line.data(), static_cast<DWORD>(line.size()), &written, nullptr);
+        CloseHandle(log);
+    }
     void info(const char* message) override { write(message); }
     void warn(const char* message) override { write(message); }
     void error(const char* message) override { write(message); }
@@ -134,7 +144,7 @@ void wait_for_scripts() {
     const auto changed = [](std::uintptr_t address) { return engine::at<std::uint8_t>(address) == 0xE9; };
     for (int i = 0; i < 2000 && !(changed(find_function) && changed(find_method)); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(5));
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
-    if (!step_in(find_function, function_before, &find_our_function) || !step_in(find_method, method_before, &find_our_method)) server.logging.warn("plulocity: scripts cannot reach plugins");
+    needs(step_in(find_function, function_before, &find_our_function) && step_in(find_method, method_before, &find_our_method), "script functions", "plulocity: scripts cannot reach plugins");
 }
 
 // BOIII is done with all of its changes by then.
@@ -144,15 +154,15 @@ void first_frame(int now) {
         started = true;
         engine::is_from_proxy = is_proxy_address;
         if (start(&server)) {
-            if (!engine::hook_logins(why_past_proxy)) stop_server("could not hook the logins");
+            if (!needs(engine::hook_logins(why_past_proxy), "logins")) stop_server("could not hook the logins");
             engine::share_name();
             offer_console();
             round_now = [] { return engine::gametype()[0] == 'z' ? engine::at<int>(engine::where::rounds_played) : 0; };  // multiplayer has other rounds
-            if (!console::hook()) server.logging.warn("plulocity: what console commands answer cannot be read");
+            needs(console::hook(), "console output", "plulocity: what console commands answer cannot be read");
             runs_commands_elsewhere = console::use_main_thread();
-            if (!runs_commands_elsewhere) { can = "say tell kick dvar.get script.send player.settings"; server.logging.warn("plulocity: console commands cannot be run"); }
+            if (!needs(runs_commands_elsewhere, "console commands", "plulocity: console commands cannot be run")) can = "say tell kick dvar.get script.send player.settings";
             offer_log();
-            if (!step_in(engine::where::typed_call, typed_before, &on_typed)) server.logging.warn("plulocity: players cannot type proxy commands");
+            needs(step_in(engine::where::typed_call, typed_before, &on_typed), "typed commands", "plulocity: players cannot type proxy commands");
         }
     }
     on_server_frame(now);

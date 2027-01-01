@@ -74,7 +74,7 @@ reply register_command(const request& r) {
 
 void offer_console() {
     requests["register"] = register_command;
-    if (!engine::hook_chat(on_say)) host->log()->warn("plulocity: plugins will not see all chat");
+    needs(engine::hook_chat(on_say), "chat", "plulocity: plugins will not see all chat");
     requests["mute"] = mute;
     on_vacant.push_back([](int slot) { muted[slot] = false; });
 }

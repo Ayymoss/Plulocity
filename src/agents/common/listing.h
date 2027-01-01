@@ -267,11 +267,12 @@ reply set_listing(const request& r) {
     return {true, "reported " + std::to_string(listing::reports) + " times", {}};
 }
 
+constexpr char listing_entry[] = "the entry in the server list";
 void offer_listing() {
     requests["listing"] = set_listing;
     listing::debug_file = env("PLULOCITY_LISTING_DEBUG_FILE");
     if (const char* mismatch = listing::install())
-        host->log()->warn((std::string("plulocity: this Plutonium version is not known (") + mismatch + "), so the listing is left as it is").c_str());
+        needs(false, std::string(listing_entry) + " (" + mismatch + ")", (std::string("plulocity: this Plutonium version is not known (") + mismatch + "), so the listing is left as it is").c_str());
     else host->log()->info("plulocity: listing for the whole network");
 }
 

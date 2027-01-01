@@ -41,13 +41,38 @@ std::map<std::string, reply (*)(const request&)> requests;
 
 int frame_number;
 
+// What was looked for in the game, or in Plutonium, and is not where it should be: it may be another build. In words for people.
+// A script can read the line: see scripts/try-update.
+std::mutex missing_lock;
+std::vector<std::string> missing;
+std::atomic<bool> has_looked;  // for all of it
+
+// Takes note of what was not found, and says what that means for the owner of the server, if it needs saying.
+[[maybe_unused]] bool needs(bool found, const std::string& what, const char* advice = nullptr) {
+    if (found) return true;
+    {
+        std::lock_guard guard(missing_lock);
+        if (std::find(missing.begin(), missing.end(), what) == missing.end()) missing.push_back(what);
+    }
+    if (advice) host->log()->warn(advice);
+    return false;
+}
+
+std::string self_check() {
+    std::lock_guard guard(missing_lock);
+    std::string out = "plulocity: self-check: ";
+    for (const auto& what : missing) out += (&what == &missing[0] ? "not found: " : ", ") + what;
+    return missing.empty() ? out + "all found" : out;
+}
+
 // The game is about to quit, and nobody may come any more. Set for good, by the server's own thread. See restart.h.
 std::atomic<bool> is_stopping;
 
 // For what must not go on without the agent: a server that takes anyone who finds it, under any name, is worse than none.
 // Whatever starts it again can tell this from a crash. See restart.h.
 [[noreturn, maybe_unused]] void stop_server(const char* why) {
-    const std::string text = std::string("plulocity: ") + why + ". The server stops, as anyone could join it past the proxy";
+    std::string text = std::string("plulocity: ") + why + ". The server stops, as anyone could join it past the proxy";
+    if (!missing.empty()) text = self_check() + "\n" + text;
     if (host) host->log()->error(text.c_str());
     else std::fprintf(stderr, "%s\n", text.c_str());
     std::fflush(nullptr);

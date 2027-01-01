@@ -36,9 +36,9 @@ struct agent final : agent_base {
     void on_startup(pluto::iinterface* i, pluto::game) override {
         if (!start(i)) return;
         offer_console();
-        if (!console::hook()) i->log()->warn("plulocity: what console commands answer cannot be read");
+        needs(console::hook(), "console output", "plulocity: what console commands answer cannot be read");
         offer_log();
-        if (!engine::hook_typed(is_repeated)) i->log()->warn("plulocity: what someone typed just before a crash may run again");
+        needs(engine::hook_typed(is_repeated), "typed commands", "plulocity: what someone typed just before a crash may run again");
         offer_scripts();
         offer_quiet_quit(engine::address::quit_call, engine::address::goodbye_call);
         round_now = told_round;

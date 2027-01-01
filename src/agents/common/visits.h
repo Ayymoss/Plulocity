@@ -157,7 +157,7 @@ void on_log(const char* text) {
 }
 
 void offer_log() {
-    if (!engine::hook_log(on_log)) host->log()->warn("plulocity: could not hook the game's log, so nobody gets it");
+    needs(engine::hook_log(on_log), "the game's log", "plulocity: could not hook the game's log, so nobody gets it");
 }
 
 // ---- state ----

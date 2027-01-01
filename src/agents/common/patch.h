@@ -96,11 +96,16 @@ inline void* replace_function(std::uintptr_t function, const void* replacement, 
 }
 #endif
 
-// Points an existing call or jump instruction somewhere else, if it is the one expected.
+// Whether a call or jump instruction is there, and goes where it is expected to.
+inline bool goes_to(std::uintptr_t call, std::uintptr_t expected) {
+    const auto instruction = memory<std::uint8_t>(call);
+    return (instruction == 0xE8 || instruction == 0xE9) && memory<std::uint32_t>(call + 1) == static_cast<std::uint32_t>(expected - (call + 5));
+}
+
+// Points it somewhere else, if it is the one expected.
 inline bool redirect_call(std::uintptr_t call, std::uintptr_t expected, const void* replacement) {
     const auto operand = call + 1;
-    const auto instruction = memory<std::uint8_t>(call);
-    if ((instruction != 0xE8 && instruction != 0xE9) || memory<std::uint32_t>(operand) != static_cast<std::uint32_t>(expected - (operand + 4))) return false;
+    if (!goes_to(call, expected)) return false;
     const auto target = stepping_stone(call, replacement);
     if (!target) return false;
     const auto distance = static_cast<std::uint32_t>(target - (operand + 4));

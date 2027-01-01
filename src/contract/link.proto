@@ -56,6 +56,7 @@ message Hello {
   int64 clock = 14;              // from an agent, see Alive
   bool online = 15;              // from an agent of Plutonium's: the game runs without -lan, so it checks players itself, and lists itself if it has a key
   string build = 16;             // from an agent: which one it is. From the proxy to an agent: which one it hands out to this server
+  repeated string lacks = 17;    // from an agent: what it looked for in the game and did not find, for people to read. It may be another build
 }
 
 enum Lane {

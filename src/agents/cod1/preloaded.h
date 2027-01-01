@@ -47,6 +47,7 @@ void* find_method(const char** name, int* developer) {
 
 own_host<logging, scripts> server;
 bool is_ready;
+bool is_all_in_place = true;  // of what is looked for before anything of this agent is set up
 
 // Another add-on may be there already, and is called after us.
 template <typename T> bool step_in(std::uint32_t call, T& before, T ours) {
@@ -108,6 +109,7 @@ void* on_load(const char* name, char* path, void** entry, void* calls) {
         started = true;
         is_ready = start(&server);
         if (is_ready) {
+            needs(is_all_in_place, "calls in the server");
             offer_downloads();
             offer_console();
             offer_log();
@@ -116,7 +118,7 @@ void* on_load(const char* name, char* path, void** entry, void* calls) {
         }
     }
     void* const loaded = engine::call<void*>(engine::address::load, name, path, entry, calls);
-    if (is_ready && loaded && !engine::enter_library(loaded)) server.logging.warn("plulocity: this game library is not the one the agent knows. Nobody gets its log or chat");
+    if (is_ready && loaded) needs(engine::enter_library(loaded), "the game library", "plulocity: this game library is not the one the agent knows. Nobody gets its log or chat");
     return loaded;
 }
 
@@ -140,6 +142,7 @@ __attribute__((constructor)) void step_in_everywhere() {
     for (const auto call : lan_calls) all &= redirect_call(call, is_lan_address, reinterpret_cast<const void*>(&is_lan));
     for (const auto call : authorize_calls) all &= redirect_call(call, engine::address::authorize, reinterpret_cast<const void*>(&ask_about));
     for (const auto call : settings_calls) all &= redirect_call(call, settings_text, reinterpret_cast<const void*>(&settings_for_clients));
+    is_all_in_place = all;
     if (!all) std::fprintf(stderr, "plulocity: not everything in this server is where it should be\n");
 }
 
