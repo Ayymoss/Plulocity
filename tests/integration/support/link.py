@@ -122,6 +122,7 @@ def state(body):
 
 def only_for(*stacks):
     """For what has a stack's addresses in it: another one may be in use, by someone who is playing."""
+    if "THROWAWAY" in os.environ: return  # made by scripts/try-update, with a network of its own
     keys = os.environ.get("PLULOCITY_KEYS"); folder = os.path.basename(os.path.dirname(os.path.abspath(keys))) if keys else os.path.basename(os.getcwd())
     if folder not in stacks: sys.exit(f"this is for {' and '.join(stacks)}, and not for {folder}")
 

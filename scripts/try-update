@@ -1,0 +1,19 @@
+#!/bin/bash
+# Gets the newest build of Plutonium or a game, says what changed against src/agents/BUILDS, and runs the tests that takes:
+#   scripts/try-update plutonium|boiii|GAME [...]     GAME is one of Plutonium's, such as t6mp, to try just that one
+# It ends with PASS and the lines for BUILDS, or with what failed. It has servers of its own on the test machine, which nobody else
+# can reach, and leaves nothing there but the logs. What it does is in deploy/test/try_update.py. In the environment:
+#   HOST     that machine                          BUILDS   another list to compare with
+#   SERVERS  at most so many at a time, 4          IMAGE    Plutainer's image     BUILDER   the one with the compilers
+set -euo pipefail
+cd "$(dirname "$0")/.."; host=${HOST:-claude@10.10.1.22}; export BUILDS=${BUILDS:-src/agents/BUILDS}
+[ $# -gt 0 ] || { sed -n '2,8s/^# \?//p' "$0"; exit 1; }
+# If this code is new since the last build of Plutonium that was added, nobody has logged in with it yet, or looked at the list.
+git diff --quiet "$(git log -1 --format=%H -G'^need plutonium ' -- src/agents/BUILDS)" -- src/agents/common/{ticket_check,logins,listing}.h src/agents/t5mp/side_door.h && person= || person=1
+scripts/build.sh
+dotnet publish tests/ApiProbe -c Release -o artifacts/ApiProbe --nologo -v quiet
+into=call-of-duty/plulocity/plutry
+cp "$BUILDS" artifacts/BUILDS
+tar czf - --exclude=__pycache__ --exclude='*.dll.*' -C artifacts BUILDS proxy ApiProbe -C ../src agents -C ../tests integration -C ApiProbe api_probe.gsc -C ../../deploy/test try_update.py configure use-line -C ../../scripts check_game_updates.py |
+  ssh -o BatchMode=yes "$host" "mkdir -p $into && cd $into && if [ -e busy ] && kill -0 \$(cat busy) 2>/dev/null; then echo 'try-update runs there already' >&2; exit 1; fi; rm -rf new && mkdir new && tar xzf - -C new"
+ssh -o BatchMode=yes "$host" "cd $into && $(for v in SERVERS IMAGE BUILDER; do [ -z "${!v:-}" ] || printf '%s=%q ' "$v" "${!v}"; done) BUILDS=new/BUILDS PERSON=$person VERSION=$(scripts/agent-version) python3 -u new/try_update.py $*"

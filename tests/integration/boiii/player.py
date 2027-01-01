@@ -9,6 +9,7 @@ AGENTS = {30471: "172.16.244.11", 30472: "172.16.244.12"}  # by the number the t
 if __name__ == "player": only_for("boiii")
 ALPHA, BRAVO = (30461, 30471), (30462, 30472)
 HOSTS = {30461: ("172.16.244.11", 28960), 30462: ("172.16.244.12", 28960)}
+if "THROWAWAY" in os.environ: GATEWAY, STACK, AGENTS, HOSTS = "127.0.0.1", os.environ["THROWAWAY"], {}, {}  # all at one address, with ports of their own
 HIGH = range(1000, 30000)  # it goes by accounts instead
 COUNTS = False  # its servers do not say who is on when asked
 MAPS = {"alpha": "zm_zod\nzclassic", "bravo": "zm_zod\nzclassic"} if ZOMBIES else {"alpha": "mp_biodome\ntdm", "bravo": "mp_sector\ntdm"}
@@ -23,8 +24,8 @@ ANY_SERVER = 0xDEADFA11  # clients name the server they mean, or this
 TEXT, ENTITY, NAME, XUID, TYPING, STATS, ARRIVED, STATS_END = 0x828, 0x5598, 0x55A0, 0x55D0, 0x55E0, 0xBB368, 0xE0B78, 0xE0B7C
 
 
-def ask(port, command, arg="-", payload=b""): return _ask(28970, command, arg, payload, host=AGENTS[port])
-def game_address(server): return HOSTS[server[0]]
+def ask(port, command, arg="-", payload=b""): return _ask(28970, command, arg, payload, host=AGENTS[port]) if AGENTS else _ask(port, command, arg, payload)
+def game_address(server): return HOSTS.get(server[0], ("127.0.0.1", server[0]))
 def account(number): return number if number > 1 << 32 else 0x110000100000000 + 10_000_000 + number
 
 

@@ -21,6 +21,12 @@ class T4:
     def run(self, seconds, until=lambda: False): self.crowd.run(seconds, until)
     def settle(self): self.run(15, lambda: self.bot.feed is not None); self.run(3); return self.came[0] and self.slots(self.agent).get(self.q) == 4
     def leave(self): self.ask(self.agent, "release", str(self.q))
+    # For test_quick.py
+    @staticmethod
+    def agents(): import stack; return {n: stack.AGENT[n] for n in (stack.FIRST, stack.SECOND)}
+    def port(self): return self.bot.sock.getsockname()[1]
+    def go(self, name): self.maps = self.bot.maps; name and self.bot.say_command(f"server {name}")
+    def arrives(self, name): self.run(20, lambda: self.bot.maps > self.maps and self.bot.feed is not None); self.run(2); return self.slots(self.agents()[name]).get(self.q) == 4
 
 
 class T5:
@@ -33,6 +39,14 @@ class T5:
     def change_port(self): one = self.crowd[0]; old = one.sock; one.sock = self.p.Wrapped(); one.sock.greet(); old.s.close(); self.packets = one.packets
     def settle(self): return self.p.settle(self.crowd, self.server)
     def leave(self): self.p.ask(self.server[1], "release", str(self.crowd[0].qport))
+    typed = 0
+    @staticmethod
+    def agents(): import place as p; return {p.FIRST: p.ALPHA[1], p.SECOND: p.BRAVO[1]}
+    def port(self): return self.crowd[0].sock.s.getsockname()[1]
+    @property
+    def q(self): return self.crowd[0].qport
+    def go(self, name): self.typed += bool(name); name and self.p.say(self.crowd[0], self.typed, f"server {name}")
+    def arrives(self, name): return any(self.p.settle(self.crowd, self.p.ALPHA if name == self.first else self.p.BRAVO) for _ in range(3))  # in zombies, the game may be starting over
 
 
 class T6:
@@ -47,10 +61,22 @@ class T6:
     def moves_port(self): old = self.player.sock; self.player.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); self.player.go(self.p.PROXY[1]); old.close(); self.packets = self.player.packets
     def hears(self): return self.player.packets > self.packets + 8
     def leave(self): self.p.ask(self.p.ALPHA[1], "release", str(self.player.qport))
+    @staticmethod
+    def agents(): import test_proxy as p; return {"alpha": p.ALPHA[1], "bravo": p.BRAVO[1]}
+    def port(self): return self.player.sock.getsockname()[1]
+    @property
+    def q(self): return self.player.qport
+    def go(self, name): name and self.crowd.type(self.player, f"server {name}")
+    def arrives(self, name): return self.crowd.settle(self.p.ALPHA if name == "alpha" else self.p.BRAVO)
+
+
+def which():
+    """The class above that fits what is on PYTHONPATH."""
+    return T4 if not (found := importlib.util.find_spec("test_proxy")) else T5 if os.path.basename(os.path.dirname(found.origin)) == "t5" else T6
 
 
 def main():
-    game = T4() if not (found := importlib.util.find_spec("test_proxy")) else T5() if os.path.basename(os.path.dirname(found.origin)) == "t5" else T6()
+    game = which()()
     try: play(game)
     finally: game.leave()
     print("PASS" if not failed else f"FAIL {len(failed)}")

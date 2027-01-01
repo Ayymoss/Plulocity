@@ -8,7 +8,9 @@ _spec = importlib.util.spec_from_file_location("t5_player", os.path.join(os.path
 me, ident = _t5.me, _t5.ident
 ZOMBIES = os.environ.get("ZOMBIES") == "1"; O = 200 * ZOMBIES  # which of the two stacks
 if __name__ == "player": only_for("t6zm" if ZOMBIES else "t6")
-ALPHA, BRAVO = (O + 29861, O + 29871), (O + 29862, O + 29872); GATEWAY = f"172.16.{249 + 2 * ZOMBIES}.1"; STACK = "plut6zm" if ZOMBIES else "plut6"; IW4MADMIN = f"127.0.0.1:{1643 if ZOMBIES else 1628}"
+ALPHA, BRAVO = (O + 29861, O + 29871), (O + 29862, O + 29872); GATEWAY = f"172.16.{249 + 2 * ZOMBIES}.1"; STACK = "plut6zm" if ZOMBIES else "plut6"
+if "THROWAWAY" in os.environ: GATEWAY, STACK = "127.0.0.1", os.environ["THROWAWAY"]
+IW4MADMIN = f"127.0.0.1:{1643 if ZOMBIES else 1628}"
 # As the game itself says it when it changes maps. Zombies adds the kind of game and the part of the map.
 MAPS = {"alpha": "zm_nuked\nzstandard\n1\nnuked", "bravo": "zm_transit\nzstandard\n1\ntown"} if ZOMBIES else {"alpha": "mp_nuketown_2020\ntdm", "bravo": "mp_hijacked\ntdm"}
 USERINFO, ENTITY, NAME, TYPING, STATS, SIZE = 0x730, 0x558C, 0x5590, 0x55D8, 0x40298, 0x4E180

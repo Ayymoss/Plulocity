@@ -12,6 +12,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CODES = {int(k): v for k, v in json.load(open(os.path.join(HERE, "huffman.json"))).items()}
 SYMBOLS = {v: k for k, v in CODES.items()}
 O, ZOMBIES, STACK, GATEWAY = 300, False, "pluiw5", "172.16.252.1"
+if "THROWAWAY" in os.environ: GATEWAY, STACK = "127.0.0.1", os.environ["THROWAWAY"]
 if __name__ == "player": only_for("iw5")
 ALPHA, BRAVO = (30161, 30171), (30162, 30172); IW4MADMIN = "127.0.0.1:1630"
 COUNTS = False  # its servers do not say who is on when asked
