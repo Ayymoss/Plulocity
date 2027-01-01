@@ -9,7 +9,7 @@ from simulation import *
 from real import Person, Real, signed
 import packing
 
-PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain", "logs", "agents", "keys", "maps", "mods", "hours", "downloads", "waits", "asks", "crowds", "stays", "leaves", "forged", "again", "returns", "claims", "beside", "wrapped", "between", "comeback", "counted", "greeted", "rescued", "crowded", "many", "tickets", "swaps", "flooded", "borrowed", "certain", "patient", "emptied", "pauses", "updates", "blamed", "shared", "unheard", "meanwhile", "believed", "rights"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
+PARTS = ["files", "isolation", "listing", "rescue", "alone", "permanent", "plain", "logs", "agents", "keys", "maps", "mods", "hours", "downloads", "waits", "asks", "crowds", "stays", "leaves", "forged", "again", "returns", "claims", "beside", "wrapped", "between", "comeback", "counted", "greeted", "rescued", "crowded", "many", "tickets", "swaps", "flooded", "borrowed", "certain", "patient", "emptied", "pauses", "updates", "blamed", "shared", "unheard", "meanwhile", "believed", "rights", "mute"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
 if PART not in (None, *PARTS): sys.exit(f"there is no part {PART}")
 SOURCE = sys.argv[1] if len(sys.argv) > 1 else "artifacts/proxy"
 # Below 32768, from where on Linux gives ports to connections, which may then have the one a server wants.
@@ -1338,6 +1338,22 @@ def believed(proxy, P):
         sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); sock.bind(("127.0.0.1", 0)); a.players[60] = {"id": "1060", "name": "Made", "address": "127.0.0.1:%d" % sock.getsockname()[1]}
         for _ in range(60): sock.sendto(struct.pack("<IhBii", 9, 60, 7, 0, 0) + b"\1", ("127.0.0.1", P + 4)); time.sleep(.1)
         check("saw Made join" not in proxy.said and any("Join again" in k for k in a.kicked), "nor does someone it says it had let in, who never logged in here")
+
+
+def mute(proxy, P):
+    """A server that runs, but whose answers get nowhere, as Plutonium's now and then are from their start on."""
+    class Mute(Server):
+        silent = True
+        def send(self, game, data, to): self.silent or super().send(game, data, to)
+    class Shy(Server):
+        """Answers no queries, but whoever plays there hears from it."""
+        def reply(self, game, p, sender): p.startswith(OOB + b"get") or super().reply(game, p, sender)
+    a, b, c = Mute(P + 10, 1), Server(P + 12, 2), Shy(P + 14, 3); proxy.network("main", P + 3, {"a": a, "b": b, "c": c}, default="b"); Player("Cat", 7, c, P + 3); line = "nothing that it sends"
+    proxy.start(); began = time.time(); until(lambda: "3 of 3" in proxy.control("networks")); time.sleep(20); check(line not in proxy.said, "a server that has not answered for 20 seconds may be busy")
+    check(proxy.wait("a runs, but " + line, 25), f"after a while the log says so ({time.time() - began:.0f} s)"); time.sleep(12)
+    check(proxy.said.count(line) == 1, "once, and not of one that answers, or that players hear from"); check("3 of 3" in proxy.control("networks"), "and it is left alone")
+    a.stop(); a.silent = False; a.start(); time.sleep(36); check(proxy.said.count(line) == 1, "after a restart it answers, and nothing is said")
+    a.stop(); a.silent = True; a.start(); check(until(lambda: proxy.said.count(line) == 2, 45), "if it does it again at a later start, that is said too")
 
 
 for name in PARTS:

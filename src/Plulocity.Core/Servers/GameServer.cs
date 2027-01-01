@@ -96,6 +96,25 @@ internal sealed class GameServer(string name, ServerConfig config, IPEndPoint? d
         return IsPlain != _wasPlain && (_wasPlain = !_wasPlain);
     }
 
+    // Longer than any game answers nobody while it goes on to the next map.
+    private static readonly TimeSpan MuteLimit = TimeSpan.FromSeconds(30);
+    private long _mute; // since when it has not answered, or 0
+    private string? _foundMute; // the start of the server that this was said of
+
+    /// <summary>
+    /// Takes whether the game itself just answered a query. For one thread. Returns true if it just turned out to run, by what its
+    /// agent says, without anything that it sends getting out. Once for each start of the server.
+    /// </summary>
+    public bool IsFoundMute(bool answered)
+    {
+        // One that is logged in to the online service does not answer queries at its own port like others.
+        if (answered || door is not null || CurrentStart is not { } start || Health.IsDown || Health.StandsStill || Health.GameIsHeardNow) { _mute = 0; return false; }
+        if (_mute == 0) _mute = Stopwatch.GetTimestamp();
+        if (_foundMute == start || Stopwatch.GetElapsedTime(_mute) < MuteLimit) return false;
+        _foundMute = start;
+        return true;
+    }
+
     /// <summary>Whether someone new may join here if there is no better server. As far as is known, there is room.</summary>
     public bool TakesPlain => IsPlain && door is null && !_isFull && IsOpen && !Removed.IsCancellationRequested;
 

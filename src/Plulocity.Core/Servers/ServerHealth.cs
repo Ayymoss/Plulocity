@@ -49,6 +49,9 @@ internal sealed class ServerHealth(bool starting)
     /// <summary>The game itself has sent something to a player.</summary>
     public void HearGame() => Volatile.Write(ref _packet, Stopwatch.GetTimestamp());
 
+    /// <summary>True if it did so just now.</summary>
+    public bool GameIsHeardNow => Stopwatch.GetElapsedTime(Volatile.Read(ref _packet)) < GameIsHeard;
+
     /// <summary>Weighs all of it. Returns true if the server just went down or came back.</summary>
     /// <param name="delay">How long a message takes there and back.</param>
     public bool Update(TimeSpan delay)

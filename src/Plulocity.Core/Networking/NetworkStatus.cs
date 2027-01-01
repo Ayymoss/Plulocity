@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Sockets;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -54,6 +55,7 @@ internal sealed partial class NetworkStatus(IGame game, NetworkConfig config, Se
         var (answered, status) = await AskAsync(server, ct);
         status = status is null ? null : Bounded(status);
         if (server.HeardFromGame(answered, status)) LogPlain(server);
+        if (server.IsFoundMute(answered)) LogMute(server, server.EndPoint);
         return status is null ? null : status with { Players = WithoutBots(status.Players, server) };
     }
 
@@ -96,4 +98,7 @@ internal sealed partial class NetworkStatus(IGame game, NetworkConfig config, Se
 
     [LoggerMessage(LogLevel.Warning, "{Server} runs, but its agent does not answer. People can play there if no other server has room, but not be moved. Its own log says why: after an update of the game, it may need a newer agent")]
     private partial void LogPlain(GameServer server);
+
+    [LoggerMessage(LogLevel.Warning, "{Server} runs, but nothing that it sends from {Address} gets here, so nobody can join or be moved there. Restart it: Plutonium's servers are sometimes like that from their start on. If it stays so, look for a firewall")]
+    private partial void LogMute(GameServer server, IPEndPoint address);
 }

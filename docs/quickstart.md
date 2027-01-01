@@ -158,6 +158,7 @@ Each network needs a key of its own. For games that are not on Plutonium, see [b
 | `nobody new can join, because the default server ... does not answer` | Black Ops multiplayer only. What follows says why. Normal while it starts or loads a map |
 | `nobody new can join on alpha: its agent is older ...` | `docker compose up -d --force-recreate alpha` gives it the current one |
 | `nobody new can join: no server's agent can ask this Plutonium ...` | Plutonium was updated, and the agents do not know that version. [Update the proxy](#next) and restart the servers. Those who are on play on |
+| `alpha runs, but nothing that it sends ... gets here` | Restart that server. Plutonium's are now and then like that from their start on, and nobody can join then. If it stays so, a firewall may be in the way |
 | `... was not let in: ...` | One player's login, and why. They are [told too](networks.md#who-players-are) |
 | `Permission denied` or `Access to the path ... is denied` | The `chown` above |
 
