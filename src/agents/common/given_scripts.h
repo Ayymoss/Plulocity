@@ -212,9 +212,11 @@ void watch_scripts() {
     save_record();
 }
 
-// As the server starts, before it loads any.
-void offer_given_scripts() {
-    requests["scripts"] = take_scripts;
+// Once, as the server starts and before it loads any: one that stops the game may leave no later chance to count the start.
+void count_start() {
+    static bool counted;
+    if (counted) return;
+    counted = true;
     std::istringstream record(text_of(scripts_record()).value_or(""));
     std::string word;
     if (!(record >> word >> unproven_starts >> rejected_scripts) || word != "proof") { unproven_starts = -1; rejected_scripts.clear(); return; }
@@ -225,6 +227,11 @@ void offer_given_scripts() {
         reject_scripts();
     }
     save_record();
+}
+
+void offer_given_scripts() {
+    requests["scripts"] = take_scripts;
+    count_start();
 }
 
 }  // namespace

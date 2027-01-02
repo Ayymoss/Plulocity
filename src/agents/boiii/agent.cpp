@@ -175,6 +175,7 @@ extern "C" __declspec(dllexport) void post_unpack() {
     host = &server;
     if (const auto* const why = what_is_wrong()) stop_if_behind_proxy(why);
     if (env("PLULOCITY_AGENT_PORT").empty() || !engine::is_supported()) return;
+    count_start();  // a broken script stops the game before its first frame
     offer_scripts();
     std::thread(wait_for_scripts).detach();
     if (!step_in(engine::where::frame_call, frame_before, &first_frame)) {
