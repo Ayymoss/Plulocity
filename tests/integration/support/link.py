@@ -2,7 +2,7 @@
 
 As the proxy it needs the proxy's key: proxy.pem in PLULOCITY_KEYS, or in config/keys of the current folder.
 """
-import base64, hashlib, hmac, os, re, socket, ssl, struct, sys, threading, time
+import base64, hashlib, hmac, os, re, select, socket, ssl, struct, sys, threading, time
 
 HELLO, STATE, EVENT, COMMAND, RESULT, ALIVE = range(1, 7)
 ADMIN, MOVES = 0, 1
@@ -72,16 +72,42 @@ def own_key():
 
 # ---- connections ----
 
+class Stream:
+    """A TLS connection that one thread reads while others write. Python 3.14 itself can crash on that, so only one of them is at it at a time."""
+    def __init__(self, tls): self.tls, self.patience, self.one = tls, tls.gettimeout(), threading.Lock(); tls.settimeout(0)
+    def __getattr__(self, name): return getattr(self.tls, name)
+    def settimeout(self, seconds): self.patience = seconds
+    def shutdown(self, how): socket.socket.shutdown(self.tls, how)
+    def close(self):
+        with self.one: self.tls.close()
+    def once(self, work):
+        """As soon as the connection is ready for it."""
+        end = None if self.patience is None else time.time() + self.patience
+        while True:
+            with self.one:
+                try: return work()
+                except ssl.SSLWantReadError: writes = False
+                except ssl.SSLWantWriteError: writes = True
+            if end and time.time() > end: raise TimeoutError("timed out")
+            self.ready(writes)
+    def ready(self, writes):
+        if (number := self.tls.fileno()) < 0: raise ConnectionError("closed")
+        if not hasattr(select, "poll"): select.select([] if writes else [number], [number] if writes else [], [], .2); return  # Windows
+        p = select.poll(); p.register(number, select.POLLOUT if writes else select.POLLIN); p.poll(200)
+    def recv(self, size): return self.once(lambda: self.tls.recv(size))
+    def sendall(self, data):
+        rest = memoryview(data)
+        while rest: rest = rest[self.once(lambda: self.tls.send(rest)):]
+
+
 class Lane:
-    def __init__(self, stream): self.stream = stream; self.lock = threading.Lock()
+    def __init__(self, stream): self.stream = Stream(stream); self.lock = threading.Lock()
     def send(self, data):
         with self.lock: self.stream.sendall(struct.pack("<I", len(data)) + data)
     def exactly(self, size):
         data = b""
         while len(data) < size:
-            try: part = self.stream.recv(min(65536, size - len(data)))
-            except BlockingIOError: time.sleep(.002); continue  # Python's TLS can say so while another thread writes
-            if not part: raise ConnectionError("it hung up")
+            if not (part := self.stream.recv(min(65536, size - len(data)))): raise ConnectionError("it hung up")
             data += part
         return data
     def raw(self): return self.exactly(struct.unpack("<I", self.exactly(4))[0])
@@ -194,7 +220,7 @@ class Tool(Lane):
     def leave(self):
         """Not while it is still read from: the next connection can have the same handle, and would lose what the old one takes."""
         self.leaving = True
-        try: socket.socket.shutdown(self.stream, socket.SHUT_RDWR)
+        try: self.stream.shutdown(socket.SHUT_RDWR)
         except OSError: pass
         if threading.current_thread() is not self.reading: self.reading.join(5)
         self.close()
