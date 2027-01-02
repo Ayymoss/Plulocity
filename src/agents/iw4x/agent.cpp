@@ -19,11 +19,11 @@ void on_print(const char* text) {
     if (taking && text && GetCurrentThreadId() == thread) output += text;
     engine::call<void>(print_before, text);
 }
+constexpr std::uintptr_t print = 0x1402A78C0;
 bool hook() {
-    constexpr std::uintptr_t at = 0x1402A78C0;
-    if (memory<std::uint8_t>(at) != 0xE9) return false;
-    print_before = engine::called_at(at);
-    return redirect_call(at, print_before, reinterpret_cast<const void*>(&on_print));
+    if (memory<std::uint8_t>(print) != 0xE9) return false;
+    print_before = engine::called_at(print);
+    return redirect_call(print, print_before, reinterpret_cast<const void*>(&on_print));
 }
 void begin() { thread = GetCurrentThreadId(); taking = true; }
 void execute(const char* command) { engine::call<void>(0x1401E72D0, 0, 0, command); }
@@ -128,9 +128,11 @@ std::uintptr_t unchanged[std::size(shared_calls)];
 void wait_and_start() {
     const auto ready = [] {
         for (std::size_t i = 0; i < std::size(shared_calls); ++i) if (engine::called_at(shared_calls[i]) == unchanged[i]) return false;
-        return engine::at<void*>(engine::where::is_running) != nullptr;
+        return engine::at<std::uint8_t>(engine::where::log_print) == 0xE9 && engine::at<std::uint8_t>(console::print) == 0xE9 && engine::at<void*>(engine::where::is_running) != nullptr;
     };
-    for (int i = 0; i < 1200 && !ready(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(25));
+    // On a busy machine, or while it downloads files, IW4x can take minutes to get there. Another game than this one never does.
+    const auto since = milliseconds();
+    while (!ready() && milliseconds() - since < (what_is_wrong() ? 30000u : 600000u)) std::this_thread::sleep_for(std::chrono::milliseconds(25));
     if (engine::at<std::uint8_t>(engine::where::new_map_call) == 0xE8) more_about_level = hash_of_files;
     if (!start(&server)) return;
     if (!needs(engine::hook_logins(why_not_let_in), "logins")) stop_server("could not hook the logins");
