@@ -45,6 +45,10 @@ jobs:
         run: dotnet run -c Release --project tests/Fuzz 100000 7
         timeout-minutes: 5
 
+      # The tests have ports of their own, up to 34000. Linux gives some of those to any connection that goes out, and then one is taken.
+      - name: Keep the tests' ports free
+        run: sudo sysctl -w net.ipv4.ip_local_port_range="40000 60999"
+
       - name: Run the tests that need no game servers
         run: python3 tests/integration/run_simulated.py
 
