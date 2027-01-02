@@ -158,7 +158,7 @@ class Person:
             elif self.state == "on" and time.time() >= self.silent_until: self.send(self.packet())
     def listen(self):
         while True:
-            try: data = self.s.recv(9999)
+            try: s = self.s; s.settimeout(.1); data = s.recv(9999)  # on Linux, whoever waits at a socket is not told when it is closed for another one
             except OSError: time.sleep(.01); continue
             if self.kind == "t5mp" and data[:4] != OOB:
                 if data[0] in (12, 2, 4) and self.state == "login": self.greeting = {12: 1, 2: 3, 4: 0}[data[0]]; self.greeted = data[0] == 4; self.next = 0; continue
