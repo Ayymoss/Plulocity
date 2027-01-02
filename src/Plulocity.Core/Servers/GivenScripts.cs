@@ -41,6 +41,8 @@ internal sealed partial class GivenScripts(NetworkConfig config, ILogger<GivenSc
         "t6zm" => "storage/t6/scripts/zm",
         "iw5mp" => "storage/iw5/scripts",
         "iw4x" => "userraw/scripts",
+        // These have none, so their agents start the scripts.
+        "cod1" or "coduo" or "cod2" or "cod2x" or "cod4x" => "main/scripts",
         _ => null,
     };
 
@@ -50,7 +52,7 @@ internal sealed partial class GivenScripts(NetworkConfig config, ILogger<GivenSc
     {
         if (!ValidName.IsMatch(name)) throw new ArgumentException("use 1 to 32 lower case letters, digits and underscores", nameof(name));
         if (FolderOf(config.Adapter.Id) is not { } folder) throw new NotSupportedException($"{config.Adapter.Name} cannot be given scripts");
-        var script = new Script { Place = $"{folder}/plulocity_{plugin.ToLowerInvariant()}_{name}.gsc", Text = ByteString.CopyFrom(Encoding.Latin1.GetBytes(source)) };
+        var script = new Script { Place = $"{folder}/plulocity_{plugin.ToLowerInvariant()}_{name}.{(config.Adapter.Id == "cod4x" ? "gsx" : "gsc")}", Runs = folder == "main/scripts", Text = ByteString.CopyFrom(Encoding.Latin1.GetBytes(source)) };
         var set = $"plugin.{plugin}";
         lock (_lock)
         {

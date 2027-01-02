@@ -203,6 +203,27 @@ inline const char* script_argument(int n) { return script.text(n); }
 inline void script_return(const char* text) { script.add_text(text); }
 inline void script_return(int value) { script.add_number(value); }
 
+// The library is loaded anew for every map.
+inline struct { int (*load)(const char*); int (*find)(const char*, const char*); std::uint16_t (*run)(int, int); void (*let_go)(std::uint16_t); void (*end_load)(); void (*start_mode)(); } runner;
+inline void (*on_scripts_load)();
+inline void (*on_mode_start)();
+inline void end_load_hook() { on_scripts_load(); runner.end_load(); }
+inline void start_mode_hook() { on_mode_start(); runner.start_mode(); }
+inline int find_init(const char* script) { return runner.load(script) ? runner.find(script, "init") : 0; }
+inline void run_init(int at) { runner.let_go(runner.run(at, 0)); }
+inline bool hook_script_runs(void* loaded) {
+    const auto find = [&](const char* name) { return reinterpret_cast<std::uintptr_t>(dlsym(loaded, name)); };
+    const auto base = find("GScr_LoadScripts") - load_scripts;
+    runner = {reinterpret_cast<int (*)(const char*)>(find("Scr_LoadScript")), reinterpret_cast<int (*)(const char*, const char*)>(find("Scr_GetFunctionHandle")), reinterpret_cast<std::uint16_t (*)(int, int)>(find("Scr_ExecThread")),
+              reinterpret_cast<void (*)(std::uint16_t)>(find("Scr_FreeThread")), reinterpret_cast<void (*)()>(find("Scr_EndLoadScripts")), reinterpret_cast<void (*)()>(find("Scr_StartupGameType"))};
+    if (base == 0u - load_scripts || !runner.load || !runner.find || !runner.run || !runner.let_go || !runner.end_load || !runner.start_mode) return false;
+    const auto take = [&](std::uint32_t call, const void* ours) {
+        const auto at_call = base + call;
+        return at<std::uint8_t>(at_call) == 0xE8 && redirect_call(at_call, at_call + 5 + at<std::int32_t>(at_call + 1), ours);
+    };
+    return take(end_load_call, reinterpret_cast<const void*>(&end_load_hook)) & take(start_mode_call, reinterpret_cast<const void*>(&start_mode_hook));
+}
+
 // Right after it was loaded, and before it has begun. False if something is not as expected.
 inline bool enter_library(void* loaded) {
     const auto find = [&](const char* name) { return reinterpret_cast<std::uintptr_t>(dlsym(loaded, name)); };

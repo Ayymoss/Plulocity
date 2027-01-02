@@ -6,6 +6,7 @@
 #include "past_proxy.h"
 #include "quit.h"
 #include "rejoin.h"  // they hang if their mod changes while they stay connected, or if they join from inside a game
+#include "script_runs.h"
 #include "scripts.h"
 #include "startup.h"
 
@@ -53,6 +54,11 @@ FROM_SERVER int OnInit() {
     offer_rejoin();
     has_same_map = engine::has_map;
     offer_scripts();
+    engine::on_scripts_load = load_given_scripts;
+    engine::on_mode_start = start_given_scripts;
+    find_init = engine::find_init;
+    run_init = engine::run_init;
+    needs(engine::hook_script_runs(), "scripts that run with a map");
     shut_down = engine::address_of(SV_Shutdown);
     goodbye = engine::address_of(SV_FinalMessage);
     without_goodbye = only_return;

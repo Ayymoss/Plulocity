@@ -187,6 +187,7 @@ message ScriptSet {              // "scripts.set", to the proxy itself, which ha
 message Script {
   string place = 1;              // from the folder of Plutonium if it begins with "storage/", and from the game's otherwise
   bytes text = 2;
+  bool runs = 3;                 // its init() is to be called with each map, in a game that has no folder for such scripts. Those have to be right below "main/scripts/"
 }
 message ScriptSets { repeated ScriptSet sets = 1; }  // from the proxy to an agent: all there are
 

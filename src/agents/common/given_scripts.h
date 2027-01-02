@@ -16,8 +16,9 @@ constexpr int most_bad_starts = 3;              // so often a server may fail to
 constexpr std::uint32_t idle_for = 10000;        // without a map for so long, the game has given up on loading one. It stands still while it loads
 constexpr std::uint32_t proven_after = 15000;   // a map that ran for so long has shown that they work
 
-struct given_set { std::string name; std::map<std::string, std::string> scripts; std::vector<std::string> look; std::set<std::string> rivals; };
-struct own_script { std::string set, checksum; };
+struct given_script { std::string text; bool runs; };
+struct given_set { std::string name; std::map<std::string, given_script> scripts; std::vector<std::string> look; std::set<std::string> rivals; };
+struct own_script { std::string set, checksum; bool runs; };
 
 // What is on the disk from here, by place. And how new scripts do: the starts since then, and the checksum of those that failed.
 std::map<std::string, own_script> own_scripts;
@@ -70,7 +71,7 @@ bool write_file(const files::path& path, std::string_view text) {
 
 void save_record() {
     std::string text = "proof " + std::to_string(unproven_starts) + " " + (rejected_scripts.empty() ? "-" : rejected_scripts) + "\n";
-    for (const auto& [place, own] : own_scripts) text += own.checksum + " " + own.set + " " + place + "\n";
+    for (const auto& [place, own] : own_scripts) text += own.checksum + " " + own.set + (own.runs ? " runs " : " - ") + place + "\n";
     std::error_code ignored;
     if (own_scripts.empty() && rejected_scripts.empty()) files::remove(scripts_record(), ignored);
     else write_file(scripts_record(), text);
@@ -106,19 +107,20 @@ std::string checksum_of(const std::map<std::string, std::string>& scripts) {
 std::string clash_of(const given_set& set) {
     std::set<std::string> names = set.rivals;
     std::set<files::path> own;
-    for (const auto& [place, text] : set.scripts) {
+    for (const auto& [place, script] : set.scripts) {
+        const auto& text = script.text;
         names.insert(place.substr(place.rfind('/') + 1));
         if (is_own_script(place)) own.insert(on_disk(place).lexically_normal());
         else if (const auto there = text_of(on_disk(place)); there && *there != text) return place;
         else if (there) own.insert(on_disk(place).lexically_normal());  // the very same, so it can be taken over
     }
-    for (const auto& [place, script] : own_scripts) if (is_own_script(place)) own.insert(on_disk(place).lexically_normal());
+    for (const auto& [place, known] : own_scripts) if (is_own_script(place)) own.insert(on_disk(place).lexically_normal());
     int looked_at = 0;
     for (const auto& folder : set.look) {
         std::error_code problem;
         const auto options = files::directory_options::follow_directory_symlink | files::directory_options::skip_permission_denied;
         for (files::recursive_directory_iterator at(folder.starts_with("storage/") ? scripts_root() / folder : files::path(folder), options, problem), end; !problem && at != end && ++looked_at < 50000; at.increment(problem))
-            if (names.count(at->path().filename().string()) && !own.count(at->path().lexically_normal())) return at->path().lexically_relative(scripts_root().empty() ? files::current_path(problem) : scripts_root()).generic_string();
+            if (names.count(at->path().filename().string()) && !own.count(at->path().lexically_normal())) return (scripts_root().empty() ? at->path() : at->path().lexically_relative(scripts_root())).generic_string();
     }
     return {};
 }
@@ -134,8 +136,9 @@ std::vector<given_set> read_sets(const request& r) {
             if (s.field == 4) set.rivals.emplace(s.text);
             if (s.field != 2) continue;
             std::string place, text;
-            for (wire::reader one(s.text); one.next();) { if (one.field == 1) place = one.text; if (one.field == 2) text = one.text; }
-            set.scripts[place] = text;
+            bool runs = false;
+            for (wire::reader one(s.text); one.next();) { if (one.field == 1) place = one.text; if (one.field == 2) text = one.text; if (one.field == 3) runs = one.value; }
+            set.scripts[place] = {text, runs};
         }
     }
     return sets;
@@ -147,12 +150,12 @@ reply take_scripts(const request& r) {
     std::string problems;
     const auto leave_out = [&](const given_set& set, const std::string& why) { problems += set.name + ": " + why + "\n"; };
     std::erase_if(sets, [&](const given_set& set) {
-        for (const auto& [place, text] : set.scripts) if (!is_script_place(place)) return leave_out(set, place + " is no place for a script"), true;
+        for (const auto& [place, script] : set.scripts) if (!is_script_place(place)) return leave_out(set, place + " is no place for a script"), true;
         if (const auto clash = clash_of(set); !clash.empty()) return leave_out(set, "there is a script of your own, " + clash), true;
         return false;
     });
     std::map<std::string, std::string> wanted;  // with their checksums
-    for (const auto& set : sets) for (const auto& [place, text] : set.scripts) wanted[place] = checksum_of(text);
+    for (const auto& set : sets) for (const auto& [place, script] : set.scripts) wanted[place] = checksum_of(script.text);
     if (!wanted.empty() && checksum_of(wanted) == rejected_scripts) {
         for (const auto& set : sets) leave_out(set, "the server did not run with these scripts, so they are left out until they change");
         sets.clear();
@@ -163,13 +166,14 @@ reply take_scripts(const request& r) {
     int changed = 0;
     for (const auto& place : own_places())
         if (!wanted.count(place)) { take_out(place); ++changed; }
-    for (const auto& set : sets) for (const auto& [place, text] : set.scripts) {
+    for (const auto& set : sets) for (const auto& [place, script] : set.scripts) {
+        const auto& text = script.text;
         const auto there = text_of(on_disk(place));
         if (!there || *there != text) {
             if (!write_file(on_disk(place), text)) { leave_out(set, "cannot write " + place); continue; }
             ++changed;
         }
-        own_scripts[place] = {set.name, checksum_of(text)};
+        own_scripts[place] = {set.name, checksum_of(text), script.runs};
     }
     if (changed) {
         unproven_starts = own_scripts.empty() ? -1 : 0;
@@ -215,7 +219,7 @@ void offer_given_scripts() {
     std::string word;
     if (!(record >> word >> unproven_starts >> rejected_scripts) || word != "proof") { unproven_starts = -1; rejected_scripts.clear(); return; }
     if (rejected_scripts == "-") rejected_scripts.clear();
-    for (own_script own; record >> own.checksum >> own.set >> word;) own_scripts[word] = own;
+    for (own_script own; record >> own.checksum >> own.set >> word;) { own.runs = word == "runs"; if (record >> word) own_scripts[word] = own; }
     if (unproven_starts < 0) return;
     if (++unproven_starts > most_bad_starts) {
         reject_scripts();

@@ -62,6 +62,9 @@ constexpr std::uint32_t give_chat_call = 0x80FFAEB;                       // in 
 constexpr std::uint32_t say_call = 0x80FFB54;                             // the one for what players type
 constexpr std::uint32_t typed_call = 0x8090BA0;                           // ClientCommand, in SV_ExecuteClientCommand
 constexpr std::uint32_t init_call = 0x80D50BA, frame_call = 0x806281A;    // Com_Init in main, and Com_Frame where errors can be caught
+// A function that loads a script and finds a function of it, Scr_ExecThread and Scr_FreeThread. And calls: of what loads the map's own script,
+// the last before all are put together, and of Scr_StartupGameType
+constexpr std::uint32_t find_in_script = 0x8110208, run_script = 0x8083FD6, free_script = 0x80841D6, load_level_script_call = 0x8110491, start_mode_call = 0x8109499;
 constexpr std::uint32_t script_function_call = 0x8070BE7, script_method_call = 0x8070E0B;
 // Where "quit" shuts the server down, and where that tells everyone. See common/quit.h.
 constexpr std::uint32_t quit_call = 0x8061271, goodbye_call = 0x8094343;
@@ -402,6 +405,18 @@ inline bool hook_start(void (*target)()) { on_init = target; return (init_before
 // Both add-ons have changed where these calls go, and are asked after us.
 using find_script = void* (*)(const char** name, int* developer);
 inline find_script take_script_call(std::uint32_t call, find_script ours) { return reinterpret_cast<find_script>(take_call(call, reinterpret_cast<const void*>(ours))); }
+
+inline std::uint32_t load_level_script_before, start_mode_before;
+inline void (*on_scripts_load)();
+inline void (*on_mode_start)();
+inline void load_level_script_hook() { function<void()>(load_level_script_before)(); on_scripts_load(); }
+inline void start_mode_hook() { on_mode_start(); function<void()>(start_mode_before)(); }
+inline int find_init(const char* script) { return function<int(const char*, const char*, int)>(address::find_in_script)(script, "init", 0); }  // 0: it is no error if it is not there
+inline void run_init(int at) { function<void(std::uint16_t)>(address::free_script)(function<std::uint16_t(int, int)>(address::run_script)(at, 0)); }
+inline bool hook_script_runs() {
+    return (load_level_script_before = take_call(address::load_level_script_call, reinterpret_cast<const void*>(&load_level_script_hook))) &&
+           (start_mode_before = take_call(address::start_mode_call, reinterpret_cast<const void*>(&start_mode_hook)));
+}
 
 // With sv_pure, a server throws out those whose game has used a file that it does not have, and does not say which. This does.
 inline std::uint32_t verify_before;

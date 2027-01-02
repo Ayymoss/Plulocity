@@ -45,6 +45,9 @@ constexpr std::uint32_t challenge_call = 0x8093651, connect_call = 0x809370B, pr
 constexpr std::uint32_t quit_call = 0x8070054, goodbye_call = 0x8091A60;
 }  // namespace address
 
+// In the game library: GScr_LoadScripts, and from there the calls of Scr_EndLoadScripts in it and of Scr_StartupGameType.
+constexpr std::uint32_t load_scripts = 0x5B7ED, end_load_call = 0x5B820, start_mode_call = 0x4F54C;
+
 constexpr std::uint32_t carried_magic = 0x31444F43;  // "COD1";
 
 }  // namespace engine

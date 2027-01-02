@@ -44,6 +44,9 @@ constexpr std::uint32_t challenge_call = 0x80945B2, connect_call = 0x809466C, pr
 constexpr std::uint32_t quit_call = 0x807068C, goodbye_call = 0x8092909;
 }  // namespace address
 
+// In the game library: see ../cod1/engine.h.
+constexpr std::uint32_t load_scripts = 0x66628, end_load_call = 0x66673, start_mode_call = 0x58B52;
+
 constexpr std::uint32_t carried_magic = 0x4F554F43;  // "COUO";
 
 }  // namespace engine

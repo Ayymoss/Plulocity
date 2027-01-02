@@ -338,7 +338,8 @@ network.AddScript("points", """
 - **It is taken out** when the plugin is turned off, and replaced when the plugin changes.
 - **Scripts that keep a server from running** are taken out again, and the log says so.
 - Which functions there are depends on the game. Ask `Network.Game`, and give each its own.
-- Black Ops III, Call of Duty, United Offensive, Call of Duty 2 and CoD4x do not load scripts in this way. There, `AddScript` throws a `NotSupportedException`.
+- **Call of Duty, United Offensive, Call of Duty 2 and CoD4x** have no folder of scripts that always run. There, the agent loads the script along with each map and calls its `init()`, so no mod is needed.
+- Black Ops III only takes compiled scripts. There, `AddScript` throws a `NotSupportedException`.
 
 ## Good to know
 

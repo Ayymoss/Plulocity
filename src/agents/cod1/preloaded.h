@@ -7,6 +7,7 @@
 #include "own_host.h"
 #include "past_proxy.h"
 #include "quit.h"
+#include "script_runs.h"
 #include "scripts.h"
 #include "startup.h"
 
@@ -114,11 +115,16 @@ void* on_load(const char* name, char* path, void** entry, void* calls) {
             offer_console();
             offer_log();
             offer_scripts();
+            engine::on_scripts_load = load_given_scripts;
+            engine::on_mode_start = start_given_scripts;
+            find_init = engine::find_init;
+            run_init = engine::run_init;
             offer_quiet_quit(engine::address::quit_call, engine::address::goodbye_call);
         }
     }
     void* const loaded = engine::call<void*>(engine::address::load, name, path, entry, calls);
     if (is_ready && loaded) needs(engine::enter_library(loaded), "the game library", "plulocity: this game library is not the one the agent knows. Nobody gets its log or chat");
+    if (is_ready && loaded) needs(engine::hook_script_runs(loaded), "scripts that run with a map");
     return loaded;
 }
 

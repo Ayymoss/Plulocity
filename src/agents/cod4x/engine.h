@@ -359,12 +359,13 @@ inline const char* restore(int slot, const carried& p, const char* progress) {
 
 // ---- hooks ----
 
-// Has a function's calls to another, or jumps where that is the last thing it does, go somewhere else. Returns how many there were.
-template <typename F, typename T> int redirect_calls(F* from, T* to, T* replacement) {
+// Has a function's calls to another, or jumps where that is the last thing it does, go somewhere else. Returns how many there were. Of some
+// functions the server does not say how long they are.
+template <typename F, typename T> int redirect_calls(F* from, T* to, T* replacement, std::uint32_t at_least = 0) {
     Dl_info info;
     Elf32_Sym* symbol = nullptr;  // for how long the function is
     if (!dladdr1(reinterpret_cast<void*>(from), &info, reinterpret_cast<void**>(&symbol), RTLD_DL_SYMENT) || !symbol) return 0;
-    const auto start = address_of(from), wanted = address_of(to), length = symbol->st_size;
+    const auto start = address_of(from), wanted = address_of(to), length = std::max<std::uint32_t>(symbol->st_size, at_least);
     int found = 0;
     for (auto at = start; at < start + length; ++at)
         if ((memory<std::uint8_t>(at) == 0xE8 || memory<std::uint8_t>(at) == 0xE9) && at + 5 + memory<std::uint32_t>(at + 1) == wanted) found += redirect_call(at, wanted, reinterpret_cast<const void*>(replacement));
@@ -383,6 +384,15 @@ inline bool hook_messages(void (*target)(void*, std::uint8_t*)) {
     // one for an attack, unless the port has to be the same too.
     return redirect_calls(&SV_PacketEvent, &SV_ExecuteClientMessage, &message_hook) == 1 && redirect_calls(&SV_DirectConnect, &NET_CompareBaseAdr, &NET_CompareAdr) >= 1;
 }
+
+// Scripts that run with each map: see common/script_runs.h.
+inline void (*on_scripts_load)();
+inline void (*on_mode_start)();
+inline void end_load_hook() { on_scripts_load(); Scr_EndLoadScripts(); }
+inline void start_mode_hook() { on_mode_start(); Scr_StartupGameType(); }
+inline int find_init(const char* script) { return GScr_LoadScriptAndLabel(script, "init", 0); }
+inline void run_init(int at) { Scr_FreeThread(static_cast<unsigned short>(Scr_ExecThread(at, 0))); }
+inline bool hook_script_runs() { return redirect_calls(&GScr_LoadScripts, &Scr_EndLoadScripts, &end_load_hook, 0x100) == 1 && redirect_calls(&G_InitGame, &Scr_StartupGameType, &start_mode_hook, 0x380) == 1; }
 
 // Plugins are told of a frame when everybody has been sent theirs. This is just before that.
 inline void (*before_sending)();
