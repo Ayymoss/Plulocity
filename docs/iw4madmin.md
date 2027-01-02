@@ -8,24 +8,26 @@
 - Bans hold on every server that IW4MAdmin watches, in all networks of the same game.
 - It sees players' real addresses, not the proxy's.
 
-**It takes an IW4MAdmin that is newer than 2026.11.23.2.** With an older one, see [without support for Plulocity](#without-support-for-plulocity).
+**It takes IW4MAdmin 2027.1.2.1 or later.** With an older one, see [without support for Plulocity](#without-support-for-plulocity).
 
 ## Setting it up
 
-1. Give the network an address for tools, in its `network.json`. For the [quickstart](quickstart.md)'s network, that is the machine's address towards the containers:
+**The [quickstart](quickstart.md) does this for you.** For an IW4MAdmin or a proxy that you have already:
+
+1. In `network.json`, give the network an address for tools. Take one that IW4MAdmin reaches, and the internet does not:
 
    ```json
    "tools": "10.77.0.1:28952"
    ```
 
-2. Start the proxy again, and have it show the line for this network:
+2. Start the proxy again, and have it show the line for this network. `main` is the name of the network's folder:
 
    ```bash
    docker compose restart proxy
    docker compose exec proxy control main tools
    ```
 
-3. Run IW4MAdmin where it reaches that address, such as in the same Docker network, and put the line into its `Plugins/Plulocity/PlulocityPluginSettings.json`:
+3. Put the line into IW4MAdmin's `Plugins/Plulocity/PlulocityPluginSettings.json`:
 
    ```json
    {
@@ -35,7 +37,7 @@
    }
    ```
 
-That is all. IW4MAdmin finds the servers by itself, also those that join the network later. Leave them out of IW4MAdmin's own settings.
+That is all. IW4MAdmin finds the servers by itself, also those that join the network later. Take them out of IW4MAdmin's own settings if they are in there.
 
 **The line is a secret**, as whoever has it controls the network's servers. It also says how to recognise the proxy, so nobody can pass for it, and the connection is encrypted.
 

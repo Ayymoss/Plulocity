@@ -1,32 +1,30 @@
 # Zombies and co-op
 
-What is different from multiplayer when moving players between co-op servers. Found with World at War (`t4sp`) and Black Ops (`t5sp`) zombies on dedicated Plutonium servers, and the same in both unless it says otherwise. Those names go in `game` in `network.json`. The last part is for people who work on Plulocity.
+What is different from multiplayer when moving players between co-op servers. Found with zombies on World at War (`t4sp`) and Black Ops (`t5sp`), and the same in both unless it says otherwise. The last part is for people who work on Plulocity.
 
 ## For players and hosts
 
 | | |
 |---|---|
-| **Four slots** | Set by the engine. Moving to a full server is refused and the player stays where they are. A slot is free again as soon as its player has moved on |
-| **Arriving in a game under way** | You spectate until the round ends, then spawn. That is the game's own rule. Emulated players have only been seen spectating |
+| **Four slots** | Set by the engine. Moving to a full server is refused and the player stays where they are |
+| **Arriving in a game under way** | You spectate until the round ends, then spawn. That is the game's own rule |
 | **Points, weapons, perks** | Do not come along. Each game starts you at 500 points |
 | **Leaving** | If nobody left behind is alive, only spectators or players who are down, the game ends for them. They stay connected and a new game starts about 20 seconds later |
-| **Going back** | An emptied server also resets after about 20 seconds. Return sooner and you see the end of the old game first. Arriving in the very moment it resets works too: the agent holds the new game back until the proxy has announced it |
-| **Pausing** | Never happens on a dedicated server: the engine pauses only if every player is on the server's own machine |
+| **Going back** | An emptied server also resets after about 20 seconds. Return sooner and you see the end of the old game first |
+| **Pausing** | Never happens on a dedicated server |
 | **A server dies** | Its players are moved like anywhere else, but into whatever game the other server is running |
 
-So with friends, move together (`MoveGroupAsync`), and prefer servers between games. Whether to hold people back until a round or game ends is for a plugin to decide: `MatchEnded` and `IsMatchOver` work here, and the first is when the game over screen appears. Rounds are not reported; a game script can send them with `plulocity_send`.
+So with friends, move together (`MoveGroupAsync`), and prefer servers between games. Whether to hold people back until a round or game ends is for a plugin to decide: `RoundStarted`, `server.Round`, `MatchEnded` and `IsMatchOver` work here. `MatchEnded` is when the game over screen appears.
 
-**Servers run with `-lan`**, as in Plutonium's other games. In Black Ops that is all of them: unlike in multiplayer, players' games need no server that is logged in to the online service. `deploy/test/t5zm` is an example.
-
-`sp_minplayers` makes a server wait for that many players before it starts. With more than 1, someone who moves there alone waits.
-
-QuickJoin keeps two slots free on each server by default. That is half of a co-op server, so set `KeepFree` to suit.
+- **Servers run with `-lan`**, in Black Ops all of them: unlike in multiplayer, no server has to be logged in to the online service. `deploy/test/t5zm` is an example.
+- `sp_minplayers` makes a server wait for that many players before it starts. With more than 1, someone who moves there alone waits.
+- QuickJoin keeps two slots free on each server by default. That is half of a co-op server, so set `KeepFree` to suit.
 
 ## For scripts and admin tools
 
 - A player's name is `self.playername`. `self.name`, as in multiplayer, did not work in World at War.
-- Scripts for World at War zombies go in `raw/scripts/sp`, for Black Ops in `scripts/sp`.
-- IW4MAdmin's parsers are `Plutonium T4 CO-OP/Zombies Parser` and `Plutonium T5 Parser (2025)`.
+- Scripts for World at War zombies go in `raw/scripts/sp`, for Black Ops in `scripts/sp`, and for Black Ops II in `scripts/zm`.
+- An [IW4MAdmin without support for Plulocity](iw4madmin.md#without-support-for-plulocity) needs the parsers `Plutonium T4 CO-OP/Zombies Parser` and `Plutonium T5 Parser (2025)`.
 - There is no team chat.
 
 ## For the agent and adapter
@@ -49,4 +47,4 @@ Only Black Ops:
 
 - **Script ids have 16 bits**, where multiplayer has 32.
 - **The game log's player id is a field of its own**, which a login fills in and a move has to as well. Otherwise everyone is `0` in the log and IW4MAdmin cannot follow them.
-- **`dwcr` is not checked for an unknown player**, and by the look of the code crashes the server. The adapter lets it through only for a player the proxy knows, like stats and voice.
+- **`dwcr`** is only let through for a player the proxy knows, like stats and voice.

@@ -28,7 +28,7 @@ A real player has joined each of them and moved between servers, and networks of
 
 ## Getting started
 
-**[Quickstart](docs/quickstart.md)**: two servers behind one address, in one Docker Compose file.
+**[Quickstart](docs/quickstart.md)**: two game servers behind one address and IW4MAdmin, with one settings file and one command.
 
 The proxy is the image `ghcr.io/ayymoss/plulocity`. Each game server also runs a small agent, which the proxy hands to servers run with [Plutainer](https://github.com/Ayymoss/Plutainer). Without Docker, see [Setting up each game](docs/games.md).
 

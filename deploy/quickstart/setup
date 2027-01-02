@@ -1,0 +1,85 @@
+#!/bin/bash
+# Makes everything that settings.env asks for and starts it. Safe to run again: it keeps what there is.
+set -euo pipefail
+cd "$(dirname "$0")"
+stop() { echo "$*" >&2; exit 1; }
+root() { if [ "$(id -u)" = 0 ]; then "$@"; else sudo "$@"; fi; }
+docker compose version >/dev/null 2>&1 || stop "Docker with Compose is needed: https://docs.docker.com/engine/install/"
+
+value() { sed -n "s/^$1=//p" settings.env | tail -1 | tr -d '\r'; }
+GAME=$(value GAME); GAME_FILES=$(value GAME_FILES); NAME=$(value NAME); PORT=$(value PORT); LISTED=$(value LISTED); LISTING_KEY=$(value LISTING_KEY)
+CONFIG_FILE=server.cfg EXTRA_ARGS= DEDICATED=
+case $GAME in
+  t4mp|iw5mp) EXTRA_ARGS=-lan;;
+  t4sp) EXTRA_ARGS=-lan CONFIG_FILE=server_zm.cfg;;
+  t5sp) EXTRA_ARGS=-lan CONFIG_FILE=dedicated_sp.cfg;;
+  t6mp) EXTRA_ARGS=-lan CONFIG_FILE=dedicated.cfg;;
+  t6zm) EXTRA_ARGS=-lan CONFIG_FILE=dedicated_zm.cfg;;
+  cod4x) ;;
+  cod1|coduo|cod2) DEDICATED=1 CONFIG_FILE=dedicated.cfg;;
+  *) stop "settings.env: '$GAME' is not one of the games listed there. For others, see docs/quickstart.md in the project";;
+esac
+[ -d "$GAME_FILES" ] && [ -n "$(ls -A "$GAME_FILES")" ] || stop "settings.env: GAME_FILES has to be the folder with the game's files, and '$GAME_FILES' is not one"
+[[ $NAME != *[\"\\]* ]] || stop "settings.env: NAME cannot have quotes or backslashes"
+if [ "$LISTED" = yes ]; then
+  [[ -n $LISTING_KEY || $GAME == cod[12] || $GAME == coduo ]] || stop "settings.env: to be listed, this game needs a LISTING_KEY"
+fi
+
+mkdir -p config/networks/main servers/alpha servers/bravo iw4madmin/{Configuration,Plugins/Plulocity,Localization,Database,Log}
+root chown -R 1000:1000 config servers iw4madmin
+put() { root tee "$1" >/dev/null; root chown 1000:1000 "$1"; root chmod "${2:-644}" "$1"; }
+
+# The network. Only made once, so that what you change stays.
+network=config/networks/main/network.json
+if ! root test -e $network; then put $network <<< "{
+  \"name\": \"$NAME\",
+  \"game\": \"$GAME\",
+  \"listen\": \"0.0.0.0:$PORT\",
+  \"announce\": $([ "$LISTED" = yes ] && echo true || echo false),
+  \"default\": \"alpha\",
+  \"tools\": \"10.77.0.1:28952\",
+  \"servers\": {
+    \"alpha\": { \"game\": \"10.77.0.11:28960\", \"agent\": \"10.77.0.11:28970\" },
+    \"bravo\": { \"game\": \"10.77.0.12:28960\", \"agent\": \"10.77.0.12:28970\" }
+  }
+}"
+else  # what settings.env has too
+  root sed -i -E "s|(\"name\": *)\"[^\"]*\"|\1\"${NAME//[&|]/\\&}\"|; s|(\"game\": *)\"[a-z0-9]+\"|\1\"$GAME\"|; s|(\"listen\": *)\"[^\"]*\"|\1\"0.0.0.0:$PORT\"|; s/(\"announce\": *)[a-z]+/\1$([ "$LISTED" = yes ] && echo true || echo false)/" $network
+fi
+# IW4MAdmin finds the servers through the proxy, so none are named here.
+root test -e iw4madmin/Configuration/IW4MAdminSettings.json || put iw4madmin/Configuration/IW4MAdminSettings.json 600 <<< '{
+  "Servers": [],
+  "DatabaseProvider": "sqlite",
+  "CommandPrefix": "!",
+  "BroadcastCommandPrefix": "@",
+  "RConPollRate": 5000,
+  "AutoMessagePeriod": 600,
+  "AutoMessages": [],
+  "GlobalRules": [],
+  "MaximumTempBanTime": "30.00:00:00",
+  "MapChangeDelaySeconds": 5,
+  "MinimumNameLength": 3,
+  "EnableMultipleOwners": true,
+  "Webfront": { "Enabled": true, "BindUrl": "http://0.0.0.0:1624" }
+}'
+
+# For compose: what settings.env says, and the line by which the servers know the proxy. That is a secret.
+write_env() { (umask 077; { grep -E '^[A-Z_]+=' settings.env | tr -d '\r'; printf '%s\n' "CONFIG_FILE=$CONFIG_FILE" "EXTRA_ARGS=$EXTRA_ARGS" "DEDICATED=$DEDICATED" "PLULOCITY_PROXY=$1"; } > .env); }
+write_env ""; docker compose pull -q
+write_env "$(docker compose run --rm --no-deps proxy agents </dev/null)"
+
+docker compose create --quiet-pull; docker compose up -d proxy  # the servers' network has to be there first, as tools connect over it
+echo "Waiting for the proxy..."
+for _ in $(seq 30); do line=$(docker compose exec -T proxy control main tools </dev/null 2>/dev/null | grep -m1 '^plulocity://') && break; sleep 1; done
+[ -n "${line:-}" ] || { docker compose logs --tail 8 proxy >&2; stop "The proxy does not run. Its log is above"; }
+plugin=iw4madmin/Plugins/Plulocity/PlulocityPluginSettings.json
+root grep -qs "$line" $plugin || put $plugin 600 <<< "{ \"Networks\": [{ \"Link\": \"$line\" }] }"
+docker compose up -d
+
+echo "
+Started. The first start downloads the game's client, which takes some minutes. Watch it with: docker compose logs -f proxy
+It is ready when that says of alpha and bravo what map they are running.
+
+  Players:    connect $(hostname -I | cut -d' ' -f1):$PORT   (open UDP port $PORT to let others in)
+  IW4MAdmin:  http://$(hostname -I | cut -d' ' -f1):$(value WEB_PORT)
+  Then:       join, and type !owner in the chat to make yourself IW4MAdmin's owner"

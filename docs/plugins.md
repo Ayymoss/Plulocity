@@ -42,27 +42,26 @@ Put it in `plugins`, next to `proxy.json`, in any of these ways:
 
 Then **turn it on with a settings file** of the same name: `networks/<name>/plugins/Welcome.json` for one network, or `shared/plugins/Welcome.json` for all of them. An empty `{}` will do.
 
-- Whatever the file leaves out is as in the defaults your plugin gives `LoadConfig`. The proxy points out settings your plugin does not have. The name `enabled` is taken: `"enabled": false` turns a plugin off.
-- Each network that uses the plugin runs its own copy, which knows only that network. Nothing is shared between them, not even `static` fields.
+- Whatever the file leaves out is as in the defaults your plugin gives `LoadConfig`. The log points out settings your plugin does not have. The name `enabled` is taken: `"enabled": false` turns a plugin off.
+- Each network runs its own copy, which knows only that network. Nothing is shared between them, not even `static` fields.
 - If it is only for some games, say which: `public override IReadOnlyCollection<string> Games => ["t6zm"];`. Networks of other games then go without it.
 - A plugin has one public class that derives from `Plugin`, and its `Name` is that of the file or folder.
 
 ## Plugins in source
 
-The proxy compiles `.cs` files, which takes a second or two, and keeps the result in `state/compiled` until one changes. If there are mistakes in them it says where, and goes on without that plugin. For everything else, both kinds are the same.
+The proxy compiles `.cs` files, which takes a second or two. If there are mistakes in them the log says where, and the network goes on without that plugin.
 
 **Change one while the proxy runs, and the new version takes over** within about a second. The same goes for its settings, and for adding or removing it. Players notice nothing.
 
-- If the new version does not compile, the one before goes on. If it fails to start, the one before is started again, with what it had saved.
+- If the new version does not compile or start, the one before goes on, with what it had saved.
 - The old one stops first: its `StopAsync` runs, then its subscriptions, commands and permission sources end by themselves. Timers and connections of your own are up to you. Use the `stopping` token for those.
-- The new one starts afresh, with players already on: go through `Network.Players` instead of waiting for `PlayerJoined`. Keep what must not be lost with `SaveState`.
-- What was saved is not given up when it cannot be read, such as after a slip while editing it by hand, or when a new version expects something else. `LoadState` then throws an `InvalidDataException`. If you let it through, the file stays as it is, and the version before goes on.
-- A built plugin is not watched. For that, restart the network, which players hardly notice: `docker compose exec proxy control <network> restart`.
+- The new one starts afresh, with players already on: go through `Network.Players` instead of waiting for `PlayerJoined`. Keep what must not be lost with [`SaveState`](#files).
+- A built plugin is not watched. For that, restart the network: `docker compose exec proxy control <network> restart`.
 
 And:
 
 - The usual `using` lines are there, as in a new class library: `System`, `System.Linq` and so on.
-- `#:` lines at the top, as for `dotnet run`, are for your editor. The proxy goes by the files in the folder instead, and tells you if a `#:package` or `#:include` is not among them. It downloads nothing: put a package's `.dll` there.
+- `#:` lines at the top, as for `dotnet run`, are for your editor. The proxy downloads nothing: put a package's `.dll` in the folder.
 - .NET's code generators run, such as those for `[GeneratedRegex]`, `[LoggerMessage]` and `JsonSerializerContext`. Those of packages do not. Build a `.dll` for them.
 
 ## What you can do
@@ -70,11 +69,11 @@ And:
 | | |
 |---|---|
 | `Network.Servers`, `Network.Players` | See every server and player |
-| `player.MoveToAsync(server, options)` | Move someone. If it fails they stay put, and `NotMoved` has a `Kind` for the plugin and a `Reason` to show. `options.WhenWaiting` is called if they have to wait. A server that is just starting a map is tried again for up to 10 seconds. In some games they have to [join again](networks.md#custom-maps-and-mods) if that server has another mod, or other files in Call of Duty 2 with `sv_pure 1`: `Moved.HasToJoinAgain` is true then, `PlayerLeft` comes with `JoiningAgain`, and then `PlayerJoined`. In the others they stay connected, and you get `PlayerMoved` |
+| `player.MoveToAsync(server, options)` | Move someone. If it fails they stay put, and `NotMoved` has a `Kind` for the plugin and a `Reason` to show. A server that is just starting a map is tried again for up to 10 seconds, and `options.WhenWaiting` is called then. With another mod there they may have to [join again](#moves-that-take-a-new-login) |
 | `Network.MoveGroupAsync(players, server)` | Move several people together, or nobody |
 | `server.Bots` | How many bots it has. They take slots but are not players |
 | `server.Round` | The round of a zombies game, and `RoundStarted` when the next one begins |
-| `server.FreeSlots`, `server.Reserve(slots, time)` | See how much room there is, and keep some for a while |
+| `server.FreeSlots`, `server.Reserve(slots, time)` | See how much room there is, and keep some for up to an hour |
 | `player.SendMessageAsync(text)`, `player.DisconnectAsync(reason)` | Talk to or remove someone. Whoever is still loading sees it as soon as they are in |
 | `player.SetMutedAsync(true)`, `server.CanMute` | Have nobody see what they write, on any server, until they leave or you take it back: [see below](#muting) |
 | `Network.AddServerAsync(name, game, agent, permanent)`, `Network.RemoveServerAsync(server, permanent)` | Add and remove servers while the network runs, for good or not: [see below](#adding-and-removing-servers). Removing moves the players first |
@@ -88,6 +87,10 @@ And:
 | `Network.AddFunction(name, handler)`, `Network.CallAsync(name, sent)` | [Work with other plugins](#working-with-other-plugins-and-admin-tools), and admin tools |
 | `Network.Listing.Map`, `.Mode`, `.Round`, `.Description` | Set the text of the server list entry. [Not every game shows it](networks.md#a-map-and-mode-of-your-own). Counts are always real |
 | `Network.Subscribe<T>(handler, order)` | React to [events](#events) |
+
+### Moves that take a new login
+
+In some games players have to leave and [join again](networks.md#custom-maps-and-mods) if the server has another mod, or other files in Call of Duty 2 with `sv_pure 1`. `Moved.HasToJoinAgain` is true then. Instead of `PlayerMoved`, you get `PlayerLeft` with `JoiningAgain`, and then `PlayerJoined` with a new `IPlayer` that has the same id.
 
 ## Events
 
@@ -111,8 +114,8 @@ And:
 - **Handlers run one after the other, and each has 5 seconds.** Then its token is cancelled, and the others go on. If one fails or takes too long at `LoggingIn` or `PlayerMoving`, the answer is no, as it may be the one that would have refused.
 - What happens to one player comes in order, and so does what happens on one server.
 - **Which plugin comes first** goes by the plugins' names, unless you say: `Subscribe<T>(handler, HandlerOrder.Late)`. `First`, `Early`, `Normal`, `Late` and `Last` are there. The last one to change an event has its way.
-- A handler can wait for the next event about the same server or player, with `WaitForAsync`. Its 5 seconds go on meanwhile, and so does the wait of whatever comes after it. For longer, start it on its own: `_ = DoItAsync()`.
-- A command has its name on every server until that starts anew, also once it is disposed. So one that the game has itself, such as `kill`, does nothing until then. Better use a name of your own.
+- For whatever takes longer, start it on its own: `_ = DoItAsync()`.
+- Do not give a command the name of one that the game has itself, such as `kill`. It hides that one on every server until the server starts anew, even once you dispose yours.
 - Commands, choosers, permission sources and subscriptions end with the plugin. To end one sooner, dispose what you got when you added it.
 
 **Where someone new starts** is asked before they have logged in, so all there is to go by is their address. The first plugin's answer counts, so here `Early` is for the one that knows best. The bundled `QuickJoin` is `Late`:
@@ -122,8 +125,8 @@ network.AddServerChooser(newcomer => network.FindServer("lobby"));
 network.AddServerChooser(async (newcomer, ct) => network.FindServer(await RegionOfAsync(newcomer.Address, ct)), HandlerOrder.Early);
 ```
 
-- All choosers together have one second. After that, whoever is new starts on the default server. Others notice nothing of a slow one.
-- Anyone can have them asked, also somebody who only looks at the server list. So keep answers that cost something, and do not call others for every one. Each chooser is only asked 32 times at once. One that never comes back is no longer asked after that, until its plugin is loaded again.
+- All choosers together have one second. After that, whoever is new starts on the default server.
+- Anyone can have them asked, also somebody who only looks at the server list. So remember answers that cost something. Each chooser is only asked 32 times at once.
 
 `MatchEnded` comes when the final scoreboard appears, some seconds before the next map. It is the best time to move people, because they are about to see a loading screen anyway:
 
@@ -148,12 +151,13 @@ await network.RemoveServerAsync(extra);
 | **Remove** | One from `network.json` is back when the network restarts. Any other stays gone | Also taken out of `network.json`, and of `rescue` there |
 
 - **Either way, players stay on when the proxy restarts.** So a server that comes and goes has to be removed by whoever added it. Until then it is there, up or not.
-- A permanent change writes `network.json` anew: every setting stays, but not its layout. If a permanent change cannot be made, such as with a mistake in the file, you get an `InvalidOperationException` that says why, and nothing changes.
-- This does not start or stop the servers themselves. [IW4MAdmin](iw4madmin.md) follows by itself.
+- A permanent change writes `network.json` anew: every setting stays, but not its layout or comments. If it cannot be made, you get an `InvalidOperationException` that says why, and nothing changes.
+- The default server cannot be removed.
+- This does not start or stop the servers themselves, and they need the agent like any other. [IW4MAdmin](iw4madmin.md) follows by itself.
 
 ## Permissions
 
-The proxy only asks plugins, and has no list of its own. `player.IsConfirmed` tells whether their id is certain: in [offline mode](networks.md#who-players-are) and in [some games](networks.md#who-players-are) it is only what their game says. The bundled `Permissions` plugin reads a list from its settings, by id:
+The proxy only asks plugins, and has no list of its own. `player.IsConfirmed` tells whether their id is certain: in offline mode and in [some games](networks.md#who-players-are) it is only what their game says. The bundled `Permissions` plugin reads a list from its settings, by id:
 
 ```json
 {
@@ -165,6 +169,17 @@ The proxy only asks plugins, and has no list of its own. `player.IsConfirmed` te
 Groups by id only count for players whose id is certain. `"alsoUnconfirmed": true` has them count for everyone, such as in a LAN.
 
 To use something else, such as IW4MAdmin's levels, write a plugin that calls `AddPermissionSource` and turn this one off. Without an answer from any plugin, the answer is no.
+
+## Hubs
+
+A hub is a server like any other, and the proxy does not know the word:
+
+1. `AddServerChooser` sends new players to it.
+2. A script on its map lets them choose, and says so with `plulocity_send`.
+3. The plugin gets `ScriptMessage` and calls `MoveToAsync` or `MoveGroupAsync`.
+4. `MatchEnded` or a command brings them back.
+
+What a hub leads to is in the same network, and shares its listing and plugins.
 
 ## Parties and matchmaking
 
@@ -200,7 +215,7 @@ if (answer is null) return; // that plugin is not in use here
 ```
 
 - Plugins start in the order of their names, so call others when you need them, and not in `StartAsync`.
-- If the other plugin fails, you get an `InvalidOperationException` with what it said. If you cancel, you no longer wait, but the other may go on. One that blocks its thread instead of awaiting holds yours as well, whether you cancel or not.
+- If the other plugin fails, you get an `InvalidOperationException` with what it said. If you cancel, you no longer wait, but the other may go on.
 
 **For admin tools as well**, add `forTools: true`. IW4MAdmin, or a tool of your own, is connected to the network at its [`tools` address](networks.md#iw4madmin). It sends the command `x.points.top` as [the link](iw4madmin.md#for-other-tools) describes, without naming a server. Only tools that may run commands can.
 
@@ -217,7 +232,7 @@ await server.SetDvarAsync("scr_dm_timelimit", "10");
 var limit = await server.GetDvarAsync("scr_dm_timelimit");   // null if there is none, or no answer
 ```
 
-- That a command ran does not mean that it did what you wanted. After a map change, wait for the match. `ran.IsBrokenOff` is usual for one.
+- That a command ran does not mean that it did what you wanted. After a map change, wait for the match. `ran.IsBrokenOff` is usual for one:
 
   ```csharp
   var started = network.WaitForAsync<MatchStarted>(m => m.Server == server, TimeSpan.FromMinutes(1), ct); // before the command, so as not to miss it
@@ -234,16 +249,16 @@ var limit = await server.GetDvarAsync("scr_dm_timelimit");   // null if there is
 
 | | |
 |---|---|
-| `context.SaveState(state)`, `context.LoadState<T>()` | One JSON file, written as a whole. It has to fit `T`: see below |
+| `context.SaveState(state)`, `context.LoadState<T>()` | One JSON file, written as a whole |
 | `context.DataDirectory` | A folder for everything else, such as a database. Each network has its own |
 | `context.Directory` | Where the plugin itself is, for files that come with it. The same for all networks |
 
-If you change what is saved in a new version, the old file has to fit still, or `LoadState` throws an `InvalidDataException`:
+If you change what is saved in a new version, the old file has to fit still, or `LoadState` throws an `InvalidDataException`. If you let it through, the file stays as it is, and the version before goes on.
 
 - **Something new** needs a default value: `record State(List<string> Banned, int Warnings = 0)`.
 - **Something you rename or take out** is still in the file. Keep it, or read the old form with a type of its own and save the new one.
-- If a plugin saves although the file does not fit what it saves, a copy of the file is kept beside it, and the log says where.
-- A plugin that has been stopped cannot save any more: `SaveState` then throws an `InvalidOperationException`. Save the last of it in `StopAsync`.
+- If a plugin saves although the file does not fit, a copy of the file is kept beside it, and the log says where.
+- `StopAsync` is the last chance to save. After that, `SaveState` throws an `InvalidOperationException`.
 
 ## Muting
 
@@ -256,10 +271,10 @@ network.Subscribe<PlayerJoined>(async (joined, ct) =>       // to have it last f
 });
 ```
 
-- **It goes with them** to other servers, and stays when the proxy restarts. It ends when they leave, also if they only leave to join again, as for another mod. So set it again when they join.
+- **It goes with them** to other servers, and stays when the proxy restarts. It ends when they leave, also if that is only to [join again](#moves-that-take-a-new-login).
 - The server's log keeps what they write, so IW4MAdmin still gets it, and their commands work. Voice is not muted.
 - `MuteNotSet` with `Later` needs nothing more: their server is told again until it does it.
-- `server.CanMute` is false where the agent cannot do it, which no unchanged game is known for. `player.IsMuted` stays true for whoever comes to such a server, everyone sees what they write there, and the log says so.
+- `server.CanMute` is false while a server is down, or if an update of the game has changed what the agent needs for it. Everyone sees what they write there, although `player.IsMuted` stays true.
 
 ## Talking to game scripts
 
@@ -271,7 +286,7 @@ The agent adds three script functions. Call them on a player, or on nothing for 
 [player] plulocity_answer(channel, text)    // 1, or 0 if nobody waits for that any more
 ```
 
-A script on each server, in Plutainer's `scripts` folder (`scripts/mp` for Black Ops):
+A script on each server, in Plutainer's `scripts` folder (`scripts/mp` for Black Ops and Black Ops II multiplayer. For zombies, see [Zombies and co-op](co-op.md#for-scripts-and-admin-tools)):
 
 ```c
 run() // threaded on each player
@@ -296,7 +311,7 @@ network.Subscribe<ScriptMessage>(message => { /* message.Player, .Channel, .Text
 ```
 
 - `server.AskScriptsAsync` and `server.SendToScriptsAsync` do the same for the whole server.
-- An answer belongs to the question that was last received on that channel, for that player. The next question there is held back until it is answered, its scripts start anew, or 10 seconds have gone by since nobody waits for it any more. So answer each one, if only with an empty text, and best before the script waits for something else. A script that answers even later than that answers the next question.
+- **Answer each question**, if only with an empty text, and best before the script waits for something else. The next one on that channel, for that player, is held back until then, or until 10 seconds after nobody waits for the last one any more. An answer that comes even later counts for the next question.
 - Messages wait until a script asks, so you can send to a player who is still loading. Up to 64 wait per channel.
 - To carry something between servers, ask for it on `PlayerMoving` and set it on `PlayerMoved`. `tests/ApiProbe` does this.
 - Text is one line of at most 1000 characters. JSON is fine.
@@ -309,7 +324,6 @@ network.Subscribe<ScriptMessage>(message => { /* message.Player, .Channel, .Text
 - Command arguments are written by players. Do not trust them. `call.Text` has them as they were typed, such as for a message.
 - `player.Address` is personal data.
 - `player.Id` is text, because games number their players differently. Do not assume it is a number.
-- Servers a plugin adds need the agent, like any other.
 - Moving a player does not carry over score, weapons or money by itself. A plugin can, with a script on each server.
 
 `plugins/ServerCommand`, `plugins/QuickJoin` and `plugins/Permissions` in this repository are complete examples, built with nothing but this API.

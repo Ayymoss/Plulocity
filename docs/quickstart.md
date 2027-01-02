@@ -1,184 +1,76 @@
 # Quickstart
 
-Two World at War servers behind one address, on one Linux machine, with players moving between them. Another game works the same way: see [the end](#another-game).
+Two game servers behind one address, and [IW4MAdmin](https://github.com/RaidMax/IW4M-Admin) watching both, on one Linux machine.
 
-**You need** Linux with Docker and Docker Compose, and the game's server files. The servers here use [Plutainer](https://github.com/Ayymoss/Plutainer), which gets Plulocity's part for the game servers from the proxy.
+**You need** Docker with Compose, about 4 GB of free memory, and the game's files. Everything else is downloaded.
 
-**Nobody may join a server behind the proxy directly.** Players only ever use the proxy's address, and only the proxy may reach the servers' own ports. In the files below that is so, as the servers have no `ports:`. Do not add any. [Why, and what to do for a server that people should join directly](networks.md#nobody-joins-a-server-directly).
-
-## 1. Three files
-
-In an empty folder, `docker-compose.yml`. Change the path of the game files, twice:
-
-```yaml
-services:
-  proxy:
-    image: ghcr.io/ayymoss/plulocity:latest
-    restart: unless-stopped
-    network_mode: host   # so that it sees players' real addresses
-    volumes: ["./config:/config"]
-
-  alpha:
-    image: ghcr.io/ayymoss/plutainer:latest
-    restart: unless-stopped
-    networks: { default: { ipv4_address: 10.77.0.11 } }
-    volumes: ["/path/to/T4ServerFiles:/home/plutainer/gamefiles:ro", "./servers/alpha:/home/plutainer/app"]
-    environment:
-      PLUTAINER_GAME: t4mp
-      PLUTAINER_EXTRA_ARGS: "-lan"
-      PLUTAINER_CONFIG_FILE: server.cfg
-      PLUTAINER_PORT: "28960"
-      PLUTO_SERVER_KEY: not-listed
-      PLULOCITY_PROXY: ${PLULOCITY_PROXY-}
-      PLULOCITY_AGENT_PORT: "28970"
-
-  bravo:
-    image: ghcr.io/ayymoss/plutainer:latest
-    restart: unless-stopped
-    networks: { default: { ipv4_address: 10.77.0.12 } }
-    volumes: ["/path/to/T4ServerFiles:/home/plutainer/gamefiles:ro", "./servers/bravo:/home/plutainer/app"]
-    environment:
-      PLUTAINER_GAME: t4mp
-      PLUTAINER_EXTRA_ARGS: "-lan"
-      PLUTAINER_CONFIG_FILE: server.cfg
-      PLUTAINER_PORT: "28960"
-      PLUTO_SERVER_KEY: not-listed
-      PLULOCITY_PROXY: ${PLULOCITY_PROXY-}
-      PLULOCITY_AGENT_PORT: "28970"
-
-networks:
-  default: { ipam: { config: [{ subnet: 10.77.0.0/24 }] } }
-```
-
-`-lan` has a Plutonium server leave it to the proxy to [check who players are](networks.md#who-players-are). The server's agent turns away everyone who does not come through the proxy. A server with `PLULOCITY_PROXY` does not run without a working agent: it stops, and its log says why.
-
-`config/networks/main/network.json`:
-
-```json
-{
-  "name": "My Network",
-  "game": "t4mp",
-  "listen": "0.0.0.0:28960",
-  "default": "alpha",
-  "servers": {
-    "alpha": { "game": "10.77.0.11:28960", "agent": "10.77.0.11:28970" },
-    "bravo": { "game": "10.77.0.12:28960", "agent": "10.77.0.12:28970" }
-  }
-}
-```
-
-Both images run as user 1000, who has to own the folders:
+## 1. Set it up
 
 ```bash
-mkdir -p servers/alpha servers/bravo
-sudo chown -R 1000:1000 config servers
+mkdir my-network && cd my-network
+curl -fsSL https://github.com/Ayymoss/Plulocity/archive/refs/heads/main.tar.gz | tar xz --strip-components=3 Plulocity-main/deploy/quickstart
+nano settings.env   # the game, and where its files are
+./setup
 ```
 
-And `.env`, with **the line that tells the servers which proxy is theirs**. The proxy makes it:
-
-```bash
-echo "PLULOCITY_PROXY=$(docker compose run --rm proxy agents)" > .env
-```
-
-It is a secret, as whoever has it can take a server over. There is nothing else to set up for the encryption between the proxy and its servers, and nothing that runs out.
-
-## 2. Start
-
-```bash
-docker compose up -d
-docker compose logs -f proxy
-```
-
-The first start downloads Plutonium, so give it a few minutes. World at War sometimes crashes while it starts, with or without Plulocity, and is started again after 30 seconds. It is ready when the proxy has said this of both servers:
+The first start downloads the game's client, so give it a few minutes. It is ready when `docker compose logs -f proxy` has said this of both servers:
 
 ```
-info: main Plulocity.Core.Players.Roster[...] alpha is running mp_castle tdm
-info: main Plulocity.Core.Players.Roster[...] bravo is running mp_castle tdm
+info: main Plulocity.Core.Players.Roster[...] alpha is running zm_transit zclassic
+info: main Plulocity.Core.Players.Roster[...] bravo is running zm_transit zclassic
 ```
 
-## 3. Play
+`setup` takes World at War, Black Ops zombies, Black Ops II, Modern Warfare 3, CoD4x, Call of Duty, United Offensive and Call of Duty 2. For the rest, see [Another game](#another-game).
 
-Open UDP port 28960 to your players, and nothing else. In the game's console:
+## 2. Play
 
-```
-connect <the machine's address>:28960
-```
-
-You are on `alpha`. Now, in the chat or the console:
+Open the game's console and `connect <the machine's address>:28960`. You are on `alpha`. In the chat:
 
 | | |
 |---|---|
 | `/server list` | The servers, and how many are on each |
 | `/server bravo` | Takes you there. It looks like a map change |
+| `!owner` | Makes you the owner of IW4MAdmin. Do this first, as it goes to whoever asks first |
+| `!requesttoken` | Shows a token to log in with at IW4MAdmin's website, `http://<the machine's address>:1624` |
 
-To see a rescue, run `docker compose kill bravo` while you are on it: you end up on `alpha`. `docker compose start bravo` brings it back.
+To see a rescue, run `docker compose kill alpha` while you are on it: you end up on `bravo`. `docker compose start alpha` brings it back.
 
-## 4. Get into the server list
+## 3. Let others in
 
-So far the network is not in the game's server list, and nothing needs a key: `not-listed` above is just any text. The proxy puts the network in the list itself, as one entry with the players and slots of all its servers. **Give the key to the proxy.** The servers behind it never get one.
+- **Open UDP port 28960** in your firewall and router, and no other port of the servers. Everybody joins through the proxy, [never a server directly](networks.md#nobody-joins-a-server-directly).
+- **Get into the server list:** in `settings.env`, set `LISTED=yes` and a `LISTING_KEY` if your game needs one, and run `./setup` again. The proxy's log then says `the network is in the game's server list`, or why it is not. On Plutonium, the name in the list is the one you gave the key.
 
-Get a key from <https://platform.plutonium.pw/serverkeys> and add it to `.env`:
+## What is where
 
-```
-MAIN_KEY=your key
-```
+| | |
+|---|---|
+| `servers/<name>/configs/` | A game server's settings, such as its maps. Restart it after a change: `docker compose restart alpha` |
+| `config/networks/main/network.json` | The network: its servers, the default one, and [much more](networks.md). After a change: `docker compose restart proxy`. Players stay on |
+| `iw4madmin/Configuration/` | [IW4MAdmin's settings](https://github.com/RaidMax/IW4M-Admin/wiki/Configuration). The servers are not in there, as it [gets them from the proxy](iw4madmin.md) |
+| `docker-compose.yml` | The containers. To add a server, copy one with an address of its own, and add it to `network.json` |
 
-Pass it to the proxy in `docker-compose.yml`. The name ends with that of the network's folder, `main`, in capitals:
+**Back up `config`.** `config/keys/proxy.pem` is what your servers and IW4MAdmin know the proxy by. `.env` and the plugin's settings in `iw4madmin/Plugins/Plulocity` have secrets: whoever has them can take your servers over.
 
-```yaml
-    environment:
-      PLULOCITY_LISTING_KEY_MAIN: ${MAIN_KEY:?}
-```
-
-Turn it on in `network.json`, after `"listen"`:
-
-```json
-"announce": true,
-```
-
-And start the proxy again:
-
-```bash
-docker compose up -d --force-recreate proxy
-```
-
-Within half a minute its log says `the network is in the game's server list`, or why it is not. The name in the list is the one you gave the key on Plutonium's site.
-
-The list takes the address from where the proxy calls. If the machine has several public ones, that has to be the one players can join.
-
-Each network needs a key of its own. For games that are not on Plutonium, see [below](#keys-for-other-games).
+**Update** with `docker compose pull`, then one at a time: `docker compose up -d proxy`, which keeps everyone on, then `up -d alpha`, whose players go to `bravo`, and when it is back, `up -d bravo` and `up -d iw4madmin`.
 
 ## If it does not work
 
-| The proxy's log says | |
+| | |
 |---|---|
-| Nothing of a server | The agent did not start. `docker compose logs alpha` should have a line `Plulocity agent ...`, and the proxy's log `gave alpha its agent` |
-| `alpha is there but does not know this proxy` | `PLULOCITY_PROXY` in `.env` is not this proxy's line: `docker compose run --rm proxy agents` shows it. Then `docker compose up -d` |
+| The log says nothing of a server | `docker compose logs alpha` says what it is doing. World at War crashes on some starts, with or without Plulocity, and is started again |
+| `alpha is there but does not know this proxy` | The proxy has a new key. Run `./setup` again |
 | `the network is not in the game's server list` | What follows says why: no key, one that is not accepted, or no server that is up |
-| `nobody new can join, because the default server ... does not answer` | Black Ops multiplayer only. What follows says why. Normal while it starts or loads a map |
-| `nobody new can join on alpha: its agent is older ...` | `docker compose up -d --force-recreate alpha` gives it the current one |
-| `nobody new can join: no server's agent can ask this Plutonium ...` | Plutonium was updated, and the agents do not know that version. [Update the proxy](#next) and restart the servers. Those who are on play on |
-| `alpha runs, but nothing that it sends ... gets here` | Restart that server. Plutonium's are now and then like that from their start on, and nobody can join then. If it stays so, a firewall may be in the way |
+| `alpha runs, but nothing that it sends ... gets here` | Restart that server. If it stays so, a firewall may be in the way |
+| `nobody new can join: no server's agent can ask this Plutonium ...` | Plutonium was updated, and the agents do not know that version. Update the proxy |
 | `... was not let in: ...` | One player's login, and why. They are [told too](networks.md#who-players-are) |
-| `Permission denied` or `Access to the path ... is denied` | The `chown` above |
+| IW4MAdmin's website shows no servers | A firewall on the machine keeps containers from it. With ufw: `sudo ufw allow from 10.77.0.0/24 to any port 28952 proto tcp` |
+| `Pool overlaps with other one on this address space` | Your machine uses `10.77.0.x` already. Pick another range in `docker-compose.yml`, `setup` and `network.json` |
 
-`docker compose ps` shows the proxy as healthy while its networks run. With mistakes in `network.json` it is unhealthy, and the log says what is wrong.
-
-If Docker says `Pool overlaps with other one on this address space`, your machine uses `10.77.0.x` already. Pick another range, in both files.
-
-## Next
-
-- **Give the servers different maps.** Their settings are in `servers/<name>/configs/server.cfg`. Restart the server after a change.
-- **Change the network.** Edit `network.json`, then `docker compose restart proxy`. Players stay on.
-- **Update.** `docker compose pull`, then one at a time: `docker compose up -d proxy`, which keeps everyone on, then `docker compose up -d alpha`, whose players are moved to `bravo`, and once it is back `docker compose up -d bravo`. All at once would leave them nowhere to go.
-- **Back up `config`.** `config/keys/proxy.pem` is what your servers and tools know the proxy by. Without it, every one of them needs a new line.
-- **More servers, or a second network**, also of another game: [Setting up networks](networks.md).
-- **IW4MAdmin**: [Using IW4MAdmin](iw4madmin.md).
-- **Your own ideas**: [Writing a plugin](plugins.md).
+`docker compose ps` shows the proxy as healthy while its networks run. With a mistake in `network.json` it is unhealthy, and the log says what is wrong.
 
 ## Another game
 
-Set `PLUTAINER_GAME`, `PLUTAINER_CONFIG_FILE` and the files' path to what [Plutainer's guide](https://github.com/Ayymoss/Plutainer/blob/main/docs/games.md) says, and set `game` in `network.json` to the same as `PLUTAINER_GAME`. Then add what the game needs:
+`setup` knows most games. For the others, or a compose file of your own, set `PLUTAINER_GAME` and `PLUTAINER_CONFIG_FILE` as [Plutainer's guide](https://github.com/Ayymoss/Plutainer/blob/main/docs/games.md) says, and `game` in `network.json` to the same as `PLUTAINER_GAME`. The servers get the proxy's line as `PLULOCITY_PROXY`, which `docker compose run --rm proxy agents` shows. Then add what the game needs:
 
 | Game | Also |
 |---|---|
@@ -191,11 +83,11 @@ Set `PLUTAINER_GAME`, `PLUTAINER_CONFIG_FILE` and the files' path to what [Pluta
 
 ### Keys for other games
 
-All of them take `"announce": true`, as in step 4.
+`setup` puts the key where it belongs. In files of your own: `"announce": true` in `network.json`, and the key in the proxy's variable `PLULOCITY_LISTING_KEY_MAIN`, which ends with the name of the network's folder in capitals. Each network needs a key of its own.
 
-| Game | `PLULOCITY_LISTING_KEY_...` |
+| Game | Key |
 |---|---|
-| Plutonium games | A server key, as in step 4 |
+| Plutonium games | A server key from <https://platform.plutonium.pw/serverkeys> |
 | CoD4x | A token from <http://cod4master.cod4x.ovh> |
 | IW4x, Black Ops III, Call of Duty, United Offensive, Call of Duty 2, CoD2x | Not needed |
 

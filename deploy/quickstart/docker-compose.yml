@@ -1,0 +1,55 @@
+# Two game servers behind one address, and IW4MAdmin, which watches them. ./setup makes the rest and starts it.
+name: plulocity
+
+x-server: &server
+  image: ghcr.io/ayymoss/plutainer:latest
+  restart: unless-stopped
+  depends_on: [proxy]
+
+x-settings: &settings
+  PLUTAINER_GAME: ${GAME}
+  PLUTAINER_CONFIG_FILE: ${CONFIG_FILE}
+  PLUTAINER_EXTRA_ARGS: ${EXTRA_ARGS}
+  PLUTAINER_DEDICATED: ${DEDICATED}
+  PLUTAINER_PORT: "28960"
+  PLUTAINER_IW4MADMIN_SCRIPTS: "true"  # for its commands such as !god, and for zombie statistics
+  PLUTO_SERVER_KEY: not-listed         # the proxy has the real one
+  PLULOCITY_PROXY: ${PLULOCITY_PROXY}
+  PLULOCITY_AGENT_PORT: "28970"
+
+services:
+  proxy:
+    image: ghcr.io/ayymoss/plulocity:latest
+    restart: unless-stopped
+    network_mode: host  # so that it sees players' real addresses
+    environment: { PLULOCITY_LISTING_KEY_MAIN: "${LISTING_KEY}" }
+    volumes: ["./config:/config"]
+
+  # No ports here: nobody may join these directly. For a third server, copy one, and add it to config/networks/main/network.json.
+  alpha:
+    <<: *server
+    networks: { default: { ipv4_address: 10.77.0.11 } }
+    environment: *settings
+    volumes: ["${GAME_FILES}:/home/plutainer/gamefiles:ro", "./servers/alpha:/home/plutainer/app"]
+
+  bravo:
+    <<: *server
+    networks: { default: { ipv4_address: 10.77.0.12 } }
+    environment: *settings
+    volumes: ["${GAME_FILES}:/home/plutainer/gamefiles:ro", "./servers/bravo:/home/plutainer/app"]
+
+  iw4madmin:
+    image: ghcr.io/raidmax/iw4madmin:latest
+    restart: unless-stopped
+    networks: { default: { ipv4_address: 10.77.0.100 } }
+    ports: ["${WEB_PORT}:1624"]
+    environment: { PUID: "1000", PGID: "1000", TZ: "${TZ}" }
+    volumes:
+      - ./iw4madmin/Configuration:/app/Configuration
+      - ./iw4madmin/Plugins:/app/Plugins
+      - ./iw4madmin/Localization:/app/Localization
+      - ./iw4madmin/Database:/app/Database
+      - ./iw4madmin/Log:/app/Log
+
+networks:
+  default: { ipam: { config: [{ subnet: 10.77.0.0/24, gateway: 10.77.0.1 }] } }
