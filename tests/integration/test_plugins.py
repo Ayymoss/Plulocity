@@ -87,8 +87,8 @@ def reloading():
     proxy.listen(); proxy.write("plugins/Hot.cs", hot("fourth", 'throw new InvalidOperationException("no");')); check(proxy.wait("could not load") and proxy.wait("goes on as it was") and types("hot") == "second", "and so does failing to start"); check(chats("again").count("heard again") == 2, "of which nothing is left behind")
     for i in range(6): proxy.listen(); proxy.write("plugins/Hot.cs", hot(f"round{i}")); proxy.wait("reloaded plugin Hot")
     check(types("hot") == "round5", "six more changes"); left = int(re.search(r"in memory: (\d+)", chats("count"))[1]); check(left <= 2, f"old versions leave memory: {left} there")
-    proxy.listen(); proxy.write("plugins/Hot.cs", hot("same").replace('"hot"', '"cold"')); proxy.wait("reloaded plugin Hot"); check(types("cold") == "same" and "no such command" in (types("hot") or ""), "a renamed command: the old one is gone, and says so")
-    proxy.listen(); proxy.remove("plugins/Hot.cs"); check(proxy.wait("stopped plugin Hot") and "no such command" in (types("cold") or ""), "a file taken away stops it")
+    proxy.listen(); proxy.write("plugins/Hot.cs", hot("same").replace('"hot"', '"cold"')); proxy.wait("reloaded plugin Hot"); check(types("cold") == "same" and "there is no command" in (types("hot") or ""), "a renamed command: the old one is gone, and says so")
+    proxy.listen(); proxy.remove("plugins/Hot.cs"); check(proxy.wait("stopped plugin Hot") and "there is no command" in (types("cold") or ""), "a file taken away stops it")
     proxy.listen(); os.makedirs(proxy.path("plugins/Hot")); proxy.write("plugins/Hot/Part.cs", "internal static class Part { public const string Word = \"parts\"; }"); time.sleep(.3); proxy.write("plugins/Hot/Hot.cs", hot("folder", say("Part.Word"))); check(proxy.wait("folder runs") and proxy.wait("loaded plugin Hot") and "cannot be used" not in proxy.news, "one that is added starts, once all its files are there")
     check(player.gone is None and player.longest < 1 and not player.maps, f"the player noticed nothing of it: {player.longest:.2f} s without a packet at most"); player.leave()
 
