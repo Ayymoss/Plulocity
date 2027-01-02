@@ -32,6 +32,7 @@ Open the game's console and `connect <the machine's address>:28960`. You are on 
 | `/server bravo` | Takes you there. It looks like a map change |
 | `!owner` | Makes you the owner of IW4MAdmin. Do this first, as it goes to whoever asks first |
 | `!requesttoken` | Shows a token to log in with at IW4MAdmin's website, `http://<the machine's address>:1624` |
+| `!god` | You cannot be hurt, until you type it again. This and more like it needs [an IW4MAdmin newer than 2027.1.2.1](iw4madmin.md#its-game-scripts) |
 
 To see a rescue, run `docker compose kill alpha` while you are on it: you end up on `bravo`. `docker compose start alpha` brings it back.
 

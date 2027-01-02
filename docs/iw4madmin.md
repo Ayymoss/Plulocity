@@ -45,6 +45,22 @@ Moderators also get `!moveplayer <player> <server>` and `!sayserver <server> <me
 
 `deploy/demo` has all of this running, with four networks.
 
+## Its game scripts
+
+Commands such as `!god` and `!noclip`, and zombie statistics, need IW4MAdmin's scripts on the servers. IW4MAdmin can hand them over itself, so you copy nothing:
+
+```json
+{ "Link": "plulocity://...", "InstallScripts": true }
+```
+
+- **It needs an IW4MAdmin newer than 2027.1.2.1**, which at the time of writing is its `develop` image, and a Plulocity newer than 1.0.0. Older ones of either leave everything as it is.
+- **They run from a server's next map on.** If nobody is on, the map starts again at once. Updates of IW4MAdmin bring new ones in the same way.
+- **It is off unless you turn it on**, as your servers may have a copy already. A server with any of these scripts in its folders, of any version, keeps its own and gets none. The proxy's log names the file that is in the way.
+- **Turn it off** and they are removed.
+- **If a server does not run with them**, its agent takes them out again after a few tries, and the server goes on without.
+
+It works for every game here, Call of Duty to Black Ops III. Plugins can [bring scripts along](plugins.md#scripts-of-your-own) in the same way.
+
 ## Several networks, several proxies
 
 Each network has a line of its own, wherever its proxy is:

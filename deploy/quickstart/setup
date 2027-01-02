@@ -73,7 +73,7 @@ echo "Waiting for the proxy..."
 for _ in $(seq 30); do line=$(docker compose exec -T proxy control main tools </dev/null 2>/dev/null | grep -m1 '^plulocity://') && break; sleep 1; done
 [ -n "${line:-}" ] || { docker compose logs --tail 8 proxy >&2; stop "The proxy does not run. Its log is above"; }
 plugin=iw4madmin/Plugins/Plulocity/PlulocityPluginSettings.json
-root grep -qs "$line" $plugin || put $plugin 600 <<< "{ \"Networks\": [{ \"Link\": \"$line\" }] }"
+root grep -qs "$line" $plugin || put $plugin 600 <<< "{ \"Networks\": [{ \"Link\": \"$line\", \"InstallScripts\": true }] }"
 docker compose up -d
 
 echo "

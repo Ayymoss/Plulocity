@@ -12,7 +12,6 @@ x-settings: &settings
   PLUTAINER_EXTRA_ARGS: ${EXTRA_ARGS}
   PLUTAINER_DEDICATED: ${DEDICATED}
   PLUTAINER_PORT: "28960"
-  PLUTAINER_IW4MADMIN_SCRIPTS: "true"  # for its commands such as !god, and for zombie statistics
   PLUTO_SERVER_KEY: not-listed         # the proxy has the real one
   PLULOCITY_PROXY: ${PLULOCITY_PROXY}
   PLULOCITY_AGENT_PORT: "28970"
