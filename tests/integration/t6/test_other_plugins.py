@@ -11,7 +11,7 @@ def main():
         """How many of three lines of Bert's reach Anna: by what she reads, or for players who cannot, by the last commands in a copy of her."""
         def has(line): return any(line in (c if isinstance(c, bytes) else str(c).encode("latin-1", "replace")) for c in a.commands.values()) if getattr(a, "commands", None) else line in (ask(ALPHA[1], "export", str(a.qport))[2] or b"")
         heard = 0
-        for n in range(3): crowd.type(b, f"say {text} {n}", 1); came = until(crowd, 2, lambda: has(f"{text} {n}".encode())); crowd.run(0 if not came else .8); heard += came
+        for n in range(3): crowd.type(b, f"say {text} {n}"); came = until(crowd, 2, lambda: has(f"{text} {n}".encode())); crowd.run(0 if not came else .8); heard += came
         return heard
     n = hears("before"); check(n == 3, f"Anna hears Bert {n}"); r = console("!mute Bert being a test"); crowd.run(2); n = hears("while muted"); check(n == 0, f"but not once he is muted {n} {r[:200]}"); r = console("!unmute Bert it was one"); crowd.run(2); n = hears("after that"); check(n == 3, f"and again after that {n} {r[:200]}")
 
