@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Plulocity.Api.Plugins;
+using Plulocity.Core.Links;
 
 namespace Plulocity.Core.Plugins;
 
@@ -11,6 +12,8 @@ namespace Plulocity.Core.Plugins;
 /// </summary>
 internal sealed partial class PluginHost(NetworkServices services, PluginLibrary library, ILoggerFactory loggers, ILogger<PluginHost> log) : IHostedService, IDisposable
 {
+    private const string SeePlugins = "plulocity.plugins";
+
     // Asking beats being told: file events do not reach into containers from every kind of drive.
     private static readonly TimeSpan LookInterval = TimeSpan.FromMilliseconds(500), StopTime = TimeSpan.FromSeconds(5);
 
@@ -23,11 +26,20 @@ internal sealed partial class PluginHost(NetworkServices services, PluginLibrary
     private readonly Dictionary<string, string> _tried = new(StringComparer.OrdinalIgnoreCase); // which version of each
     private readonly CancellationTokenSource _stopping = new();
     private HashSet<string> _mistakes = [];
+    private volatile Plugin[] _plugins = []; // of those that run, for whoever asks meanwhile
     private Dictionary<string, string> _lastLook = [];
     private Task _watching = Task.CompletedTask;
 
     public async Task StartAsync(CancellationToken cancellationToken)
     {
+        services.Commands.Register("Plulocity", "version", "which version of Plulocity this is, or of a plugin: /version <plugin>", null, async (call, ct) =>
+        {
+            if (call.Text.Trim() is not { Length: > 0 } name) await call.ReplyAsync(ToolServer.Software, ct);
+            else if (!call.Player.HasPermission(SeePlugins)) await call.ReplyAsync("you are not allowed to see that", ct);
+            else foreach (var line in Describe(name)) await call.ReplyAsync(line, ct);
+        });
+        services.Commands.Register("Plulocity", "plugins", "which plugins this network has", SeePlugins, async (call, ct) =>
+            await call.ReplyAsync(_plugins is [] ? "no plugins" : $"{_plugins.Length} plugins: {string.Join(", ", _plugins.Select(p => p.Name))}", ct));
         foreach (var wanted in Look(out _)) await StartAsync(wanted);
         _watching = WatchAsync(_stopping.Token);
     }
@@ -171,6 +183,7 @@ internal sealed partial class PluginHost(NetworkServices services, PluginLibrary
         {
             await context.Run(() => plugin.StartAsync(context, running.Stopping.Token));
             _running[name] = running;
+            NoteNames();
         }
         catch
         {
@@ -189,6 +202,23 @@ internal sealed partial class PluginHost(NetworkServices services, PluginLibrary
         running.Context.Dispose();
         running.Stopping.Dispose();
         _running.Remove(running.From.Installed.Name);
+        NoteNames();
+    }
+
+    private void NoteNames() => _plugins = [.. _running.Values.Select(r => r.Plugin).OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)];
+
+    /// <summary>What a plugin says about itself, a line each.</summary>
+    private IEnumerable<string> Describe(string name)
+    {
+        if (_plugins.FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is not { } plugin) return [$"no plugin called {name}: see /plugins"];
+        var commands = services.Commands.All.Where(c => c.Plugin == plugin.Name).Select(c => $"/{c.Name}").ToArray();
+        return ((string?[])
+        [
+            string.Join(' ', ((string?[])[plugin.Name, plugin.Version, plugin.Authors.Count > 0 ? $"by {string.Join(", ", plugin.Authors)}" : null]).Where(part => !string.IsNullOrEmpty(part))),
+            plugin.Description,
+            plugin.Website,
+            commands is [] ? null : $"commands: {string.Join(", ", commands)}",
+        ]).OfType<string>().Where(line => line.Length > 0);
     }
 
     public async Task StopAsync(CancellationToken cancellationToken)

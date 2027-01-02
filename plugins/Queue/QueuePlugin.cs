@@ -74,6 +74,9 @@ public sealed partial class QueuePlugin : Plugin
     private CancellationToken _stopping;
 
     public override string Name => "Queue";
+    public override string Description => "Waits in line for a full server while you play elsewhere";
+    public override IReadOnlyList<string> Authors => ["Ayymoss"];
+    public override string Website => "https://github.com/Ayymoss/Plulocity";
 
     public override ValueTask StartAsync(IPluginContext context, CancellationToken stopping)
     {

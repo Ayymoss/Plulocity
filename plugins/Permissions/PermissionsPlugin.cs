@@ -16,6 +16,9 @@ public sealed partial class PermissionsPlugin : Plugin
     public sealed record Config(IReadOnlyDictionary<string, IReadOnlyList<string>> Groups, IReadOnlyDictionary<string, IReadOnlyList<string>> Players, bool AlsoUnconfirmed = false);
 
     public override string Name => "Permissions";
+    public override string Description => "Who may do what, from a list in its settings";
+    public override IReadOnlyList<string> Authors => ["Ayymoss"];
+    public override string Website => "https://github.com/Ayymoss/Plulocity";
 
     public override ValueTask StartAsync(IPluginContext context, CancellationToken stopping)
     {

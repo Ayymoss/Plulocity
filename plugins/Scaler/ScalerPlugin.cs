@@ -63,6 +63,9 @@ public sealed class ScalerPlugin : Plugin
     private CancellationToken _end;
 
     public override string Name => "Scaler";
+    public override string Description => "Starts servers when they are needed, and stops them again";
+    public override IReadOnlyList<string> Authors => ["Ayymoss"];
+    public override string Website => "https://github.com/Ayymoss/Plulocity";
 
     public override ValueTask StartAsync(IPluginContext context, CancellationToken stopping)
     {

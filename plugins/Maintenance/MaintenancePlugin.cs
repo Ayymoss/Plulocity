@@ -72,6 +72,9 @@ public sealed partial class MaintenancePlugin : Plugin
     private INetwork Network => _context.Network;
 
     public override string Name => "Maintenance";
+    public override string Description => "Closes and restarts servers without anyone losing their game";
+    public override IReadOnlyList<string> Authors => ["Ayymoss"];
+    public override string Website => "https://github.com/Ayymoss/Plulocity";
 
     public override ValueTask StartAsync(IPluginContext context, CancellationToken stopping)
     {

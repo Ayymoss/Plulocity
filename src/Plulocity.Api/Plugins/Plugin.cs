@@ -1,3 +1,5 @@
+using System.Reflection;
+
 namespace Plulocity.Api.Plugins;
 
 /// <summary>
@@ -13,6 +15,20 @@ public abstract class Plugin
 {
     /// <summary>The same as its file or folder and its settings file, such as <c>Welcome</c>.</summary>
     public abstract string Name { get; }
+
+    /// <summary>
+    /// Which version this is, for <c>/version Welcome</c>. A built plugin has that of its library if you do not say. Empty if there is none.
+    /// </summary>
+    public virtual string Version => GetType().Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "";
+
+    /// <summary>What it does, in one line.</summary>
+    public virtual string Description => "";
+
+    /// <summary>Who made it.</summary>
+    public virtual IReadOnlyList<string> Authors => [];
+
+    /// <summary>Where to find out more about it.</summary>
+    public virtual string Website => "";
 
     /// <summary>
     /// The games it is for, as in <c>network.json</c>, such as <c>t6mp</c>. Networks of other games go without it.

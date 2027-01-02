@@ -176,8 +176,10 @@ Servers of one network can have different custom maps and mods. A player's game 
 | `Party` | No | Friends stay together: `/party <name>` invites, and where the leader goes, the others follow. `/p <text>` writes to them. Settings: `Most`, 4 players, `InviteSeconds`, 60, and `AwaySeconds`, 120, how long somebody who left keeps their place |
 | `Queue` | No | `/queue <server>` holds a place in line for a full server, while you play on elsewhere. `/server` on a full one does the same. Permission `queue.priority` goes first. Setting: `MostWaiting`, 20 for each server |
 | `Maintenance` | No | `/drain <server>` closes a server once its match is over, until `/open <server>`. `/restart <server>` also restarts it, and `/restart all` one after the other. Add `now` to not wait. For the permission `maintenance.use`. Settings: `RestartAt`, such as `"05:00"` for each day, `LongestWaitMinutes`, 45, and `WarnText` |
-| `Duel` | No | `/duel <name>`: two players go to a server of their own for a match, and then back to their slots. Settings: `Template`, [what to start for it](scaling.md), or `Servers`, permanent ones just for duels, and `MostMinutes`, 20. Not in zombies |
+| `Duel` | No | `/duel <name> [map]`: a server starts for two players, who go there for a match, and then back to their slots. Settings: `Template`, [what to start for it](scaling.md), or `Servers`, permanent ones just for duels, `Maps`, such as `{ "dome": "mp_dome" }`, by default some small ones, and `MostMinutes`, 20. Not in zombies |
 | `Scaler` | No | Starts and stops servers as needed: see [Servers that start when they are needed](scaling.md) |
+
+**Without any plugin**, there is `/version`. For the permission `plulocity.plugins`, `/plugins` lists the plugins, and `/version <plugin>` tells more about one.
 
 What is on is in `shared/plugins`. If your files are somewhere else than the proxy's, copy that folder there, or there is no `/server`. The image does that for an empty `/config`.
 

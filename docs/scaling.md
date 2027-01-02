@@ -47,7 +47,7 @@ The `Scaler` plugin runs as many copies of a server as there is need for, and st
 3. Say what it is for, in `config/networks/main/plugins/Scaler.json`:
 
    ```json
-   { "templates": { "duel": { "ready": 1 } } }
+   { "templates": { "duel": {} } }
    ```
 
    For duels, also turn on `Duel.json` there: `{ "template": "duel" }`.
@@ -77,7 +77,7 @@ The `Scaler` plugin runs as many copies of a server as there is need for, and st
 - **`logs`** are its own.
 - **After a change in `docker-compose.yml`**, run `docker compose create duel` again.
 
-A first start takes as long as copying the folder does. In our test with World at War, a copy took players 9 seconds after it was asked for.
+A first start takes as long as copying the folder does. In our test with World at War, a copy was up 9 seconds after it was asked for. People play on where they are until then.
 
 ## Settings
 
@@ -86,7 +86,7 @@ In `Scaler.json`, for each template by its name:
 | | If left out | |
 |---|---|---|
 | `public` | `false` | `true` if anybody may play there, as on any other server. Otherwise they are closed, and for plugins that ask |
-| `ready` | 0 | For those that are not public: how many to have running before anybody asks. With 1, nobody waits for a duel |
+| `ready` | 0 | For those that are not public: how many to have running before anybody asks. With 1, a duel begins at once, for the price of a server that mostly stands empty |
 | `freeSlots` | 4 | For public ones: with fewer free slots than this on all of them, another starts |
 | `with` | | For public ones: your permanent servers that count as well |
 | `idleMinutes` | 10 | How long one may stand empty that is not needed |

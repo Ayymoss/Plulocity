@@ -30,7 +30,8 @@ internal sealed partial class ToolServer(NetworkConfig config, ServerRegistry se
     private const string Read = "read", Run = "run", OfTheProxy = "";
     private static readonly TimeSpan HandshakeLimit = TimeSpan.FromSeconds(5), Regularly = TimeSpan.FromMilliseconds(500), ClockInterval = TimeSpan.FromSeconds(3), RefusalInterval = TimeSpan.FromSeconds(10);
     private static readonly string[] Commands = ["move", "say", "tell", "kick", "exec", "dvar.get", "dvar.set", "script.send", "player.settings"];
-    private static readonly string Software = $"Plulocity {Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]}";
+    /// <summary>What this is, and which version.</summary>
+    public static readonly string Software = $"Plulocity {Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]}";
 
     private readonly uint _start = (uint)DateTimeOffset.UtcNow.ToUnixTimeSeconds();
     private readonly EventStore _own = new(OfTheProxy);

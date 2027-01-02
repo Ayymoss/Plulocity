@@ -18,6 +18,9 @@ public sealed class QuickJoinPlugin : Plugin
     private Config _config = new(KeepFree: 2, Exclude: []);
 
     public override string Name => "QuickJoin";
+    public override string Description => "Sends new players to the busiest server with room";
+    public override IReadOnlyList<string> Authors => ["Ayymoss"];
+    public override string Website => "https://github.com/Ayymoss/Plulocity";
 
     public override ValueTask StartAsync(IPluginContext context, CancellationToken stopping)
     {

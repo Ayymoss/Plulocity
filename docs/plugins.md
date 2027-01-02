@@ -45,6 +45,7 @@ Then **turn it on with a settings file** of the same name: `networks/<name>/plug
 - Whatever the file leaves out is as in the defaults your plugin gives `LoadConfig`. The log points out settings your plugin does not have. The name `enabled` is taken: `"enabled": false` turns a plugin off.
 - Each network runs its own copy, which knows only that network. Nothing is shared between them, not even `static` fields.
 - If it is only for some games, say which: `public override IReadOnlyCollection<string> Games => ["t6zm"];`. Networks of other games then go without it.
+- **Say what it is** by overriding `Version`, `Description`, `Authors` and `Website`, if you like. `/version Welcome` shows them in the game.
 - A plugin has one public class that derives from `Plugin`, and its `Name` is that of the file or folder.
 
 ## Plugins in source

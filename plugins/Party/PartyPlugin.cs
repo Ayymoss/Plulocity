@@ -68,6 +68,9 @@ public sealed partial class PartyPlugin : Plugin
     private CancellationToken _stopping;
 
     public override string Name => "Party";
+    public override string Description => "Friends who stay together when they change servers";
+    public override IReadOnlyList<string> Authors => ["Ayymoss"];
+    public override string Website => "https://github.com/Ayymoss/Plulocity";
 
     public override ValueTask StartAsync(IPluginContext context, CancellationToken stopping)
     {

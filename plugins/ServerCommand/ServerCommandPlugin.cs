@@ -10,6 +10,9 @@ namespace ServerCommand;
 public sealed class ServerCommandPlugin : Plugin
 {
     public override string Name => "ServerCommand";
+    public override string Description => "Lists the servers, and moves players between them";
+    public override IReadOnlyList<string> Authors => ["Ayymoss"];
+    public override string Website => "https://github.com/Ayymoss/Plulocity";
 
     public override ValueTask StartAsync(IPluginContext context, CancellationToken stopping)
     {
