@@ -78,7 +78,7 @@ public sealed class ScalerPlugin : Plugin
         context.Network.AddFunction("scaler.start", (sent, _) => Answer(Take(Read<Wanted>(sent).Template)));
         context.Network.AddFunction("scaler.stop", (sent, _) => { Stop(Read<Named>(sent).Name, "it is not needed any more"); return Answer(new { }); });
         context.Network.AddFunction("scaler.list", (_, _) => Answer(List()));
-        context.Network.AddCommand("scaler", "servers that are started when needed: /scaler list, start <template> or stop <name>", CommandAsync, "scaler.use");
+        context.Network.AddCommand("scaler", "servers that are started when needed", ["/scaler list", "/scaler start <template>", "/scaler stop <server>"], CommandAsync, "scaler.use");
         _ = LookAfterAsync();
         return ValueTask.CompletedTask;
     }

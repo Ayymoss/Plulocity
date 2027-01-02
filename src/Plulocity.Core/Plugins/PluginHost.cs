@@ -32,13 +32,14 @@ internal sealed partial class PluginHost(NetworkServices services, PluginLibrary
 
     public async Task StartAsync(CancellationToken cancellationToken)
     {
-        services.Commands.Register("Plulocity", "version", "which version of Plulocity this is, or of a plugin: /version <plugin>", null, async (call, ct) =>
+        Help.Add(services.Commands);
+        services.Commands.Register(new("version", "which version of Plulocity this is, or of a plugin", Commands.OfTheProxy, null) { Usage = ["/version", "/version <plugin>"] }, async (call, ct) =>
         {
             if (call.Text.Trim() is not { Length: > 0 } name) await call.ReplyAsync(ToolServer.Software, ct);
             else if (!call.Player.HasPermission(SeePlugins)) await call.ReplyAsync("you are not allowed to see that", ct);
             else foreach (var line in Describe(name)) await call.ReplyAsync(line, ct);
         });
-        services.Commands.Register("Plulocity", "plugins", "which plugins this network has", SeePlugins, async (call, ct) =>
+        services.Commands.Register(new("plugins", "which plugins this network has", Commands.OfTheProxy, SeePlugins), async (call, ct) =>
             await call.ReplyAsync(_plugins is [] ? "no plugins" : $"{_plugins.Length} plugins: {string.Join(", ", _plugins.Select(p => p.Name))}", ct));
         foreach (var wanted in Look(out _)) await StartAsync(wanted);
         _watching = WatchAsync(_stopping.Token);

@@ -7,7 +7,7 @@ using Plulocity.Contract;
 namespace Plulocity.Core.Servers;
 
 /// <summary>Notices when a server goes down or comes back. One that is there is told of the commands, and has those let go who have moved on.</summary>
-internal sealed partial class ServerWatch(ServerRegistry servers, Relay relay, Commands commands, EventBus events, ILogger<ServerWatch> log) : BackgroundService
+internal sealed partial class ServerWatch(ServerRegistry servers, Relay relay, Commands commands, GivenScripts scripts, EventBus events, ILogger<ServerWatch> log) : BackgroundService
 {
     protected override Task ExecuteAsync(CancellationToken stoppingToken) => servers.ForEachAsync(log, WatchAsync, stoppingToken);
 
@@ -25,6 +25,7 @@ internal sealed partial class ServerWatch(ServerRegistry servers, Relay relay, C
             }
             if (server.Health.IsDown || server.CurrentStart is null) continue;
             await commands.RegisterWithAsync(server, ct);
+            await scripts.GiveAsync(server, ct);
             foreach (var player in server.LeftBehind.Players)
             {
                 var isBack = relay.Known.On(server).Any(s => s.Identified && s.ConnectionId?.ToString(CultureInfo.InvariantCulture) == player);

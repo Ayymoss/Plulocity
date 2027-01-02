@@ -26,9 +26,9 @@ try:
     check("and still appears in the game", any("hello" in c for c in said(a, mark)), said(a, mark)[:3])
 
     r = do(a, "secret"); check("a command without permission is refused", "not allowed to use /secret" in r, r)
-    mark = a.reliable; a.say_command("commands"); crowd.run(2); check("and not listed", not any("/secret" in c for c in said(a, mark)) and any("/server" in c for c in said(a, mark)))
+    mark = a.reliable; a.say_command("help"); crowd.run(2); check("and not listed", not any("secret" in c for c in said(a, mark)) and any("server" in c for c in said(a, mark)))
     do(a, "probe allow Ann"); r = do(a, "secret"), do(b, "secret"); check("a plugin can allow it for one player", "secret ran" in r[0] and "not allowed" in r[1], r)
-    mark = a.reliable; a.say_command("commands"); crowd.run(2); check("who then sees it listed", any("/secret" in c for c in said(a, mark)))
+    mark = a.reliable; a.say_command("help"); crowd.run(2); check("who then sees it listed", any("secret" in c for c in said(a, mark)))
     do(a, "probe allow crash"); r = do(a, "secret"); check("a plugin that fails to answer means no", "not allowed" in r, r); do(a, "probe allow nobody")
     r = do(a, "probe may something.else"); check("unknown permissions take the caller's default", "may=False otherwise=True" in r, r)
 

@@ -64,6 +64,9 @@ internal sealed class GameServer(string name, ServerConfig config, IPEndPoint? d
     /// <summary>Which start, and which version of the commands, the server was last told.</summary>
     public (string Stamp, int Version) CommandsKnownTo { get; set; }
 
+    /// <summary>The same for the scripts that are handed out.</summary>
+    public (string Stamp, int Version) ScriptsKnownTo { get; set; }
+
     /// <summary>Who the server last said it has. Null until it is first heard from.</summary>
     public IReadOnlyList<Occupant>? Occupants { get; set; }
 

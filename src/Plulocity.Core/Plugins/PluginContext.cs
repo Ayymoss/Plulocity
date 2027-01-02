@@ -146,8 +146,10 @@ internal sealed partial class PluginContext(string name, string settings, string
     public IDisposable AddFunction(string function, Func<ReadOnlyMemory<byte>, CancellationToken, ValueTask<byte[]>> handler, bool forTools) =>
         Keep(() => services.Functions.Add(name, function, (sent, ct) => Run(() => handler(sent, ct)), forTools));
     public Task<byte[]?> CallAsync(string function, ReadOnlyMemory<byte> sent, CancellationToken cancellationToken) => services.Functions.CallAsync(function, sent, cancellationToken);
-    public IDisposable AddCommand(string command, string description, Func<CommandCall, CancellationToken, ValueTask> handler, string? permission) =>
-        Keep(() => services.Commands.Register(name, command, description, permission, (call, ct) => Run(() => handler(call, ct))));
+    public IDisposable AddScript(string script, string source) => Keep(() => services.Scripts.AddFromPlugin(name, script, source));
+    public IDisposable AddCommand(string command, string description, Func<CommandCall, CancellationToken, ValueTask> handler, string? permission) => AddCommand(command, description, [], handler, permission);
+    public IDisposable AddCommand(string command, string description, IReadOnlyList<string> usage, Func<CommandCall, CancellationToken, ValueTask> handler, string? permission) =>
+        Keep(() => services.Commands.Register(new(command, description, name, permission) { Usage = [.. usage] }, (call, ct) => Run(() => handler(call, ct))));
 
     /// <summary>Has the log know whose doing it is.</summary>
     public T Run<T>(Func<T> what) => RunningPlugin.Run(logger, what);
@@ -191,4 +193,4 @@ internal sealed partial class PluginContext(string name, string settings, string
 }
 
 /// <summary>The parts of a network that plugins reach through their context.</summary>
-internal sealed record NetworkServices(NetworkConfig Config, ServerRegistry Servers, Switcher Switcher, Roster Roster, Listing Listing, EventBus Events, Permissions Permissions, ServerChoosers Choosers, Commands Commands, Functions Functions);
+internal sealed record NetworkServices(NetworkConfig Config, ServerRegistry Servers, Switcher Switcher, Roster Roster, Listing Listing, EventBus Events, Permissions Permissions, ServerChoosers Choosers, Commands Commands, Functions Functions, GivenScripts Scripts);

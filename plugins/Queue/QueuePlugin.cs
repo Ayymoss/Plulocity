@@ -92,7 +92,7 @@ public sealed partial class QueuePlugin : Plugin
         _network.Subscribe<PlayerMoving>(_ => Look(), HandlerOrder.Last);
         _network.AddServerChooser(_ => { Look(); return null; }, HandlerOrder.First);
 
-        _network.AddCommand("queue", "wait for a full server: /queue <server>, /queue leave", async (call, ct) => await call.ReplyAsync(call.Arguments switch
+        _network.AddCommand("queue", "wait for a full server while you play on", ["/queue <server>", "/queue", "/queue leave"], async (call, ct) => await call.ReplyAsync(call.Arguments switch
         {
             [] => Describe(call.Player),
             [var word] when word.Equals("leave", StringComparison.OrdinalIgnoreCase) => Leave(call.Player),

@@ -178,6 +178,18 @@ message PlayerSettings {
   map<string, string> settings = 2;  // such as "rate" and "snaps", as the game spells them. Empty if the game tells none
 }
 
+message ScriptSet {              // "scripts.set", to the proxy itself, which has all its servers use them from their next map. Without scripts, it takes back those of that name
+  string name = 1;               // whose they are, such as "iw4madmin". One set for each name
+  repeated Script scripts = 2;
+  repeated string look = 3;      // folders, also those in them, in which an owner may have copies of their own. The set is then left out on that server
+  repeated string rivals = 4;    // names of more files that it does not go with, such as what these were called earlier
+}
+message Script {
+  string place = 1;              // from the folder of Plutonium if it begins with "storage/", and from the game's otherwise
+  bytes text = 2;
+}
+message ScriptSets { repeated ScriptSet sets = 1; }  // from the proxy to an agent: all there are
+
 // Types that begin with "x." are for the proxy's plugins, with whatever body they agree on.
 
 enum Outcome {

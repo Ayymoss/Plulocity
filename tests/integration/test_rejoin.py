@@ -8,7 +8,7 @@ source = sys.argv[1]; base = random.randrange(1000, 30000); crowd = Crowd(); fai
 def check(name, ok, detail=""):
     global failed; failed += not ok; print("PASS" if ok else "FAIL", name, detail)
 def commands(b):
-    mark = b.reliable; b.say_command("commands"); crowd.run(2)
+    mark = b.reliable; b.say_command("help"); crowd.run(2)
     return [c.decode() for n, c in b.commands.items() if n > mark and b" - " in c]
 def enter(qport, old=None):
     if old:  # a real client forgets its old connection

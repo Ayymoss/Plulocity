@@ -1,6 +1,7 @@
 // Puts the agent together. A game's agent.cpp says which parts it has.
 #pragma once
 #include "commands.h"
+#include "given_scripts.h"
 #include "handover.h"
 #include "proxy_link.h"
 #include "players.h"
@@ -64,6 +65,7 @@ void __cdecl on_frame() {
         watch_logins();
 #endif
     }
+    watch_scripts();
     saw_frame(match_over);
     say_that_it_runs();
     do_jobs();
@@ -109,6 +111,7 @@ bool start(pluto::iinterface* i) {
     if (!needs(offer_handover(), "client messages")) stop_server("could not hook client messages");
     offer_players();
     offer_visits();
+    offer_given_scripts();
 #ifndef NOT_PLUTONIUM
     requests["login.check"] = ticket::check;
     if (!needs(offer_logins(), "logins")) stop_server("could not hook the logins");

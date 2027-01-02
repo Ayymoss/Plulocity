@@ -7,7 +7,14 @@ namespace Plulocity.Api.Players;
 /// <param name="Description">What it does.</param>
 /// <param name="Plugin">The plugin that added it.</param>
 /// <param name="Permission">What players need to use it. Null if anyone may.</param>
-public sealed record CommandInfo(string Name, string Description, string Plugin, string? Permission);
+public sealed record CommandInfo(string Name, string Description, string Plugin, string? Permission)
+{
+    /// <summary>How to use it, a line for each way, such as <c>/duel &lt;name&gt; [map]</c>.</summary>
+    public IReadOnlyList<string> Usage { get; init; } = [];
+
+    /// <summary>With the plugin's name in front, for when several have one of the same name: <c>duel:duel</c>.</summary>
+    public string FullName => $"{Plugin.ToLowerInvariant()}:{Name}";
+}
 
 /// <summary>A command a player typed.</summary>
 /// <param name="Player">Who typed it.</param>

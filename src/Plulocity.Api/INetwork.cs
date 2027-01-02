@@ -135,16 +135,36 @@ public interface INetwork
     IDisposable AddServerChooser(Func<Newcomer, CancellationToken, ValueTask<IGameServer?>> choose, HandlerOrder order = HandlerOrder.Normal);
 
     /// <summary>
-    /// Adds a command players can type in their console, on every server. Names are lower case
-    /// letters, digits and underscores. It hides any game command of the same name. Dispose the result to remove it.
+    /// Adds a command players can type in the chat or their console, on every server. Names are lower case
+    /// letters, digits and underscores. It hides any game command of the same name. If two plugins have one of the same name, the first has it, and the other
+    /// is typed with its plugin in front, such as <c>/duel:duel</c>, which always works. Dispose the result to remove it.
     /// </summary>
     /// <param name="name">What players type after the slash.</param>
-    /// <param name="description">A few words for <c>/commands</c>.</param>
+    /// <param name="description">A few words for <c>/help</c>.</param>
     /// <param name="handler">Runs the command.</param>
-    /// <param name="permission">What players need to use it. Null if anyone may.</param>
+    /// <param name="permission">What players need to use it. Null if anyone may. Others do not see it in <c>/help</c>.</param>
     /// <exception cref="ArgumentException">The name is not valid.</exception>
-    /// <exception cref="InvalidOperationException">Another plugin has the name.</exception>
+    /// <exception cref="InvalidOperationException">This plugin has one of that name already.</exception>
     IDisposable AddCommand(string name, string description, Func<CommandCall, CancellationToken, ValueTask> handler, string? permission = null);
+
+    /// <param name="name">See the other one.</param>
+    /// <param name="description">See the other one.</param>
+    /// <param name="usage">For <c>/help name</c>: each way to use it, such as <c>/duel &lt;name&gt; [map]</c>.</param>
+    /// <param name="handler">See the other one.</param>
+    /// <param name="permission">See the other one.</param>
+    IDisposable AddCommand(string name, string description, IReadOnlyList<string> usage, Func<CommandCall, CancellationToken, ValueTask> handler, string? permission = null);
+
+    /// <summary>
+    /// Gives every server of the network a script of this plugin's, which runs with each map from the next one on. Nothing has to be copied to the
+    /// servers, and it is taken out again when the plugin stops for good. Talk to it with <see cref="IGameServer.SendToScriptsAsync"/> and the like.
+    /// Dispose the result to take it back.
+    /// </summary>
+    /// <param name="name">Lower case letters, digits and underscores.</param>
+    /// <param name="source">The script, as in a <c>.gsc</c> file of this game. Its <c>init()</c> is called when a map starts.</param>
+    /// <exception cref="ArgumentException">The name is not valid, or the script is too long.</exception>
+    /// <exception cref="NotSupportedException">The game does not load scripts that it was not made for.</exception>
+    /// <exception cref="InvalidOperationException">The plugin has one of that name.</exception>
+    IDisposable AddScript(string name, string source);
 
     /// <summary>
     /// Has a say in what players may do. It is given the player and the permission's name, and

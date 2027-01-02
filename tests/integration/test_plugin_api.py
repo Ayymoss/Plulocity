@@ -1,4 +1,4 @@
-"""What plugins can do, with simulated servers and players: test_plugin_api.py [FOLDER_OF_THE_PROXY [keeping|choosing|handlers|moving|consoles|scripts|leaving|calling|logs|muting]]
+"""What plugins can do, with simulated servers and players: test_plugin_api.py [FOLDER_OF_THE_PROXY [keeping|choosing|handlers|moving|consoles|scripts|leaving|calling|logs|muting|helping]]
 
 Each part can run at the same time as the others. What needs a real game is in test_api.py and test_scripts.py.
 """
@@ -8,7 +8,7 @@ from simulation import *
 import link
 sys.stdout.reconfigure(errors="backslashreplace")
 
-PARTS = ["keeping", "choosing", "handlers", "moving", "consoles", "scripts", "leaving", "calling", "logs", "muting"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
+PARTS = ["keeping", "choosing", "handlers", "moving", "consoles", "scripts", "leaving", "calling", "logs", "muting", "helping"]; PART = sys.argv[2] if len(sys.argv) > 2 else None
 if PART not in (None, *PARTS): sys.exit(f"there is no part {PART}")
 SOURCE = sys.argv[1] if len(sys.argv) > 1 else "artifacts/proxy"
 # After those of test_networks.py, which has room for 51 parts before these, and before that of test_registration.py.
@@ -239,6 +239,22 @@ def logs(proxy, P):
     check(proxy.wait(r"a logged \[  0:03 say;1;Zo\(e\);hello\]"), "as the game wrote it"); check("K;1;2" not in proxy.said and "Before" not in proxy.said, "nothing from before it asked"); check("any GameLogged" not in proxy.said, "only to who asks for just that")
     proxy.listen(); a.log += b"wait\n" + b"".join(b"line %d\n" % i for i in range(5000)); a.map = "mp_other"; check(proxy.wait("any MatchStarted", 1.4), "a slow reader does not hold up other events"); proxy.wait(r"\[line 4999\]", 15); got = [int(n) for n in re.findall(r"\[line (\d+)\]", proxy.news)]
     check(got[-1:] == [4999] and got == sorted(got) and 4000 <= len(got) < 5000, f"and if there are too many, the oldest are left out ({len(got)})")
+
+
+def helping(proxy, P):
+    """Which commands there are, those of the same name, and those there are not."""
+    a = Server(P + 10, 1, 8); proxy.network("main", P + 3, {"a": a}); command = lambda word, name="duel", more="": f'context.Network.AddCommand("{name}", "{word}", ["/{name} <who>", "/{name} now"], async (call, ct) => await call.ReplyAsync("{word} " + call.Text, ct){more});'
+    install(proxy, "Duel", command("one on one")); install(proxy, "Rings", command("rings") + command("hidden", "secret", ', "rings.secret"') + "".join(command(f"number {i}", f"n{i}") for i in range(6)) + 'context.Network.AddPermissionSource((p, what) => p.Name == "Ann" ? true : null);'); proxy.write("shared/plugins/ServerCommand.json", "{}")
+    Player("Ann", 5, a, P + 3); Player("Bob", 6, a, P + 3); proxy.start(); proxy.wait("Bob.* on a"); proxy.wait("Ann.* on a")
+    def all(n, line, count): had = len(a.told); a.typed.append(f"{n} {line}"); until(lambda: len([1 for t in a.told[had:] if t[0] == n]) >= count, 5); time.sleep(.2); return [t for m, t in a.told[had:] if m == n]
+    check(types(a, 5, "duel x") == "one on one x" and types(a, 5, "rings:duel x") == "rings x" and types(a, 5, "duel:duel x") == "one on one x" and types(a, 5, "DUEL:Duel x") == "one on one x", "two of one name: the first has it, and each can be named"); check("Rings has a command duel, and so has Duel, which came first. It is typed as /rings:duel" in proxy.said, "the log says so")
+    registered = {link.text(m.fields, 1) for m in a.asked_for if m.type == "agent.register"}; check({"duel", "duel:duel", "rings:duel", "plulocity:help", "help", "version"} <= registered, f"servers know them: {sorted(registered)}")
+    first = all(6, "help", 7); check(first[0] == "help, page 1 of 2: /help <page>, or /help <command>" and first[1] == "duel:duel - one on one" and len(first) == 7, f"a page of them: {first}"); second = all(6, "help 2", 5); check("page 2 of 2" in second[0] and not {*first[1:]} & {*second[1:]} and "servercommand:server" in second[-1], f"and the next: {second}")
+    check(not any("secret" in l or "plugins" in l for l in first + second), "without those one cannot use"); mine = all(5, "help 1", 7) + all(5, "help 2", 7); check(any("rings:secret - hidden" == l for l in mine) and any("plulocity:plugins" in l for l in mine), "who may, sees them")
+    check(all(6, "help rings:duel", 3) == ["/duel (rings:duel) - rings", "/duel <who>", "/duel now"], "one of them, by its full name"); r = all(6, "help duel", 1); check(r == ["several plugins have that: /help duel:duel, /help rings:duel"], f"or by its name, if that is enough: {r}"); r = all(6, "help /N0", 3); check(r[0] == "/n0 (rings:n0) - number 0", f"{r}")
+    r = all(6, "help rings", 7); check("help rings, page 1 of 2" in r[0] and all(6, "help rings 2", 2)[1].startswith("rings:"), f"or all of a plugin: {r}"); check(all(6, "help secret", 1) == ["there is no command or plugin secret, or not for you"] and all(5, "help secret", 4)[-1] == "for the permission rings.secret", "a secret one is not told of")
+    check(types(a, 6, "jiasaushdu now") == "there is no command /jiasaushdu. Type /help to see those there are", "one that nobody has"); check(types(a, 6, "duel:n0 x") == "there is no command /duel:n0. Type /help to see those there are", "nor the plugin")
+    proxy.listen(); proxy.write("plugins/Duel.cs", plugin("Duel", command("one") + command("two"))); check(proxy.wait("has a command duel already") and proxy.wait("goes on as it was"), "one plugin cannot have two of a name")
 
 
 def muting(proxy, P):

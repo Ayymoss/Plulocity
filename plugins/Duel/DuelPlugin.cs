@@ -80,7 +80,7 @@ public sealed partial class DuelPlugin : Plugin
         _network.Subscribe<PlayerLeft>(left => { if (left.Reason != LeaveReason.JoiningAgain) Find(left.Player.Id)?.Over.TrySetResult($"{left.Player.Name} left"); });
         _network.Subscribe<PlayerMoved>(OnMoved);
         _network.AddFunction("duel.has", (sent, _) => ValueTask.FromResult(JsonSerializer.SerializeToUtf8Bytes(Find(JsonSerializer.Deserialize<Asked>(sent.Span, Json)!.Id) is not null)));
-        _network.AddCommand("duel", "play one against one: /duel <name> [map], maps, accept, decline or leave", CommandAsync);
+        _network.AddCommand("duel", "play one against one on a server of your own", ["/duel <name> [map]", "/duel maps", "/duel accept or /duel decline", "/duel leave"], CommandAsync);
         foreach (var pair in context.LoadState<State>()?.Pairs ?? []) { var duel = new Running(pair); _duels.Add(duel); _ = RunAsync(duel); }
         return ValueTask.CompletedTask;
     }

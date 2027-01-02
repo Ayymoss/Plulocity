@@ -18,18 +18,19 @@ namespace Plulocity.Core.Links;
 /// Where admin tools such as IW4MAdmin connect: one connection for the whole network. They get what the servers' agents
 /// tell, unchanged and in order, and what only the proxy knows. Their commands go to the agents, but for moves.
 /// </summary>
-internal sealed partial class ToolServer(NetworkConfig config, ServerRegistry servers, Roster roster, Relay relay, Functions plugins, ProxyKeys keys, EventBus events, ILogger<ToolServer> log) : BackgroundService
+internal sealed partial class ToolServer(NetworkConfig config, ServerRegistry servers, Roster roster, Relay relay, Functions plugins, GivenScripts scripts, ProxyKeys keys, EventBus events, ILogger<ToolServer> log) : BackgroundService
 {
     // For the tools' own class.
     private NetworkConfig Config => config;
     private ServerRegistry Servers => servers;
     private Roster Roster => roster;
     private Functions Plugins => plugins;
+    private GivenScripts Scripts => scripts;
 
     private const int MostStrangers = 64, MostTools = 16, MostAtOnce = 256 * 1024;
     private const string Read = "read", Run = "run", OfTheProxy = "";
     private static readonly TimeSpan HandshakeLimit = TimeSpan.FromSeconds(5), Regularly = TimeSpan.FromMilliseconds(500), ClockInterval = TimeSpan.FromSeconds(3), RefusalInterval = TimeSpan.FromSeconds(10);
-    private static readonly string[] Commands = ["move", "say", "tell", "kick", "exec", "dvar.get", "dvar.set", "script.send", "player.settings"];
+    private static readonly string[] Commands = ["move", "say", "tell", "kick", "exec", "dvar.get", "dvar.set", "script.send", "player.settings", GivenScripts.Command];
     /// <summary>What this is, and which version.</summary>
     public static readonly string Software = $"Plulocity {Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]}";
 
@@ -339,6 +340,12 @@ internal sealed partial class ToolServer(NetworkConfig config, ServerRegistry se
             {
                 foreach (var each in host.Servers.All) await each.Link.PassOnAsync("say", command.Body, _ => { }, ct);
                 Answer(command, Outcome.Done);
+                return;
+            }
+            if (command is { Type: GivenScripts.Command, Server: OfTheProxy })
+            {
+                var problem = host.Scripts.TakeFromTool(command.Body);
+                Answer(command, problem is null ? Outcome.Done : Outcome.Failed, problem ?? "");
                 return;
             }
             // What the proxy and its agents say among themselves is nobody else's.

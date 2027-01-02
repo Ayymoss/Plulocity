@@ -95,8 +95,8 @@ public sealed partial class PartyPlugin : Plugin
                 member.AwayUntil = member.At is not null ? null : member.AwayUntil > until ? member.AwayUntil : until;
             }
         }
-        _network.AddCommand("party", "play together: /party <name>, accept, decline, leave, list, kick <name>", async (call, ct) => await call.ReplyAsync(Answer(call.Player, call.Text.Trim()), ct));
-        _network.AddCommand("p", "write to your party: /p <text>", async (call, ct) =>
+        _network.AddCommand("party", "stay together with friends", ["/party <name>", "/party accept or /party decline", "/party list", "/party kick <name>", "/party leave"], async (call, ct) => await call.ReplyAsync(Answer(call.Player, call.Text.Trim()), ct));
+        _network.AddCommand("p", "write to your party", ["/p <text>"], async (call, ct) =>
         {
             if (Say(call.Player, call.Text.Trim()) is { } problem) await call.ReplyAsync(problem, ct);
         });

@@ -9,6 +9,11 @@ namespace {
 // Those passed to the proxy. A deque, so their text stays put.
 std::deque<std::string> commands;
 
+// With that of its plugin in front if it has to be told from another: "duel:duel".
+bool is_command_name(const std::string& name) {
+    return !name.empty() && name.size() <= 80 && name.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_:") == std::string::npos;
+}
+
 void pass_command(int slot, const std::string& line) {
     if (slot >= 0 && slot < engine::max_clients()) tell_proxy("proxy.typed", engine::connection_id(engine::client(slot)), one_line(line).substr(0, 200));
 }
@@ -24,9 +29,11 @@ void __cdecl on_player_command(int client_num) {
 bool take_command_from_chat(int slot, const std::string& text) {
     if (text.empty() || text[0] != '/') return false;
     const auto line = text.substr(1);
-    if (std::find(commands.begin(), commands.end(), line.substr(0, line.find(' '))) == commands.end()) return false;
+    const auto name = line.substr(0, line.find(' '));
+    if (!is_command_name(name)) return false;
     pass_command(slot, line);
-    return true;
+    // The proxy says so if there is none of that name. But the game still gets it, as a script of the owner's may know it.
+    return std::find(commands.begin(), commands.end(), name) != commands.end();
 }
 
 // The same before the server looks at what was typed, for those that keep a slash in the chat to themselves.
@@ -65,7 +72,7 @@ reply mute(const request& r) {
 // Has a console command passed to the proxy when a player types it.
 reply register_command(const request& r) {
     const std::string& name = r.arg;
-    if (name.empty() || name.size() > 32 || name.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_") != std::string::npos) return fail("bad command name");
+    if (!is_command_name(name)) return fail("bad command name");
     if (std::find(commands.begin(), commands.end(), name) != commands.end()) return {true, "", {}};
     commands.push_back(name);
     host->commands()->add(commands.back().c_str(), on_player_command);

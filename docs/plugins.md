@@ -82,7 +82,8 @@ And:
 | `player.AskScriptsAsync(channel, text, patience)`, `player.SendToScriptsAsync(channel, text)` | [Talk to game scripts](#talking-to-game-scripts). `server` has the same |
 | `server.RunCommandAsync(command)`, `server.GetDvarAsync(name)`, `server.SetDvarAsync(name, value)` | Use [the server's console](#the-servers-console) |
 | `server.Address`, `server.AgentAddress`, `server.Mod`, `server.IsWithoutAgent` | Know more about a server |
-| `Network.AddCommand(name, description, handler, permission)` | Add a command on every server, for the chat (`/hello`) and the console. `/commands` lists those a player may use |
+| `Network.AddCommand(name, description, usage, handler, permission)` | Add a command on every server, for the chat (`/hello`) and the console. `/help` lists those a player may use, and `/help hello` shows its usage, which you can leave out. If two plugins have one of the same name, the first has it, and `/welcome:hello` always works |
+| `Network.AddScript(name, source)` | Have [a game script of yours](#scripts-of-your-own) run on every server |
 | `Network.AddServerChooser(choose)` | Have a say in where someone new starts: [see below](#events) |
 | `player.HasPermission(name)`, `Network.AddPermissionSource(...)` | Ask what a player may do, or help decide it |
 | `Network.AddFunction(name, handler)`, `Network.CallAsync(name, sent)` | [Work with other plugins](#working-with-other-plugins-and-admin-tools), and admin tools |
@@ -318,6 +319,26 @@ network.Subscribe<ScriptMessage>(message => { /* message.Player, .Channel, .Text
 - Text is one line of at most 1000 characters. JSON is fine.
 - Only one script should read a channel. Give each plugin its own channel names.
 - A script that uses these functions does not load on a server without the agent.
+
+### Scripts of your own
+
+A plugin can bring its game script along, so that nobody has to copy it to the servers:
+
+```csharp
+network.AddScript("points", """
+    init()
+    {
+        level thread onPlayerConnect();
+    }
+    ...
+    """);
+```
+
+- **It runs with each map from the next one on**, as a file that the game loads by itself, and calls its `init()`. If nobody is on a server, its map starts again at once.
+- **It is taken out** when the plugin is turned off, and replaced when the plugin changes.
+- **Scripts that keep a server from running** are taken out again, and the log says so.
+- Which functions there are depends on the game. Ask `Network.Game`, and give each its own.
+- Black Ops III, Call of Duty, United Offensive, Call of Duty 2 and CoD4x do not load scripts in this way. There, `AddScript` throws a `NotSupportedException`.
 
 ## Good to know
 

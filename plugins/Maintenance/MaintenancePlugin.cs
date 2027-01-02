@@ -88,9 +88,9 @@ public sealed partial class MaintenancePlugin : Plugin
             _next = state.Next is { } due && due.TimeOfDay == at.ToTimeSpan() && due > now.AddHours(-1) && due < now.AddDays(1) ? due : today > now ? today : today.AddDays(1);
         }
 
-        Network.AddCommand("drain", "close a server once its match is over: /drain <server> [now]", (call, ct) => BeginAsync(call, restarts: false, ct), Permission);
-        Network.AddCommand("restart", "restart servers without losing anyone: /restart <server> [now], /restart all", (call, ct) => BeginAsync(call, restarts: true, ct), Permission);
-        Network.AddCommand("open", "open a server again: /open <server>", async (call, ct) => await call.ReplyAsync(call.Arguments is [var name] ? Open(name) : "use /open <server>", ct), Permission);
+        Network.AddCommand("drain", "close a server once its match is over", ["/drain <server> [now]"], (call, ct) => BeginAsync(call, restarts: false, ct), Permission);
+        Network.AddCommand("restart", "restart servers without losing anyone", ["/restart <server> [now]", "/restart all"], (call, ct) => BeginAsync(call, restarts: true, ct), Permission);
+        Network.AddCommand("open", "open a server again", ["/open <server>"], async (call, ct) => await call.ReplyAsync(call.Arguments is [var name] ? Open(name) : "use /open <server>", ct), Permission);
 
         Network.Subscribe<ServerDown>(e => { lock (_lock) if (_works.GetValueOrDefault(e.Server.Name) is { } work) work.HasGoneDown = true; });
 

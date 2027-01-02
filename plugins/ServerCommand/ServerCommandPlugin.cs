@@ -6,7 +6,7 @@ using Plulocity.Api.Servers;
 
 namespace ServerCommand;
 
-/// <summary><c>/server list</c>, <c>/server name</c> and <c>/commands</c>.</summary>
+/// <summary><c>/server list</c> and <c>/server name</c>.</summary>
 public sealed class ServerCommandPlugin : Plugin
 {
     public override string Name => "ServerCommand";
@@ -17,7 +17,7 @@ public sealed class ServerCommandPlugin : Plugin
     public override ValueTask StartAsync(IPluginContext context, CancellationToken stopping)
     {
         var network = context.Network;
-        network.AddCommand("server", "list servers, or move to one: /server <name>", async (call, ct) =>
+        network.AddCommand("server", "list servers, or move to one", ["/server list", "/server <name>"], async (call, ct) =>
         {
             if (call.Arguments is not [var name] || name.Equals("list", StringComparison.OrdinalIgnoreCase))
                 await call.ReplyAsync("Servers: " + string.Join(", ", network.Servers.Select(s => Describe(s, call.Player.Server))), ct);
@@ -36,10 +36,6 @@ public sealed class ServerCommandPlugin : Plugin
                 }
                 catch (Exception e) when (e is InvalidOperationException or JsonException) { return null; } // the proxy's log says what went wrong
             }
-        });
-        network.AddCommand("commands", "show this list", async (call, ct) =>
-        {
-            foreach (var command in network.Commands.Where(c => c.Permission is not { } needed || call.Player.HasPermission(needed))) await call.ReplyAsync($"/{command.Name} - {command.Description}", ct);
         });
         return ValueTask.CompletedTask;
     }

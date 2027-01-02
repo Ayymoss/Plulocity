@@ -33,6 +33,7 @@ internal static class NetworkHost
             .AddSingleton<Switcher>()
             .AddSingleton<Roster>()
             .AddSingleton<Commands>()
+            .AddSingleton<GivenScripts>()
             .AddSingleton<NetworkConsole>()
             .AddSingleton<NetworkServices>()
             .AddSingleton<Listing>()
