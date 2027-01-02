@@ -7,6 +7,11 @@
     <Project Path="plugins/ServerCommand/ServerCommand.csproj" />
     <Project Path="plugins/QuickJoin/QuickJoin.csproj" />
     <Project Path="plugins/Permissions/Permissions.csproj" />
+    <Project Path="plugins/Party/Party.csproj" />
+    <Project Path="plugins/Queue/Queue.csproj" />
+    <Project Path="plugins/Maintenance/Maintenance.csproj" />
+    <Project Path="plugins/Scaler/Scaler.csproj" />
+    <Project Path="plugins/Duel/Duel.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/ApiProbe/ApiProbe.csproj" />

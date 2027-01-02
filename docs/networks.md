@@ -173,6 +173,11 @@ Servers of one network can have different custom maps and mods. A player's game 
 | `ServerCommand` | Yes | `/server list`, `/server <name>` and `/commands` |
 | `Permissions` | Yes | Who may do what: see [Permissions](plugins.md#permissions) |
 | `QuickJoin` | No | Sends newcomers to the busiest server with room, and adds `/play`. Settings: `KeepFree`, 2 slots, and `Exclude`, servers never to choose |
+| `Party` | No | Friends stay together: `/party <name>` invites, and where the leader goes, the others follow. `/p <text>` writes to them. Settings: `Most`, 4 players, `InviteSeconds`, 60, and `AwaySeconds`, 120, how long somebody who left keeps their place |
+| `Queue` | No | `/queue <server>` holds a place in line for a full server, while you play on elsewhere. `/server` on a full one does the same. Permission `queue.priority` goes first. Setting: `MostWaiting`, 20 for each server |
+| `Maintenance` | No | `/drain <server>` closes a server once its match is over, until `/open <server>`. `/restart <server>` also restarts it, and `/restart all` one after the other. Add `now` to not wait. For the permission `maintenance.use`. Settings: `RestartAt`, such as `"05:00"` for each day, `LongestWaitMinutes`, 45, and `WarnText` |
+| `Duel` | No | `/duel <name>`: two players go to a server of their own for a match, and then back to their slots. Settings: `Template`, [what to start for it](scaling.md), or `Servers`, permanent ones just for duels, and `MostMinutes`, 20. Not in zombies |
+| `Scaler` | No | Starts and stops servers as needed: see [Servers that start when they are needed](scaling.md) |
 
 What is on is in `shared/plugins`. If your files are somewhere else than the proxy's, copy that folder there, or there is no `/server`. The image does that for an empty `/config`.
 

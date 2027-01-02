@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Plulocity.Api.Players;
 using Plulocity.Api.Plugins;
 using Plulocity.Api.Servers;
@@ -19,7 +21,18 @@ public sealed class ServerCommandPlugin : Plugin
             else if (network.FindServer(name) is not { } target)
                 await call.ReplyAsync($"no server called {name}", ct);
             else if (await call.Player.MoveToAsync(target, new() { WhenWaiting = async stop => await call.ReplyAsync($"{target.Name} is restarting, moving you in a moment", stop) }, ct) is NotMoved { Kind: not NotMovedKind.Replaced } refusal)
-                await call.ReplyAsync(refusal.Reason, ct);
+                await call.ReplyAsync(refusal.Kind == NotMovedKind.Full && await QueueAsync(call.Player, target) is { } place ? place : refusal.Reason, ct);
+
+            // Null if there is no plugin that has people wait for a full server, such as Queue.
+            async Task<string?> QueueAsync(IPlayer player, IGameServer server)
+            {
+                try
+                {
+                    var answer = await network.CallAsync("queue.join", JsonSerializer.SerializeToUtf8Bytes(new JsonObject { ["id"] = player.Id, ["server"] = server.Name }), ct);
+                    return answer is null ? null : (string?)JsonNode.Parse(answer)?["text"];
+                }
+                catch (Exception e) when (e is InvalidOperationException or JsonException) { return null; } // the proxy's log says what went wrong
+            }
         });
         network.AddCommand("commands", "show this list", async (call, ct) =>
         {

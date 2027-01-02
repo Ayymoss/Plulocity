@@ -326,4 +326,4 @@ network.Subscribe<ScriptMessage>(message => { /* message.Player, .Channel, .Text
 - `player.Id` is text, because games number their players differently. Do not assume it is a number.
 - Moving a player does not carry over score, weapons or money by itself. A plugin can, with a script on each server.
 
-`plugins/ServerCommand`, `plugins/QuickJoin` and `plugins/Permissions` in this repository are complete examples, built with nothing but this API.
+The [bundled plugins](networks.md#plugins) are in `plugins` in this repository. `ServerCommand`, `QuickJoin` and `Permissions` are short ones to begin with, `Duel` works together with others. All are complete examples, built with nothing but this API.

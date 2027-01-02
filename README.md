@@ -41,6 +41,7 @@ The proxy is the image `ghcr.io/ayymoss/plulocity`. Each game server also runs a
 | Know what your game needs | [Setting up each game](docs/games.md) |
 | Run zombies | [Zombies and co-op](docs/co-op.md) |
 | Use IW4MAdmin | [Using IW4MAdmin](docs/iw4madmin.md) |
+| Start servers when they are needed | [Scaling](docs/scaling.md) |
 | Be ready for attacks | [Attacks on the proxy](docs/attacks.md) |
 | Write a plugin | [Writing a plugin](docs/plugins.md) |
 | Work on Plulocity itself | [Development](docs/development.md), [Adding a game](docs/adding-a-game.md) |

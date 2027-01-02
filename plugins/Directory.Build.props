@@ -3,6 +3,8 @@
   <PropertyGroup>
     <!-- Copies the plugin's own dependencies next to it. -->
     <EnableDynamicLoading>true</EnableDynamicLoading>
+    <!-- They log a line now and then, and are examples to read. -->
+    <NoWarn>$(NoWarn);CA1848;CA1873</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <!-- The proxy provides these; a second copy would not be the same types. -->
