@@ -7,6 +7,7 @@ import importlib.util, os, random, re, socket, sys, time
 from link import COMMAND, Tool, message, one, text as words
 
 change = " ".join(sys.argv[1:]) or "map_rotate"; failed = []
+NAME = f"Tool{random.randrange(100, 1000)}"  # not that of the last run: for a minute after its server went down, the proxy still has that player, and plugins would ask them
 
 
 def check(ok, what): print("PASS" if ok else "FAIL", what, flush=True); ok or failed.append(what)
@@ -17,7 +18,7 @@ class T4:
     def __init__(self):
         import stack; from bot_player import Bot, Crowd, ask, blob, slots
         self.first, self.view, self.agent = stack.FIRST, (stack.GATEWAY, stack.O + 28952), stack.AGENT[stack.FIRST]; self.crowd = Crowd(); q = random.randrange(1000, 30000)
-        self.slots, self.ask, self.q = slots, ask, q; self.came = ask(self.agent, "import", payload=blob(q, 7, stack.GATEWAY, name="Tool0")); self.bot = Bot("Tool0", q, stack.PROXY, server_id=7); self.crowd.add(self.bot)
+        self.slots, self.ask, self.q = slots, ask, q; self.came = ask(self.agent, "import", payload=blob(q, 7, stack.GATEWAY, name=NAME)); self.bot = Bot(NAME, q, stack.PROXY, server_id=7); self.crowd.add(self.bot)
     def run(self, seconds, until=lambda: False): self.crowd.run(seconds, until)
     def settle(self): self.run(15, lambda: self.bot.feed is not None); self.run(3); return self.came[0] and self.slots(self.agent).get(self.q) == 4
     def leave(self): self.ask(self.agent, "release", str(self.q))
@@ -33,7 +34,7 @@ class T5:
     is_vague = False
     def __init__(self):
         import place, test_proxy as p
-        self.p, self.first, self.view, self.server = p, place.FIRST, place.VIEW, p.ALPHA; self.online = p.OnlineServer(); time.sleep(2.5); self.crowd = p.join([], p.ALPHA, ["Tool0"], random.randrange(1000, 30000))
+        self.p, self.first, self.view, self.server = p, place.FIRST, place.VIEW, p.ALPHA; self.online = p.OnlineServer(); time.sleep(2.5); self.crowd = p.join([], p.ALPHA, [NAME], random.randrange(1000, 30000))
         if p.t.ZOMBIES: self.moves_port, self.hears = self.change_port, lambda: self.crowd[0].packets > self.packets + 8  # in multiplayer, the game's own service has to greet them again
     def run(self, seconds, until=lambda: False): self.p.drive(self.crowd, seconds, until)
     def change_port(self): one = self.crowd[0]; old = one.sock; one.sock = self.p.Wrapped(); one.sock.greet(); old.s.close(); self.packets = one.packets
@@ -55,7 +56,7 @@ class T6:
     def __init__(self):
         import test_proxy as p
         self.is_vague = "cod4" in p.STACK or os.environ.get("GAME") in ("cod1", "coduo")  # their engines take what they do not have for empty
-        self.p, self.view = p, p.VIEW; self.crowd = p.Crowd(); self.player = self.crowd.join("Tool0")
+        self.p, self.view = p, p.VIEW; self.crowd = p.Crowd(); self.player = self.crowd.join(NAME)
     def run(self, seconds, until=lambda: False): self.crowd.run(seconds, until)
     def settle(self): return self.crowd.settle(self.p.ALPHA)
     def moves_port(self): old = self.player.sock; self.player.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); self.player.go(self.p.PROXY[1]); old.close(); self.packets = self.player.packets
@@ -90,18 +91,18 @@ def play(game):
         tool.send(message(COMMAND, f"{who} {text}".encode("latin-1"), "x.probe", "", request=mine)); done = lambda: (r := tool.results.get(mine)) and not one(r[-1], 4) and r
         game.run(seconds, done); r = done()
         return "no answer" if not r else b"".join(one(x, 3, b"") for x in r).decode() if one(r[-1], 1) == 0 else f"refused: {words(r[-1], 2)}"
-    check(game.settle(), f"a player is in the game on {first}"); game.run(2); there = tool.wait(lambda: tool.who("Tool0")); check(there and there[0] == first, f"as the proxy knows {there and there[0]}")
+    check(game.settle(), f"a player is in the game on {first}"); game.run(2); there = tool.wait(lambda: tool.who(NAME)); check(there and there[0] == first, f"as the proxy knows {there and there[0]}")
 
-    said = probe(f"run {first} status"); check(said.startswith("run=ran ") and "Tool0" in said, f"a command answers with what it prints {said[:160]!r}")
+    said = probe(f"run {first} status"); check(said.startswith("run=ran ") and NAME in said, f"a command answers with what it prints {said[:160]!r}")
     said = probe(f"run {first} set plulocity_console 5"); check(re.fullmatch(r"run=ran False\s*", said), f"and one that prints nothing with nothing {said!r}")
     said = probe(f"dvar {first} plulocity_console"); check(said == "dvar=5", f"but it did what it should {said!r}")
     said = probe(f"set {first} plulocity_console 6"); check(said == "set=True" and probe(f"dvar {first} plulocity_console") == "dvar=6", f"a setting can be changed {said!r}")
     said = probe(f"dvar {first} plulocity_nobody_has_this"); check(said == ("dvar=" if game.is_vague else "dvar=none"), f"one that is not there is told of as that {said!r}")
 
-    said = probe("asks", who="Tool0"); check(said == "asks=True server=all nobody=none", f"scripts answer 20 questions at once about a player, and one about the server {said!r}")
-    said = probe("echo", who="Tool0"); check(said == "same=True long=True", f"odd and long text comes back as it was {said!r}")
+    said = probe("asks", who=NAME); check(said == "asks=True server=all nobody=none", f"scripts answer 20 questions at once about a player, and one about the server {said!r}")
+    said = probe("echo", who=NAME); check(said == "same=True long=True", f"odd and long text comes back as it was {said!r}")
 
-    said = probe("slow", who="Tool0"); check(said == "slow=none two three", f"an answer that comes too late, twice or from the wrong one is no other question's {said!r}")
+    said = probe("slow", who=NAME); check(said == "slow=none two three", f"an answer that comes too late, twice or from the wrong one is no other question's {said!r}")
     game.run(1); told = [one(m.fields, 3, b"").decode() for m in tool.of("script", first) if words(m.fields, 2) == "slow"]; check(told == ["one 0 0 0", "two 0 1 0", "three 0 1 0"], f"and the script is told so {told}")
 
     probe(f"leave-open {first}"); game.run(1); said = probe(f"ask-open {first}"); check(said == "open=none", f"while a question is open, the next one there waits {said!r}")
@@ -112,7 +113,7 @@ def play(game):
     game.run(5); said = probe(f"ask-server {first}"); check(said == "server=all of it", f"the scripts of the new match answer {said!r}")
     said = probe(f"ask-open {first}"); check(said == "open=answer", f"and nothing is left open from the one before {said!r}")
     if hasattr(game, "moves_port"):  # as when their router forgets them
-        before = tool.who("Tool0"); game.moves_port(); game.run(5); after = tool.who("Tool0"); check(before and after and before[1]["connection"] == after[1]["connection"] and game.hears(), f"with another port in the middle of the game, they play on {before and (before[1]['connection'], before[1]['address'])} {after and (after[1]['connection'], after[1]['address'])}, heard {game.hears()}")
+        before = tool.who(NAME); game.moves_port(); game.run(5); after = tool.who(NAME); check(before and after and before[1]["connection"] == after[1]["connection"] and game.hears(), f"with another port in the middle of the game, they play on {before and (before[1]['connection'], before[1]['address'])} {after and (after[1]['connection'], after[1]['address'])}, heard {game.hears()}")
     said = probe(f"run {first} status"); check(said.startswith("run=ran ") and len(said) > 30, f"and so does its console {said[:120]!r}")
     tool.leave()
 
