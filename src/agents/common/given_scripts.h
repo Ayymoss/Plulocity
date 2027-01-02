@@ -5,6 +5,7 @@
 #include "wire.h"
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <set>
 #include <sstream>
 
@@ -24,7 +25,8 @@ struct own_script { std::string set, checksum; bool runs; };
 std::map<std::string, own_script> own_scripts;
 int unproven_starts = -1;  // -1 if there is nothing to prove
 std::string rejected_scripts;
-std::uint32_t scripts_changed_in, running_since, idle_since;
+std::uint32_t scripts_changed_in;
+std::optional<std::uint32_t> running_since, idle_since;
 
 std::string checksum_of(std::string_view text, std::uint64_t sum = 0xcbf29ce484222325) {  // FNV-1a: to tell changes, not to stop anyone
     for (const unsigned char ch : text) sum = (sum ^ ch) * 0x100000001b3;
@@ -178,7 +180,7 @@ reply take_scripts(const request& r) {
     if (changed) {
         unproven_starts = own_scripts.empty() ? -1 : 0;
         scripts_changed_in = static_cast<std::uint32_t>(engine::server_id());
-        running_since = 0;
+        running_since.reset();
     }
     save_record();
     return {true, std::to_string(changed), {problems.begin(), problems.end()}};
@@ -196,18 +198,18 @@ void reject_scripts() {
 
 // In every frame: new scripts have to get a map to run for a while.
 void watch_scripts() {
-    if (unproven_starts < 0) { idle_since = 0; return; }
-    if (engine::running()) idle_since = 0;
-    else if (!idle_since) idle_since = milliseconds() | 1;
-    else if (milliseconds() - idle_since > idle_for) {
+    if (unproven_starts < 0) { idle_since.reset(); return; }
+    if (engine::running()) idle_since.reset();
+    else if (!idle_since) idle_since = milliseconds();
+    else if (milliseconds() - *idle_since > idle_for) {
         reject_scripts();
         save_record();
         console::execute("map_rotate");
         return;
     }
-    if (!engine::running() || static_cast<std::uint32_t>(engine::server_id()) == scripts_changed_in) { running_since = 0; return; }
-    if (!running_since) running_since = milliseconds() | 1;
-    if (milliseconds() - running_since < proven_after) return;
+    if (!engine::running() || static_cast<std::uint32_t>(engine::server_id()) == scripts_changed_in) { running_since.reset(); return; }
+    if (!running_since) running_since = milliseconds();
+    if (milliseconds() - *running_since < proven_after) return;
     unproven_starts = -1;
     save_record();
 }

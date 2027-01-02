@@ -30,6 +30,7 @@ up = lambda: tool.states.get("alpha", {}).get("map")
 try:
     check(until(up, 90), "a server"); give(""); time.sleep(3); reset()
     check(give(sets("one"))[0] == 0 and until(lambda: dvar() == "one"), f"a script runs soon after it was given, as nobody is on: {dvar()}"); check(os.path.exists(on_disk(NAME)), "it is where the game looks")
+    proof = lambda: open(os.path.join(ROOT, "plulocity-scripts.txt")).read().splitlines()[0]; early = {time.sleep(.5) or proof() for _ in range(8)}; check(early == {"proof 0 -"}, f"the server is not sure of it at once: {early}")
     give(sets("two")); check(until(lambda: dvar() == "two"), "so does a changed one"); tool.exec("alpha", "map_rotate"); time.sleep(12); reset(); tool.exec("alpha", "map_rotate"); check(until(lambda: dvar() == "two"), "and with every map after that")
     time.sleep(17); record = open(os.path.join(ROOT, "plulocity-scripts.txt")).read(); check(record.startswith("proof -1 -"), f"after a while the server is sure of it: {record.splitlines()[0]}")
     # What an owner has themselves.
