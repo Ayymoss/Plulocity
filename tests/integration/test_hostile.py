@@ -93,9 +93,9 @@ def takeover(proxy, P):
     s = open_at("127.0.0.1"); [s.sendto(play(1234, ann.sequence + 1 + i), ("127.0.0.1", P + 3)) for i in range(3)]; time.sleep(.5); check(not heard(s), "the number alone is not enough")
     began = time.time(); n = 0; got = []
     while time.time() - began < 6:
-        while n < (time.time() - began) * 400: s.sendto(play(1230 + n % 9, max(1, ann.sequence + random.randrange(-1000, 1000)), ann.message + random.randrange(-1000, 1000)), ("127.0.0.1", P + 3)); n += 1  # as far as somebody can estimate them
+        while n < (time.time() - began) * 400: s.sendto(play(1230 + n % 9, max(1, ann.sequence + random.randrange(-1000, 1000)), ann.message + random.choice((-1, 1)) * random.randrange(200, 1000)), ("127.0.0.1", P + 3)); n += 1  # near, but never right, which one of the first few can be by luck
         got += [r for r in heard(s) if r[:4] != OOB]; time.sleep(.005)  # not that it does not know them
-    check(not got, f"nor are {n} tries, as an address has only a few"); ann.quiet = False; time.sleep(1.5); check(time.time() - ann.heard < .5, "the player goes on as if nothing had been")
+    check(not got, f"nor are {n} tries"); [s.sendto(play(1234, ann.sequence + 1 + i, ann.message), ("127.0.0.1", P + 3)) for i in range(5) if not time.sleep(.02)]; time.sleep(1); check(not [r for r in heard(s) if r[:4] != OOB], "and then not even what would have been right, as an address has only a few"); ann.quiet = False; time.sleep(1.5); check(time.time() - ann.heard < .5, "the player goes on as if nothing had been")
     # Now it is the player. The first try has to do.
     time.sleep(31); ann.quiet = True; time.sleep(.2); old = ann.sock; ann.sock = open_at("127.0.0.1"); old.close(); proxy.listen(); ann.heard = began = time.time(); ann.quiet = False
     check(until(lambda: ann.heard > began, 6), "somebody whose router gives them another port goes on"); check(proxy.wait("continues #", 3) and "Ann left" not in proxy.news, f"as the same player, after {ann.heard - began:.1f} s"); time.sleep(3); check(time.time() - ann.heard < .5, "and stays")

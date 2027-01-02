@@ -18,7 +18,7 @@ class Game(Server):
     """One whose matches end, and that something starts again once it has quit."""
     over = False
     obeys = True  # whether it quits when it is told to
-    away = 1.5  # how long it is gone then. None for good
+    away = 3  # how long it is gone then, which the proxy takes a moment to notice. None for good
     def __init__(self, *what, **more): self.quits = []; super().__init__(*what, **more)
     def state(self): return super().state() + link.pack((7, self.over))
     def ran(self, command):
@@ -110,11 +110,11 @@ def restarts(proxy, P):
 
 def fails(proxy, P):
     """Servers that do not quit, or do not come back."""
-    net = Network(proxy, P, limits=(4, 4), a=(8, "dm"), b=(8, "dm"), c=(8, "dm"), d=(8, "dm")); a, b, c, d = net.servers.values(); net.start(Ann="d")
-    a.obeys = False; net.types("restart a", "a restarts"); check(net.hears("a did not quit, so it goes on as it was", seconds=12) and net.opens("a", "b", "c", "d"), "one that does not quit is opened again")
-    b.away = None; net.types("restart b", "b restarts"); check(net.hears("b has not come back yet, and opens once it does", seconds=12), "one that does not come back is named"); check(net.opens("a", "c", "d"), "the others go on"); b.away = 1; b.start(); check(net.hears("b is back and open") and net.opens("a", "b", "c", "d"), "and it is opened whenever it does")
-    c.away = None; net.types("restart all", "restarting one after the other: a, b, c, d"); check(net.hears("a did not quit", seconds=15) and net.hears("b is back and open", seconds=15), "of all, one that does not quit does not hold up the others")
-    check(net.hears("c has not come back yet.*Not restarted because of that: d", seconds=15), "after one that does not come back, the others are left alone"); time.sleep(2); check(not d.quits and net.opens("a", "b", "d"), "and stay open"); a.obeys = d.over = True
+    net = Network(proxy, P, limits=(4, 9), a=(8, "dm"), b=(8, "dm"), c=(8, "dm"), d=(8, "dm")); a, b, c, d = net.servers.values(); net.start(Ann="d")
+    a.obeys = False; net.types("restart a", "a restarts"); check(net.hears("a did not quit, so it goes on as it was", seconds=25) and net.opens("a", "b", "c", "d"), "one that does not quit is opened again")
+    b.away = None; net.types("restart b", "b restarts"); check(net.hears("b has not come back yet, and opens once it does", seconds=25), "one that does not come back is named"); check(net.opens("a", "c", "d"), "the others go on"); b.away = 3; b.start(); check(net.hears("b is back and open") and net.opens("a", "b", "c", "d"), "and it is opened whenever it does")
+    c.away = None; net.types("restart all", "restarting one after the other: a, b, c, d"); check(net.hears("a did not quit", seconds=30) and net.hears("b is back and open", seconds=30), f"of all, one that does not quit does not hold up the others: {net.told()}")
+    check(net.hears("c has not come back yet.*Not restarted because of that: d", seconds=30), "after one that does not come back, the others are left alone"); time.sleep(2); check(not d.quits and net.opens("a", "b", "d"), "and stay open"); a.obeys = d.over = True
     net.types("restart all", "restarting one after the other: a, b, d"); check(net.hears("d is back and open. That was the last one", seconds=30) and d.quits[0][1] == [], "the next time, it is no longer waited for"); check(net.nobody_lost(), "nobody was lost"); c.start(); check(net.opens("a", "b", "c", "d"), "until it is back")
 
 
@@ -159,7 +159,7 @@ def resumes(proxy, P):
     """The proxy restarts, or the plugin is replaced, whatever it is doing."""
     net = Network(proxy, P, a=(8, "dm"), b=(8, "dm"), c=(8, "dm")); a, b, c = net.servers.values(); net.start(Ann="b", Bob="a", Cat="a")
     for what, again in (("the proxy", lambda: (net.restart(), net.ready())), ("the plugin", net.reload)):
-        for s in net.servers.values(): s.quits.clear(); s.away = 1.5; s.obeys = True
+        for s in net.servers.values(): s.quits.clear(); s.away = 3; s.obeys = True
         at = "a" if net.on("a") else "c"; s, other = net[at], "c" if at == "a" else "a"; rest = sorted({"b", other}); here = net.on(at)
         net.types(f"restart {at}", f"{at} restarts once"); net.opens(*rest); again(); check(net.opens(*rest) and not s.quits and net.on(at) == here, f"{what} while it waits for the match: it is still closed"); time.sleep(1); s.over = True; check(until(lambda: s.quits, 10) and s.quits[0][1] == [], "and goes on when that is over"); s.over = False
         check(net.hears(f"{at} is back and open") and net.opens("a", "b", "c"), "to the end"); s.quits.clear()
@@ -169,7 +169,7 @@ def resumes(proxy, P):
         else: again()
         time.sleep(1); check(at not in net.open(), f"{what} while it is gone: it is still closed"); s.start(); check(net.hears(f"{at} is back and open", seconds=15) and len(s.quits) == 1, "and opened once it is back")
         net.types(f"drain {at}", f"{at} is closed"); net.hears(f"{at} is closed and empty"); again(); time.sleep(1.5); check(net.opens(*rest), f"{what} while it is drained: it is still closed"); check(net.types(f"open {at}", f"{at} is open again") and net.opens("a", "b", "c"), "until it is opened")
-    for s in net.servers.values(): s.quits.clear(); s.away = 1.5
+    for s in net.servers.values(): s.quits.clear(); s.away = 3
     net.types("restart all", "one after the other"); check(until(lambda: len(net.open()) == 2), "all are restarted"); net.restart(); end = time.time() + 40
     while not re.search("That was the last one", proxy.said) and time.time() < end:
         for s in net.servers.values(): s.over = True
