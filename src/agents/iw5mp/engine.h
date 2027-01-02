@@ -49,6 +49,7 @@ constexpr std::uint32_t command_nesting = 0x1CAA998, command_argc = 0x1CAA9DC, c
 constexpr std::uint32_t dvar_find = 0x5BDCC0;
 constexpr std::uint32_t drop = 0x570980, userinfo_changed = 0x571410, map_state = 0x570FC0, send_command = 0x575DE0;
 constexpr std::uint32_t new_script_id = 0x565550, netchan_setup = 0x55BEC0, connect_call = 0x573042, migrate = 0x572550, migration_calls[] = {0x572C5B}, execute_call = 0x57699A;
+constexpr std::uint32_t sending_call = 0x5774B3, sending = 0x576F00;  // where the server's frame has everybody sent theirs
 constexpr std::uint32_t team_view = 0x5707B0;  // who a player hears
 constexpr std::uint32_t script_string = 0x56A3D0, script_add_string = 0x56AC00, script_add_integer = 0x56AA20;
 // G_SayTo, which gives chat to one player, and how it starts. Plutonium has a G_Say of its own, but uses this.
@@ -272,6 +273,11 @@ inline bool hook_messages(void (*target)(void*, std::uint8_t*)) {
     execute_message = called_at(where::execute_call);
     return redirect_call(where::execute_call, execute_message, reinterpret_cast<const void*>(&message_hook));
 }
+
+// What Plutonium has for frames comes after everybody was sent theirs. This is just before that, on the server's own thread.
+inline void (*before_sending)();
+inline void __cdecl sending_hook() { before_sending(); call<void>(where::sending); }
+inline bool hook_sending(void (*target)()) { before_sending = target; return redirect_call(where::sending_call, where::sending, reinterpret_cast<const void*>(&sending_hook)); }
 
 inline const char* address_text(const netadr& a) {
     static char text[24];

@@ -57,6 +57,7 @@ FROM_SERVER int OnInit() {
     goodbye = engine::address_of(SV_FinalMessage);
     without_goodbye = only_return;
     needs(engine::redirect_calls(Com_Quit_f, SV_Shutdown, on_quit), "quit", thrown_out);
+    needs(engine::hook_sending(correct_confirmed), "sending");
     needs(engine::hook_commands(on_typed), "typed commands", "plulocity: players cannot type proxy commands");
     if (!needs(engine::hook_logins(is_past_proxy, past_proxy_text), "logins")) stop_server("could not hook the logins");
     return 0;

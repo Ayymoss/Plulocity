@@ -55,6 +55,7 @@ void __cdecl on_frame() {
         for (int i = 0; i < engine::max_clients(); ++i)
             if (engine::field<int>(engine::client(i), engine::cl::state) < engine::cs_connected)
                 for (const auto forget : on_vacant) forget(i);
+        correct_confirmed();
         for (int i = 0; i < engine::max_clients(); ++i) { watch_arrival(i); keep_holding(i); }
         if (watch_rejoins) watch_rejoins();
         drop_no_shows();

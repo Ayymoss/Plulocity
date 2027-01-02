@@ -115,9 +115,28 @@ void watch_arrival(int slot) {
     tell_proxy("proxy.level", connection_id(c), level());
 }
 
+// Whether someone says they have a command that there cannot be. Then they have all, as far as we are concerned. Both numbers start at 0
+// and only go up. A player who arrives can be somewhat ahead of what is known of them, see below.
+bool confirmed_nonsense(std::uint8_t* c) {
+    constexpr std::int64_t most_ahead = 1 << 16;
+    auto& confirmed = engine::field<int>(c, engine::cl::reliable_acknowledge);
+    const std::int64_t said = engine::field<int>(c, engine::cl::reliable_sequence);
+    if (confirmed >= 0 && confirmed - said <= most_ahead) return false;
+    confirmed = static_cast<int>(said);
+    return true;
+}
+
+// The same for everybody. This has to come after what players sent, and before the game looks for what they still lack.
+void correct_confirmed() {
+    using namespace engine;
+    if (!running()) return;
+    for (int i = 0; i < max_clients(); ++i) if (field<int>(client(i), cl::state) != cs_free) confirmed_nonsense(client(i));
+}
+
 void on_client_message(void* message, std::uint8_t* c) {
     using namespace engine;
     repeating = -1;  // here, as the game can jump out of a message
+    if (confirmed_nonsense(c)) return;  // no game of ours sends that, so what else it says does not matter
     const auto slot = static_cast<std::size_t>(slot_of(c));
     if (slot >= std::size(arrivals) || !arrivals[slot].pending) return execute_client_message(message, c);
 

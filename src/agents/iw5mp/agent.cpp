@@ -21,6 +21,7 @@ struct agent final : agent_base {
         offer_own_rcon();
         offer_log();
         needs(engine::hook_typed([](int slot) { return is_repeated(slot) || take_command_from_say(slot); }), "typed commands", "plulocity: players cannot type proxy commands in the chat");
+        needs(engine::hook_sending(correct_confirmed), "sending");
         offer_scripts();
         offer_quiet_quit(engine::where::quit_call, engine::where::goodbye_call);
     }

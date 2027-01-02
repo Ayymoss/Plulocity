@@ -384,6 +384,11 @@ inline bool hook_messages(void (*target)(void*, std::uint8_t*)) {
     return redirect_calls(&SV_PacketEvent, &SV_ExecuteClientMessage, &message_hook) == 1 && redirect_calls(&SV_DirectConnect, &NET_CompareBaseAdr, &NET_CompareAdr) >= 1;
 }
 
+// Plugins are told of a frame when everybody has been sent theirs. This is just before that.
+inline void (*before_sending)();
+inline void sending_hook() { before_sending(); SV_SendClientMessages(); }
+inline bool hook_sending(void (*target)()) { before_sending = target; return redirect_calls(&SV_Frame, &SV_SendClientMessages, &sending_hook) == 1; }
+
 // Only players from the proxy may log in, and that only speaks IPv4. Bots do not come this way.
 inline bool (*is_past_proxy)(const std::uint8_t* ip);
 inline const char* past_proxy_text;
