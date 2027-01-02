@@ -8,7 +8,7 @@
 - **Plugins in C#**, for lobbies, matchmaking, balancing or whatever you come up with. They can be changed while people play.
 - **[IW4MAdmin](docs/iw4madmin.md)** watches and controls every server through the proxy, without RCON or log files. One IW4MAdmin can have networks [all over the world](docs/networks.md#servers-on-other-machines).
 
-It is an early prototype. The hard part works with real players on real servers, but there are few plugins yet, and things may still change.
+This is the first release. It works with real players on real servers of every game below, but there are few plugins yet, and things may still change.
 
 ## Games
 

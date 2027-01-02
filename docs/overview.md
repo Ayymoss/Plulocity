@@ -45,7 +45,7 @@ The same plugin is meant to work across games. The game-specific part is kept se
 
 ## Where it stands
 
-It is an early prototype, but the hard part, moving a live player between servers, works on real game servers with real players.
+The hard part, moving a live player between servers, works on real game servers with real players.
 
 **On every game** in the [list](../README.md#games), a real player has joined, moved between servers, stayed on through a restart of the proxy, and been moved off a server that crashed. Networks of each have been in the game's public server list.
 
