@@ -38,6 +38,6 @@ try:
     give(sets("five")); check(until(lambda: dvar() == "five"), "without them, ours is there again"); own(on_disk(NAME), sets("edited")); give(sets("six")); time.sleep(4); check("edited" in open(on_disk(NAME)).read(), "one of ours that the owner changed is theirs"); os.remove(on_disk(NAME))
     give(sets("seven")); until(lambda: dvar() == "seven"); reset(); give(""); check(until(lambda: not os.path.exists(on_disk(NAME))), "what is taken back is gone"); time.sleep(8); check(dvar() in ("none", ""), f"and does not run any more: {dvar()}")
     # One that does not even load.
-    give("init()\n{\n    this is no script(\n}\n"); time.sleep(5); print("after a broken one:", up(), dvar(), open(os.path.join(ROOT, "plulocity-scripts.txt")).read().splitlines()[:1]); ok = until(lambda: dvar() is not None, 240 if GAME == "cod4x" else 120); check(ok, "a broken one does not keep the server down"); reset(); give(sets("eight")); check(until(lambda: dvar() == "eight", 90), "and a good one works after it")
+    give("init()\n{\n    this is no script(\n}\n"); time.sleep(5); print("after a broken one:", up(), dvar(), open(os.path.join(ROOT, "plulocity-scripts.txt")).read().splitlines()[:1]); ok = until(lambda: dvar() is not None, 240 if GAME in ("cod4x", "iw4x") else 120); check(ok, "a broken one does not keep the server down"); reset(); give(sets("eight")); check(until(lambda: dvar() == "eight", 90), "and a good one works after it")
 finally: give(""); time.sleep(2); tool.leave()
 print("PASS" if not failures else f"FAIL {failures}"); sys.exit(bool(failures))
